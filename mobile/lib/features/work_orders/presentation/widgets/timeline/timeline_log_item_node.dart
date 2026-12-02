@@ -5,10 +5,7 @@ import 'timeline_step_helper.dart';
 class TimelineLogItemNode extends StatelessWidget {
   final String stepName;
 
-  const TimelineLogItemNode({
-    super.key,
-    required this.stepName,
-  });
+  const TimelineLogItemNode({super.key, required this.stepName});
 
   @override
   Widget build(BuildContext context) {
@@ -23,11 +20,7 @@ class TimelineLogItemNode extends StatelessWidget {
         shape: BoxShape.circle,
         border: Border.all(color: stepColor, width: 2),
       ),
-      child: Icon(
-        icon,
-        color: stepColor,
-        size: 18,
-      ),
+      child: Icon(icon, color: stepColor, size: 18),
     );
   }
 }

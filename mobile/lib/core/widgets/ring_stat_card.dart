@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../theme/app_colors.dart';
+import 'c_kit.dart';
 
 /// KPI card showing a value inside a circular progress ring instead of a
 /// flat number row. [progress] is 0.0-1.0; pass null for an indeterminate
@@ -24,80 +24,68 @@ class RingStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final clamped = (progress ?? 0.82).clamp(0.0, 1.0);
 
-    return Container(
-      width: 108,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.borderColor, width: 1),
-        boxShadow: [
-          BoxShadow(
-            color: context.isDarkMode
-                ? Colors.black26
-                : Colors.black.withValues(alpha: 0.04),
-            blurRadius: context.isDarkMode ? 10 : 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 54,
-            height: 54,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CustomPaint(
-                  size: const Size(54, 54),
-                  painter: RingProgressPainter(
-                    progress: clamped,
-                    trackColor: context.borderColor,
-                    valueColor: color,
-                  ),
-                ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    centerValue,
-                    style: TextStyle(
-                      color: context.textPrimaryColor,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
+    return SizedBox(
+      width: 112,
+      child: CCard(
+        radius: 18,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 54,
+              height: 54,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CustomPaint(
+                    size: const Size(54, 54),
+                    painter: RingProgressPainter(
+                      progress: clamped,
+                      trackColor: color.withValues(alpha: 0.15),
+                      valueColor: color,
                     ),
                   ),
-                ),
-              ],
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      centerValue,
+                      style: TextStyle(
+                        color: cTitleColor(context),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            label.toUpperCase(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: context.textMutedColor,
-              fontSize: 9.5,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.4,
-            ),
-          ),
-          if (footnote != null) ...[
-            const SizedBox(height: 1),
+            const SizedBox(height: 6),
             Text(
-              footnote!,
+              label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: color,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w700,
+                color: cMutedColor(context),
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
               ),
             ),
+            if (footnote != null) ...[
+              const SizedBox(height: 1),
+              Text(
+                footnote!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

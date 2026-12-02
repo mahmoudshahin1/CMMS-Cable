@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/swipe_action_button.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
-import '../../../auth/presentation/widgets/persona_indicator_chip.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/spare_part_model.dart';
@@ -21,7 +21,8 @@ import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
 import '../widgets/work_order_status_timeline_bar.dart';
-import '../../../../core/widgets/c_brand_header.dart';
+import '../widgets/wo_swipe_gradient_button.dart';
+import '../widgets/wo_visuals.dart';
 
 /// Screen detailing a specific Work Order with industrial 5-step lifecycle actions.
 class WorkOrderDetailScreen extends StatefulWidget {
@@ -39,8 +40,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   final TextEditingController _rootCauseController = TextEditingController();
   final TextEditingController _actionsTakenController = TextEditingController();
   final TextEditingController _partNameController = TextEditingController();
-  final TextEditingController _partQtyController =
-      TextEditingController(text: '1');
+  final TextEditingController _partQtyController = TextEditingController(
+    text: '1',
+  );
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
 
@@ -54,8 +56,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
 
     if (widget.workOrder.status == WorkOrderStatus.inProgress &&
         widget.workOrder.startedAt != null) {
-      _elapsedSeconds =
-          DateTime.now().difference(widget.workOrder.startedAt!).inSeconds;
+      _elapsedSeconds = DateTime.now()
+          .difference(widget.workOrder.startedAt!)
+          .inSeconds;
       _startTimer();
     }
   }
@@ -99,10 +102,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
 
       final currentUser = context.read<AuthCubit>().currentUser;
       context.read<WorkOrderCubit>().addSparePart(
-            widget.workOrder.id,
-            part,
-            caller: currentUser,
-          );
+        widget.workOrder.id,
+        part,
+        caller: currentUser,
+      );
       _partNameController.clear();
       _partQtyController.text = '1';
     }
@@ -111,22 +114,20 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   void _onCompleteRepairRequested(WorkOrderModel wo) {
     final currentUser = context.read<AuthCubit>().currentUser;
     context.read<WorkOrderCubit>().completeWorkOrder(
-          wo.id,
-          rootCause: _rootCauseController.text.trim().isNotEmpty
-              ? _rootCauseController.text.trim()
-              : 'Maintenance fix completed',
-          actionsTaken: _actionsTakenController.text.trim().isNotEmpty
-              ? _actionsTakenController.text.trim()
-              : 'Machine components repaired & restored',
-          repairSteps: _repairSteps,
-          repairVoiceUrl: _repairVoiceUrl,
-          caller: currentUser,
-        );
+      wo.id,
+      rootCause: _rootCauseController.text.trim().isNotEmpty
+          ? _rootCauseController.text.trim()
+          : 'Maintenance fix completed',
+      actionsTaken: _actionsTakenController.text.trim().isNotEmpty
+          ? _actionsTakenController.text.trim()
+          : 'Machine components repaired & restored',
+      repairSteps: _repairSteps,
+      repairVoiceUrl: _repairVoiceUrl,
+      caller: currentUser,
+    );
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Field repair completed! Order forwarded for Operator test run.',
-        ),
+      SnackBar(
+        content: Text(context.tr('cwo_snack_repair_done')),
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.slateCard,
       ),
@@ -145,97 +146,134 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           );
         }
 
-        final isCompleted = wo.status == WorkOrderStatus.completed ||
+        final isCompleted =
+            wo.status == WorkOrderStatus.completed ||
             wo.status == WorkOrderStatus.verified ||
             wo.status == WorkOrderStatus.verifiedClosed;
-        final isTech =
-            context.read<AuthCubit>().hasRole([UserRole.maintenanceTech]);
+        final isTech = context.read<AuthCubit>().hasRole([
+          UserRole.maintenanceTech,
+        ]);
+
+        final machine = woFindMachine(context, wo.machineId);
+        final partsCount = wo.spareParts.fold<int>(
+          0,
+          (sum, p) => sum + p.quantityUsed,
+        );
+        final tiles = <Widget>[
+          if (!isCompleted)
+            LiveDowntimeCounterWidget.fromWorkOrder(
+              wo,
+              style: LiveDowntimeStyle.tile,
+            ),
+          if (wo.status == WorkOrderStatus.inProgress)
+            LiveMttrTimerCard(formattedTimer: _formattedTimer),
+          WoMetricTile(
+            label: context.tr('cwo_spare_parts_short'),
+            value: '$partsCount',
+            valueColor: cTitleColor(context),
+          ),
+        ];
 
         return Scaffold(
-          appBar: CAppBar(
-            title: 'WO: ${wo.title}',
-            actions: const [
-              PersonaIndicatorChip(compact: true),
-              SizedBox(width: 8),
-            ],
-          ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                WorkOrderPriorityHeaderCard(workOrder: wo),
-                const SizedBox(height: 16),
-                WorkOrderStatusTimelineBar(currentStatus: wo.status),
-                const SizedBox(height: 16),
-                if (!isCompleted) ...[
-                  LiveDowntimeCounterWidget.fromWorkOrder(
-                    wo,
-                    style: LiveDowntimeStyle.banner,
+                WorkOrderPriorityHeaderCard(workOrder: wo, machine: machine),
+                WoOverlap(
+                  overlap: 26,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      child: _buildBody(
+                        context,
+                        wo,
+                        isCompleted,
+                        isTech,
+                        tiles,
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 16),
-                ],
-                if (wo.status == WorkOrderStatus.inProgress) ...[
-                  LiveMttrTimerCard(formattedTimer: _formattedTimer),
-                  const SizedBox(height: 16),
-                ],
-                InteractiveWorkOrderActionCard(
-                  workOrder: wo,
-                  onRepairStarted: _startTimer,
-                  onCompleteRepairRequested: () =>
-                      _onCompleteRepairRequested(wo),
                 ),
-                const SizedBox(height: 16),
-                WorkOrderRepairFormSection(
-                  workOrder: wo,
-                  isCompleted: isCompleted,
-                  isTech: isTech,
-                  rootCauseController: _rootCauseController,
-                  actionsTakenController: _actionsTakenController,
-                  partNameController: _partNameController,
-                  partQtyController: _partQtyController,
-                  onAddSparePart: _addSparePart,
-                  repairSteps: _repairSteps,
-                  onStepsChanged: (steps) => setState(() => _repairSteps = steps),
-                  repairVoiceUrl: _repairVoiceUrl,
-                  onRepairVoiceUrlChanged: (url) =>
-                      setState(() => _repairVoiceUrl = url),
-                ),
-                const SizedBox(height: 20),
-                WorkOrderActivityTimelineWidget(
-                  activityLogs: wo.activityLogs,
-                  workOrder: wo,
-                ),
-                const SizedBox(height: 24),
-                if (!isCompleted &&
-                    wo.status == WorkOrderStatus.inProgress &&
-                    isTech)
-                  SwipeActionButton(
-                    label: 'Swipe to Complete Field Repair',
-                    backgroundColor: AppColors.runningEmerald,
-                    icon: Icons.check_circle_rounded,
-                    onSwipeCompleted: () {
-                      final u = context.read<AuthCubit>().currentUser;
-                      context.read<WorkOrderCubit>().completeWorkOrder(
-                            wo.id,
-                            rootCause: _rootCauseController.text.trim().isNotEmpty
-                                ? _rootCauseController.text.trim()
-                                : 'Maintenance fix completed',
-                            actionsTaken: _actionsTakenController.text.trim().isNotEmpty
-                                ? _actionsTakenController.text.trim()
-                                : 'Field repair completed',
-                            repairSteps: _repairSteps,
-                            repairVoiceUrl: _repairVoiceUrl,
-                            caller: u,
-                          );
-                      Navigator.of(context).pop();
-                    },
-                  ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    WorkOrderModel wo,
+    bool isCompleted,
+    bool isTech,
+    List<Widget> tiles,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        WorkOrderStatusTimelineBar(currentStatus: wo.status),
+        const SizedBox(height: 12),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var i = 0; i < tiles.length; i++) ...[
+              if (i > 0) const SizedBox(width: 10),
+              Expanded(child: tiles[i]),
+            ],
+          ],
+        ),
+        const SizedBox(height: 14),
+        InteractiveWorkOrderActionCard(
+          workOrder: wo,
+          onRepairStarted: _startTimer,
+          onCompleteRepairRequested: () => _onCompleteRepairRequested(wo),
+        ),
+        const SizedBox(height: 14),
+        WorkOrderRepairFormSection(
+          workOrder: wo,
+          isCompleted: isCompleted,
+          isTech: isTech,
+          rootCauseController: _rootCauseController,
+          actionsTakenController: _actionsTakenController,
+          partNameController: _partNameController,
+          partQtyController: _partQtyController,
+          onAddSparePart: _addSparePart,
+          repairSteps: _repairSteps,
+          onStepsChanged: (steps) => setState(() => _repairSteps = steps),
+          repairVoiceUrl: _repairVoiceUrl,
+          onRepairVoiceUrlChanged: (url) =>
+              setState(() => _repairVoiceUrl = url),
+        ),
+        const SizedBox(height: 14),
+        WorkOrderActivityTimelineWidget(
+          activityLogs: wo.activityLogs,
+          workOrder: wo,
+        ),
+        const SizedBox(height: 22),
+        if (!isCompleted && wo.status == WorkOrderStatus.inProgress && isTech)
+          WoSwipeGradientButton(
+            label: context.tr('cwo_swipe_complete'),
+            onSwipeCompleted: () {
+              final u = context.read<AuthCubit>().currentUser;
+              context.read<WorkOrderCubit>().completeWorkOrder(
+                wo.id,
+                rootCause: _rootCauseController.text.trim().isNotEmpty
+                    ? _rootCauseController.text.trim()
+                    : 'Maintenance fix completed',
+                actionsTaken: _actionsTakenController.text.trim().isNotEmpty
+                    ? _actionsTakenController.text.trim()
+                    : 'Field repair completed',
+                repairSteps: _repairSteps,
+                repairVoiceUrl: _repairVoiceUrl,
+                caller: u,
+              );
+              Navigator.of(context).pop();
+            },
+          ),
+      ],
     );
   }
 }

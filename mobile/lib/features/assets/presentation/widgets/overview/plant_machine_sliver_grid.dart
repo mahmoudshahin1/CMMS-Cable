@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../../../core/utils/responsive_helper.dart';
 import '../../../../../core/widgets/machine_card.dart';
 import '../../../../auth/domain/enums/user_role.dart';
@@ -63,7 +63,7 @@ class PlantMachineSliverGrid extends StatelessWidget {
                             'dept': userDept?.localizedName(context.isArabic) ?? '',
                           })
                         : context.tr('no_machines_found'),
-                    style: const TextStyle(color: AppColors.textMuted),
+                    style: TextStyle(color: cMutedColor(context)),
                   ),
                 ),
               ),
@@ -75,19 +75,16 @@ class PlantMachineSliverGrid extends StatelessWidget {
               final columns = ResponsiveHelper.gridColumnCount(
                 constraints.crossAxisExtent,
               );
-              final aspectRatio = ResponsiveHelper.machineCardAspectRatio(
-                constraints.crossAxisExtent,
-              );
               final padding = ResponsiveHelper.horizontalPadding(
                 constraints.crossAxisExtent,
-              );
+              ).clamp(16.0, 32.0).toDouble();
 
               return SliverPadding(
                 padding: EdgeInsets.fromLTRB(padding, 0, padding, 32),
                 sliver: SliverGrid(
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: columns,
-                    childAspectRatio: aspectRatio,
+                    mainAxisExtent: MachineCard.height,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
                   ),

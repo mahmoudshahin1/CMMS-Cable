@@ -1,119 +1,125 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../domain/enums/priority.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/widgets/c_brand_header.dart';
+import '../../../assets/domain/enums/department_type.dart';
+import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/models/work_order_model.dart';
+import 'wo_visuals.dart';
 
-/// Card displaying Work Order Priority, Type, Title, Machine ID, and Description.
+/// Concept C detail header: sky->blue gradient block with back arrow, WO
+/// number, priority pill, big title, machine / department line, request type
+/// and the fault description.
 class WorkOrderPriorityHeaderCard extends StatelessWidget {
   final WorkOrderModel workOrder;
+  final MachineModel? machine;
+
+  /// Extra bottom padding so the following card can overlap the header.
+  final double bottomPadding;
 
   const WorkOrderPriorityHeaderCard({
     super.key,
     required this.workOrder,
+    this.machine,
+    this.bottomPadding = 44,
   });
-
-  Color _priorityColor(Priority priority) {
-    switch (priority) {
-      case Priority.low:
-        return AppColors.priorityLow;
-      case Priority.medium:
-        return AppColors.priorityMedium;
-      case Priority.high:
-        return AppColors.priorityHigh;
-      case Priority.critical:
-        return AppColors.priorityCritical;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
-    final color = _priorityColor(workOrder.priority);
+    final top = MediaQuery.of(context).padding.top;
+    final canPop = Navigator.of(context).canPop();
+    final isArabic = context.isArabic;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: context.isDarkMode
-              ? color.withValues(alpha: 0.6)
-              : context.borderColor,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: context.isDarkMode ? 0.15 : 0.08),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+    final machineLine = machine != null
+        ? '${machine!.name} · ${machine!.code} · '
+              '${machine!.department.localizedName(isArabic)}'
+        : context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId});
+
+    return CBrandHeader(
+      padding: EdgeInsetsDirectional.fromSTEB(18, 10 + top, 18, bottomPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'PRIORITY: ${workOrder.priority.displayName.toUpperCase()}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
+              if (canPop) ...[
+                WoHeaderAction(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  onTap: () => Navigator.of(context).maybePop(),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: Text(
+                  woNumber(workOrder.id),
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.start,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                workOrder.type.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: context.brandPrimary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  context.trArgs('cwo_priority_pill', {
+                    'p': woPriorityLabel(context, workOrder.priority),
+                  }),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 18),
           Text(
             workOrder.title,
-            style: TextStyle(
-              color: context.textPrimaryColor,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              height: 1.25,
+              fontWeight: FontWeight.w900,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
           Text(
-            'Machine ID: ${workOrder.machineId}',
+            '$machineLine · ${workOrder.type.localizedName(isArabic)}',
             style: TextStyle(
-              color: context.textMutedColor,
+              color: Colors.white.withValues(alpha: 0.85),
               fontSize: 13,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            workOrder.description,
-            style: TextStyle(
-              color: context.textPrimaryColor,
-              fontSize: 13,
+          if (workOrder.description.trim().isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+              workOrder.description,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.75),
+                fontSize: 12.5,
+                height: 1.35,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

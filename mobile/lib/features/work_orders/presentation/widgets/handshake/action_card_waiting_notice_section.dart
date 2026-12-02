@@ -1,32 +1,31 @@
 import 'package:flutter/material.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/enums/work_order_status.dart';
 
 /// Informational read-only notice card displayed when the current persona is waiting for another actor.
 class ActionCardWaitingNoticeSection extends StatelessWidget {
   final WorkOrderStatus status;
 
-  const ActionCardWaitingNoticeSection({
-    super.key,
-    required this.status,
-  });
+  const ActionCardWaitingNoticeSection({super.key, required this.status});
 
-  String _getWaitingNotice(WorkOrderStatus status) {
+  String _getWaitingNotice(BuildContext context, WorkOrderStatus status) {
     switch (status) {
       case WorkOrderStatus.open:
-        return 'Step 1 complete. Awaiting Maintenance Supervisor to dispatch a technician.';
+        return context.tr('cwo_wait_open');
       case WorkOrderStatus.assigned:
-        return 'Step 2 complete. Awaiting assigned Maintenance Technician to accept & start repair.';
+        return context.tr('cwo_wait_assigned');
       case WorkOrderStatus.inProgress:
-        return 'Step 3 in progress. Field repair and diagnostic underway by Technician.';
+        return context.tr('cwo_wait_inProgress');
       case WorkOrderStatus.pendingParts:
-        return 'Waiting on spare parts delivery before repair can proceed.';
+        return context.tr('cwo_wait_pendingParts');
       case WorkOrderStatus.completed:
-        return 'Step 3 complete. Awaiting Line Operator to perform test run and confirm machine readiness.';
+        return context.tr('cwo_wait_completed');
       case WorkOrderStatus.verified:
-        return 'Step 4 complete. Awaiting Supervisor to review downtime and close order.';
+        return context.tr('cwo_wait_verified');
       case WorkOrderStatus.verifiedClosed:
-        return 'Work order is closed.';
+        return context.tr('cwo_wait_closed');
     }
   }
 
@@ -36,27 +35,24 @@ class ActionCardWaitingNoticeSection extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.runningEmerald.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: AppColors.runningEmerald.withValues(alpha: 0.4),
-          ),
+          color: CPalette.done.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(16),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            Icon(
+            const Icon(
               Icons.check_circle_rounded,
-              color: AppColors.runningEmerald,
-              size: 20,
+              color: CPalette.done,
+              size: 22,
             ),
-            SizedBox(width: 10),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Ticket Lifecycle Complete: Handshake verified, line operational, order closed.',
-                style: TextStyle(
-                  color: AppColors.runningEmerald,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+                context.tr('cwo_closed_complete'),
+                style: const TextStyle(
+                  color: CPalette.done,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
@@ -68,29 +64,20 @@ class ActionCardWaitingNoticeSection extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: context.isDarkMode
-            ? AppColors.darkNavy
-            : AppColors.energyaLightSurface,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: context.borderColor),
+        color: cFieldColor(context),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          Icon(
-            Icons.lock_clock_rounded,
-            color: context.isDarkMode
-                ? AppColors.cyberCyan
-                : context.brandPrimary,
-            size: 20,
-          ),
+          const Icon(Icons.lock_clock_rounded, color: CPalette.sky, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              _getWaitingNotice(status),
+              _getWaitingNotice(context, status),
               style: TextStyle(
-                color: context.textPrimaryColor,
+                color: cTitleColor(context),
                 fontSize: 12.5,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w600,
                 height: 1.3,
               ),
             ),

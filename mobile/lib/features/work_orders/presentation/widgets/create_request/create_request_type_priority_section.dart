@@ -2,10 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/enums/priority.dart';
 import '../../../domain/enums/work_order_type.dart';
+import '../wo_visuals.dart';
 
-/// Request type selector and priority chips for new work order.
+/// Request type and priority pill selectors for a new work order
+/// (breakdown = red, high priority = orange, ...). Rendered without its own
+/// card so the screen can group it with the quick presets.
 class CreateRequestTypePrioritySection extends StatelessWidget {
   final WorkOrderType selectedType;
   final ValueChanged<WorkOrderType> onTypeChanged;
@@ -20,105 +25,107 @@ class CreateRequestTypePrioritySection extends StatelessWidget {
     required this.onPriorityChanged,
   });
 
-  Color _priorityColor(Priority p) {
-    switch (p) {
-      case Priority.low:
-        return AppColors.priorityLow;
-      case Priority.medium:
-        return AppColors.priorityMedium;
-      case Priority.high:
-        return AppColors.priorityHigh;
-      case Priority.critical:
-        return AppColors.priorityCritical;
+  Color _typeColor(WorkOrderType t) {
+    switch (t) {
+      case WorkOrderType.breakdown:
+        return CPalette.critical;
+      case WorkOrderType.preventive:
+        return CPalette.blue;
+      case WorkOrderType.corrective:
+        return CPalette.assigned;
+      case WorkOrderType.inspection:
+        return CPalette.sky;
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Icon(
-              Icons.flag_rounded,
-              size: 16,
-              color: context.isDarkMode
-                  ? AppColors.cyberCyan
-                  : context.brandPrimary,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                context.tr('type_priority_step'),
-                style: TextStyle(
-                  color: context.textPrimaryColor,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        DropdownButtonFormField<WorkOrderType>(
-          initialValue: selectedType,
-          decoration: InputDecoration(
-            labelText: context.tr('request_type_label'),
-            filled: true,
-            fillColor: context.cardBg,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          dropdownColor: context.cardBg,
-          items: WorkOrderType.values.map((t) {
-            return DropdownMenuItem(
-              value: t,
-              child: Text(
-                t.localizedName(context.isArabic),
-                style: const TextStyle(fontSize: 13),
-              ),
-            );
-          }).toList(),
-          onChanged: (val) {
-            if (val != null) onTypeChanged(val);
-          },
-        ),
-        const SizedBox(height: 12),
-        Text(
-          context.tr('severity_priority_label'),
-          style: TextStyle(color: context.textMutedColor, fontSize: 12),
-        ),
-        const SizedBox(height: 6),
+        CSectionTitle(context.tr('cwo_type_priority_title')),
+        const SizedBox(height: 14),
+        _label(context, context.tr('request_type_label')),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 8,
-          runSpacing: 6,
-          children: Priority.values.map((p) {
-            final isSelected = selectedPriority == p;
-            final pColor = _priorityColor(p);
-
-            return ChoiceChip(
-              label: Text(p.localizedName(context.isArabic).toUpperCase()),
-              selected: isSelected,
-              selectedColor: pColor.withValues(alpha: 0.25),
-              backgroundColor: context.cardBg,
-              side: BorderSide(
-                color: isSelected ? pColor : context.borderColor,
-                width: isSelected ? 1.5 : 1.0,
-              ),
-              labelStyle: TextStyle(
-                color: isSelected ? pColor : context.textSecondaryColor,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                fontSize: 11,
-              ),
-              onSelected: (selected) {
-                if (selected) onPriorityChanged(p);
-              },
+          runSpacing: 8,
+          children: WorkOrderType.values.map((t) {
+            return _Pill(
+              label: t.localizedName(context.isArabic),
+              color: _typeColor(t),
+              selected: selectedType == t,
+              onTap: () => onTypeChanged(t),
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 14),
+        _label(context, context.tr('severity_priority_label')),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: Priority.values.reversed.map((p) {
+            return _Pill(
+              label: woPriorityLabel(context, p),
+              color: woPriorityColor(p),
+              selected: selectedPriority == p,
+              onTap: () => onPriorityChanged(p),
             );
           }).toList(),
         ),
       ],
+    );
+  }
+
+  Widget _label(BuildContext context, String text) => Text(
+    text,
+    style: TextStyle(
+      color: cMutedColor(context),
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+}
+
+class _Pill extends StatelessWidget {
+  final String label;
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _Pill({
+    required this.label,
+    required this.color,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDarkMode;
+    return Material(
+      color: selected ? color : cFieldColor(context),
+      borderRadius: BorderRadius.circular(30),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: selected
+                  ? Colors.white
+                  : (dark ? AppColors.textSecondary : CPalette.textMuted),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

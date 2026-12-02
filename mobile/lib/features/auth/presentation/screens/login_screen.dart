@@ -6,11 +6,15 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../../../../core/localization/locale_cubit.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_brand_header.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
-import '../widgets/login/login_background.dart';
+import '../widgets/home/home_kit.dart';
 import '../widgets/login/login_header_logo.dart';
 import '../widgets/login/login_form_card.dart';
+import '../widgets/login/login_help_links.dart';
 import '../widgets/login/login_quick_access.dart';
 import '../widgets/login/login_top_bar.dart';
 
@@ -107,10 +111,11 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final isWide = size.width > 700;
     final isDark = context.isDarkMode;
     final isArabic = context.isArabic;
+    final mq = MediaQuery.of(context);
+    final keyboardOpen = mq.viewInsets.bottom > 0;
+    const maxContentWidth = 480.0;
 
     return BlocListener<AuthCubit, AuthState>(
       listener: (context, state) {
@@ -143,73 +148,128 @@ class _LoginScreenState extends State<LoginScreen>
         }
       },
       child: Scaffold(
-        backgroundColor: isDark ? AppColors.darkNavy : const Color(0xFFF1F5F9),
-        body: Stack(
+        backgroundColor: isDark ? AppColors.darkNavy : CPalette.bg,
+        body: Column(
           children: [
-            // Ambient animated background
-            LoginBackground(isDark: isDark),
-
-            // Main scrollable content
-            SafeArea(
-              child: Center(
-                child: SingleChildScrollView(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: isWide ? size.width * 0.3 : 24,
-                    vertical: 36,
-                  ),
-                  child: FadeTransition(
-                    opacity: _fadeAnimation,
-                    child: SlideTransition(
-                      position: _slideAnimation,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const SizedBox(height: 20),
-                          LoginHeaderLogo(isDark: isDark),
-                          const SizedBox(height: 30),
-                          LoginFormCard(
-                            isDark: isDark,
-                            formKey: _formKey,
-                            emailController: _emailController,
-                            passwordController: _passwordController,
-                            onSignIn: _onSignIn,
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    // Gradient header: logo chip, toggles, title, subtitle.
+                    CBrandHeader(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        mq.padding.top + 16,
+                        20,
+                        76,
+                      ),
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints:
+                              const BoxConstraints(maxWidth: maxContentWidth),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  LoginHeaderLogo(isDark: isDark),
+                                  const Spacer(),
+                                  LoginTopBar(
+                                    isDark: isDark,
+                                    isArabic: isArabic,
+                                    onToggleLanguage: () => context
+                                        .read<LocaleCubit>()
+                                        .toggleLanguage(),
+                                    onToggleTheme: () => context
+                                        .read<ThemeCubit>()
+                                        .toggleTheme(),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 30),
+                              Text(
+                                context.tr('c_login_headline'),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.25,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                context.tr('c_login_tagline'),
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.85),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
-                          if (kDebugMode || const bool.fromEnvironment('DEMO_LOGIN', defaultValue: true)) ...[
-                            const SizedBox(height: 28),
-                            LoginQuickAccessPanel(
-                              isDark: isDark,
-                              onSelectAccount: _onSelectQuickAccount,
-                            ),
-                          ],
-                          const SizedBox(height: 20),
-                          Text(
-                            context.tr('login_footer'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontFamily: 'Cairo',
-                              color: isDark
-                                  ? AppColors.textMuted.withValues(alpha: 0.5)
-                                  : const Color(0xFF94A3B8),
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
+                    // Form card overlapping the header.
+                    COverlap(
+                      amount: 52,
+                      child: FadeTransition(
+                        opacity: _fadeAnimation,
+                        child: SlideTransition(
+                          position: _slideAnimation,
+                          child: Center(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                maxWidth: maxContentWidth,
+                              ),
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                                child: Column(
+                                  children: [
+                                    LoginFormCard(
+                                      isDark: isDark,
+                                      formKey: _formKey,
+                                      emailController: _emailController,
+                                      passwordController: _passwordController,
+                                      onSignIn: _onSignIn,
+                                    ),
+                                    const SizedBox(height: 14),
+                                    const LoginHelpLinks(),
+                                    if (kDebugMode ||
+                                        const bool.fromEnvironment(
+                                          'DEMO_LOGIN',
+                                          defaultValue: true,
+                                        )) ...[
+                                      const SizedBox(height: 14),
+                                      LoginQuickAccessPanel(
+                                        isDark: isDark,
+                                        onSelectAccount: _onSelectQuickAccount,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 18),
+                                    Text(
+                                      context.tr('login_footer'),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: cMutedColor(context)
+                                            .withValues(alpha: 0.8),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-
-            // Top action bar (Language & Theme toggles)
-            LoginTopBar(
-              isDark: isDark,
-              isArabic: isArabic,
-              onToggleLanguage: () =>
-                  context.read<LocaleCubit>().toggleLanguage(),
-              onToggleTheme: () => context.read<ThemeCubit>().toggleTheme(),
-            ),
+            if (!keyboardOpen) const LoginInfoStrip(),
           ],
         ),
       ),

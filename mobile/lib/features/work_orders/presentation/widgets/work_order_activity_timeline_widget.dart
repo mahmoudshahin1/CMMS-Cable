@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/work_order_activity_log.dart';
 import '../../domain/models/work_order_model.dart';
 import 'timeline/cross_shift_breakdown_banner.dart';
@@ -27,7 +29,8 @@ class WorkOrderActivityTimelineWidget extends StatefulWidget {
 
 class _WorkOrderActivityTimelineWidgetState
     extends State<WorkOrderActivityTimelineWidget> {
-  bool _ascending = false; // default newest first for fast operational field access
+  bool _ascending =
+      false; // default newest first for fast operational field access
 
   @override
   Widget build(BuildContext context) {
@@ -40,17 +43,12 @@ class _WorkOrderActivityTimelineWidgetState
     }
 
     return Container(
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.borderColor),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        color: cCardColor(context),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: isDark ? null : CPalette.cardShadow,
+        border: isDark ? Border.all(color: AppColors.slateBorder) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,9 +111,7 @@ class _WorkOrderActivityTimelineWidgetState
                   children: [
                     TimelineLogItemNode(stepName: log.stepName),
                     const SizedBox(width: 12),
-                    Expanded(
-                      child: TimelineLogContentBox(log: log),
-                    ),
+                    Expanded(child: TimelineLogContentBox(log: log)),
                   ],
                 );
               },

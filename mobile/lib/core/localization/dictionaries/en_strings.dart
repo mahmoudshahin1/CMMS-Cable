@@ -1,3 +1,4 @@
+import 'en_redesign_tour_strings.dart';
 import 'en_redesign_home_strings.dart';
 import 'en_redesign_wo_strings.dart';
 import 'en_redesign_assets_strings.dart';
@@ -12,4 +13,5 @@ const Map<String, String> enStrings = {
   ...enRedesignHomeStrings,
   ...enRedesignWoStrings,
   ...enRedesignAssetsStrings,
+  ...enRedesignTourStrings,
 };

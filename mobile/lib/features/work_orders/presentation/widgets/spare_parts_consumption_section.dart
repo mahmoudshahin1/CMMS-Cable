@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
+import 'wo_visuals.dart';
 
 /// Section rendering the spare parts consumed on a work order,
 /// plus the input form for maintenance technicians when repair is active.
@@ -25,116 +29,93 @@ class SparePartsConsumptionSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final showInputForm = !isCompleted &&
+    final showInputForm =
+        !isCompleted &&
         workOrder.status == WorkOrderStatus.inProgress &&
         canAddParts;
+    final textStyle = TextStyle(color: cTitleColor(context), fontSize: 13.5);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return WoSection(
+      title: context.tr('cwo_spare_parts'),
+      margin: EdgeInsets.zero,
+      trailing: CStatusPill(
+        label: '${workOrder.spareParts.length}',
+        color: CPalette.sky,
+      ),
       children: [
-        Text(
-          'SPARE PARTS CONSUMED',
-          style: TextStyle(
-            color: context.isDarkMode
-                ? AppColors.textSecondary
-                : AppColors.lightTextSecondary,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.8,
+        if (workOrder.spareParts.isEmpty && !showInputForm)
+          Text(
+            context.tr('cwo_no_parts'),
+            style: TextStyle(
+              color: cMutedColor(context),
+              fontSize: 12,
+              fontStyle: FontStyle.italic,
+            ),
           ),
-        ),
-        const SizedBox(height: 10),
+        if (workOrder.spareParts.isNotEmpty)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: workOrder.spareParts.map((part) {
+              return WoSoftChip(
+                label: '${part.name} ×${part.quantityUsed}',
+                icon: Icons.settings_suggest_rounded,
+                color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+              );
+            }).toList(),
+          ),
         if (showInputForm) ...[
+          if (workOrder.spareParts.isNotEmpty) const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: partNameController,
-                  style:
-                      TextStyle(color: context.textPrimaryColor, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Part name (e.g. O-Ring)',
-                    hintStyle: TextStyle(color: context.textMutedColor),
-                    filled: true,
-                    fillColor: context.cardBg,
-                    border: const OutlineInputBorder(),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: context.borderColor),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: context.brandPrimary),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
+                  style: textStyle,
+                  decoration: cInputDecoration(
+                    context,
+                    hint: context.tr('cwo_part_name_hint'),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               SizedBox(
-                width: 56,
+                width: 72,
                 child: TextField(
                   controller: partQtyController,
                   keyboardType: TextInputType.number,
-                  style:
-                      TextStyle(color: context.textPrimaryColor, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Qty',
-                    hintStyle: TextStyle(color: context.textMutedColor),
-                    filled: true,
-                    fillColor: context.cardBg,
-                    border: const OutlineInputBorder(),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: context.borderColor),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: context.brandPrimary),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 8,
+                  textAlign: TextAlign.center,
+                  style: textStyle,
+                  decoration: cInputDecoration(
+                    context,
+                    hint: context.tr('cwo_qty_hint'),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Material(
+                shape: const CircleBorder(),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(
+                    gradient: CPalette.buttonGradient,
+                    shape: BoxShape.circle,
+                  ),
+                  child: InkWell(
+                    onTap: onAddSparePart,
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 26,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 4),
-              IconButton(
-                onPressed: onAddSparePart,
-                icon: Icon(
-                  Icons.add_circle,
-                  color: context.brandPrimary,
-                  size: 30,
-                ),
-              ),
             ],
           ),
-          const SizedBox(height: 10),
         ],
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: workOrder.spareParts.map((part) {
-            return Chip(
-              avatar: Icon(
-                Icons.settings_suggest,
-                size: 14,
-                color: context.brandPrimary,
-              ),
-              label: Text(
-                '${part.name} (x${part.quantityUsed})',
-                style: TextStyle(
-                  color: context.textPrimaryColor,
-                  fontSize: 12,
-                ),
-              ),
-              backgroundColor: context.isDarkMode
-                  ? AppColors.slateCard
-                  : AppColors.energyaLightSurface,
-              side: BorderSide(color: context.borderColor),
-            );
-          }).toList(),
-        ),
       ],
     );
   }

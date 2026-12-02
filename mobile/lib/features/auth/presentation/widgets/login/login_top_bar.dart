@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:orning_and_evening_remembrances/core/localization/app_strings.dart';
 
-/// Floating top action bar for language switching and theme toggling.
+/// Language + theme toggles rendered as translucent white pills so they sit on
+/// the gradient login header.
 class LoginTopBar extends StatelessWidget {
   final bool isDark;
   final bool isArabic;
@@ -18,26 +19,22 @@ class LoginTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Positioned(
-      top: 16,
-      left: 16,
-      right: 16,
-      child: SafeArea(
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const SizedBox.shrink(),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildLanguageActionButton(context),
-                const SizedBox(width: 10),
-                _buildThemeActionButton(context),
-              ],
-            ),
-          ],
-        ),
-      ),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildThemeActionButton(context),
+        const SizedBox(width: 8),
+        _buildLanguageActionButton(context),
+      ],
+    );
+  }
+
+  Widget _pill({required Widget child, required VoidCallback onTap}) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.20),
+      borderRadius: BorderRadius.circular(30),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: child),
     );
   }
 
@@ -46,52 +43,16 @@ class LoginTopBar extends StatelessWidget {
     final tooltip = isArabic ? 'Switch to English' : 'التحويل إلى العربية';
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onToggleLanguage,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.white.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.15)
-                    : const Color(0xFFE2E8F0),
-              ),
-              boxShadow: isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.language_rounded,
-                  size: 18,
-                  color: isDark ? Colors.white70 : const Color(0xFF1E293B),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: 'Cairo',
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF1E293B),
-                  ),
-                ),
-              ],
+      child: _pill(
+        onTap: onToggleLanguage,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -103,41 +64,16 @@ class LoginTopBar extends StatelessWidget {
     final tooltip = isDark
         ? context.tr('toggle_theme_to_light')
         : context.tr('toggle_theme_to_dark');
-
     return Tooltip(
       message: tooltip,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onToggleTheme,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.white.withValues(alpha: 0.9),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.15)
-                    : const Color(0xFFE2E8F0),
-              ),
-              boxShadow: isDark
-                  ? null
-                  : [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-            ),
-            child: Icon(
-              isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-              size: 20,
-              color: isDark ? Colors.white70 : const Color(0xFF1E293B),
-            ),
+      child: _pill(
+        onTap: onToggleTheme,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Icon(
+            isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
+            size: 19,
+            color: Colors.white,
           ),
         ),
       ),

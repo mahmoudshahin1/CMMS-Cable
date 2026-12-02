@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/models/user_model.dart';
 import '../../../domain/enums/work_order_status.dart';
 import '../../../domain/models/work_order_model.dart';
@@ -25,41 +28,20 @@ class ActionCardTechRepairSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (workOrder.status == WorkOrderStatus.assigned) {
       return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Action Required: Accept ticket and commence on-site diagnostic & repair.',
-            style: TextStyle(color: context.textPrimaryColor, fontSize: 12.5),
+            context.tr('cwo_hs_start_prompt'),
+            style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
           ),
           const SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: isProcessing ? null : onStartRepair,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: context.isDarkMode
-                  ? AppColors.electricBlue
-                  : context.brandAccent,
-              foregroundColor: Colors.white,
-              minimumSize: const Size(double.infinity, 46),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-            ),
-            icon: isProcessing
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.play_arrow_rounded, size: 20),
-            label: Text(
-              isProcessing
-                  ? 'Starting Repair...'
-                  : 'Step 3: Start Repair (Begin MTTR)',
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-            ),
+          CGradientButton(
+            label: isProcessing
+                ? context.tr('cwo_hs_starting')
+                : context.tr('cwo_hs_start_btn'),
+            icon: Icons.play_arrow_rounded,
+            loading: isProcessing,
+            onPressed: onStartRepair,
           ),
         ],
       );
@@ -68,7 +50,7 @@ class ActionCardTechRepairSection extends StatelessWidget {
     final rejectionNotes = workOrder.latestRejectionNotes;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (rejectionNotes != null && rejectionNotes.trim().isNotEmpty) ...[
           Container(
@@ -76,11 +58,8 @@ class ActionCardTechRepairSection extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.downMaintenanceRed.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppColors.downMaintenanceRed.withValues(alpha: 0.4),
-              ),
+              color: AppColors.downMaintenanceRed.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -95,19 +74,19 @@ class ActionCardTechRepairSection extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Test Run Rejected — Production Feedback',
-                        style: TextStyle(
+                      Text(
+                        context.tr('cwo_hs_rejected_title'),
+                        style: const TextStyle(
                           color: AppColors.downMaintenanceRed,
                           fontSize: 12.5,
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         rejectionNotes,
                         style: TextStyle(
-                          color: context.textPrimaryColor,
+                          color: cTitleColor(context),
                           fontSize: 12,
                           height: 1.3,
                         ),
@@ -120,34 +99,18 @@ class ActionCardTechRepairSection extends StatelessWidget {
           ),
         ],
         Text(
-          'Action Required: Record replaced spare parts and root cause, then complete field repair.',
-          style: TextStyle(color: context.textPrimaryColor, fontSize: 12.5),
+          context.tr('cwo_hs_complete_prompt'),
+          style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
         ),
         const SizedBox(height: 12),
-        ElevatedButton.icon(
-          onPressed: isProcessing ? null : onCompleteRepair,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.runningEmerald,
-            foregroundColor: Colors.white,
-            minimumSize: const Size(double.infinity, 46),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          icon: isProcessing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
-              : const Icon(Icons.check_circle_outline_rounded, size: 18),
-          label: Text(
-            isProcessing ? 'Completing...' : 'Complete Field Repair',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-          ),
+        CGradientButton(
+          label: isProcessing
+              ? context.tr('cwo_hs_completing')
+              : context.tr('cwo_hs_complete_btn'),
+          icon: Icons.check_circle_outline_rounded,
+          loading: isProcessing,
+          solidColor: CPalette.done,
+          onPressed: onCompleteRepair,
         ),
       ],
     );

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/c_palette.dart';
 
-/// Industrial viewfinder reticle with 4 corner brackets and animated laser sweep.
+/// Concept C viewfinder: four rounded sky-blue corner brackets and a glowing
+/// scan line sweeping between them. Fills its parent (the camera card).
 class ScannerReticleOverlay extends StatelessWidget {
   final AnimationController laserController;
 
@@ -12,79 +13,39 @@ class ScannerReticleOverlay extends StatelessWidget {
     required this.laserController,
   });
 
-  Widget _buildCorner({required bool isTop, required bool isLeft}) {
-    const double size = 26.0;
-    const double thickness = 3.5;
-    const color = AppColors.cyberCyan;
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        border: Border(
-          top: isTop
-              ? const BorderSide(color: color, width: thickness)
-              : BorderSide.none,
-          bottom: !isTop
-              ? const BorderSide(color: color, width: thickness)
-              : BorderSide.none,
-          left: isLeft
-              ? const BorderSide(color: color, width: thickness)
-              : BorderSide.none,
-          right: !isLeft
-              ? const BorderSide(color: color, width: thickness)
-              : BorderSide.none,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: Center(
-        child: SizedBox(
-          width: 260,
-          height: 260,
-          child: Stack(
-            children: [
-              Positioned(
-                top: 0,
-                left: 0,
-                child: _buildCorner(isTop: true, isLeft: true),
-              ),
-              Positioned(
-                top: 0,
-                right: 0,
-                child: _buildCorner(isTop: true, isLeft: false),
-              ),
-              Positioned(
-                bottom: 0,
-                left: 0,
-                child: _buildCorner(isTop: false, isLeft: true),
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: _buildCorner(isTop: false, isLeft: false),
-              ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final w = constraints.maxWidth;
+          final h = constraints.maxHeight;
+          final frame = Rect.fromLTRB(w * 0.145, h * 0.09, w * 0.855, h * 0.91);
+          const laserInset = 26.0;
 
-              // Animated Laser Sweep Line
+          return Stack(
+            children: [
+              Positioned.fromRect(
+                rect: frame,
+                child: CustomPaint(painter: _BracketPainter()),
+              ),
               AnimatedBuilder(
                 animation: laserController,
-                builder: (context, child) {
+                builder: (context, _) {
+                  final travel = frame.height - 44;
                   return Positioned(
-                    top: 10 + (240 * laserController.value),
-                    left: 10,
-                    right: 10,
+                    top: frame.top + 22 + travel * laserController.value,
+                    left: frame.left + laserInset,
+                    width: frame.width - laserInset * 2,
                     child: Container(
-                      height: 2,
+                      height: 3,
                       decoration: BoxDecoration(
-                        color: AppColors.cyberCyan,
+                        color: CPalette.sky,
+                        borderRadius: BorderRadius.circular(2),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.cyberCyan.withValues(alpha: 0.8),
-                            blurRadius: 8,
+                            color: CPalette.sky.withValues(alpha: 0.75),
+                            blurRadius: 12,
                             spreadRadius: 2,
                           ),
                         ],
@@ -93,12 +54,10 @@ class ScannerReticleOverlay extends StatelessWidget {
                   );
                 },
               ),
-
-              // Subtitle instruction
               Positioned(
-                bottom: -32,
                 left: 0,
                 right: 0,
+                bottom: h * 0.025,
                 child: Center(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
@@ -106,7 +65,7 @@ class ScannerReticleOverlay extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.7),
+                      color: Colors.black.withValues(alpha: 0.45),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -117,9 +76,42 @@ class ScannerReticleOverlay extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ),
+          );
+        },
       ),
     );
   }
+}
+
+class _BracketPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = CPalette.sky
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+
+    final arm = (size.shortestSide * 0.16).clamp(22.0, 44.0);
+    const r = 14.0;
+    final w = size.width;
+    final h = size.height;
+
+    Path corner(double x, double y, double dx, double dy) {
+      // (x, y) is the outer corner; dx/dy point inwards (+1 / -1).
+      return Path()
+        ..moveTo(x, y + dy * arm)
+        ..lineTo(x, y + dy * r)
+        ..quadraticBezierTo(x, y, x + dx * r, y)
+        ..lineTo(x + dx * arm, y);
+    }
+
+    canvas.drawPath(corner(0, 0, 1, 1), paint);
+    canvas.drawPath(corner(w, 0, -1, 1), paint);
+    canvas.drawPath(corner(0, h, 1, -1), paint);
+    canvas.drawPath(corner(w, h, -1, -1), paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _BracketPainter oldDelegate) => false;
 }

@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/oee_calculator.dart';
-import '../oee_factor_card.dart';
+import '../analytics_progress_bar.dart';
 
-/// Section rendering the three foundational pillars of OEE: Availability, Performance, and Quality.
+/// White card with the three OEE pillars as horizontal progress bars:
+/// availability (green), performance (sky) and quality (blue).
 class AnalyticsOeePillarsSection extends StatelessWidget {
   final PlantAnalyticsData data;
 
@@ -14,59 +17,104 @@ class AnalyticsOeePillarsSection extends StatelessWidget {
     required this.data,
   });
 
+  Widget _row(
+    BuildContext context, {
+    required String label,
+    required double percentage,
+    required Color color,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    color: cTitleColor(context),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                '${percentage.toStringAsFixed(0)}%',
+                style: TextStyle(
+                  color: cTitleColor(context),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 7),
+          AnalyticsProgressBar(fraction: percentage / 100, color: color),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.tr('oee_pillars_title'),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: context.textPrimaryColor,
-            fontSize: 14,
-            fontWeight: FontWeight.bold,
+    final designBased = data.performanceBasis != PerformanceBasis.actual;
+    final noteColor = designBased ? CPalette.assigned : CPalette.done;
+
+    return CCard(
+      radius: 24,
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _row(
+            context,
+            label: context.tr('availability_title'),
+            percentage: data.availability,
+            color: CPalette.done,
           ),
-        ),
-        const SizedBox(height: 10),
-        OeeFactorCard(
-          title: context.tr('availability_title'),
-          subtitle: context.isArabic
-              ? context.tr('availability_ar_sub')
-              : context.tr('availability_sub'),
-          percentage: data.availability,
-          formula: 'Operating Time / Planned Production Time',
-          icon: Icons.access_time_filled_rounded,
-          accentColor: context.isDarkMode
-              ? AppColors.electricBlue
-              : context.brandPrimary,
-        ),
-        const SizedBox(height: 10),
-        OeeFactorCard(
-          title: context.tr('performance_title'),
-          subtitle: context.isArabic
-              ? context.tr('performance_ar_sub')
-              : context.tr('performance_sub'),
-          percentage: data.performance,
-          formula: 'Actual Line Speed / Design Speed',
-          icon: Icons.speed_rounded,
-          accentColor: context.isDarkMode
-              ? AppColors.cyberCyan
-              : context.brandAccent,
-        ),
-        const SizedBox(height: 10),
-        OeeFactorCard(
-          title: context.tr('quality_title'),
-          subtitle: context.isArabic
-              ? context.tr('quality_ar_sub')
-              : context.tr('quality_sub'),
-          percentage: data.quality,
-          formula: '(Total Production - Scrap) / Total Production',
-          icon: Icons.verified_rounded,
-          accentColor: AppColors.runningEmerald,
-        ),
-      ],
+          _row(
+            context,
+            label: context.tr('performance_title'),
+            percentage: data.performance,
+            color: CPalette.sky,
+          ),
+          _row(
+            context,
+            label: context.tr('quality_title'),
+            percentage: data.quality,
+            color: context.isDarkMode ? CPalette.medium : CPalette.blue,
+          ),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              children: [
+                Icon(
+                  designBased
+                      ? Icons.info_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  size: 15,
+                  color: noteColor,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    designBased
+                        ? context.tr('an_performance_note_design')
+                        : context.tr('an_performance_note_actual'),
+                    style: TextStyle(
+                      color: cMutedColor(context),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

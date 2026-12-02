@@ -1,114 +1,91 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/widgets/c_brand_header.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/models/user_model.dart';
 
-/// Top header banner showing technician name, speciality, and tasks status badge.
+/// Concept C greeting header for the technician inbox: time-of-day greeting,
+/// speciality line, optional trailing action and glass stat tiles.
 class TechnicianGreetingCard extends StatelessWidget {
   final UserModel currentUser;
   final int newAssignmentsCount;
+  final int inProgressCount;
+  final int completedCount;
+  final List<Widget> actions;
 
   const TechnicianGreetingCard({
     super.key,
     required this.currentUser,
     required this.newAssignmentsCount,
+    this.inProgressCount = 0,
+    this.completedCount = 0,
+    this.actions = const [],
   });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: (context.isDarkMode
-                  ? AppColors.cyberCyan
-                  : context.brandPrimary)
-              .withValues(alpha: 0.5),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: (context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary)
-                .withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
+    final top = MediaQuery.of(context).padding.top;
+    final firstName = currentUser.name.trim().split(RegExp(r'\s+')).first;
+    final morning = DateTime.now().hour < 12;
+    final greeting = context.trArgs(
+      morning ? 'cwo_good_morning' : 'cwo_good_evening',
+      {'name': firstName},
+    );
+    final speciality = context.trArgs('maint_dept_speciality', {
+      'spec': currentUser.speciality ?? context.tr('maint_tech_default'),
+    });
+
+    return CBrandHeader(
+      padding: EdgeInsetsDirectional.fromSTEB(18, 14 + top, 18, 46),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: (context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary)
-                .withValues(alpha: 0.15),
-            child: Icon(
-              Icons.handyman_rounded,
-              color: context.isDarkMode
-                  ? AppColors.cyberCyan
-                  : context.brandPrimary,
-              size: 26,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  currentUser.name,
-                  style: TextStyle(
-                    color: context.textPrimaryColor,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  greeting,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  context.trArgs('maint_dept_speciality', {
-                    'spec': currentUser.speciality ??
-                        context.tr('maint_tech_default'),
-                  }),
-                  style: TextStyle(
-                    color: context.textSecondaryColor,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
+              ),
+              for (final a in actions) ...[const SizedBox(width: 8), a],
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${context.tr('cwo_greeting_sub')} · $speciality',
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.85),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: newAssignmentsCount > 0
-                  ? AppColors.downMaintenanceRed.withValues(alpha: 0.2)
-                  : AppColors.runningEmerald.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: newAssignmentsCount > 0
-                    ? AppColors.downMaintenanceRed
-                    : AppColors.runningEmerald,
+          const SizedBox(height: 16),
+          CGlassStatRow(
+            stats: [
+              (
+                value: '$newAssignmentsCount',
+                label: context.tr('cwo_stat_new_tasks'),
               ),
-            ),
-            child: Text(
-              newAssignmentsCount > 0
-                  ? context.trArgs('new_tasks_badge', {
-                      'count': '$newAssignmentsCount',
-                    })
-                  : context.tr('ready_for_work'),
-              style: TextStyle(
-                color: newAssignmentsCount > 0
-                    ? AppColors.downMaintenanceRed
-                    : AppColors.runningEmerald,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
+              (
+                value: '$inProgressCount',
+                label: context.tr('cwo_stat_in_progress'),
               ),
-            ),
+              (
+                value: '$completedCount',
+                label: context.tr('cwo_stat_completed'),
+              ),
+            ],
           ),
         ],
       ),

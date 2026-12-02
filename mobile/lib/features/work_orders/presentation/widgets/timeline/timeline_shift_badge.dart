@@ -8,10 +8,7 @@ import '../../../../../core/theme/app_colors.dart';
 class TimelineShiftBadge extends StatelessWidget {
   final EventChronology chronology;
 
-  const TimelineShiftBadge({
-    super.key,
-    required this.chronology,
-  });
+  const TimelineShiftBadge({super.key, required this.chronology});
 
   @override
   Widget build(BuildContext context) {
@@ -26,9 +23,7 @@ class TimelineShiftBadge extends StatelessWidget {
             ? Colors.black.withValues(alpha: 0.25)
             : AppColors.slateBorder.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: shiftColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: shiftColor.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -39,14 +34,11 @@ class TimelineShiftBadge extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: shiftColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: shiftColor.withValues(alpha: 0.4),
-                  ),
+                  border: Border.all(color: shiftColor.withValues(alpha: 0.4)),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -76,15 +68,14 @@ class TimelineShiftBadge extends StatelessWidget {
                 context.trArgs('production_date_label', {
                   'date': chronology.productionDateFormatted,
                 }),
-                style: TextStyle(
-                  color: context.textMutedColor,
-                  fontSize: 10,
-                ),
+                style: TextStyle(color: context.textMutedColor, fontSize: 10),
               ),
               if (chronology.isOfflineGenerated)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.idleAmber.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(4),

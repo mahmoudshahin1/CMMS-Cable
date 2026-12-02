@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:orning_and_evening_remembrances/core/theme/app_colors.dart';
 import 'package:orning_and_evening_remembrances/core/localization/app_strings.dart';
+import 'package:orning_and_evening_remembrances/core/widgets/c_kit.dart';
 
-/// Interactive quick-access accounts panel for one-tap role selection.
+/// Interactive quick-access accounts panel for one-tap role selection
+/// (demo / debug builds only).
 class LoginQuickAccessPanel extends StatelessWidget {
   final bool isDark;
   final void Function(String email, String roleKey) onSelectAccount;
@@ -15,36 +17,18 @@ class LoginQuickAccessPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.04) : Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: isDark
-              ? AppColors.slateBorder.withValues(alpha: 0.3)
-              : const Color(0xFFE2E8F0),
-        ),
-        boxShadow: isDark
-            ? null
-            : [
-                BoxShadow(
-                  color: const Color(0xFF0C4595).withValues(alpha: 0.04),
-                  blurRadius: 16,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-      ),
+    return CCard(
+      radius: 20,
+      padding: const EdgeInsets.all(18),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
               Icon(
                 Icons.touch_app_rounded,
                 size: 16,
-                color: isDark
-                    ? AppColors.cyberCyan.withValues(alpha: 0.8)
-                    : const Color(0xFF0284C7),
+                color: isDark ? AppColors.cyberCyan : const Color(0xFF0284C7),
               ),
               const SizedBox(width: 6),
               Flexible(
@@ -53,11 +37,8 @@ class LoginQuickAccessPanel extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12,
-                    fontFamily: 'Cairo',
-                    fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? AppColors.textSecondary
-                        : const Color(0xFF475569),
+                    fontWeight: FontWeight.w800,
+                    color: cMutedColor(context),
                   ),
                 ),
               ),
@@ -76,7 +57,7 @@ class LoginQuickAccessPanel extends StatelessWidget {
               ('role_production_supervisor', 'prod.sup@cable.com'),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           // Technicians row
           _buildRoleGroup(
             context,
@@ -88,7 +69,7 @@ class LoginQuickAccessPanel extends StatelessWidget {
               ('role_mechanical_technician', 'tech.mech@cable.com'),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           // Operators row
           _buildRoleGroup(
             context,
@@ -133,19 +114,18 @@ class LoginQuickAccessPanel extends StatelessWidget {
                 groupTitle,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
-                  fontFamily: 'Cairo',
+                  fontSize: 11.5,
                   color: titleColor,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 8),
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 8,
+          runSpacing: 8,
           children: accounts
               .map((a) => _buildQuickChip(context, a.$1, a.$2, color))
               .toList(),
@@ -165,30 +145,21 @@ class LoginQuickAccessPanel extends StatelessWidget {
         ? Colors.white.withValues(alpha: 0.95)
         : HSLColor.fromColor(accentColor).withLightness(0.3).toColor();
 
-    final chipBgColor = isDark
-        ? accentColor.withValues(alpha: 0.12)
-        : accentColor.withValues(alpha: 0.08);
-
-    final chipBorderColor = isDark
-        ? accentColor.withValues(alpha: 0.35)
-        : accentColor.withValues(alpha: 0.3);
-
-    return GestureDetector(
-      onTap: () => onSelectAccount(email, labelKey),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: chipBgColor,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: chipBorderColor),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 11.5,
-            fontFamily: 'Cairo',
-            color: chipTextColor,
-            fontWeight: FontWeight.w600,
+    return Material(
+      color: cFieldColor(context),
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => onSelectAccount(email, labelKey),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              color: chipTextColor,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ),

@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import '../../../domain/models/user_model.dart';
 import '../../../domain/enums/user_role.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../assets/domain/enums/department_type.dart';
+import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/widgets/c_kit.dart';
+import '../home/home_kit.dart';
 
+/// One selectable role row in the persona switcher: tinted icon tile, role
+/// title (bold) and "name - department" line on a soft filled card.
 class PersonaUserCard extends StatelessWidget {
   final UserModel user;
   final bool isSelected;
@@ -18,82 +23,66 @@ class PersonaUserCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = user.role;
+    final roleColor = role.roleColor;
+    final dept = user.department?.localizedName(context.isArabic) ??
+        user.speciality;
+    final subtitle = dept == null ? user.name : '${user.name} - $dept';
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
         color: isSelected
-            ? role.roleColor.withValues(alpha: 0.12)
-            : (context.isDarkMode
-                ? AppColors.slateCard
-                : AppColors.energyaLightSurface),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isSelected ? role.roleColor : context.borderColor,
-          width: isSelected ? 1.5 : 1,
-        ),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 4,
-        ),
-        leading: CircleAvatar(
-          radius: 20,
-          backgroundColor: role.roleColor.withValues(alpha: 0.2),
-          child: Icon(role.icon, color: role.roleColor, size: 20),
-        ),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                user.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isSelected
-                      ? (context.isDarkMode ? Colors.white : role.roleColor)
-                      : context.textPrimaryColor,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                ),
-              ),
+            ? roleColor.withValues(alpha: 0.12)
+            : cFieldColor(context),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: isSelected
+                  ? Border.all(color: roleColor, width: 1.4)
+                  : null,
             ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: role.roleColor.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                role.badgeTitle,
-                style: TextStyle(
-                  color: role.roleColor,
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w900,
+            child: Row(
+              children: [
+                CIconTile(icon: Icons.person_outline_rounded, color: roleColor),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        homeRoleLabel(context, user),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: cTitleColor(context),
+                          fontWeight: FontWeight.w900,
+                          fontSize: 15,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: cMutedColor(context),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ),
-          ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            '${user.email} • ${user.department != null ? user.department!.name.toUpperCase() : (user.speciality ?? 'Plant-wide')}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: context.textMutedColor,
-              fontSize: 11.5,
+                if (isSelected)
+                  Icon(Icons.check_circle_rounded, color: roleColor, size: 22),
+              ],
             ),
           ),
         ),
-        trailing: isSelected
-            ? Icon(Icons.check_circle_rounded, color: role.roleColor, size: 22)
-            : Icon(Icons.circle_outlined,
-                color: context.textMutedColor, size: 20),
-        onTap: onTap,
       ),
     );
   }

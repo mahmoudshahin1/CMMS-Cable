@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
@@ -15,6 +16,7 @@ import 'handshake/action_card_tech_repair_section.dart';
 import 'handshake/action_card_waiting_notice_section.dart';
 import 'handshake/handshake_action_controller.dart';
 import 'handshake/handshake_status_helper.dart';
+import 'wo_visuals.dart';
 
 /// Card orchestrating the 5-Step Maintenance Handshake interactive controls.
 class InteractiveWorkOrderActionCard extends StatefulWidget {
@@ -62,76 +64,30 @@ class _InteractiveWorkOrderActionCardState
         final status = widget.workOrder.status;
         final statusColor = getHandshakeStatusColor(status);
 
-        return Container(
-          width: double.infinity,
+        return CCard(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: context.cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: context.borderColor),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: context.isDarkMode ? 0.2 : 0.05,
-                ),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.handshake_rounded,
-                    color: context.isDarkMode
-                        ? AppColors.cyberCyan
-                        : context.brandPrimary,
-                    size: 18,
+                  CIconTile(
+                    icon: Icons.handshake_rounded,
+                    color: statusColor,
+                    size: 34,
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      '5-STEP MAINTENANCE HANDSHAKE',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: context.isDarkMode
-                            ? AppColors.cyberCyan
-                            : context.brandPrimary,
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 0.8,
-                      ),
-                    ),
+                    child: CSectionTitle(context.tr('cwo_handshake_title')),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: statusColor.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: statusColor.withValues(alpha: 0.6),
-                      ),
-                    ),
-                    child: Text(
-                      status.shortName,
-                      style: TextStyle(
-                        color: statusColor,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
+                  CStatusPill(
+                    label: woStatusLabel(context, status),
+                    color: statusColor,
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               _buildActionContent(context, status, user),
             ],
           ),

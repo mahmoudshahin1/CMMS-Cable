@@ -5,7 +5,10 @@ import '../../../../core/di/service_locator.dart';
 import '../../../../core/sync/outbox/outbox_command.dart';
 import '../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../core/sync/outbox/outbox_sync_engine.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
@@ -17,11 +20,7 @@ class GlobalOpenFormsStrip extends StatefulWidget {
   final OutboxLocalDataSource? outboxLocal;
   final OutboxSyncEngine? syncEngine;
 
-  const GlobalOpenFormsStrip({
-    super.key,
-    this.outboxLocal,
-    this.syncEngine,
-  });
+  const GlobalOpenFormsStrip({super.key, this.outboxLocal, this.syncEngine});
 
   @override
   State<GlobalOpenFormsStrip> createState() => _GlobalOpenFormsStripState();
@@ -74,13 +73,17 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
         final commands = await outbox.getCommandsForAggregate(wo.id);
         if (commands.isEmpty) {
           nextMap[wo.id] = FormSyncStatus.syncedGreen;
-        } else if (commands.any((c) =>
-            c.status == OutboxCommandStatus.deadLetter ||
-            c.status == OutboxCommandStatus.failed ||
-            c.status == OutboxCommandStatus.failedConflict ||
-            c.status == OutboxCommandStatus.failedRejected)) {
+        } else if (commands.any(
+          (c) =>
+              c.status == OutboxCommandStatus.deadLetter ||
+              c.status == OutboxCommandStatus.failed ||
+              c.status == OutboxCommandStatus.failedConflict ||
+              c.status == OutboxCommandStatus.failedRejected,
+        )) {
           nextMap[wo.id] = FormSyncStatus.errorRed;
-        } else if (commands.any((c) => c.status == OutboxCommandStatus.inFlight)) {
+        } else if (commands.any(
+          (c) => c.status == OutboxCommandStatus.inFlight,
+        )) {
           nextMap[wo.id] = FormSyncStatus.inFlightBlue;
         } else {
           nextMap[wo.id] = FormSyncStatus.dirtyAmber;
@@ -108,88 +111,80 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
       builder: (context, state) {
         if (state is! WorkOrderLoaded) return const SizedBox.shrink();
 
-        final activeOrders =
-            state.allWorkOrders.where(_isActiveStatus).toList();
+        final activeOrders = state.allWorkOrders
+            .where(_isActiveStatus)
+            .toList();
         if (activeOrders.isEmpty) return const SizedBox.shrink();
 
-        return Container(
-          width: double.infinity,
+        final headerColor = context.isDarkMode
+            ? AppColors.textSecondary
+            : CPalette.textMuted;
+        return CCard(
           margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(
-            color: context.cardBg,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: context.borderColor),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: context.isDarkMode ? 0.2 : 0.04,
-                ),
-                blurRadius: 4,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
+          radius: 18,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.assignment_outlined,
-                    size: 15,
-                    color: context.brandPrimary,
+                    size: 16,
+                    color: CPalette.sky,
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    'OPEN FORMS',
+                    context.tr('cwo_open_forms'),
                     style: TextStyle(
-                      color: context.isDarkMode
-                          ? AppColors.textSecondary
-                          : AppColors.lightTextSecondary,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.7,
+                      color: headerColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 8),
                   Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 1,
+                    ),
                     decoration: BoxDecoration(
-                      color: context.brandPrimary.withValues(alpha: 0.15),
+                      color: CPalette.sky.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
                       '${activeOrders.length}',
                       style: TextStyle(
-                        color: context.brandPrimary,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
+                        color: context.isDarkMode
+                            ? CPalette.sky
+                            : CPalette.blue,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ),
                   const Spacer(),
                   InkWell(
                     onTap: () => setState(() => _isExpanded = !_isExpanded),
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: BorderRadius.circular(12),
                     child: Padding(
                       padding: const EdgeInsets.all(2.0),
                       child: Icon(
                         _isExpanded
                             ? Icons.keyboard_arrow_up
                             : Icons.keyboard_arrow_down,
-                        size: 18,
-                        color: context.textMutedColor,
+                        size: 20,
+                        color: headerColor,
                       ),
                     ),
                   ),
                 ],
               ),
               if (_isExpanded) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 SizedBox(
-                  height: 32,
+                  height: 34,
                   child: ListView.builder(
                     scrollDirection: Axis.horizontal,
                     itemCount: activeOrders.length,
@@ -209,4 +204,3 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
     );
   }
 }
-

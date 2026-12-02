@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/work_order_model.dart';
 import '../screens/work_order_detail_screen.dart';
 
@@ -58,12 +60,11 @@ class OpenFormChip extends StatelessWidget {
         },
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          margin: const EdgeInsets.only(right: 8),
+          margin: const EdgeInsetsDirectional.only(end: 8),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           decoration: BoxDecoration(
-            color: context.cardBg,
+            color: cFieldColor(context),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: context.borderColor),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -87,9 +88,9 @@ class OpenFormChip extends StatelessWidget {
               Text(
                 '#${workOrder.machineId}',
                 style: TextStyle(
-                  color: context.brandPrimary,
+                  color: context.isDarkMode ? CPalette.sky : CPalette.blue,
                   fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
               const SizedBox(width: 4),
@@ -100,8 +101,9 @@ class OpenFormChip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.textPrimaryColor,
+                    color: cTitleColor(context),
                     fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),

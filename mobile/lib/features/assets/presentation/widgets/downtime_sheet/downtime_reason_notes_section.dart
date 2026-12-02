@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/widgets/c_kit.dart';
+import 'downtime_choice_pill.dart';
 
-/// Quick reason presets chips and specific notes input field for downtime sheet.
+/// Quick reason chips and the soft description field for the downtime sheet.
 class DowntimeReasonNotesSection extends StatelessWidget {
   final TextEditingController reasonController;
   final List<String> quickReasons;
@@ -21,55 +23,40 @@ class DowntimeReasonNotesSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '2. QUICK REASON CHIPS / NOTES',
+          context.tr('ds_quick_reasons'),
           style: TextStyle(
-            color: context.textMutedColor,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.8,
+            color: cTitleColor(context),
+            fontSize: 14,
+            fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: quickReasons.map((reason) {
-            return ActionChip(
-              label: Text(reason),
-              backgroundColor: context.isDarkMode
-                  ? AppColors.slateCard
-                  : AppColors.energyaLightSurface,
-              side: BorderSide(color: context.borderColor),
-              labelStyle: TextStyle(
-                color: context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary,
-                fontSize: 11,
-              ),
-              onPressed: () => onQuickReasonSelected(reason),
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: reasonController,
+          builder: (context, value, _) {
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: quickReasons.map((reason) {
+                return DowntimeChoicePill(
+                  label: reason,
+                  selected: value.text == reason,
+                  onTap: () => onQuickReasonSelected(reason),
+                );
+              }).toList(),
             );
-          }).toList(),
+          },
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         TextField(
           controller: reasonController,
-          decoration: InputDecoration(
-            hintText: 'Enter specific downtime cause / notes...',
-            hintStyle: TextStyle(color: context.textMutedColor, fontSize: 13),
-            filled: true,
-            fillColor: context.isDarkMode
-                ? AppColors.slateCard
-                : AppColors.energyaLightSurface,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: context.borderColor),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
+          minLines: 2,
+          maxLines: 3,
+          style: TextStyle(color: cTitleColor(context), fontSize: 14),
+          decoration: cInputDecoration(
+            context,
+            hint: context.tr('ds_desc_hint'),
           ),
-          style: TextStyle(color: context.textPrimaryColor, fontSize: 14),
         ),
       ],
     );

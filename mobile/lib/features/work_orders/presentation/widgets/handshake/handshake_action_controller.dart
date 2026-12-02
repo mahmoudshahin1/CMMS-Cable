@@ -40,8 +40,9 @@ class HandshakeActionController {
           'Repair started! Machine set to UNDER REPAIR and MTTR timer activated.',
         ),
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            isDark ? AppColors.slateCard : AppColors.energyaDeepNavy,
+        backgroundColor: isDark
+            ? AppColors.slateCard
+            : AppColors.energyaDeepNavy,
       ),
     );
   }
@@ -72,8 +73,9 @@ class HandshakeActionController {
           'Repair completed! Waiting for Operator field test run.',
         ),
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            isDark ? AppColors.slateCard : AppColors.energyaDeepNavy,
+        backgroundColor: isDark
+            ? AppColors.slateCard
+            : AppColors.energyaDeepNavy,
       ),
     );
   }
@@ -126,8 +128,9 @@ class HandshakeActionController {
                 : 'Test run confirmed! Machine remains under maintenance due to concurrent active ticket.',
           ),
           behavior: SnackBarBehavior.floating,
-          backgroundColor:
-              isDark ? AppColors.slateCard : AppColors.energyaDeepNavy,
+          backgroundColor: isDark
+              ? AppColors.slateCard
+              : AppColors.energyaDeepNavy,
         ),
       );
     } else {
@@ -143,8 +146,9 @@ class HandshakeActionController {
                 : 'Test run failed. Ticket returned to technician as not fixed.',
           ),
           behavior: SnackBarBehavior.floating,
-          backgroundColor:
-              isDark ? AppColors.slateCard : AppColors.energyaDeepNavy,
+          backgroundColor: isDark
+              ? AppColors.slateCard
+              : AppColors.energyaDeepNavy,
         ),
       );
     }
@@ -163,8 +167,9 @@ class HandshakeActionController {
           'Work order approved and closed successfully. Archive updated.',
         ),
         behavior: SnackBarBehavior.floating,
-        backgroundColor:
-            isDark ? AppColors.slateCard : AppColors.energyaDeepNavy,
+        backgroundColor: isDark
+            ? AppColors.slateCard
+            : AppColors.energyaDeepNavy,
       ),
     );
   }

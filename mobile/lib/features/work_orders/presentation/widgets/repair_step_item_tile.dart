@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/repair_step_model.dart';
 
 /// Renders a single row representing a recorded repair step.
@@ -19,25 +22,26 @@ class RepairStepItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = context.isDarkMode ? CPalette.sky : CPalette.blue;
+    final qty = step.quantity != null ? ' (×${step.quantity})' : '';
     return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: context.borderColor),
+        color: cFieldColor(context),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
           CircleAvatar(
-            radius: 11,
-            backgroundColor: context.brandPrimary.withValues(alpha: 0.15),
+            radius: 12,
+            backgroundColor: CPalette.sky.withValues(alpha: 0.2),
             child: Text(
               '${index + 1}',
               style: TextStyle(
-                color: context.brandPrimary,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
+                color: accent,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
@@ -49,16 +53,16 @@ class RepairStepItemTile extends StatelessWidget {
                 Text(
                   step.description,
                   style: TextStyle(
-                    color: context.textPrimaryColor,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w500,
+                    color: cTitleColor(context),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
                 if (step.partName != null) ...[
                   const SizedBox(height: 2),
                   Text(
-                    'Part: ${step.partName}${step.quantity != null ? ' (x${step.quantity})' : ''}',
-                    style: TextStyle(color: context.brandPrimary, fontSize: 11),
+                    '${context.tr('cwo_part_prefix')} ${step.partName}$qty',
+                    style: TextStyle(color: accent, fontSize: 11.5),
                   ),
                 ],
               ],
@@ -66,7 +70,7 @@ class RepairStepItemTile extends StatelessWidget {
           ),
           if (isEditable && onRemove != null)
             IconButton(
-              icon: const Icon(Icons.close_rounded, size: 16),
+              icon: const Icon(Icons.close_rounded, size: 18),
               color: AppColors.downMaintenanceRed,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
@@ -77,4 +81,3 @@ class RepairStepItemTile extends StatelessWidget {
     );
   }
 }
-
