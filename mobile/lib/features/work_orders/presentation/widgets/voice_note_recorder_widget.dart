@@ -12,6 +12,9 @@ import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import 'voice_note_player_view.dart';
 
+/// Maximum length of a single voice note; recording auto-stops here.
+const Duration maxVoiceNoteDuration = Duration(minutes: 3);
+
 /// Records voice notes to an app-private file so they survive offline submission.
 class VoiceNoteRecorderWidget extends StatefulWidget {
   final String label;
@@ -110,8 +113,12 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       });
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) {
-          setState(() => _recordDuration += const Duration(seconds: 1));
+        if (!mounted) return;
+        setState(() => _recordDuration += const Duration(seconds: 1));
+        // Cap length: 3 min of AAC @64 kbps is ~1.4 MB, far below the 10 MB
+        // bucket limit, so an over-long note never fails at upload time.
+        if (_isRecording && _recordDuration >= maxVoiceNoteDuration) {
+          _stopRecording();
         }
       });
     } catch (error) {

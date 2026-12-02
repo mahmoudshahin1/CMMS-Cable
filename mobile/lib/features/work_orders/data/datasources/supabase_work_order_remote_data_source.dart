@@ -120,35 +120,75 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
     return {'result': response};
   }
 
+  /// Uploads the queued voice note and links it to the (already created) work
+  /// order. The work order itself is committed before this runs, so a voice
+  /// note problem that can never succeed (file gone, rejected by size / type /
+  /// permission) must NOT fail the whole create command: that would either
+  /// retry forever and block the outbox queue, or mark a work order that
+  /// exists on the server as rejected. Such cases are skipped and logged; the
+  /// local file is kept (the reconciler only deletes it once the server
+  /// confirms the link). Transport errors still propagate so the command is
+  /// retried; every step is idempotent (upsert + attach command id).
   Future<void> _uploadAndAttachVoiceNote(OutboxCommand command) async {
+    try {
+      await _uploadAndAttachVoiceNoteOrThrow(command);
+    } on VoiceNoteSkipped catch (skip) {
+      debugPrint(
+        '⚠️ Voice note skipped for WO ${command.aggregateId}: ${skip.reason}',
+      );
+    }
+  }
+
+  Future<void> _uploadAndAttachVoiceNoteOrThrow(OutboxCommand command) async {
     final localPath = command.payload['voice_note_local_path'] as String;
     final file = File(localPath);
     if (!await file.exists()) {
-      throw FileSystemException('Queued voice note file is missing', localPath);
+      throw VoiceNoteSkipped('local file is missing ($localPath)');
     }
     final fileName = Uri.file(localPath).pathSegments.last;
     final storagePath = '${command.aggregateId}/voice-notes/$fileName';
     final attachmentService = AttachmentService(client: _client);
-    final uploadedPath = await attachmentService.uploadVoiceNote(
-      workOrderId: command.aggregateId,
-      bytes: await file.readAsBytes(),
-      fileName: fileName,
-      storagePath: storagePath,
-      upsert: true,
-    );
+    final String uploadedPath;
+    try {
+      uploadedPath = await attachmentService.uploadVoiceNote(
+        workOrderId: command.aggregateId,
+        bytes: await file.readAsBytes(),
+        fileName: fileName,
+        storagePath: storagePath,
+        upsert: true,
+      );
+    } on AttachmentValidationException catch (e) {
+      throw VoiceNoteSkipped('rejected by client validation: ${e.message}');
+    } on StorageException catch (e) {
+      if (isPermanentStorageRejection(e.statusCode)) {
+        throw VoiceNoteSkipped(
+          'rejected by storage (${e.statusCode}): ${e.message}',
+        );
+      }
+      rethrow;
+    }
     final attachCommandId = command.payload['voice_note_command_id'] as String?;
     if (attachCommandId == null || attachCommandId.isEmpty) {
-      throw StateError('Queued voice note is missing its idempotency key.');
+      throw VoiceNoteSkipped('missing idempotency key');
     }
-    await _client.rpc(
-      'rpc_attach_work_order_voice_note',
-      params: {
-        'p_command_id': attachCommandId,
-        'p_wo_id': command.aggregateId,
-        'p_voice_note_url': uploadedPath,
-        'p_occurred_at': command.occurredAt.toUtc().toIso8601String(),
-      },
-    );
+    try {
+      await _client.rpc(
+        'rpc_attach_work_order_voice_note',
+        params: {
+          'p_command_id': attachCommandId,
+          'p_wo_id': command.aggregateId,
+          'p_voice_note_url': uploadedPath,
+          'p_occurred_at': command.occurredAt.toUtc().toIso8601String(),
+        },
+      );
+    } on PostgrestException catch (e) {
+      final code = e.code ?? '';
+      // 5xx / unknown -> retry; any application rejection is permanent.
+      if (code.isNotEmpty && !code.startsWith('5') && !code.startsWith('08')) {
+        throw VoiceNoteSkipped('link rejected ($code): ${e.message}');
+      }
+      rethrow;
+    }
   }
 
   String _resolveRpcName(String commandType) {
@@ -244,4 +284,27 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         return {'p_command_id': cmd.commandId, ...p};
     }
   }
+}
+
+/// Raised internally when a queued voice note can never be uploaded/linked.
+/// Caught inside the data source; never escapes to the outbox engine.
+class VoiceNoteSkipped implements Exception {
+  final String reason;
+  const VoiceNoteSkipped(this.reason);
+  @override
+  String toString() => 'VoiceNoteSkipped: $reason';
+}
+
+/// Storage HTTP statuses that will fail identically on every retry
+/// (bad request, forbidden, not found, conflict, too large, bad type).
+/// 401 (expired token), 408 and 429 stay retryable.
+@visibleForTesting
+bool isPermanentStorageRejection(String? statusCode) {
+  final status = int.tryParse(statusCode ?? '');
+  if (status == null) return false;
+  return status >= 400 &&
+      status < 500 &&
+      status != 401 &&
+      status != 408 &&
+      status != 429;
 }
