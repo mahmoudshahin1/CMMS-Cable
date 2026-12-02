@@ -16,6 +16,7 @@ import '../widgets/notifications/completed_repair_card.dart';
 import '../widgets/notifications/in_progress_repair_card.dart';
 import '../widgets/notifications/technician_empty_state.dart';
 import '../widgets/notifications/technician_greeting_card.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Screen displaying active maintenance dispatches and notifications for technicians.
 class TechnicianNotificationsScreen extends StatelessWidget {
@@ -34,8 +35,8 @@ class TechnicianNotificationsScreen extends StatelessWidget {
         final currentUser = authState.user;
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(context.tr('notifications_center_title')),
+          appBar: CAppBar(
+            title: context.tr('notifications_center_title'),
             actions: [
               const PersonaIndicatorChip(compact: true),
               IconButton(

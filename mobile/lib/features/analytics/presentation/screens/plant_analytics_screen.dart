@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/strand_pattern_background.dart';
 import '../../../auth/presentation/screens/settings_screen.dart';
 import '../../../auth/presentation/widgets/persona_indicator_chip.dart';
 import '../cubit/analytics_cubit.dart';
@@ -15,6 +14,7 @@ import '../widgets/sections/analytics_department_filter_chips.dart';
 import '../widgets/sections/analytics_oee_pillars_section.dart';
 import '../widgets/sections/analytics_production_kpi_ribbon.dart';
 import '../widgets/sections/analytics_reliability_kpi_section.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Screen presenting real-time OEE analytics, production speed, scrap rate, MTTR/MTBF, and Pareto breakdown.
 class PlantAnalyticsScreen extends StatelessWidget {
@@ -22,36 +22,9 @@ class PlantAnalyticsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final navy = context.isDarkMode ? AppColors.darkNavy : AppColors.energyaDeepNavy;
-    final primary = context.isDarkMode ? AppColors.slateCard : AppColors.energyaPrimaryBlue;
-    final secondary = context.isDarkMode ? AppColors.slateBorder : AppColors.energyaSecondaryDeepBlue;
-
     return Scaffold(
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        flexibleSpace: Stack(
-          children: [
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [navy, primary, secondary],
-                ),
-              ),
-            ),
-            StrandPatternBackground(
-              strandColors: [AppColors.energyaAccentOrange, Colors.white, Colors.white],
-            ),
-          ],
-        ),
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: Text(context.tr('analytics_screen_title')),
-        ),
+      appBar: CAppBar(
+        title: context.tr('analytics_screen_title'),
         actions: [
           const PersonaIndicatorChip(compact: true),
           IconButton(

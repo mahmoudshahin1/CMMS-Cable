@@ -1,3 +1,6 @@
+import 'en_redesign_home_strings.dart';
+import 'en_redesign_wo_strings.dart';
+import 'en_redesign_assets_strings.dart';
 import 'en_nav_strings.dart';
 import 'en_work_order_strings.dart';
 import 'en_analytics_strings.dart';
@@ -6,4 +9,7 @@ const Map<String, String> enStrings = {
   ...enNavStrings,
   ...enWorkOrderStrings,
   ...enAnalyticsStrings,
+  ...enRedesignHomeStrings,
+  ...enRedesignWoStrings,
+  ...enRedesignAssetsStrings,
 };

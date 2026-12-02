@@ -21,6 +21,7 @@ import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
 import '../widgets/work_order_status_timeline_bar.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Screen detailing a specific Work Order with industrial 5-step lifecycle actions.
 class WorkOrderDetailScreen extends StatefulWidget {
@@ -151,12 +152,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             context.read<AuthCubit>().hasRole([UserRole.maintenanceTech]);
 
         return Scaffold(
-          appBar: AppBar(
-            title: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text('WO: ${wo.title}'),
-            ),
+          appBar: CAppBar(
+            title: 'WO: ${wo.title}',
             actions: const [
               PersonaIndicatorChip(compact: true),
               SizedBox(width: 8),

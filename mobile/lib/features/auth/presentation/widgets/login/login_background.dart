@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:orning_and_evening_remembrances/core/theme/app_colors.dart';
-import 'package:orning_and_evening_remembrances/core/widgets/strand_pattern_background.dart';
+import 'package:orning_and_evening_remembrances/core/widgets/c_brand_header.dart';
 
 /// Full-screen ambient background with industrial gradients and decorative circles.
 class LoginBackground extends StatelessWidget {
@@ -39,15 +39,12 @@ class LoginBackground extends StatelessWidget {
                   ),
           ),
         ),
-        // "Current & Strand" motif, very subtle -- matches the rest of the
-        // app's gradient headers without competing with the login form.
-        StrandPatternBackground(
-          opacity: 0.07,
-          strandColors: [
-            isDark ? AppColors.cyberCyan : AppColors.energyaPrimaryBlue,
-            isDark ? AppColors.electricBlue : AppColors.energyaAccentOrange,
-            isDark ? AppColors.electricBlue : AppColors.energyaPrimaryBlue,
-          ],
+        // Concept C: faint real-logo watermark behind the top of the form.
+        const Positioned(
+          top: 110,
+          left: 0,
+          right: 0,
+          child: Center(child: CLogoWatermark(width: 200, opacity: 0.10)),
         ),
         // Decorative circle top-right
         Positioned(

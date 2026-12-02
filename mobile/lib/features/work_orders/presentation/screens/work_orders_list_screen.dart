@@ -21,6 +21,7 @@ import '../widgets/work_order_filter_bar.dart';
 import '../widgets/work_order_list_card.dart';
 import '../widgets/work_order_scope_banner.dart';
 import 'create_repair_request_screen.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Screen displaying filtered, scoped industrial Work Orders.
 class WorkOrdersListScreen extends StatefulWidget {
@@ -46,12 +47,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: Text(context.tr('wo_screen_title')),
-        ),
+      appBar: CAppBar(
+        title: context.tr('wo_screen_title'),
         actions: [
           const PersonaIndicatorChip(compact: true),
           const SizedBox(width: 4),

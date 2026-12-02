@@ -11,6 +11,7 @@ import '../widgets/settings/system_info_card.dart';
 import '../widgets/settings/theme_appearance_section.dart';
 import '../widgets/settings/user_permissions_card.dart';
 import '../widgets/settings/user_profile_card.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Settings screen for cable plant users, providing appearance, accent colors,
 /// language customization, and user permission overview.
@@ -30,8 +31,8 @@ class SettingsScreen extends StatelessWidget {
               authState is Authenticated ? authState.user : null;
 
           return Scaffold(
-          appBar: AppBar(
-            title: Text(context.tr('settings_title')),
+          appBar: CAppBar(
+            title: context.tr('settings_title'),
           ),
           body: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

@@ -20,6 +20,7 @@ import '../widgets/create_request/create_request_quick_presets_section.dart';
 import '../widgets/create_request/create_request_submit_button.dart';
 import '../widgets/create_request/create_request_type_priority_section.dart';
 import 'work_orders_list_screen.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Screen allowing operators and supervisors to log a new breakdown or PM work order.
 class CreateRepairRequestScreen extends StatefulWidget {
@@ -99,12 +100,8 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: Text(context.tr('repair_request_btn')),
-        ),
+      appBar: CAppBar(
+        title: context.tr('repair_request_btn'),
         actions: [
           TextButton.icon(
             onPressed: () {

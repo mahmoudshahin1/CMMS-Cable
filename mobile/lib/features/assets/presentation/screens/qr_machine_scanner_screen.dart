@@ -14,6 +14,7 @@ import '../widgets/scanned_machine_sheet.dart';
 import '../widgets/scanner/scanner_manual_lookup_panel.dart';
 import '../widgets/scanner/scanner_no_camera_fallback.dart';
 import '../widgets/scanner/scanner_reticle_overlay.dart';
+import '../../../../core/widgets/c_brand_header.dart';
 
 /// Screen allowing camera-based QR scanning and manual code lookup for cable factory machinery.
 class QrMachineScannerScreen extends StatefulWidget {
@@ -130,13 +131,8 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
 
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-        title: Text(
-          context.tr('qr_scanner_title'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
+      appBar: CAppBar(
+        title: context.tr('qr_scanner_title'),
         actions: [
           if (hasCamera) ...[
             IconButton(

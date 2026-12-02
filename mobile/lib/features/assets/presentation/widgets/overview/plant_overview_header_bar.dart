@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/widgets/energya_logo.dart';
-import '../../../../../core/widgets/strand_pattern_background.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/screens/settings_screen.dart';
 import '../../../../auth/presentation/widgets/persona_indicator_chip.dart';
@@ -11,6 +10,8 @@ import '../../../../auth/presentation/widgets/role_guard.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../screens/qr_machine_scanner_screen.dart';
+import '../../../../../core/widgets/c_brand_header.dart';
+import '../../../../../core/theme/c_palette.dart';
 
 /// Top header bar with logo, persona switcher, settings, WO shortcuts, and QR scanner.
 class PlantOverviewHeaderBar extends StatelessWidget {
@@ -18,19 +19,11 @@ class PlantOverviewHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final navy = context.isDarkMode ? AppColors.darkNavy : AppColors.energyaDeepNavy;
-    final primary = context.isDarkMode ? AppColors.slateCard : AppColors.energyaPrimaryBlue;
-    final secondary = context.isDarkMode ? AppColors.slateBorder : AppColors.energyaSecondaryDeepBlue;
-
     return Container(
       clipBehavior: Clip.antiAlias,
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [navy, primary, secondary],
-        ),
+      decoration: const BoxDecoration(
+        gradient: CPalette.headerGradient,
         borderRadius: const BorderRadius.only(
           bottomLeft: Radius.circular(22),
           bottomRight: Radius.circular(22),
@@ -38,8 +31,8 @@ class PlantOverviewHeaderBar extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          StrandPatternBackground(
-            strandColors: [AppColors.energyaAccentOrange, Colors.white, Colors.white],
+          const Positioned.fill(
+            child: CLogoWatermark(),
           ),
           Wrap(
             alignment: WrapAlignment.spaceBetween,

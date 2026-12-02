@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:nav_bar/nav_bar.dart';
 import '../role_nav_config.dart';
 import '../../theme/app_colors.dart';
+import '../../theme/c_palette.dart';
 
 /// Compact animated bottom navigation bar powered by nav_bar 0.1.1.
 /// Floating pod carries the "Current & Strand" brand language: the selected
@@ -22,7 +23,7 @@ class AnimatedBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final activeColor = context.brandAccent;
+    final activeColor = CPalette.sky; // Concept C: sky accent on navy pod
     final podBgColor = context.brandNavy;
     const inactiveColor = Color(0xFF94A3B8); // High-contrast Slate
 
