@@ -4,13 +4,16 @@ import LoginView from '../views/LoginView.vue'
 import NoAccessView from '../views/NoAccessView.vue'
 import AppShell from '../components/AppShell.vue'
 
+export const HOME_PATH = '/dashboard'
+
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     { path: '/login', component: LoginView, meta: { public: true } },
     { path: '/no-access', component: NoAccessView, meta: { public: true, noWebAccess: true } },
-    { path: '/', redirect: '/plant-floor' },
+    { path: '/', redirect: HOME_PATH },
     { path: '/', component: AppShell, children: [
+      { path: 'dashboard', component: () => import('../views/DashboardView.vue') },
       { path: 'plant-floor', component: () => import('../views/LivePlantView.vue') },
       { path: 'machines/:id', component: () => import('../views/MachineDetailView.vue') },
       { path: 'downtime', component: () => import('../views/DowntimeView.vue') },
@@ -18,8 +21,9 @@ const router = createRouter({
       { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue') },
       { path: 'work-orders/:id', component: () => import('../views/WorkOrderDetailView.vue') },
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue') },
+      { path: 'admin/users', component: () => import('../views/AdminUsersView.vue'), meta: { adminOnly: true } },
     ] },
-    { path: '/:pathMatch(.*)*', redirect: '/plant-floor' },
+    { path: '/:pathMatch(.*)*', redirect: HOME_PATH },
   ],
 })
 
@@ -29,12 +33,13 @@ router.beforeEach(async (to) => {
 
   if (to.path === '/login') {
     if (!auth.isAuthenticated) return true
-    return auth.webAccess ? '/plant-floor' : '/no-access'
+    return auth.webAccess ? HOME_PATH : '/no-access'
   }
 
   if (!auth.isAuthenticated) return { path: '/login', query: { redirect: to.fullPath } }
   if (!auth.webAccess && to.path !== '/no-access') return '/no-access'
-  if (auth.webAccess && (to.path === '/no-access' || to.path === '/login')) return '/plant-floor'
+  if (auth.webAccess && (to.path === '/no-access' || to.path === '/login')) return HOME_PATH
+  if (to.matched.some((record) => record.meta.adminOnly) && !auth.isAdmin) return HOME_PATH
   return true
 })
 

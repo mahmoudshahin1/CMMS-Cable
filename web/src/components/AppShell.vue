@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Languages, LogOut, Sparkles, Timer, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Languages, LayoutDashboard, LogOut, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { motionMode, toggleMotion } from '../lib/motion'
@@ -13,11 +13,13 @@ const route = useRoute()
 const router = useRouter()
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 const links = computed((): { to: string; label: string; icon: LucideIcon }[] => [
+  { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
   { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
   { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
   { to: '/downtime', label: t('nav.downtime'), icon: Timer },
   { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
   { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
+  ...(auth.isAdmin ? [{ to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound }] : []),
 ])
 const activePage = computed(() => [...links.value].reverse().find((link) => route.path.startsWith(link.to))?.label ?? t('nav.operations'))
 const initials = computed(() => auth.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('') || 'EC')
@@ -33,7 +35,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
       <div class="pointer-events-none absolute inset-x-0 top-0 h-[2px] cable-flow opacity-70"></div>
 
       <div class="relative flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 lg:block lg:px-5 lg:pb-6 lg:pt-6">
-        <RouterLink to="/plant-floor" class="block rounded-2xl bg-white px-4 py-3 shadow-brand transition duration-300 hover:-translate-y-0.5 hover:shadow-xl" aria-label="Energya Cables">
+        <RouterLink to="/dashboard" class="block rounded-2xl bg-white px-4 py-3 shadow-brand transition duration-300 hover:-translate-y-0.5 hover:shadow-xl" aria-label="Energya Cables">
           <img :src="logoUrl" alt="Energya Cables" class="mx-auto h-12 w-full max-w-[205px] object-contain" />
         </RouterLink>
         <div class="hidden pt-4 lg:block">

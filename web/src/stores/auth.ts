@@ -19,6 +19,7 @@ export const useAuthStore = defineStore('auth', () => {
   const loading = ref(false)
   const error = ref('')
   const isAuthenticated = computed(() => Boolean(user.value))
+  const isAdmin = computed(() => role.value.toUpperCase() === 'ADMIN')
   let initPromise: Promise<void> | null = null
   let authSubscription: { unsubscribe: () => void } | null = null
   let profileRequest = 0
@@ -111,5 +112,5 @@ export const useAuthStore = defineStore('auth', () => {
     await loadProfile(null)
   }
 
-  return { user, fullName, role, webAccess, roleLabel, department, loading, error, isAuthenticated, initialize, signIn, signOut }
+  return { user, fullName, role, isAdmin, webAccess, roleLabel, department, loading, error, isAuthenticated, initialize, signIn, signOut }
 })

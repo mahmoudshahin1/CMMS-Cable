@@ -28,7 +28,7 @@ async function submit() {
   try {
     await auth.signIn(email.value, password.value)
     const requestedPath = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    await router.replace(requestedPath || (auth.webAccess ? '/plant-floor' : '/no-access'))
+    await router.replace(requestedPath || (auth.webAccess ? '/dashboard' : '/no-access'))
   } catch { /* The auth store exposes a localized error for the form. */ }
 }
 </script>

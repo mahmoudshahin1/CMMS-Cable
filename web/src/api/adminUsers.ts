@@ -1,0 +1,124 @@
+import { supabase } from './supabase'
+
+// Client for the `admin-users` Edge Function. The caller must be ADMIN; the
+// function enforces that server-side. Errors come back as non-2xx responses
+// with a JSON body of { error, code }.
+
+export type AdminUser = {
+  id: string
+  email: string
+  full_name: string
+  role: string
+  department: string | null
+  specialty: string | null
+  employee_code: string | null
+  is_active: boolean
+  last_sign_in_at: string | null
+  created_at: string
+}
+
+export type AdminErrorCode = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL' | 'NETWORK'
+
+export class AdminUsersError extends Error {
+  constructor(message: string, public code: AdminErrorCode) {
+    super(message)
+    this.name = 'AdminUsersError'
+  }
+}
+
+export type CreateUserInput = {
+  email: string
+  password: string
+  full_name: string
+  role: string
+  department?: string | null
+  specialty?: string | null
+  employee_code?: string | null
+}
+
+export type UpdateUserInput = {
+  user_id: string
+  full_name?: string
+  role?: string
+  department?: string | null
+  specialty?: string | null
+  employee_code?: string | null
+}
+
+const KNOWN_CODES: AdminErrorCode[] = ['FORBIDDEN', 'VALIDATION', 'EMAIL_EXISTS', 'SELF_LOCKOUT', 'NOT_FOUND', 'INTERNAL']
+
+async function call<T>(body: Record<string, unknown>): Promise<T> {
+  if (!supabase) throw new AdminUsersError('Supabase is not configured.', 'INTERNAL')
+  const { data, error } = await supabase.functions.invoke('admin-users', { body })
+  if (error) {
+    // FunctionsHttpError carries the raw Response in `context`.
+    const response = (error as { context?: unknown }).context
+    if (response instanceof Response) {
+      let payload: { error?: string; code?: string } | null = null
+      try { payload = await response.clone().json() } catch { payload = null }
+      const code = KNOWN_CODES.includes(payload?.code as AdminErrorCode) ? payload!.code as AdminErrorCode
+        : response.status === 401 || response.status === 403 ? 'FORBIDDEN'
+        : response.status === 404 ? 'NOT_FOUND'
+        : 'INTERNAL'
+      throw new AdminUsersError(payload?.error || error.message, code)
+    }
+    throw new AdminUsersError(error.message, 'NETWORK')
+  }
+  if (data && typeof data === 'object' && 'code' in data && 'error' in data) {
+    const payload = data as { error: string; code: string }
+    throw new AdminUsersError(payload.error, KNOWN_CODES.includes(payload.code as AdminErrorCode) ? payload.code as AdminErrorCode : 'INTERNAL')
+  }
+  return data as T
+}
+
+export async function listUsers(): Promise<AdminUser[]> {
+  const result = await call<{ users: AdminUser[] }>({ action: 'list' })
+  return result?.users ?? []
+}
+
+export async function createUser(input: CreateUserInput): Promise<AdminUser> {
+  return (await call<{ user: AdminUser }>({ action: 'create', ...input })).user
+}
+
+export async function updateUser(input: UpdateUserInput): Promise<AdminUser> {
+  return (await call<{ user: AdminUser }>({ action: 'update', ...input })).user
+}
+
+export async function setUserActive(userId: string, isActive: boolean): Promise<AdminUser> {
+  return (await call<{ user: AdminUser }>({ action: 'set_active', user_id: userId, is_active: isActive })).user
+}
+
+export async function resetUserPassword(userId: string, password: string): Promise<void> {
+  await call<{ ok: true }>({ action: 'reset_password', user_id: userId, password })
+}
+
+export type FactoryRole = { code: string; name_en: string; name_ar: string; web_access: boolean }
+export type FactoryDepartment = { code: string; name_en: string; name_ar: string }
+
+export async function fetchRoles(): Promise<FactoryRole[]> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase.from('factory_roles').select('code, name_en, name_ar, web_access').order('code')
+  if (error) throw error
+  return (data ?? []) as FactoryRole[]
+}
+
+export async function fetchDepartments(): Promise<FactoryDepartment[]> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { data, error } = await supabase.from('factory_departments').select('code, name_en, name_ar').order('code')
+  if (error) throw error
+  return (data ?? []) as FactoryDepartment[]
+}
+
+export async function insertRole(role: FactoryRole): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const { error } = await supabase.from('factory_roles').insert(role)
+  if (error) throw error
+}
+
+export async function updateRole(code: string, patch: Omit<FactoryRole, 'code'>): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  // `select` makes an RLS-filtered no-op update visible as zero rows instead of silent success.
+  const { data, error } = await supabase.from('factory_roles').update(patch).eq('code', code).select('code')
+  if (error) throw error
+  if (!data?.length) throw new Error('FORBIDDEN')
+}
