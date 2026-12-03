@@ -23,3 +23,4 @@ docker-compose.localtest.yml
 web-dist/
 !volumes/functions/main/vendor/
 !volumes/functions/main/vendor/**
+__pycache__/
