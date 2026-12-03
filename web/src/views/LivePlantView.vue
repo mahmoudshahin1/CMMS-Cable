@@ -119,6 +119,12 @@ onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); 
         <div>
           <h1 class="text-2xl font-extrabold md:text-3xl">{{ t('plant.title') }}</h1>
           <p class="mt-1 text-sm text-white/60">{{ t('plant.subtitle') }}</p>
+          <RouterLink
+            to="/machines/qr-print"
+            class="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/20"
+          >
+            {{ t('qrPrint.printAllBtn') }}
+          </RouterLink>
         </div>
         <div class="flex flex-wrap items-center gap-4 md:gap-6">
           <div class="rounded-2xl border border-white/10 bg-white/[.07] px-5 py-3 text-center">

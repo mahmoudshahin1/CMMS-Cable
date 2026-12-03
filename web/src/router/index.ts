@@ -15,6 +15,7 @@ const router = createRouter({
     { path: '/', component: AppShell, children: [
       { path: 'dashboard', component: () => import('../views/DashboardView.vue') },
       { path: 'plant-floor', component: () => import('../views/LivePlantView.vue') },
+      { path: 'machines/qr-print', component: () => import('../views/MachineQrPrintView.vue') },
       { path: 'machines/:id', component: () => import('../views/MachineDetailView.vue') },
       { path: 'downtime', component: () => import('../views/DowntimeView.vue') },
       { path: 'spare-parts', component: () => import('../views/SparePartsView.vue') },
