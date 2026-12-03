@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import WoPhotos from '../components/wo/WoPhotos.vue'
 import WoComments from '../components/wo/WoComments.vue'
+import WoPmReadings from '../components/wo/WoPmReadings.vue'
 import { supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -43,6 +44,7 @@ type WorkOrder = {
   failure_code: string | null
   downtime_minutes: number | null
   review_note: string | null
+  pm_template_id: string | null
   chronology: Record<string, unknown> | null
   version: number
   created_at: string
@@ -206,7 +208,7 @@ async function load(silent = false) {
   try {
     const { data, error: orderError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, downtime_minutes, review_note, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
+      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, downtime_minutes, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
       .eq('id', id)
       .maybeSingle()
 
@@ -448,6 +450,8 @@ onUnmounted(() => { liveRefresh.dispose();
               <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.actions') }}</h3><p dir="auto" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.actions_taken || t('workOrders.notEnteredF') }}</p></div>
             </div>
           </section>
+
+          <WoPmReadings v-if="order.pm_template_id" :work-order-id="order.id" :pm-template-id="order.pm_template_id" />
 
           <WoPhotos :work-order-id="order.id" />
 

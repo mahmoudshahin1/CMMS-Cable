@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Activity, Boxes, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -51,6 +51,7 @@ const links = computed((): { to: string; label: string; icon: LucideIcon; badge?
   { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
   { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
   { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
+  { to: '/pm', label: t('nav.pm'), icon: ClipboardCheck },
   { to: '/downtime', label: t('nav.downtime'), icon: Timer },
   { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
   { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },

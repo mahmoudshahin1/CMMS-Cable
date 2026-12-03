@@ -21,6 +21,7 @@ const router = createRouter({
       { path: 'spare-parts', component: () => import('../views/SparePartsView.vue') },
       { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue') },
       { path: 'work-orders/:id', component: () => import('../views/WorkOrderDetailView.vue') },
+      { path: 'pm', component: () => import('../views/PmTemplatesView.vue') },
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue') },
       { path: 'download', component: () => import('../views/DownloadView.vue') },
       { path: 'support', component: () => import('../views/SupportView.vue') },
