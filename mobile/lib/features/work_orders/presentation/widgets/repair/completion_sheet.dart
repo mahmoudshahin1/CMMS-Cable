@@ -132,15 +132,72 @@ class _CompletionSheetContentState extends State<_CompletionSheetContent> {
                 label: context.tr('cwo_actions_taken'),
                 value: widget.actionsTaken,
               ),
-              const SizedBox(height: 8),
-              _SummaryLine(
-                label: context.tr('cwo_spare_parts'),
-                value: widget.workOrder.spareParts.isEmpty
-                    ? context.tr('repair_no_parts_selected')
-                    : widget.workOrder.spareParts
-                          .map((p) => '${p.name} ×${p.quantityUsed}')
-                          .join(' · '),
+              const SizedBox(height: 10),
+              Text(
+                context.tr('cwo_spare_parts'),
+                style: TextStyle(
+                  color: cMutedColor(context),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
+              const SizedBox(height: 6),
+              if (widget.workOrder.spareParts.isEmpty)
+                Text(
+                  context.tr('repair_no_parts_selected'),
+                  style: TextStyle(
+                    color: cTitleColor(context),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                )
+              else
+                Column(
+                  children: [
+                    for (final part in widget.workOrder.spareParts)
+                      Padding(
+                        key: Key('completion_part_row_${part.id}'),
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    part.name,
+                                    style: TextStyle(
+                                      color: cTitleColor(context),
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  if (part.partNumber.isNotEmpty)
+                                    Text(
+                                      part.partNumber,
+                                      textDirection: TextDirection.ltr,
+                                      style: TextStyle(
+                                        color: cMutedColor(context),
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Directionality(
+                              textDirection: TextDirection.ltr,
+                              child: CStatusPill(
+                                label: '× ${part.quantityUsed}',
+                                color: CPalette.sky,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
             ],
           ),
         ),

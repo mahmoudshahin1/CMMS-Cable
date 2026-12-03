@@ -6,6 +6,7 @@ import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/spare_parts_catalog_repository.dart';
 import '../../../domain/models/catalog_part.dart';
+import 'localized_unit.dart';
 import 'parts_picker_row.dart';
 import 'parts_selection.dart';
 
@@ -248,6 +249,7 @@ class _SparePartsPickerSheetState extends State<SparePartsPickerSheet> {
                                 ),
                                 Text(
                                   item.part.code,
+                                  textDirection: TextDirection.ltr,
                                   style: TextStyle(
                                     color: cMutedColor(context),
                                     fontSize: 12,
@@ -257,7 +259,8 @@ class _SparePartsPickerSheetState extends State<SparePartsPickerSheet> {
                             ),
                           ),
                           CStatusPill(
-                            label: '×${_formatQty(item.qty)} ${item.part.unit}',
+                            label:
+                                '× ${_formatQty(item.qty)} ${localizedUnit(context, item.part.unit)}',
                             color: _selection.isOverStock(item.part)
                                 ? CPalette.critical
                                 : CPalette.blue,

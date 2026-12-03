@@ -13,10 +13,12 @@ import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/priority.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_status.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_type.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/spare_part_model.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/repositories/work_order_repository.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/screens/work_order_detail_screen.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/repair/completion_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/repair/repair_progress.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/wo_swipe_gradient_button.dart';
 
@@ -165,4 +167,62 @@ void main() {
       await machineCubit.close();
     },
   );
+
+  testWidgets('completion sheet renders one row per consumed part', (tester) async {
+    final woWithParts = _sampleWo(
+      rootCause: 'تلف رولمان بلي',
+      actionsTaken: 'تم استبدال القطع',
+    ).copyWith(
+      spareParts: const [
+        SparePartModel(
+          id: 'sp-1',
+          partNumber: 'BRG-6205',
+          name: 'رولمان بلي 6205-2RS',
+          quantityUsed: 1,
+        ),
+        SparePartModel(
+          id: 'sp-2',
+          partNumber: 'BRG-6305',
+          name: 'رولمان بلي 6305-2RS',
+          quantityUsed: 3,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => ElevatedButton(
+              onPressed: () => showCompletionSheet(
+                ctx,
+                workOrder: woWithParts,
+                rootCause: 'تلف رولمان بلي',
+                actionsTaken: 'تم استبدال القطع',
+                initialDowntimeMinutes: 15,
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('completion_part_row_sp-1')), findsOneWidget);
+    expect(find.byKey(const Key('completion_part_row_sp-2')), findsOneWidget);
+    expect(find.text('BRG-6205'), findsOneWidget);
+    expect(find.text('BRG-6305'), findsOneWidget);
+    expect(find.text('× 1'), findsOneWidget);
+    expect(find.text('× 3'), findsOneWidget);
+  });
 }

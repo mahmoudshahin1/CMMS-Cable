@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:orning_and_evening_remembrances/features/work_orders/data/spare_parts_catalog_repository.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/catalog_part.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/parts_picker/localized_unit.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/parts_picker/parts_selection.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/parts_picker/spare_parts_picker_sheet.dart';
 
@@ -133,4 +134,63 @@ void main() {
       expect(result!.first.qty, 3.0);
     },
   );
+
+  testWidgets('localizedUnit maps known units in Arabic and English and falls back for unknown', (tester) async {
+    late String arPiece, arLiter, arMeter, arKg, arSet, arUnknown;
+    late String enPiece, enLiter, enMeter;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Builder(
+          builder: (ctx) {
+            arPiece = localizedUnit(ctx, 'piece');
+            arLiter = localizedUnit(ctx, 'liter');
+            arMeter = localizedUnit(ctx, 'meter');
+            arKg = localizedUnit(ctx, 'kg');
+            arSet = localizedUnit(ctx, 'set');
+            arUnknown = localizedUnit(ctx, 'spool');
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    expect(arPiece, 'قطعة');
+    expect(arLiter, 'لتر');
+    expect(arMeter, 'متر');
+    expect(arKg, 'كجم');
+    expect(arSet, 'طقم');
+    expect(arUnknown, 'spool');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Builder(
+          builder: (ctx) {
+            enPiece = localizedUnit(ctx, 'piece');
+            enLiter = localizedUnit(ctx, 'liter');
+            enMeter = localizedUnit(ctx, 'meter');
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+
+    expect(enPiece, 'pcs');
+    expect(enLiter, 'L');
+    expect(enMeter, 'm');
+  });
 }

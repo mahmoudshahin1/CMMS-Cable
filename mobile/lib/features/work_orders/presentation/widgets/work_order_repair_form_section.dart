@@ -11,7 +11,6 @@ import '../../domain/models/work_order_model.dart';
 import 'repair/repair_section_card.dart';
 import 'structured_repair_steps_section.dart';
 import 'voice_note_recorder_widget.dart';
-import 'wo_visuals.dart';
 
 /// Renders the redesigned numbered repair sections:
 /// 1 Diagnosis, 2 Actions, 3 Spare Parts, 4 PM Checklist (preventive only),
@@ -155,14 +154,65 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                   ),
                 )
               else
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
+                Column(
                   children: workOrder.spareParts.map((part) {
-                    return WoSoftChip(
-                      label: '${part.name} ×${part.quantityUsed}',
-                      icon: Icons.settings_suggest_rounded,
-                      color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cFieldColor(context),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.settings_suggest_rounded,
+                            size: 18,
+                            color: context.isDarkMode
+                                ? CPalette.sky
+                                : CPalette.blue,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  part.name,
+                                  style: TextStyle(
+                                    color: cTitleColor(context),
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (part.partNumber.isNotEmpty)
+                                  Text(
+                                    part.partNumber,
+                                    textDirection: TextDirection.ltr,
+                                    style: TextStyle(
+                                      color: cMutedColor(context),
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: CStatusPill(
+                              label: '× ${part.quantityUsed}',
+                              color: context.isDarkMode
+                                  ? CPalette.sky
+                                  : CPalette.blue,
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   }).toList(),
                 ),

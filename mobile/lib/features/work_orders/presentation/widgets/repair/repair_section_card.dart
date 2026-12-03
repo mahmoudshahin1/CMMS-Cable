@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 
@@ -37,7 +38,15 @@ class _RepairSectionCardState extends State<RepairSectionCard> {
 
   @override
   Widget build(BuildContext context) {
-    final badgeColor = widget.isComplete ? CPalette.done : CPalette.blue;
+    final dark = context.isDarkMode;
+    final bgColor = widget.isComplete
+        ? CPalette.done.withValues(alpha: dark ? 0.22 : 0.14)
+        : (dark
+              ? CPalette.sky.withValues(alpha: 0.20)
+              : CPalette.blue.withValues(alpha: 0.14));
+    final fgColor = widget.isComplete
+        ? CPalette.done
+        : (dark ? Colors.white : CPalette.blue);
     return CCard(
       padding: EdgeInsets.zero,
       margin: const EdgeInsets.only(bottom: 12),
@@ -54,7 +63,7 @@ class _RepairSectionCardState extends State<RepairSectionCard> {
                     width: 28,
                     height: 28,
                     decoration: BoxDecoration(
-                      color: badgeColor.withValues(alpha: 0.14),
+                      color: bgColor,
                       shape: BoxShape.circle,
                     ),
                     alignment: Alignment.center,
@@ -67,7 +76,7 @@ class _RepairSectionCardState extends State<RepairSectionCard> {
                         : Text(
                             '${widget.number}',
                             style: TextStyle(
-                              color: badgeColor,
+                              color: fgColor,
                               fontSize: 13,
                               fontWeight: FontWeight.w900,
                             ),

@@ -4,6 +4,7 @@ import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/models/catalog_part.dart';
+import 'localized_unit.dart';
 import 'quantity_stepper.dart';
 
 class PartsPickerRow extends StatelessWidget {
@@ -77,6 +78,7 @@ class PartsPickerRow extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           part.code,
+                          textDirection: TextDirection.ltr,
                           style: TextStyle(
                             color: cMutedColor(context),
                             fontSize: 12,
@@ -89,7 +91,7 @@ class PartsPickerRow extends StatelessWidget {
                   CStatusPill(
                     label: context.trArgs('parts_stock_label', {
                       'qty': _formatQty(part.onHand),
-                      'unit': part.unit,
+                      'unit': localizedUnit(context, part.unit),
                     }),
                     color: _stockColor,
                   ),
