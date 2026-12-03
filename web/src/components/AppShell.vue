@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Languages, LayoutDashboard, LogOut, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { motionMode, toggleMotion } from '../lib/motion'
@@ -19,6 +19,7 @@ const links = computed((): { to: string; label: string; icon: LucideIcon }[] => 
   { to: '/downtime', label: t('nav.downtime'), icon: Timer },
   { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
   { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
+  { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
   ...(auth.isAdmin ? [{ to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound }] : []),
 ])
 const activePage = computed(() => [...links.value].reverse().find((link) => route.path.startsWith(link.to))?.label ?? t('nav.operations'))
