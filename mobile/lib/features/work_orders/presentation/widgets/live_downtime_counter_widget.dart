@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
+import 'wo_visuals.dart';
 
-enum LiveDowntimeStyle { badge, banner }
+enum LiveDowntimeStyle { badge, banner, tile }
 
 /// Periodic-tick widget showing elapsed downtime since work order [createdAt]
 /// for any active work order (not completed, verified, or closed).
@@ -79,6 +81,13 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
         widget.status != WorkOrderStatus.verifiedClosed;
   }
 
+  String _formatClock() {
+    final h = _elapsed.inHours.toString().padLeft(2, '0');
+    final m = _elapsed.inMinutes.remainder(60).toString().padLeft(2, '0');
+    final sec = _elapsed.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$h:$m:$sec';
+  }
+
   String _formatElapsed(bool isArabic) {
     final hours = _elapsed.inHours;
     final minutes = _elapsed.inMinutes.remainder(60);
@@ -104,16 +113,21 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
     final isArabic = context.isArabic;
     final label = _formatElapsed(isArabic);
 
+    if (widget.style == LiveDowntimeStyle.tile) {
+      return WoMetricTile(
+        label: context.tr('cwo_downtime'),
+        value: _formatClock(),
+        valueColor: CPalette.critical,
+      );
+    }
+
     if (widget.style == LiveDowntimeStyle.banner) {
       return Container(
         width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.downMaintenanceRed.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: AppColors.downMaintenanceRed.withValues(alpha: 0.4),
-          ),
+          color: AppColors.downMaintenanceRed.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
           children: [
@@ -136,7 +150,9 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    isArabic ? 'زمن التوقف الكلي للماكينة' : 'Total Machine Downtime Elapsed',
+                    isArabic
+                        ? 'زمن التوقف الكلي للماكينة'
+                        : 'Total Machine Downtime Elapsed',
                     style: TextStyle(
                       color: context.textMutedColor,
                       fontSize: 11,
@@ -163,28 +179,25 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
 
     // Default: compact Badge/Chip
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.downMaintenanceRed.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: AppColors.downMaintenanceRed.withValues(alpha: 0.45),
-        ),
+        color: AppColors.downMaintenanceRed.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(
             Icons.timer_outlined,
-            size: 11,
+            size: 12,
             color: AppColors.downMaintenanceRed,
           ),
-          const SizedBox(width: 3.5),
+          const SizedBox(width: 4),
           Text(
             label,
             style: const TextStyle(
               color: AppColors.downMaintenanceRed,
-              fontSize: 10,
+              fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.2,
             ),
@@ -194,4 +207,3 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
     );
   }
 }
-

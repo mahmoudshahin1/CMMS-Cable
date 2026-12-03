@@ -6,8 +6,9 @@ import '../../../../../core/theme/accent_palette.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/theme_cubit.dart';
 import '../../../../../core/theme/theme_state.dart';
+import 'settings_row.dart';
 
-/// Industrial plant color palette customizer grid.
+/// Accent color row: a wrap of gradient swatches (one per palette).
 class AccentPaletteSection extends StatelessWidget {
   const AccentPaletteSection({super.key});
 
@@ -17,134 +18,85 @@ class AccentPaletteSection extends StatelessWidget {
       builder: (context, themeState) {
         final currentPalette = themeState.accentPalette;
 
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: context.cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: context.borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsRow(
+              icon: Icons.color_lens_rounded,
+              title: context.tr('c_settings_accent'),
+              subtitle: context.isArabic
+                  ? currentPalette.nameAr
+                  : currentPalette.nameEn,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 10),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
                 children: [
-                  Icon(
-                    Icons.color_lens_rounded,
-                    color: context.isDarkMode
-                        ? AppColors.cyberCyan
-                        : context.brandPrimary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.tr('accent_color_section'),
-                    style: TextStyle(
-                      color: context.textPrimaryColor,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                  for (final palette in AppPalettes.allPalettes)
+                    _Swatch(
+                      palette: palette,
+                      selected: currentPalette.id == palette.id,
+                      label: context.isArabic ? palette.nameAr : palette.nameEn,
+                      onTap: () =>
+                          context.read<ThemeCubit>().setAccentPalette(palette),
                     ),
-                  ),
                 ],
               ),
-              const SizedBox(height: 6),
-              Text(
-                context.tr('accent_color_hint'),
-                style: TextStyle(
-                  color: context.textSecondaryColor,
-                  fontSize: 11.5,
-                ),
-              ),
-              const SizedBox(height: 14),
-              GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 200,
-                  crossAxisSpacing: 10,
-                  mainAxisSpacing: 10,
-                  childAspectRatio: 2.6,
-                ),
-                itemCount: AppPalettes.allPalettes.length,
-                itemBuilder: (context, index) {
-                  final palette = AppPalettes.allPalettes[index];
-                  final isSelected = currentPalette.id == palette.id;
-
-                  return GestureDetector(
-                    onTap: () {
-                      context.read<ThemeCubit>().setAccentPalette(palette);
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isSelected
-                            ? palette.primary.withValues(alpha: 0.25)
-                            : (context.isDarkMode
-                                ? AppColors.darkNavy
-                                : AppColors.energyaLightSurface),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isSelected
-                              ? palette.secondary
-                              : context.borderColor,
-                          width: isSelected ? 2 : 1,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [palette.primary, palette.secondary],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: palette.primary.withValues(alpha: 0.5),
-                                  blurRadius: 4,
-                                ),
-                              ],
-                            ),
-                            child: isSelected
-                                ? const Icon(
-                                    Icons.check,
-                                    size: 14,
-                                    color: Colors.white,
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              context.isArabic
-                                  ? palette.nameAr
-                                  : palette.nameEn,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: context.textPrimaryColor,
-                                fontSize: 11,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
+            ),
+          ],
         );
       },
+    );
+  }
+}
+
+class _Swatch extends StatelessWidget {
+  final AccentPalette palette;
+  final bool selected;
+  final String label;
+  final VoidCallback onTap;
+
+  const _Swatch({
+    required this.palette,
+    required this.selected,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ring = context.isDarkMode ? Colors.white : palette.primary;
+    return Tooltip(
+      message: label,
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          width: 38,
+          height: 38,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: selected ? ring : Colors.transparent,
+              width: 2,
+            ),
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [palette.primary, palette.secondary],
+              ),
+            ),
+            child: selected
+                ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                : null,
+          ),
+        ),
+      ),
     );
   }
 }

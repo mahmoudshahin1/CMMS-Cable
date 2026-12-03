@@ -3,11 +3,13 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/domain/enums/user_role.dart';
+import '../../features/auth/presentation/widgets/home/home_kit.dart';
 import '../../features/work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../features/work_orders/presentation/cubit/work_order_state.dart';
 import '../../features/work_orders/domain/enums/work_order_status.dart';
 import '../../features/work_orders/presentation/widgets/global_open_forms_strip.dart';
 import '../localization/locale_cubit.dart';
+import '../onboarding/app_tour.dart';
 import 'role_nav_config.dart';
 import 'widgets/desktop_sidebar.dart';
 import 'widgets/desktop_topbar.dart';
@@ -42,6 +44,11 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
             if (_lastRole != currentRole) {
               _lastRole = currentRole;
               _currentIndex = 0;
+              if (currentUser != null) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) AppTour.showIfNeeded(context, currentRole);
+                });
+              }
             }
 
             return BlocBuilder<WorkOrderCubit, WorkOrderState>(
@@ -62,17 +69,23 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 final isWideScreen = MediaQuery.of(context).size.width >= 850;
 
-                if (isWideScreen) {
-                  return _buildDesktopLayout(
-                    context,
-                    config,
-                    safeIndex,
-                    currentUser,
-                    currentRole,
-                  );
-                }
-
-                return _buildMobileLayout(config, safeIndex);
+                // Lets the role home dashboards switch tabs from their shortcuts.
+                return HomeNavScope(
+                  selectTab: (i) {
+                    if (i >= 0 && i < config.screens.length) {
+                      setState(() => _currentIndex = i);
+                    }
+                  },
+                  child: isWideScreen
+                      ? _buildDesktopLayout(
+                          context,
+                          config,
+                          safeIndex,
+                          currentUser,
+                          currentRole,
+                        )
+                      : _buildMobileLayout(config, safeIndex),
+                );
               },
             );
           },

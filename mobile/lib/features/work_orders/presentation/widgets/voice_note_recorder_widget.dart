@@ -6,8 +6,14 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../../../../core/storage/attachment_service.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import 'voice_note_player_view.dart';
+
+/// Maximum length of a single voice note; recording auto-stops here.
+const Duration maxVoiceNoteDuration = Duration(minutes: 3);
 
 /// Records voice notes to an app-private file so they survive offline submission.
 class VoiceNoteRecorderWidget extends StatefulWidget {
@@ -107,8 +113,12 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       });
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) {
-          setState(() => _recordDuration += const Duration(seconds: 1));
+        if (!mounted) return;
+        setState(() => _recordDuration += const Duration(seconds: 1));
+        // Cap length: 3 min of AAC @64 kbps is ~1.4 MB, far below the 10 MB
+        // bucket limit, so an over-long note never fails at upload time.
+        if (_isRecording && _recordDuration >= maxVoiceNoteDuration) {
+          _stopRecording();
         }
       });
     } catch (error) {
@@ -205,36 +215,33 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: context.borderColor),
-      ),
+    return CCard(
+      radius: 20,
+      padding: const EdgeInsets.all(14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(
-                Icons.mic_none_rounded,
-                size: 16,
-                color: context.brandPrimary,
+              const CIconTile(
+                icon: Icons.mic_none_rounded,
+                color: CPalette.sky,
+                size: 30,
               ),
-              const SizedBox(width: 6),
-              Text(
-                widget.label.toUpperCase(),
-                style: TextStyle(
-                  color: context.isDarkMode
-                      ? AppColors.textSecondary
-                      : AppColors.lightTextSecondary,
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.8,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  widget.label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: cMutedColor(context),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                  ),
                 ),
               ),
-              const Spacer(),
               if (_isUploading)
                 const SizedBox(
                   width: 14,
@@ -270,36 +277,39 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       return Text(
         'No voice note attached.',
         style: TextStyle(
-          color: context.textMutedColor,
+          color: cMutedColor(context),
           fontSize: 12,
           fontStyle: FontStyle.italic,
         ),
       );
     }
-    return InkWell(
-      onTap: _isUploading ? null : _startRecording,
-      borderRadius: BorderRadius.circular(8),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          border: Border.all(color: context.borderColor),
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.mic, color: context.brandPrimary, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              'Tap to Record Voice Note',
-              style: TextStyle(
-                color: context.brandPrimary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.bold,
+    return Material(
+      color: cFieldColor(context),
+      borderRadius: BorderRadius.circular(30),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _isUploading ? null : _startRecording,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.mic,
+                color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                size: 18,
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                context.tr('cwo_voice_record'),
+                style: TextStyle(
+                  color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

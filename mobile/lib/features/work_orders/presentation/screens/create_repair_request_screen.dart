@@ -4,8 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/shift_chronology_badge.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
@@ -17,8 +16,10 @@ import '../widgets/create_request/create_request_controller.dart';
 import '../widgets/create_request/create_request_details_fields.dart';
 import '../widgets/create_request/create_request_machine_selector.dart';
 import '../widgets/create_request/create_request_quick_presets_section.dart';
+import '../widgets/create_request/create_request_step_progress.dart';
 import '../widgets/create_request/create_request_submit_button.dart';
 import '../widgets/create_request/create_request_type_priority_section.dart';
+import '../widgets/wo_visuals.dart';
 import 'work_orders_list_screen.dart';
 
 /// Screen allowing operators and supervisors to log a new breakdown or PM work order.
@@ -41,16 +42,17 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
 
-  final List<String> _quickFaults = const [
-    'Wire Break on Capstan',
-    'Motor Overload Inverter Trip',
-    'Capstan Puller Belt Slip',
-    'Zone 3 Barrel Heater Temp High',
-    'Spark Tester Insulation Arc',
-    'Extruder Head Pressure Drop',
-    'Tension Dancer Limit Reached',
-    'Take-up Traverse Mechanism Jam',
-    'Cooling Trough Water Pump Trip',
+  /// Localization keys of the common cable-plant breakdown presets.
+  static const List<String> _quickFaultKeys = [
+    'cwo_qf_wire_break',
+    'cwo_qf_motor_overload',
+    'cwo_qf_belt_slip',
+    'cwo_qf_heater_high',
+    'cwo_qf_spark_arc',
+    'cwo_qf_pressure_drop',
+    'cwo_qf_dancer_limit',
+    'cwo_qf_traverse_jam',
+    'cwo_qf_pump_trip',
   ];
 
   bool _isSubmitting = false;
@@ -63,10 +65,16 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
     super.initState();
     _draftWorkOrderId = const Uuid().v4();
     _selectedMachineId = widget.initialMachine?.id;
+    _titleController.addListener(_onTitleChanged);
+  }
+
+  void _onTitleChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _titleController.removeListener(_onTitleChanged);
     _titleController.dispose();
     _descriptionController.dispose();
     super.dispose();
@@ -99,41 +107,6 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: Text(context.tr('repair_request_btn')),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const WorkOrdersListScreen(),
-                ),
-              );
-            },
-            icon: Icon(
-              Icons.format_list_bulleted_rounded,
-              color: context.isDarkMode
-                  ? AppColors.cyberCyan
-                  : context.brandPrimary,
-              size: 18,
-            ),
-            label: Text(
-              context.tr('track_orders'),
-              style: TextStyle(
-                color: context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary,
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
       body: BlocBuilder<MachineCubit, MachineState>(
         builder: (context, machineState) {
           final currentUser = context.watch<AuthCubit>().currentUser;
@@ -174,63 +147,125 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                     ? selectableMachines.first.id
                     : null);
 
+          // Step progress: machine chosen -> type/priority (always preset)
+          // -> fault title typed.
+          final completedSteps =
+              (effectiveMachineId != null ? 1 : 0) +
+              1 +
+              (_titleController.text.trim().isNotEmpty ? 1 : 0);
+
+          final quickFaults = _quickFaultKeys
+              .map((k) => context.tr(k))
+              .toList();
+
           return Form(
             key: _formKey,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const ShiftChronologyBadge(),
-                  const SizedBox(height: 16),
-                  CreateRequestMachineSelector(
-                    selectableMachines: selectableMachines,
-                    selectedMachineId: effectiveMachineId,
-                    userDept: userDept,
-                    hasDeptScope: hasDeptScope,
-                    onMachineChanged: (val) {
-                      if (val != null) {
-                        setState(() => _selectedMachineId = val);
-                      }
-                    },
+                  WoHeader(
+                    title: context.tr('repair_request_btn'),
+                    bottomPadding: 46,
+                    actions: [
+                      TextButton(
+                        onPressed: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  const WorkOrdersListScreen(),
+                            ),
+                          );
+                        },
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(
+                          context.tr('track_orders'),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                    bottom: CreateRequestStepProgress(
+                      completed: completedSteps,
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  CreateRequestTypePrioritySection(
-                    selectedType: _selectedType,
-                    onTypeChanged: (t) => setState(() => _selectedType = t),
-                    selectedPriority: _selectedPriority,
-                    onPriorityChanged: (p) =>
-                        setState(() => _selectedPriority = p),
+                  WoOverlap(
+                    overlap: 30,
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            CreateRequestMachineSelector(
+                              selectableMachines: selectableMachines,
+                              selectedMachineId: effectiveMachineId,
+                              userDept: userDept,
+                              hasDeptScope: hasDeptScope,
+                              onMachineChanged: (val) {
+                                if (val != null) {
+                                  setState(() => _selectedMachineId = val);
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            CCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  CreateRequestTypePrioritySection(
+                                    selectedType: _selectedType,
+                                    onTypeChanged: (t) =>
+                                        setState(() => _selectedType = t),
+                                    selectedPriority: _selectedPriority,
+                                    onPriorityChanged: (p) =>
+                                        setState(() => _selectedPriority = p),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  CreateRequestQuickPresetsSection(
+                                    quickFaults: quickFaults,
+                                    onFaultSelected: (fault) {
+                                      setState(
+                                        () => _titleController.text = fault,
+                                      );
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            CreateRequestDetailsFields(
+                              titleController: _titleController,
+                              descriptionController: _descriptionController,
+                            ),
+                            const SizedBox(height: 14),
+                            VoiceNoteRecorderWidget(
+                              label: context.tr('cwo_voice_fault_optional'),
+                              workOrderId: _draftWorkOrderId,
+                              initialAudioUrl: _voiceNoteUrl,
+                              isEditable: !_isSubmitting,
+                              onAudioUrlChanged: (path) => setState(() {
+                                _voiceNoteUrl = null;
+                                _voiceNoteLocalPath = path;
+                              }),
+                            ),
+                            const SizedBox(height: 22),
+                            CreateRequestSubmitButton(
+                              isSubmitting: _isSubmitting,
+                              onSubmit: () =>
+                                  _submitRequest(selectableMachines),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 20),
-                  CreateRequestQuickPresetsSection(
-                    quickFaults: _quickFaults,
-                    onFaultSelected: (fault) {
-                      setState(() => _titleController.text = fault);
-                    },
-                  ),
-                  const SizedBox(height: 20),
-                  CreateRequestDetailsFields(
-                    titleController: _titleController,
-                    descriptionController: _descriptionController,
-                  ),
-                  const SizedBox(height: 16),
-                  VoiceNoteRecorderWidget(
-                    label: 'Fault Voice Note (Optional)',
-                    workOrderId: _draftWorkOrderId,
-                    initialAudioUrl: _voiceNoteUrl,
-                    isEditable: !_isSubmitting,
-                    onAudioUrlChanged: (path) => setState(() {
-                      _voiceNoteUrl = null;
-                      _voiceNoteLocalPath = path;
-                    }),
-                  ),
-                  const SizedBox(height: 28),
-                  CreateRequestSubmitButton(
-                    isSubmitting: _isSubmitting,
-                    onSubmit: () => _submitRequest(selectableMachines),
-                  ),
-                  const SizedBox(height: 16),
                 ],
               ),
             ),

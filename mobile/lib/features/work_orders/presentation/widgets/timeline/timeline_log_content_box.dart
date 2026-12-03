@@ -10,16 +10,14 @@ import 'timeline_step_helper.dart';
 class TimelineLogContentBox extends StatelessWidget {
   final WorkOrderActivityLog log;
 
-  const TimelineLogContentBox({
-    super.key,
-    required this.log,
-  });
+  const TimelineLogContentBox({super.key, required this.log});
 
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDarkMode;
     final stepColor = TimelineStepHelper.getStepColor(log.stepName);
-    final effectiveRole = (log.performedByRole == 'SYSTEM' || log.performedByRole.isEmpty)
+    final effectiveRole =
+        (log.performedByRole == 'SYSTEM' || log.performedByRole.isEmpty)
         ? _inferRoleFromStep(log.stepName)
         : log.performedByRole;
     final roleColor = TimelineStepHelper.getRoleBadgeColor(effectiveRole);
@@ -31,9 +29,7 @@ class TimelineLogContentBox extends StatelessWidget {
             ? AppColors.darkNavy.withValues(alpha: 0.6)
             : AppColors.lightBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: stepColor.withValues(alpha: 0.3),
-        ),
+        border: Border.all(color: stepColor.withValues(alpha: 0.3)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -56,16 +52,11 @@ class TimelineLogContentBox extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 3,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: roleColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: roleColor.withValues(alpha: 0.4),
-                  ),
+                  border: Border.all(color: roleColor.withValues(alpha: 0.4)),
                 ),
                 child: Text(
                   effectiveRole,
@@ -84,12 +75,15 @@ class TimelineLogContentBox extends StatelessWidget {
           Builder(
             builder: (context) {
               final isOperatorDesk = log.performedByName == 'Operator Desk';
-              final isSystemUser = log.performedByName == 'System User' ||
+              final isSystemUser =
+                  log.performedByName == 'System User' ||
                   log.performedByName == 'System Automated';
 
               String resolvedName = isOperatorDesk
-                  ? (UserDirectoryHelper.currentUser?.name ?? log.performedByName)
-                  : (UserDirectoryHelper.resolveName(log.performedByName) ?? log.performedByName);
+                  ? (UserDirectoryHelper.currentUser?.name ??
+                        log.performedByName)
+                  : (UserDirectoryHelper.resolveName(log.performedByName) ??
+                        log.performedByName);
 
               if (isSystemUser) {
                 final techInDetails = log.details?['technician'] as String?;
@@ -98,7 +92,8 @@ class TimelineLogContentBox extends StatelessWidget {
                 final supIdInDetails = log.details?['supervisorId'] as String?;
                 final actorInDetails = log.details?['actorId'] as String?;
 
-                final fromDetails = techInDetails ??
+                final fromDetails =
+                    techInDetails ??
                     supInDetails ??
                     UserDirectoryHelper.resolveName(techIdInDetails) ??
                     UserDirectoryHelper.resolveName(supIdInDetails) ??
@@ -111,11 +106,14 @@ class TimelineLogContentBox extends StatelessWidget {
                 }
               }
 
-              final resolvedEmail = (isOperatorDesk && log.performedByEmail.contains('system@'))
-                  ? (UserDirectoryHelper.currentUser?.email ?? log.performedByEmail)
+              final resolvedEmail =
+                  (isOperatorDesk && log.performedByEmail.contains('system@'))
+                  ? (UserDirectoryHelper.currentUser?.email ??
+                        log.performedByEmail)
                   : (isSystemUser && UserDirectoryHelper.currentUser != null
-                      ? (UserDirectoryHelper.currentUser?.email ?? log.performedByEmail)
-                      : log.performedByEmail);
+                        ? (UserDirectoryHelper.currentUser?.email ??
+                              log.performedByEmail)
+                        : log.performedByEmail);
 
               return Row(
                 children: [
@@ -185,7 +183,9 @@ class TimelineLogContentBox extends StatelessWidget {
     if (upper.contains('TEST') || upper.contains('REPORTED')) {
       return 'OPERATOR';
     }
-    if (upper.contains('ASSIGN') || upper.contains('CLOSE') || upper.contains('STATUS')) {
+    if (upper.contains('ASSIGN') ||
+        upper.contains('CLOSE') ||
+        upper.contains('STATUS')) {
       return 'MAINTENANCE_SUPERVISOR';
     }
     return 'SYSTEM';

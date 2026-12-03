@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../features/auth/domain/enums/user_role.dart';
+import '../../features/auth/presentation/screens/operator_home_screen.dart';
+import '../../features/auth/presentation/screens/supervisor_home_screen.dart';
+import '../../features/auth/presentation/screens/technician_home_screen.dart';
 import '../../features/assets/presentation/screens/plant_overview_screen.dart';
 import '../../features/work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../features/work_orders/presentation/screens/technician_notifications_screen.dart';
@@ -59,10 +62,15 @@ class RoleNavConfig {
       case UserRole.maintenanceTech:
         return RoleNavConfig(
           screens: const [
+            TechnicianHomeScreen(),
             WorkOrdersListScreen(assignedOnly: true),
             TechnicianNotificationsScreen(),
           ],
           tabs: [
+            RoleNavTab(
+              icon: Icons.home_rounded,
+              label: context.tr('tab_home'),
+            ),
             RoleNavTab(
               icon: Icons.assignment_turned_in_rounded,
               label: context.tr('tab_my_tasks'),
@@ -77,8 +85,16 @@ class RoleNavConfig {
 
       case UserRole.operator:
         return RoleNavConfig(
-          screens: const [PlantOverviewScreen(), WorkOrdersListScreen()],
+          screens: const [
+            OperatorHomeScreen(),
+            PlantOverviewScreen(),
+            WorkOrdersListScreen(),
+          ],
           tabs: [
+            RoleNavTab(
+              icon: Icons.home_rounded,
+              label: context.tr('tab_home'),
+            ),
             RoleNavTab(
               icon: Icons.factory_rounded,
               label: context.tr('tab_factory'),
@@ -117,11 +133,16 @@ class RoleNavConfig {
       case UserRole.productionSupervisor:
         return RoleNavConfig(
           screens: const [
+            SupervisorHomeScreen(),
             PlantOverviewScreen(),
             WorkOrdersListScreen(),
             PlantAnalyticsScreen(),
           ],
           tabs: [
+            RoleNavTab(
+              icon: Icons.home_rounded,
+              label: context.tr('tab_home'),
+            ),
             RoleNavTab(
               icon: Icons.factory_rounded,
               label: context.tr('tab_factory'),

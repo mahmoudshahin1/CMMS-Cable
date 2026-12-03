@@ -1,9 +1,24 @@
 import '../../assets/domain/models/machine_model.dart';
+import '../../assets/domain/models/process_log_model.dart';
 import '../../assets/domain/enums/machine_status.dart';
 import '../../assets/domain/enums/department_type.dart';
 import '../../downtime/domain/models/downtime_log_model.dart';
 import '../../downtime/domain/enums/downtime_category.dart';
 import '../../work_orders/domain/models/work_order_model.dart';
+
+/// Where the Performance factor's speed figures come from.
+enum PerformanceBasis {
+  /// No running machine has a real speed reading: every figure falls back to
+  /// the design speed (estimated).
+  design,
+
+  /// Some running machines have real readings, the rest use the design speed.
+  mixed,
+
+  /// Every running machine has a real speed reading (logged process reading
+  /// or the machine's own recorded current speed).
+  actual,
+}
 
 class PlantAnalyticsData {
   final double overallOee;
@@ -25,6 +40,27 @@ class PlantAnalyticsData {
   final Map<DepartmentType, DepartmentKpi> departmentKpis;
   final Map<DowntimeCategory, int> downtimeCategoryMinutes;
 
+  /// Whether [performance] is based on real speed readings or design speeds.
+  final PerformanceBasis performanceBasis;
+
+  /// Running machines whose speed in [performance] is a real reading.
+  final int machinesWithActualSpeed;
+
+  /// No scrap quantity is recorded anywhere yet, so [quality] / [totalScrapKm]
+  /// always use an assumed scrap rate.
+  final bool scrapIsEstimated;
+
+  /// True when there are no downtime logs, so [downtimeCategoryMinutes] and
+  /// [totalDowntimeHours] show a placeholder baseline instead of real data.
+  final bool downtimeIsBaseline;
+
+  /// True when [mttrMinutes] / [mtbfHours] fall back to placeholder values
+  /// because there are no completed repairs / failures to average.
+  final bool reliabilityIsBaseline;
+
+  /// True when [performance] is derived purely from real speed readings.
+  bool get performanceIsActual => performanceBasis == PerformanceBasis.actual;
+
   const PlantAnalyticsData({
     required this.overallOee,
     required this.availability,
@@ -41,6 +77,11 @@ class PlantAnalyticsData {
     required this.totalMachinesCount,
     required this.departmentKpis,
     required this.downtimeCategoryMinutes,
+    this.performanceBasis = PerformanceBasis.design,
+    this.machinesWithActualSpeed = 0,
+    this.scrapIsEstimated = true,
+    this.downtimeIsBaseline = false,
+    this.reliabilityIsBaseline = false,
   });
 }
 
@@ -61,12 +102,31 @@ class DepartmentKpi {
 }
 
 class OeeCalculator {
+  /// A logged process reading older than this is not treated as the machine's
+  /// current speed.
+  static const Duration actualSpeedWindow = Duration(hours: 24);
+
+  /// Fraction of design speed assumed for a running machine that has no real
+  /// speed reading at all.
+  static const double designFallbackFactor = 0.85;
+
+  /// Assumed scrap rate (no scrap quantity is recorded in the app yet).
+  static const double assumedScrapRate = 0.018;
+
   static PlantAnalyticsData calculate({
     required List<MachineModel> machines,
     required List<DowntimeLogModel> downtimeLogs,
     required List<WorkOrderModel> workOrders,
     DepartmentType? filterDepartment,
+    List<ProcessLogModel> processLogs = const [],
+    DateTime? now,
   }) {
+    final clock = now ?? DateTime.now();
+    final logsByMachine = <String, List<ProcessLogModel>>{};
+    for (final log in processLogs) {
+      logsByMachine.putIfAbsent(log.machineId, () => []).add(log);
+    }
+
     // 1. Filter machines if department is specified
     final filteredMachines = filterDepartment == null
         ? machines
@@ -110,30 +170,64 @@ class OeeCalculator {
 
     // 4. Performance Calculation
     // Performance = (Actual Speed / Standard Design Speed)
-    // For cable machines, standard speeds are ~300-800 m/min.
+    // Prefers the real speed (latest logged process reading, else the machine
+    // row's recorded speed) and only falls back to the design speed when a
+    // running machine has no real reading. A machine never counts above its
+    // design speed.
     double speedSum = 0;
     double designSpeedSum = 0;
+    int actualSpeedMachines = 0;
     for (final m in filteredMachines) {
-      final designSpeed = _getDesignSpeed(m.subCategory);
+      final designSpeed = designSpeedFor(m.subCategory);
       designSpeedSum += designSpeed;
       if (m.status == MachineStatus.running) {
-        speedSum += m.currentSpeedMpm > 0 ? m.currentSpeedMpm : designSpeed * 0.85;
+        final actual = actualSpeedFor(
+          m,
+          logsByMachine[m.id] ?? const [],
+          now: clock,
+        );
+        if (actual != null) {
+          speedSum += actual > designSpeed ? designSpeed : actual;
+          actualSpeedMachines++;
+        } else {
+          speedSum += designSpeed * designFallbackFactor;
+        }
       }
     }
+
+    final PerformanceBasis basis;
+    if (runningMachines == 0 || actualSpeedMachines == 0) {
+      basis = PerformanceBasis.design;
+    } else if (actualSpeedMachines >= runningMachines) {
+      basis = PerformanceBasis.actual;
+    } else {
+      basis = PerformanceBasis.mixed;
+    }
+
     double performance = designSpeedSum > 0
         ? (speedSum / designSpeedSum) * 100.0
         : 88.0;
     if (performance > 100) performance = 100;
-    if (performance < 15 && runningMachines > 0) performance = 82.5;
+    // Legacy floor for the pure design-speed estimate only; real readings are
+    // never overridden.
+    if (basis == PerformanceBasis.design &&
+        performance < 15 &&
+        runningMachines > 0) {
+      performance = 82.5;
+    }
 
     // 5. Quality Calculation
     // Quality = (Total Produced - Scrap) / Total Produced
+    // Output prefers logged production (sum of process-log meters) when it is
+    // higher than the machine's own cumulative counter (the counter is
+    // overwritten by the server row on sync, logs are not).
     double totalMeters = 0;
     for (final m in filteredMachines) {
-      totalMeters += m.totalMetersProduced;
+      totalMeters += producedMetersFor(m, logsByMachine[m.id] ?? const []);
     }
-    // Approximate scrap rate in cable extrusion/drawing: ~1.2% - 2.5%
-    final double scrapMeters = totalMeters * 0.018;
+    // No scrap quantity is recorded yet: approximate scrap rate in cable
+    // extrusion/drawing (~1.2% - 2.5%).
+    final double scrapMeters = totalMeters * assumedScrapRate;
     double quality = totalMeters > 0
         ? ((totalMeters - scrapMeters) / totalMeters) * 100.0
         : 98.4;
@@ -184,7 +278,7 @@ class OeeCalculator {
           .length;
       double deptProdMeters = 0;
       for (final m in deptMachines) {
-        deptProdMeters += m.totalMetersProduced;
+        deptProdMeters += producedMetersFor(m, logsByMachine[m.id] ?? const []);
       }
 
       // Department OEE estimation
@@ -242,8 +336,56 @@ class OeeCalculator {
       totalMachinesCount: totalMachines,
       departmentKpis: deptMap,
       downtimeCategoryMinutes: categoryDowntimes,
+      performanceBasis: basis,
+      machinesWithActualSpeed: actualSpeedMachines,
+      scrapIsEstimated: true,
+      downtimeIsBaseline: totalDowntimeMinutes == 0,
+      reliabilityIsBaseline: repairCount == 0 || failureCount == 0,
     );
   }
+
+  /// Real speed (m/min) for a machine, or `null` when there is no real data.
+  ///
+  /// Priority: newest process-log reading with a positive speed that is not
+  /// older than [actualSpeedWindow], then the machine row's own
+  /// `currentSpeedMpm` when positive.
+  static double? actualSpeedFor(
+    MachineModel machine,
+    List<ProcessLogModel> logs, {
+    DateTime? now,
+  }) {
+    final clock = now ?? DateTime.now();
+    ProcessLogModel? latest;
+    for (final log in logs) {
+      if (log.speedMpm <= 0) continue;
+      if (clock.difference(log.timestamp) > actualSpeedWindow) continue;
+      if (latest == null || log.timestamp.isAfter(latest.timestamp)) {
+        latest = log;
+      }
+    }
+    if (latest != null) return latest.speedMpm;
+    if (machine.currentSpeedMpm > 0) return machine.currentSpeedMpm;
+    return null;
+  }
+
+  /// Meters produced by a machine: the larger of its cumulative counter and
+  /// the sum of logged process-log meters.
+  static double producedMetersFor(
+    MachineModel machine,
+    List<ProcessLogModel> logs,
+  ) {
+    double logged = 0;
+    for (final log in logs) {
+      if (log.meterCount > 0) logged += log.meterCount;
+    }
+    return logged > machine.totalMetersProduced
+        ? logged
+        : machine.totalMetersProduced;
+  }
+
+  /// Design (rated) speed in m/min inferred from the machine sub-category.
+  static double designSpeedFor(String subCategory) =>
+      _getDesignSpeed(subCategory);
 
   static double _getDesignSpeed(String subCategory) {
     final lower = subCategory.toLowerCase();

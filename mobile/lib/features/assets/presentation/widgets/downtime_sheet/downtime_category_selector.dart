@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../../downtime/domain/enums/downtime_category.dart';
+import 'downtime_choice_pill.dart';
 
-/// Choice chips for selecting downtime category (Breakdown, Process, Setup, etc.).
+/// Choice pills for selecting downtime category (selected = gradient).
 class DowntimeCategorySelector extends StatelessWidget {
   final DowntimeCategory selectedCategory;
   final ValueChanged<DowntimeCategory> onCategorySelected;
@@ -20,12 +22,11 @@ class DowntimeCategorySelector extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '1. SELECT DOWNTIME CATEGORY',
+          context.tr('ds_category'),
           style: TextStyle(
-            color: context.textMutedColor,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.8,
+            color: cTitleColor(context),
+            fontSize: 14,
+            fontWeight: FontWeight.w900,
           ),
         ),
         const SizedBox(height: 10),
@@ -33,24 +34,10 @@ class DowntimeCategorySelector extends StatelessWidget {
           spacing: 8,
           runSpacing: 8,
           children: DowntimeCategory.values.map((cat) {
-            final isSelected = selectedCategory == cat;
-            return ChoiceChip(
-              label: Text(cat.displayName),
-              selected: isSelected,
-              onSelected: (val) {
-                if (val) onCategorySelected(cat);
-              },
-              selectedColor: cat.isMaintenance
-                  ? AppColors.downMaintenanceRed
-                  : AppColors.downProcessOrange,
-              backgroundColor: context.isDarkMode
-                  ? AppColors.slateCard
-                  : AppColors.energyaLightSurface,
-              labelStyle: TextStyle(
-                color: isSelected ? Colors.white : context.textSecondaryColor,
-                fontSize: 12,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-              ),
+            return DowntimeChoicePill(
+              label: cat.localizedName(context.isArabic),
+              selected: selectedCategory == cat,
+              onTap: () => onCategorySelected(cat),
             );
           }).toList(),
         ),

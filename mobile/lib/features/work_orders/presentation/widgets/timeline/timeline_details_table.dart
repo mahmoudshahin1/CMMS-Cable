@@ -7,10 +7,7 @@ import 'timeline_step_helper.dart';
 class TimelineDetailsTable extends StatelessWidget {
   final Map<String, dynamic>? details;
 
-  const TimelineDetailsTable({
-    super.key,
-    required this.details,
-  });
+  const TimelineDetailsTable({super.key, required this.details});
 
   @override
   Widget build(BuildContext context) {

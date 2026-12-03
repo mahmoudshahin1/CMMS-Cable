@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/enums/app_permission.dart';
 import '../../../domain/models/user_model.dart';
 import '../../cubit/auth_cubit.dart';
 
-/// Displays the active RBAC capabilities granted to the current user.
+/// Displays the active RBAC capabilities granted to the current user as a
+/// wrap of soft pills inside a white card.
 class UserPermissionsCard extends StatelessWidget {
   final UserModel user;
 
@@ -49,77 +50,52 @@ class UserPermissionsCard extends StatelessWidget {
       permissions.add(context.tr('perm_view_analytics'));
     }
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.borderColor),
-      ),
+    return CCard(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.verified_user_rounded,
-                color: context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary,
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                context.tr('permissions_title'),
-                style: TextStyle(
-                  color: context.textPrimaryColor,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
+          Text(
+            context.tr('c_settings_permissions'),
+            style: TextStyle(
+              color: cMutedColor(context),
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
           ),
           const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: permissions.map((p) {
-              return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: context.isDarkMode
-                      ? AppColors.darkNavy
-                      : AppColors.energyaLightSurface,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: context.borderColor.withValues(alpha: 0.7),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: AppColors.runningEmerald,
-                      size: 14,
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
+          if (permissions.isEmpty)
+            Text(
+              context.tr('c_settings_no_perms'),
+              style: TextStyle(color: cMutedColor(context), fontSize: 12),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: permissions
+                  .map(
+                    (p) => Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cFieldColor(context),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
                       child: Text(
                         p,
                         style: TextStyle(
-                          color: context.textPrimaryColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
+                          color: cMutedColor(context),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                  ],
-                ),
-              );
-            }).toList(),
-          ),
+                  )
+                  .toList(),
+            ),
         ],
       ),
     );

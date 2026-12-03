@@ -4,8 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/localization/locale_cubit.dart';
 import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
+import 'settings_row.dart';
 
-/// Language switcher card (Arabic / English).
+/// Language row: Arabic / English pill selector.
 class LanguageSelectorSection extends StatelessWidget {
   const LanguageSelectorSection({super.key});
 
@@ -14,127 +17,71 @@ class LanguageSelectorSection extends StatelessWidget {
     return BlocBuilder<LocaleCubit, Locale>(
       builder: (context, locale) {
         final isArabic = locale.languageCode == 'ar';
-
-        return Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: context.cardBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: context.borderColor),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        return SettingsRow(
+          icon: Icons.language_rounded,
+          title: context.tr('c_settings_language'),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.language_rounded,
-                    color: context.isDarkMode
-                        ? AppColors.cyberCyan
-                        : context.brandPrimary,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    context.tr('language_section'),
-                    style: TextStyle(
-                      color: context.textPrimaryColor,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+              _LangPill(
+                label: 'العربية',
+                selected: isArabic,
+                onTap: () =>
+                    context.read<LocaleCubit>().setLocale(const Locale('ar')),
               ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => context
-                          .read<LocaleCubit>()
-                          .setLocale(const Locale('ar')),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: isArabic
-                              ? (context.isDarkMode
-                                  ? AppColors.electricBlue
-                                  : context.brandPrimary)
-                              : (context.isDarkMode
-                                  ? AppColors.darkNavy
-                                  : AppColors.energyaLightSurface),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: isArabic
-                                ? (context.isDarkMode
-                                    ? AppColors.cyberCyan
-                                    : context.brandPrimary)
-                                : context.borderColor,
-                          ),
-                        ),
-                        child: Text(
-                          context.tr('lang_arabic_label'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: isArabic
-                                ? Colors.white
-                                : (context.isDarkMode
-                                    ? Colors.white70
-                                    : context.textSecondaryColor),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => context
-                          .read<LocaleCubit>()
-                          .setLocale(const Locale('en')),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: !isArabic
-                              ? (context.isDarkMode
-                                  ? AppColors.electricBlue
-                                  : context.brandPrimary)
-                              : (context.isDarkMode
-                                  ? AppColors.darkNavy
-                                  : AppColors.energyaLightSurface),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: !isArabic
-                                ? (context.isDarkMode
-                                    ? AppColors.cyberCyan
-                                    : context.brandPrimary)
-                                : context.borderColor,
-                          ),
-                        ),
-                        child: Text(
-                          context.tr('lang_english_label'),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: !isArabic
-                                ? Colors.white
-                                : (context.isDarkMode
-                                    ? Colors.white70
-                                    : context.textSecondaryColor),
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+              const SizedBox(width: 6),
+              _LangPill(
+                label: 'English',
+                selected: !isArabic,
+                onTap: () =>
+                    context.read<LocaleCubit>().setLocale(const Locale('en')),
               ),
             ],
           ),
         );
       },
+    );
+  }
+}
+
+class _LangPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _LangPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDarkMode;
+    final bg = selected
+        ? (dark ? CPalette.blue : CPalette.navy)
+        : cFieldColor(context);
+    final fg = selected
+        ? Colors.white
+        : (dark ? AppColors.textSecondary : CPalette.textMuted);
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: fg,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

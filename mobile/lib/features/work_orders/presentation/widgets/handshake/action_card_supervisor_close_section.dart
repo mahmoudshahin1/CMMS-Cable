@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/widgets/c_kit.dart';
 
 /// Action button section for Supervisor to approve and close work orders (Step 5).
 class ActionCardSupervisorCloseSection extends StatelessWidget {
@@ -15,41 +16,20 @@ class ActionCardSupervisorCloseSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Action Required: Review MTTR duration, spare parts consumed, and officially close ticket.',
-          style: TextStyle(color: context.textPrimaryColor, fontSize: 12.5),
+          context.tr('cwo_hs_close_prompt'),
+          style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
         ),
         const SizedBox(height: 12),
-        ElevatedButton.icon(
-          onPressed: isProcessing ? null : onApproveAndClose,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: context.isDarkMode
-                ? AppColors.cyberCyan
-                : context.brandPrimary,
-            foregroundColor: context.isDarkMode ? Colors.black : Colors.white,
-            minimumSize: const Size(double.infinity, 46),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          icon: isProcessing
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.black,
-                  ),
-                )
-              : const Icon(Icons.task_alt_rounded, size: 18),
-          label: Text(
-            isProcessing
-                ? 'Closing...'
-                : 'Step 5: Approve & Close Work Order',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-          ),
+        CGradientButton(
+          label: isProcessing
+              ? context.tr('cwo_hs_closing')
+              : context.tr('cwo_hs_close_btn'),
+          icon: Icons.task_alt_rounded,
+          loading: isProcessing,
+          onPressed: onApproveAndClose,
         ),
       ],
     );

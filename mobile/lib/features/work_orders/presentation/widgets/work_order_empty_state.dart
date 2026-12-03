@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 
-/// Empty state illustration displayed when no work orders match the current filters.
+/// Empty state shown when no work orders match the current filters.
 class WorkOrderEmptyState extends StatelessWidget {
   final bool isTech;
   final bool hasDeptScope;
@@ -20,8 +21,8 @@ class WorkOrderEmptyState extends StatelessWidget {
     final title = isTech
         ? context.tr('no_wo_tech')
         : (hasDeptScope
-            ? context.trArgs('no_wo_dept', {'dept': departmentName ?? ''})
-            : context.tr('no_work_orders'));
+              ? context.trArgs('no_wo_dept', {'dept': departmentName ?? ''})
+              : context.tr('no_work_orders'));
 
     final subtitle = isTech
         ? context.tr('no_wo_tech_sub')
@@ -32,30 +33,28 @@ class WorkOrderEmptyState extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.build_circle_outlined,
-              size: 64,
-              color: context.borderColor,
+            const CIconTile(
+              icon: Icons.build_circle_outlined,
+              color: CPalette.sky,
+              size: 72,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             Text(
               title,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: context.textMutedColor,
+                color: cTitleColor(context),
                 fontSize: 16,
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: context.textMutedColor,
-                fontSize: 12,
-              ),
+              style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
             ),
           ],
         ),

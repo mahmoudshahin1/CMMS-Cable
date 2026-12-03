@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
-import '../../domain/enums/user_role.dart';
+import 'home/home_kit.dart';
 // switch_persona_bottom_sheet removed — persona switching is disabled
-import '../../../../core/theme/app_colors.dart';
 
+/// Display-only user chip for gradient headers: a translucent white pill with
+/// the user's initial, first name and role label. No tap action (persona
+/// switching is disabled).
 class PersonaIndicatorChip extends StatelessWidget {
   final bool compact;
 
@@ -23,79 +25,74 @@ class PersonaIndicatorChip extends StatelessWidget {
         }
 
         final user = state.user;
-        final role = user.role;
-        final roleColor = role.roleColor;
+        final name = homeFirstName(context, user);
 
-        // Display-only chip — no tap action (persona switching disabled)
         return Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 6 : 8,
-              vertical: compact ? 3 : 5,
-            ),
-            decoration: BoxDecoration(
-              color: roleColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: roleColor.withValues(alpha: 0.5),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircleAvatar(
-                  radius: compact ? 10 : 12,
-                  backgroundColor: roleColor.withValues(alpha: 0.25),
-                  child: Icon(
-                    role.icon,
-                    color: roleColor,
-                    size: compact ? 12 : 14,
+          padding: EdgeInsetsDirectional.fromSTEB(
+            compact ? 4 : 6,
+            compact ? 3 : 4,
+            compact ? 10 : 12,
+            compact ? 3 : 4,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(30),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: compact ? 11 : 13,
+                backgroundColor: Colors.white.withValues(alpha: 0.28),
+                child: Text(
+                  name.characters.first,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: compact ? 11 : 12.5,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
-                const SizedBox(width: 6),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ConstrainedBox(
-                          constraints: BoxConstraints(maxWidth: compact ? 75 : 110),
-                          child: Text(
-                            user.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: context.textPrimaryColor,
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: roleColor.withValues(alpha: 0.2),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        role.badgeTitle,
-                        style: TextStyle(
-                          color: roleColor,
-                          fontSize: 8.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.3,
-                        ),
+              ),
+              const SizedBox(width: 7),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ConstrainedBox(
+                    constraints:
+                        BoxConstraints(maxWidth: compact ? 72 : 110),
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
                       ),
                     ),
-                   ],
-                ),
-              ],
-            ),
-          );
+                  ),
+                  ConstrainedBox(
+                    constraints:
+                        BoxConstraints(maxWidth: compact ? 72 : 110),
+                    child: Text(
+                      homeRoleLabel(context, user),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
       },
     );
   }

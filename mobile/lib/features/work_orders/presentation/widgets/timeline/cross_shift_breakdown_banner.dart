@@ -19,7 +19,8 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final originChrono = workOrder?.effectiveChronology ??
+    final originChrono =
+        workOrder?.effectiveChronology ??
         (activityLogs.isNotEmpty
             ? activityLogs.first.effectiveChronology
             : null);
@@ -29,7 +30,8 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
         ? activityLogs.last.effectiveChronology
         : EventChronology.now();
 
-    final isCross = workOrder?.isCrossShift ??
+    final isCross =
+        workOrder?.isCrossShift ??
         currentOrEndChrono.isCrossShiftFrom(originChrono);
 
     if (!isCross) return const SizedBox.shrink();
@@ -38,8 +40,8 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
     final currentShift = currentOrEndChrono.activeShift;
 
     final startUtc = originChrono.recordedAtUtc;
-    final endUtc = workOrder?.completedAt?.toUtc() ??
-        currentOrEndChrono.recordedAtUtc;
+    final endUtc =
+        workOrder?.completedAt?.toUtc() ?? currentOrEndChrono.recordedAtUtc;
     final duration = endUtc.isAfter(startUtc)
         ? endUtc.difference(startUtc)
         : Duration.zero;
@@ -51,8 +53,10 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
         ? originChrono.plantTimeFormatted.substring(11, 16)
         : originChrono.plantTimeFormatted;
 
-    final shiftMinutes =
-        EventChronology.computeDowntimeMinutesPerShift(startUtc, endUtc);
+    final shiftMinutes = EventChronology.computeDowntimeMinutesPerShift(
+      startUtc,
+      endUtc,
+    );
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -132,14 +136,13 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
           Wrap(
             spacing: 6,
             runSpacing: 6,
-            children: shiftMinutes.entries
-                .where((e) => e.value > 0)
-                .map((entry) {
+            children: shiftMinutes.entries.where((e) => e.value > 0).map((
+              entry,
+            ) {
               final s = entry.key;
               final mins = entry.value;
               return Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: s.color.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(6),

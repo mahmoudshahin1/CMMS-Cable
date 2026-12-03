@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/app_colors.dart';
-import '../../../domain/enums/department_type.dart';
+import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/models/machine_model.dart';
 
-/// Top header card inside DowntimeSheet showing machine code, name, and department.
+/// Header of the downtime sheet: red alert icon, title + machine, and the
+/// "starts now" pill.
 class DowntimeMachineIdentityCard extends StatelessWidget {
   final MachineModel machine;
 
@@ -15,62 +17,46 @@ class DowntimeMachineIdentityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.isDarkMode
-            ? AppColors.slateCard
-            : AppColors.energyaLightSurface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.borderColor),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.downMaintenanceRed.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.downMaintenanceRed,
-              size: 24,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${machine.code} - ${machine.name}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.textPrimaryColor,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                  ),
+    return Row(
+      children: [
+        const Icon(
+          Icons.warning_amber_rounded,
+          color: CPalette.critical,
+          size: 30,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.tr('ds_title'),
+                style: TextStyle(
+                  color: cTitleColor(context),
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  machine.department.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: context.isDarkMode
-                        ? AppColors.cyberCyan
-                        : context.brandPrimary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${machine.name} · ${machine.code}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: cMutedColor(context),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 8),
+        CStatusPill(
+          label: context.tr('ds_starts_now'),
+          color: CPalette.critical,
+        ),
+      ],
     );
   }
 }

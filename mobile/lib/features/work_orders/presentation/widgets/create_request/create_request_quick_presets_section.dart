@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
+import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/widgets/c_kit.dart';
 
 /// Quick fault presets chips for cable plant common breakdowns.
+/// Rendered without its own card (grouped with the type / priority card).
 class CreateRequestQuickPresetsSection extends StatelessWidget {
   final List<String> quickFaults;
   final ValueChanged<String> onFaultSelected;
@@ -16,47 +19,46 @@ class CreateRequestQuickPresetsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fg = context.isDarkMode ? Colors.white : CPalette.navy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              Icons.flash_on_rounded,
-              size: 16,
-              color: context.isDarkMode
-                  ? AppColors.cyberCyan
-                  : context.brandPrimary,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                context.tr('quick_presets_step'),
-                style: TextStyle(
-                  color: context.textPrimaryColor,
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ],
+        Text(
+          context.tr('cwo_quick_presets'),
+          style: TextStyle(
+            color: cMutedColor(context),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         const SizedBox(height: 8),
         Wrap(
-          spacing: 6,
-          runSpacing: 6,
+          spacing: 8,
+          runSpacing: 8,
           children: quickFaults.map((fault) {
-            return ActionChip(
-              label: Text(fault),
-              backgroundColor: context.cardBg,
-              side: BorderSide(color: context.borderColor),
-              labelStyle: TextStyle(
-                color: context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary,
-                fontSize: 11,
+            return Material(
+              color: context.isDarkMode
+                  ? AppColors.darkNavy
+                  : const Color(0xFFEDF3FC),
+              borderRadius: BorderRadius.circular(30),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => onFaultSelected(fault),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 9,
+                  ),
+                  child: Text(
+                    fault,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
               ),
-              onPressed: () => onFaultSelected(fault),
             );
           }).toList(),
         ),

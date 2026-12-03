@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/widgets/shift_chronology_badge.dart';
-import '../../../../core/widgets/swipe_action_button.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../../downtime/domain/enums/downtime_category.dart';
 import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../domain/models/machine_model.dart';
@@ -12,11 +11,20 @@ import 'downtime_sheet/downtime_machine_identity_card.dart';
 import 'downtime_sheet/downtime_reason_notes_section.dart';
 import 'downtime_sheet/downtime_sheet_controller.dart';
 
-/// Modal bottom sheet for immediate shop-floor logging of an unplanned downtime event.
+/// Concept C bottom sheet for immediate shop-floor logging of an unplanned
+/// downtime event. Use [DowntimeReportSheet.show] so the sheet gets the shared
+/// Concept C surface (rounded top, drag handle, keyboard inset handling).
 class DowntimeReportSheet extends StatefulWidget {
   final MachineModel machine;
 
   const DowntimeReportSheet({super.key, required this.machine});
+
+  static Future<void> show(BuildContext context, MachineModel machine) {
+    return showCSheet<void>(
+      context: context,
+      builder: (_) => DowntimeReportSheet(machine: machine),
+    );
+  }
 
   @override
   State<DowntimeReportSheet> createState() => _DowntimeReportSheetState();
@@ -28,15 +36,15 @@ class _DowntimeReportSheetState extends State<DowntimeReportSheet> {
   bool _isMaintenanceRequested = true;
   bool _isSubmitting = false;
 
-  final List<String> _quickReasons = const [
-    'Wire Break',
-    'Crosshead Temp High',
-    'Motor Overload Trip',
-    'Material Supply Shortage',
-    'Extruder Pressure Drop',
-    'Capstan Belt Slip',
-    'Power Voltage Dip',
-  ];
+  List<String> _quickReasons(BuildContext context) => [
+        context.tr('ds_r_wire_break'),
+        context.tr('ds_r_temp_high'),
+        context.tr('ds_r_overload'),
+        context.tr('ds_r_material'),
+        context.tr('ds_r_pressure'),
+        context.tr('ds_r_belt_slip'),
+        context.tr('ds_r_voltage'),
+      ];
 
   @override
   void dispose() {
@@ -64,127 +72,75 @@ class _DowntimeReportSheetState extends State<DowntimeReportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final viewInsets = MediaQuery.of(context).viewInsets;
-    final screenHeight = MediaQuery.of(context).size.height;
-
-    return Container(
-      constraints: BoxConstraints(maxHeight: screenHeight * 0.9),
-      padding: EdgeInsets.only(
-        top: 16,
-        left: 16,
-        right: 16,
-        bottom: viewInsets.bottom + 16,
-      ),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        border: Border.all(color: context.borderColor),
-      ),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DowntimeMachineIdentityCard(machine: widget.machine),
+        const SizedBox(height: 18),
+        DowntimeCategorySelector(
+          selectedCategory: _selectedCategory,
+          onCategorySelected: (cat) {
+            setState(() {
+              _selectedCategory = cat;
+              _isMaintenanceRequested = cat.isMaintenance;
+            });
+          },
+        ),
+        const SizedBox(height: 18),
+        DowntimeReasonNotesSection(
+          reasonController: _reasonController,
+          quickReasons: _quickReasons(context),
+          onQuickReasonSelected: (reason) {
+            _reasonController.text = reason;
+          },
+        ),
+        const SizedBox(height: 10),
+        Row(
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.borderColor,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            DowntimeMachineIdentityCard(machine: widget.machine),
-            const SizedBox(height: 12),
-            const ShiftChronologyBadge(),
-            const SizedBox(height: 16),
-            DowntimeCategorySelector(
-              selectedCategory: _selectedCategory,
-              onCategorySelected: (cat) {
-                setState(() {
-                  _selectedCategory = cat;
-                  _isMaintenanceRequested = cat.isMaintenance;
-                });
-              },
-            ),
-            const SizedBox(height: 20),
-            DowntimeReasonNotesSection(
-              reasonController: _reasonController,
-              quickReasons: _quickReasons,
-              onQuickReasonSelected: (reason) {
-                setState(() => _reasonController.text = reason);
-              },
-            ),
-            const SizedBox(height: 16),
-            SwitchListTile(
-              value: _isMaintenanceRequested,
-              onChanged: (val) =>
-                  setState(() => _isMaintenanceRequested = val),
-              activeThumbColor: context.isDarkMode
-                  ? AppColors.cyberCyan
-                  : context.brandPrimary,
-              contentPadding: EdgeInsets.zero,
-              title: Text(
-                'Request Maintenance Work Order',
+            Expanded(
+              child: Text(
+                context.tr('ds_urgent'),
                 style: TextStyle(
-                  color: context.textPrimaryColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              subtitle: Text(
-                'Notify Maintenance Supervisor & Electrical/Mechanical Technicians',
-                style: TextStyle(color: context.textMutedColor, fontSize: 11),
-              ),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () {
-                Navigator.of(context).pop();
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (context) => CreateRepairRequestScreen(
-                      initialMachine: widget.machine,
-                    ),
-                  ),
-                );
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: context.isDarkMode
-                    ? AppColors.cyberCyan
-                    : context.brandPrimary,
-                side: BorderSide(
-                  color: context.isDarkMode
-                      ? AppColors.cyberCyan
-                      : context.brandPrimary,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                minimumSize: const Size(double.infinity, 44),
-              ),
-              icon: const Icon(Icons.assignment_rounded, size: 18),
-              label: Text(
-                context.tr('detailed_wo_btn'),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12.5,
+                  color: cTitleColor(context),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
-            const SizedBox(height: 14),
-            SwipeActionButton(
-              label: 'Swipe to Submit Downtime',
-              onSwipeCompleted: _submitDowntime,
-              backgroundColor: _selectedCategory.isMaintenance
-                  ? AppColors.downMaintenanceRed
-                  : AppColors.downProcessOrange,
+            Switch(
+              value: _isMaintenanceRequested,
+              onChanged: (val) => setState(() => _isMaintenanceRequested = val),
+              activeThumbColor: Colors.white,
+              activeTrackColor: CPalette.done,
             ),
           ],
         ),
-      ),
+        const SizedBox(height: 4),
+        CSoftButton(
+          label: context.tr('ds_detailed_wo'),
+          icon: Icons.assignment_rounded,
+          height: 44,
+          onPressed: () {
+            final navigator = Navigator.of(context);
+            final machine = widget.machine;
+            navigator.pop();
+            navigator.push(
+              MaterialPageRoute(
+                builder: (_) => CreateRepairRequestScreen(
+                  initialMachine: machine,
+                ),
+              ),
+            );
+          },
+        ),
+        const SizedBox(height: 12),
+        CGradientButton(
+          label: context.tr('ds_confirm'),
+          loading: _isSubmitting,
+          onPressed: _isSubmitting ? null : _submitDowntime,
+        ),
+      ],
     );
   }
 }

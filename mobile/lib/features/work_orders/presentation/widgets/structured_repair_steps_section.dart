@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
 import 'repair_step_item_tile.dart';
+import 'wo_visuals.dart';
 
 /// Interactive UI section for viewing and recording structured repair steps.
 class StructuredRepairStepsSection extends StatefulWidget {
@@ -75,53 +77,25 @@ class _StructuredRepairStepsSectionState
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return WoSection(
+      title: context.tr('cwo_steps_title'),
+      margin: EdgeInsets.zero,
+      trailing: CStatusPill(
+        label: '${_steps.length} ${context.tr('cwo_steps_unit')}',
+        color: CPalette.sky,
+      ),
       children: [
-        Row(
-          children: [
-            Icon(Icons.checklist_rounded, size: 16, color: context.brandPrimary),
-            const SizedBox(width: 6),
-            Text(
-              'STRUCTURED REPAIR STEPS',
-              style: TextStyle(
-                color: context.isDarkMode
-                    ? AppColors.textSecondary
-                    : AppColors.lightTextSecondary,
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.8,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              '${_steps.length} ${context.isArabic ? "خطوات" : "steps"}',
-              style: TextStyle(color: context.textMutedColor, fontSize: 11),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
         if (widget.isEditable) _buildStepInputCard(context),
         if (_steps.isEmpty && !widget.isEditable)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: context.cardBg,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: context.borderColor),
-            ),
-            child: Text(
-              'No structured repair steps recorded for this work order.',
-              style: TextStyle(
-                color: context.textMutedColor,
-                fontSize: 12,
-                fontStyle: FontStyle.italic,
-              ),
+          Text(
+            context.tr('cwo_no_steps'),
+            style: TextStyle(
+              color: cMutedColor(context),
+              fontSize: 12,
+              fontStyle: FontStyle.italic,
             ),
           ),
-        if (_steps.isNotEmpty) ...[
-          const SizedBox(height: 8),
+        if (_steps.isNotEmpty)
           ...List.generate(
             _steps.length,
             (i) => RepairStepItemTile(
@@ -131,35 +105,23 @@ class _StructuredRepairStepsSectionState
               onRemove: () => _removeStep(i),
             ),
           ),
-        ],
       ],
     );
   }
 
   Widget _buildStepInputCard(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: context.cardBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: context.borderColor),
-      ),
+    final style = TextStyle(color: cTitleColor(context), fontSize: 13);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TextField(
             controller: _descController,
-            style: TextStyle(color: context.textPrimaryColor, fontSize: 13),
-            decoration: InputDecoration(
-              hintText: 'Step action (e.g. Replaced carbon brushes)',
-              hintStyle: TextStyle(color: context.textMutedColor),
-              isDense: true,
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              border: OutlineInputBorder(
-                borderSide: BorderSide(color: context.borderColor),
-              ),
+            style: style,
+            decoration: cInputDecoration(
+              context,
+              hint: context.tr('cwo_step_action_hint'),
             ),
           ),
           const SizedBox(height: 8),
@@ -169,53 +131,41 @@ class _StructuredRepairStepsSectionState
                 flex: 3,
                 child: TextField(
                   controller: _partNameController,
-                  style: TextStyle(
-                      color: context.textPrimaryColor, fontSize: 12.5),
-                  decoration: InputDecoration(
-                    hintText: 'Part name (optional)',
-                    hintStyle: TextStyle(color: context.textMutedColor),
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                    border: OutlineInputBorder(
-                      borderSide: BorderSide(color: context.borderColor),
-                    ),
+                  style: style,
+                  decoration: cInputDecoration(
+                    context,
+                    hint: context.tr('cwo_step_part_hint'),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               Expanded(
-                flex: 1,
+                flex: 2,
                 child: TextField(
                   controller: _partQtyController,
                   keyboardType: TextInputType.number,
-                  style: TextStyle(
-                      color: context.textPrimaryColor, fontSize: 12.5),
-                  decoration: InputDecoration(
-                    hintText: 'Qty',
-                    hintStyle: TextStyle(color: context.textMutedColor),
-                    isDense: true,
-                    contentPadding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                    border: OutlineInputBorder(
-                      borderSide: BorderSide(color: context.borderColor),
-                    ),
+                  textAlign: TextAlign.center,
+                  style: style,
+                  decoration: cInputDecoration(
+                    context,
+                    hint: context.tr('cwo_qty_hint'),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              ElevatedButton.icon(
-                onPressed: _addStep,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: context.brandPrimary,
-                  foregroundColor: Colors.white,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-                icon: const Icon(Icons.add, size: 16),
-                label: const Text('Add', style: TextStyle(fontSize: 12)),
-              ),
             ],
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: SizedBox(
+              width: 120,
+              child: CGradientButton(
+                label: context.tr('cwo_add'),
+                icon: Icons.add_rounded,
+                height: 42,
+                onPressed: _addStep,
+              ),
+            ),
           ),
         ],
       ),

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
@@ -10,7 +11,6 @@ import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/screens/settings_screen.dart';
-import '../../../auth/presentation/widgets/persona_indicator_chip.dart';
 import '../../../auth/presentation/widgets/role_guard.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
@@ -21,6 +21,7 @@ import '../widgets/work_order_filter_bar.dart';
 import '../widgets/work_order_list_card.dart';
 import '../widgets/work_order_scope_banner.dart';
 import 'create_repair_request_screen.dart';
+import '../widgets/wo_visuals.dart';
 
 /// Screen displaying filtered, scoped industrial Work Orders.
 class WorkOrdersListScreen extends StatefulWidget {
@@ -46,72 +47,6 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerRight,
-          child: Text(context.tr('wo_screen_title')),
-        ),
-        actions: [
-          const PersonaIndicatorChip(compact: true),
-          const SizedBox(width: 4),
-          RoleGuard(
-            allowedRoles: const [
-              UserRole.operator,
-              UserRole.maintenanceSupervisor,
-            ],
-            child: IconButton(
-              icon: const Icon(Icons.add_task_rounded),
-              tooltip: context.tr('new_breakdown_tooltip'),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const CreateRepairRequestScreen(),
-                  ),
-                );
-              },
-            ),
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert_rounded),
-            tooltip: context.tr('more_btn'),
-            onSelected: (value) {
-              if (value == 'refresh') {
-                context.read<WorkOrderCubit>().loadWorkOrders();
-              } else if (value == 'settings') {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const SettingsScreen(),
-                  ),
-                );
-              }
-            },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'refresh',
-                child: Row(
-                  children: [
-                    const Icon(Icons.refresh_rounded, size: 20),
-                    const SizedBox(width: 8),
-                    Text(context.tr('refresh_btn')),
-                  ],
-                ),
-              ),
-              PopupMenuItem(
-                value: 'settings',
-                child: Row(
-                  children: [
-                    const Icon(Icons.settings_rounded, size: 20),
-                    const SizedBox(width: 8),
-                    Text(context.tr('settings_title')),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 2),
-        ],
-      ),
       body: BlocBuilder<WorkOrderCubit, WorkOrderState>(
         builder: (context, state) {
           final currentUser = context.watch<AuthCubit>().currentUser;
@@ -119,7 +54,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           final isPlantManager = currentUser?.role == UserRole.plantManager;
           final isOperator = currentUser?.role == UserRole.operator;
           final userDept = currentUser?.department;
-          final hasDeptScope = isOperator || (userDept != null && !isPlantManager);
+          final hasDeptScope =
+              isOperator || (userDept != null && !isPlantManager);
 
           // Machine map for department lookups
           final machineState = context.watch<MachineCubit>().state;
@@ -138,19 +74,22 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           // Strict Scoping: Tech / Dept / Plant Wide
           final List<WorkOrderModel> scopedOrders = (isTech || _onlyMyTasks)
               ? allOrders
-                  .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
-                  .toList()
+                    .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
+                    .toList()
               : (hasDeptScope && userDept != null
-                  ? allOrders
-                      .where((wo) =>
-                          machineMap[wo.machineId]?.department == userDept)
-                      .toList()
-                  : (isOperator ? <WorkOrderModel>[] : allOrders));
+                    ? allOrders
+                          .where(
+                            (wo) =>
+                                machineMap[wo.machineId]?.department ==
+                                userDept,
+                          )
+                          .toList()
+                    : (isOperator ? <WorkOrderModel>[] : allOrders));
 
           final pendingAssignments = isTech
               ? scopedOrders
-                  .where((wo) => wo.status == WorkOrderStatus.assigned)
-                  .toList()
+                    .where((wo) => wo.status == WorkOrderStatus.assigned)
+                    .toList()
               : <WorkOrderModel>[];
 
           List<WorkOrderModel> filteredList = [];
@@ -158,87 +97,179 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
             filteredList = List<WorkOrderModel>.from(scopedOrders);
 
             if (_statusFilter != null) {
-              filteredList =
-                  filteredList.where((wo) => wo.status == _statusFilter).toList();
+              filteredList = filteredList
+                  .where((wo) => wo.status == _statusFilter)
+                  .toList();
             }
 
             filteredList.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           }
 
-          return RefreshIndicator(
-            onRefresh: () async =>
-                context.read<WorkOrderCubit>().loadWorkOrders(),
-            child: CustomScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverToBoxAdapter(
-                  child: WorkOrderScopeBanner(
-                    currentUser: currentUser,
-                    scopedCount: scopedOrders.length,
-                    allCount: allOrders.length,
-                    pendingAssignmentsCount: pendingAssignments.length,
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: WorkOrderFilterBar(
-                    selectedStatus: _statusFilter,
-                    onStatusChanged: (status) =>
-                        setState(() => _statusFilter = status),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Divider(color: context.borderColor, height: 1),
-                ),
-                if (state is WorkOrderLoading)
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (state is WorkOrderError)
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(
-                      child: Text(
-                        'Error: ${state.message}',
-                        style: const TextStyle(
-                          color: AppColors.downMaintenanceRed,
-                        ),
-                      ),
-                    ),
-                  )
-                else if (state is WorkOrderLoaded) ...[
-                  if (filteredList.isEmpty)
-                    SliverFillRemaining(
-                      hasScrollBody: false,
-                      child: WorkOrderEmptyState(
-                        isTech: isTech,
-                        hasDeptScope: hasDeptScope,
-                        departmentName: userDept?.displayName,
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) => WorkOrderListCard(
-                            workOrder: filteredList[index],
-                            machine: machineMap[filteredList[index].machineId],
+          int countOf(bool Function(WorkOrderStatus s) test) =>
+              scopedOrders.where((wo) => test(wo.status)).length;
+          final statNew = countOf((s) => s == WorkOrderStatus.open);
+          final statAssigned = countOf((s) => s == WorkOrderStatus.assigned);
+          final statRepair = countOf((s) => s == WorkOrderStatus.inProgress);
+          final statDone = countOf(
+            (s) =>
+                s == WorkOrderStatus.completed ||
+                s == WorkOrderStatus.verified ||
+                s == WorkOrderStatus.verifiedClosed,
+          );
+
+          return Column(
+            children: [
+              WoHeader(
+                title: context.tr('wo_screen_title'),
+                actions: [
+                  RoleGuard(
+                    allowedRoles: const [
+                      UserRole.operator,
+                      UserRole.maintenanceSupervisor,
+                    ],
+                    child: WoHeaderAction(
+                      icon: Icons.add_rounded,
+                      tooltip: context.tr('new_breakdown_tooltip'),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const CreateRepairRequestScreen(),
                           ),
-                          childCount: filteredList.length,
+                        );
+                      },
+                    ),
+                  ),
+                  _buildMenu(context),
+                ],
+                bottom: CGlassStatRow(
+                  stats: [
+                    (value: '$statNew', label: context.tr('cwo_stat_new')),
+                    (
+                      value: '$statAssigned',
+                      label: context.tr('cwo_st_assigned'),
+                    ),
+                    (
+                      value: '$statRepair',
+                      label: context.tr('cwo_st_inProgress'),
+                    ),
+                    (value: '$statDone', label: context.tr('cwo_stat_done')),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () async =>
+                      context.read<WorkOrderCubit>().loadWorkOrders(),
+                  child: CustomScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: WorkOrderFilterBar(
+                          selectedStatus: _statusFilter,
+                          onStatusChanged: (status) =>
+                              setState(() => _statusFilter = status),
                         ),
                       ),
-                    ),
-                ] else
-                  const SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Center(child: Text('Initialize Work Orders')),
+                      SliverToBoxAdapter(
+                        child: WorkOrderScopeBanner(
+                          currentUser: currentUser,
+                          scopedCount: scopedOrders.length,
+                          allCount: allOrders.length,
+                          pendingAssignmentsCount: pendingAssignments.length,
+                        ),
+                      ),
+                      if (state is WorkOrderLoading)
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(child: CircularProgressIndicator()),
+                        )
+                      else if (state is WorkOrderError)
+                        SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(
+                            child: Text(
+                              'Error: ${state.message}',
+                              style: const TextStyle(
+                                color: AppColors.downMaintenanceRed,
+                              ),
+                            ),
+                          ),
+                        )
+                      else if (state is WorkOrderLoaded) ...[
+                        if (filteredList.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: WorkOrderEmptyState(
+                              isTech: isTech,
+                              hasDeptScope: hasDeptScope,
+                              departmentName: userDept?.displayName,
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate(
+                                (context, index) => WorkOrderListCard(
+                                  workOrder: filteredList[index],
+                                  machine:
+                                      machineMap[filteredList[index].machineId],
+                                ),
+                                childCount: filteredList.length,
+                              ),
+                            ),
+                          ),
+                      ] else
+                        const SliverFillRemaining(
+                          hasScrollBody: false,
+                          child: Center(child: Text('Initialize Work Orders')),
+                        ),
+                    ],
                   ),
-              ],
-            ),
+                ),
+              ),
+            ],
           );
         },
       ),
+    );
+  }
+
+  Widget _buildMenu(BuildContext context) {
+    return PopupMenuButton<String>(
+      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+      tooltip: context.tr('more_btn'),
+      onSelected: (value) {
+        if (value == 'refresh') {
+          context.read<WorkOrderCubit>().loadWorkOrders();
+        } else if (value == 'settings') {
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+        }
+      },
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: 'refresh',
+          child: Row(
+            children: [
+              const Icon(Icons.refresh_rounded, size: 20),
+              const SizedBox(width: 8),
+              Text(context.tr('refresh_btn')),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'settings',
+          child: Row(
+            children: [
+              const Icon(Icons.settings_rounded, size: 20),
+              const SizedBox(width: 8),
+              Text(context.tr('settings_title')),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

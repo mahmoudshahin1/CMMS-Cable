@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
@@ -40,28 +41,35 @@ class WorkOrderRepairFormSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final canEdit = !isCompleted &&
+    final canEdit =
+        !isCompleted &&
         workOrder.status == WorkOrderStatus.inProgress &&
         isTech;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (workOrder.voiceNoteUrl != null) ...[
           VoiceNoteRecorderWidget(
-            label: 'Fault Voice Note (Operator)',
+            label: context.tr('cwo_voice_fault_label'),
             initialAudioUrl: workOrder.voiceNoteUrl,
             isEditable: false,
             onAudioUrlChanged: (_) {},
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
         ],
+        RootCauseMaintenanceSection(
+          rootCauseController: rootCauseController,
+          actionsTakenController: actionsTakenController,
+          isEnabled: canEdit,
+        ),
+        const SizedBox(height: 14),
         StructuredRepairStepsSection(
           workOrder: workOrder,
           isEditable: canEdit,
           onStepsChanged: onStepsChanged,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         SparePartsConsumptionSection(
           workOrder: workOrder,
           isCompleted: isCompleted,
@@ -70,19 +78,13 @@ class WorkOrderRepairFormSection extends StatelessWidget {
           partQtyController: partQtyController,
           onAddSparePart: onAddSparePart,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         VoiceNoteRecorderWidget(
-          label: 'Repair Remarks Audio (Technician)',
+          label: context.tr('cwo_voice_repair_label'),
           workOrderId: workOrder.id,
           initialAudioUrl: repairVoiceUrl ?? workOrder.repairVoiceUrl,
           isEditable: canEdit,
           onAudioUrlChanged: onRepairVoiceUrlChanged,
-        ),
-        const SizedBox(height: 16),
-        RootCauseMaintenanceSection(
-          rootCauseController: rootCauseController,
-          actionsTakenController: actionsTakenController,
-          isEnabled: canEdit,
         ),
       ],
     );

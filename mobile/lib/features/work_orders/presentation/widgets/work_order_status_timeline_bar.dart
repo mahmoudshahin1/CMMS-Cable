@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/enums/work_order_status.dart';
 
-/// Stepper widget displaying the 6 linear repair lifecycle states.
+/// Concept C stepper: round numbered circles joined by lines, green checks for
+/// finished steps, sky highlight for the current step.
 class WorkOrderStatusTimelineBar extends StatelessWidget {
   final WorkOrderStatus currentStatus;
 
-  const WorkOrderStatusTimelineBar({
-    super.key,
-    required this.currentStatus,
-  });
+  const WorkOrderStatusTimelineBar({super.key, required this.currentStatus});
 
   static const List<WorkOrderStatus> _steps = [
     WorkOrderStatus.open,
@@ -20,96 +21,128 @@ class WorkOrderStatusTimelineBar extends StatelessWidget {
     WorkOrderStatus.verifiedClosed,
   ];
 
-  String _stepLabel(WorkOrderStatus status) {
+  String _stepLabel(BuildContext context, WorkOrderStatus status) {
     switch (status) {
       case WorkOrderStatus.open:
-        return 'Report';
+        return context.tr('cwo_step_report');
       case WorkOrderStatus.assigned:
-        return 'Triage';
+        return context.tr('cwo_step_triage');
       case WorkOrderStatus.inProgress:
-        return 'Repair';
+        return context.tr('cwo_step_repair');
       case WorkOrderStatus.completed:
-        return 'Fixed';
+        return context.tr('cwo_step_fixed');
       case WorkOrderStatus.verified:
-        return 'Test Run';
+        return context.tr('cwo_step_test');
       case WorkOrderStatus.verifiedClosed:
-        return 'Closed';
+        return context.tr('cwo_step_closed');
       case WorkOrderStatus.pendingParts:
-        return 'Parts';
+        return context.tr('cwo_step_parts');
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'REPAIR STATUS TIMELINE',
-          style: TextStyle(
-            color: context.isDarkMode
-                ? AppColors.textSecondary
-                : AppColors.lightTextSecondary,
-            fontSize: 11,
-            fontWeight: FontWeight.bold,
-            letterSpacing: 0.8,
-          ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          children: _steps.map((status) {
-            final isPassed = currentStatus.index >= status.index;
-            final label = _stepLabel(status);
+    final dark = context.isDarkMode;
+    // Parts-wait sits inside the repair step.
+    final effective = currentStatus == WorkOrderStatus.pendingParts
+        ? WorkOrderStatus.inProgress
+        : currentStatus;
+    final currentIdx = _steps.indexOf(effective);
+    final allDone = effective == WorkOrderStatus.verifiedClosed;
 
-            return Expanded(
-              child: Column(
-                children: [
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: isPassed
-                          ? context.brandPrimary
-                          : (context.isDarkMode
-                              ? AppColors.slateBorder
-                              : AppColors.energyaBorder),
-                      shape: BoxShape.circle,
+    final inactiveFill = dark ? AppColors.slateBorder : const Color(0xFFE3EAF5);
+    final inactiveText = dark ? AppColors.textMuted : const Color(0xFF9AA7BD);
+
+    Widget line(bool filled, {bool hidden = false}) => Expanded(
+      child: Container(
+        height: 3,
+        decoration: BoxDecoration(
+          color: hidden
+              ? Colors.transparent
+              : (filled ? CPalette.done : inactiveFill),
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    );
+
+    return CCard(
+      radius: 22,
+      padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: List.generate(_steps.length, (i) {
+          final done = i < currentIdx || allDone;
+          final active = i == currentIdx && !allDone;
+          final label = _stepLabel(context, _steps[i]);
+
+          return Expanded(
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    line(i <= currentIdx || allDone, hidden: i == 0),
+                    Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: done
+                            ? CPalette.done
+                            : (active ? CPalette.sky : inactiveFill),
+                        shape: BoxShape.circle,
+                        boxShadow: active
+                            ? [
+                                BoxShadow(
+                                  color: CPalette.sky.withValues(alpha: 0.45),
+                                  blurRadius: 10,
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: done
+                          ? const Icon(
+                              Icons.check_rounded,
+                              size: 16,
+                              color: Colors.white,
+                            )
+                          : Text(
+                              '${i + 1}',
+                              style: TextStyle(
+                                color: active ? Colors.white : inactiveText,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
                     ),
-                    child: Icon(
-                      isPassed ? Icons.check : Icons.circle,
-                      size: 13,
-                      color: isPassed
-                          ? Colors.white
-                          : (context.isDarkMode
-                              ? AppColors.textMuted
-                              : AppColors.lightTextMuted),
+                    line(
+                      i < currentIdx || allDone,
+                      hidden: i == _steps.length - 1,
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  FittedBox(
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 1),
+                  child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       label,
                       maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.isDarkMode
-                            ? (isPassed ? Colors.white : AppColors.textMuted)
-                            : (isPassed
-                                ? AppColors.energyaTextPrimary
-                                : AppColors.energyaTextMuted),
-                        fontSize: 9.5,
-                        fontWeight:
-                            isPassed ? FontWeight.bold : FontWeight.w500,
+                        color: active
+                            ? cTitleColor(context)
+                            : (done ? cMutedColor(context) : inactiveText),
+                        fontSize: 10.5,
+                        fontWeight: active ? FontWeight.w900 : FontWeight.w700,
                       ),
                     ),
                   ),
-                ],
-              ),
-            );
-          }).toList(),
-        ),
-      ],
+                ),
+              ],
+            ),
+          );
+        }),
+      ),
     );
   }
 }

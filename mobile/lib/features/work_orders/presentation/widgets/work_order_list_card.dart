@@ -1,220 +1,145 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../../../core/auth/user_directory_helper.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
-import '../../domain/enums/priority.dart';
 import '../../domain/enums/work_order_status.dart';
-import '../../domain/enums/work_order_type.dart';
 import '../../domain/models/work_order_model.dart';
 import '../screens/work_order_detail_screen.dart';
 import 'live_downtime_counter_widget.dart';
+import 'wo_visuals.dart';
 
-/// Card item for the work orders list screen.
+/// Concept C card item for the work orders list screen: accent strip colored
+/// by priority, WO number + status pill, title, machine / department and
+/// priority / age.
 class WorkOrderListCard extends StatelessWidget {
   final WorkOrderModel workOrder;
   final MachineModel? machine;
 
-  const WorkOrderListCard({
-    super.key,
-    required this.workOrder,
-    this.machine,
-  });
-
-  Color _priorityColor(Priority priority) {
-    switch (priority) {
-      case Priority.low:
-        return AppColors.priorityLow;
-      case Priority.medium:
-        return AppColors.priorityMedium;
-      case Priority.high:
-        return AppColors.priorityHigh;
-      case Priority.critical:
-        return AppColors.priorityCritical;
-    }
-  }
+  const WorkOrderListCard({super.key, required this.workOrder, this.machine});
 
   @override
   Widget build(BuildContext context) {
-    final color = _priorityColor(workOrder.priority);
+    final priorityColor = woPriorityColor(workOrder.priority);
+    final statusColor = woStatusColor(workOrder.status);
+    final isArabic = context.isArabic;
 
-    return Card(
+    final machineLabel = machine != null
+        ? '${machine!.name} · ${machine!.code} · '
+              '${machine!.department.localizedName(isArabic)}'
+        : context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId});
+
+    final showLiveDowntime =
+        workOrder.status.isActive &&
+        workOrder.status != WorkOrderStatus.completed &&
+        workOrder.status != WorkOrderStatus.verified &&
+        workOrder.status != WorkOrderStatus.verifiedClosed;
+
+    final techId = workOrder.assignedToTechnicianId;
+    final techName = techId == null
+        ? null
+        : (UserDirectoryHelper.resolveName(techId) ??
+              (techId.length > 8 ? techId.substring(0, 8) : techId));
+
+    return CAccentCard(
+      accent: priorityColor,
       margin: const EdgeInsets.only(bottom: 12),
-      color: context.cardBg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(
-          color: color.withValues(
-            alpha: context.isDarkMode ? 0.3 : 0.4,
+      onTap: () {
+        Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
           ),
-        ),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 8,
-        ),
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  woNumber(workOrder.id),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    color: cMutedColor(context),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              CStatusPill(
+                label: woStatusLabel(context, workOrder.status),
+                color: statusColor,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            workOrder.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: cTitleColor(context),
+              fontSize: 16.5,
+              fontWeight: FontWeight.w900,
             ),
-          );
-        },
-        leading: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.15),
-            shape: BoxShape.circle,
           ),
-          child: Icon(Icons.build_rounded, color: color, size: 20),
-        ),
-        title: Text(
-          workOrder.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: context.textPrimaryColor,
-            fontWeight: FontWeight.bold,
-            fontSize: 14.5,
-          ),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 4),
-            Text(
-              '${machine != null ? '${machine!.name} (${machine!.code})' : 'Machine: ${workOrder.machineId}'} • ${workOrder.type.displayName}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: context.textMutedColor, fontSize: 12),
+          const SizedBox(height: 6),
+          Text(
+            machineLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: cMutedColor(context),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
             ),
-            const SizedBox(height: 6),
+          ),
+          const SizedBox(height: 4),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: woPriorityLabel(context, workOrder.priority),
+                  style: TextStyle(
+                    color: priorityColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                TextSpan(text: ' · ${woAgeText(context, workOrder.createdAt)}'),
+              ],
+            ),
+            maxLines: 1,
+            style: TextStyle(
+              color: cMutedColor(context),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (showLiveDowntime || techName != null) ...[
+            const SizedBox(height: 10),
             Wrap(
-              spacing: 6,
-              runSpacing: 4,
+              spacing: 8,
+              runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (machine != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.cyberCyan.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: AppColors.cyberCyan.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Text(
-                      machine!.department.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.cyberCyan,
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.isDarkMode
-                        ? AppColors.darkNavy
-                        : AppColors.lightBg,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: context.borderColor),
-                  ),
-                  child: Text(
-                    workOrder.status.shortName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.cyberCyan,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    workOrder.priority.shortName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-                if (workOrder.status.isActive &&
-                    workOrder.status != WorkOrderStatus.completed &&
-                    workOrder.status != WorkOrderStatus.verified &&
-                    workOrder.status != WorkOrderStatus.verifiedClosed)
+                if (showLiveDowntime)
                   LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
-                if (workOrder.assignedToTechnicianId != null) ...[
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppColors.subduedViolet.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(
-                        color: AppColors.subduedViolet.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.handyman_rounded,
-                          size: 10,
-                          color: AppColors.subduedViolet,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          UserDirectoryHelper.resolveName(workOrder.assignedToTechnicianId!) ??
-                              (workOrder.assignedToTechnicianId!.length > 8
-                                  ? workOrder.assignedToTechnicianId!.substring(0, 8)
-                                  : workOrder.assignedToTechnicianId!),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppColors.subduedViolet,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
+                if (techName != null)
+                  WoSoftChip(
+                    label: techName,
+                    color: CPalette.fixing,
+                    icon: Icons.handyman_rounded,
                   ),
-                ],
               ],
             ),
           ],
-        ),
-        trailing: Icon(
-          Icons.arrow_forward_ios_rounded,
-          size: 14,
-          color: context.textMutedColor,
-        ),
+        ],
       ),
     );
   }
