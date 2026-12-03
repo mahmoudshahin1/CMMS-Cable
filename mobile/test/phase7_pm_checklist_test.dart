@@ -208,6 +208,11 @@ void main() {
     expect(find.text('حرارة الموتور'), findsOneWidget);
     expect(find.text('ضغط الزيت'), findsOneWidget);
 
+    // Verify limit hint renders range+unit inside an explicit LTR Text run
+    final limitText = tester.widget<Text>(find.byKey(const Key('pm_limit_i-1')));
+    expect(limitText.data, contains('20–50 °C'));
+    expect(limitText.textDirection, TextDirection.ltr);
+
     await tester.tap(find.text('استثناءات (1)'));
     await tester.pumpAndSettle();
 

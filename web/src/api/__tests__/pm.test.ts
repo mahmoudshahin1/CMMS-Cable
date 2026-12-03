@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canEditPmTemplates, validateItem } from '../pm'
+import { canEditPmTemplates, nextDueAt, validateItem } from '../pm'
 
 describe('validateItem', () => {
   it('accepts a valid numeric item with min < max', () => {
@@ -99,5 +99,18 @@ describe('canEditPmTemplates', () => {
     expect(canEditPmTemplates('PRODUCTION_SUPERVISOR')).toBe(false)
     expect(canEditPmTemplates('OPERATOR')).toBe(false)
     expect(canEditPmTemplates('MAINTENANCE_TECH')).toBe(false)
+  })
+})
+
+describe('nextDueAt', () => {
+  it('adds frequency_days to last_generated_at', () => {
+    expect(nextDueAt('2026-12-10T20:25:00.000Z', 7)).toBe('2026-12-17T20:25:00.000Z')
+    expect(nextDueAt('2026-12-10T00:00:00.000Z', 30)).toBe('2027-01-09T00:00:00.000Z')
+  })
+
+  it('returns null when last_generated_at is null or invalid or frequency <= 0', () => {
+    expect(nextDueAt(null, 7)).toBeNull()
+    expect(nextDueAt('not-a-date', 7)).toBeNull()
+    expect(nextDueAt('2026-12-10T20:25:00.000Z', 0)).toBeNull()
   })
 })

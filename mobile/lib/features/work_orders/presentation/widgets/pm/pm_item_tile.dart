@@ -78,14 +78,14 @@ class _PmItemTileState extends State<PmItemTile> {
   String _formatNum(double v) =>
       v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
-  String _limitHint() {
+  String _limitRangeText() {
     final min = widget.item.minValue;
     final max = widget.item.maxValue;
     if (min == null || max == null) return '';
     final unit = widget.item.unit?.isNotEmpty == true
         ? ' ${widget.item.unit}'
         : '';
-    return 'الحد ${_formatNum(min)}–${_formatNum(max)}$unit';
+    return '${_formatNum(min)}–${_formatNum(max)}$unit';
   }
 
   void _emitIfValid({bool requestCommentFocusIfException = false}) {
@@ -224,34 +224,61 @@ class _PmItemTileState extends State<PmItemTile> {
           ),
           const SizedBox(height: 8),
           if (widget.item.itemType == PmItemType.numeric) ...[
-            TextField(
-              key: Key('pm_num_${widget.item.id}'),
-              controller: _numController,
-              enabled: widget.enabled,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
-              ),
+            Directionality(
               textDirection: TextDirection.ltr,
-              onChanged: _onNumericChanged,
-              style: TextStyle(
-                color: _isException ? CPalette.critical : cTitleColor(context),
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-              ),
-              decoration: cInputDecoration(
-                context,
-                hint: '0',
-              ).copyWith(
-                helperText: _limitHint(),
-                suffixText: widget.item.unit,
-                suffixStyle: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+              child: TextField(
+                key: Key('pm_num_${widget.item.id}'),
+                controller: _numController,
+                enabled: widget.enabled,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                  signed: true,
+                ),
+                textDirection: TextDirection.ltr,
+                textAlign: isArabic ? TextAlign.end : TextAlign.start,
+                onChanged: _onNumericChanged,
+                style: TextStyle(
+                  color: _isException ? CPalette.critical : cTitleColor(context),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+                decoration: cInputDecoration(context, hint: '0').copyWith(
+                  suffixText: widget.item.unit?.isNotEmpty == true
+                      ? ' ${widget.item.unit}'
+                      : null,
+                  suffixStyle: TextStyle(
+                    color: cMutedColor(context),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),
+            if (_limitRangeText().isNotEmpty) ...[
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  Text(
+                    isArabic ? 'الحد: ' : 'Limit: ',
+                    style: TextStyle(
+                      color: cMutedColor(context),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    _limitRangeText(),
+                    key: Key('pm_limit_${widget.item.id}'),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(
+                      color: cMutedColor(context),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ] else ...[
             Row(
               children: [

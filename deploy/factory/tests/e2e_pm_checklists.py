@@ -241,14 +241,43 @@ def main():
         (s_all, d_all),
     )
 
-    # 9. rpc_generate_due_pm twice -> first > 0, second == 0
-    sql(f"UPDATE public.pm_templates SET last_generated_at = NULL WHERE id = '{SEED_TEMPLATE_ID}';")
+    # 9. rpc_generate_due_pm twice on a fresh template fixture -> first >= 1, second == 0, exactly 1 WO
+    fresh_tpl_id = str(uuid.uuid4())
+    fresh_name = f"E2E Fresh PM {fresh_tpl_id[:8]}"
+    s_ct, _ = req(
+        "POST",
+        "/rest/v1/pm_templates",
+        token=admin_token,
+        body={
+            "id": fresh_tpl_id,
+            "name_ar": f"فحص اختبار {fresh_tpl_id[:8]}",
+            "name_en": fresh_name,
+            "department": None,
+            "machine_id": machine_id,
+            "frequency_days": 7,
+            "is_active": True,
+            "last_generated_at": None,
+        },
+    )
     s_g1, g1 = rpc("rpc_generate_due_pm", ms_t)
     s_g2, g2 = rpc("rpc_generate_due_pm", ms_t)
+    s_wos, gen_wos = req(
+        "GET",
+        f"/rest/v1/work_orders?pm_template_id=eq.{fresh_tpl_id}&select=id",
+        token=admin_token,
+    )
     check(
         "generate_due_pm_twice_second_returns_0",
-        s_g1 == 200 and isinstance(g1, int) and g1 > 0 and s_g2 == 200 and g2 == 0,
-        ((s_g1, g1), (s_g2, g2)),
+        s_ct in (200, 201)
+        and s_g1 == 200
+        and isinstance(g1, int)
+        and g1 >= 1
+        and s_g2 == 200
+        and g2 == 0
+        and s_wos == 200
+        and isinstance(gen_wos, list)
+        and len(gen_wos) == 1,
+        ((s_ct,), (s_g1, g1), (s_g2, g2), (s_wos, gen_wos)),
     )
 
     sys.exit(finish())

@@ -63,6 +63,18 @@ export function canEditPmTemplates(role: string | null | undefined): boolean {
   return PM_EDITOR_ROLES.has(role.trim().toUpperCase())
 }
 
+export function nextDueAt(
+  lastGeneratedAt: string | null | undefined,
+  frequencyDays: number,
+): string | null {
+  if (!lastGeneratedAt || !Number.isFinite(frequencyDays) || frequencyDays <= 0) {
+    return null
+  }
+  const baseMs = Date.parse(lastGeneratedAt)
+  if (Number.isNaN(baseMs)) return null
+  return new Date(baseMs + frequencyDays * 86_400_000).toISOString()
+}
+
 export function validateItem(item: PmItemDraft): PmItemValidationError | null {
   if (!item.label_ar.trim() || !item.label_en.trim()) {
     return 'label_required'

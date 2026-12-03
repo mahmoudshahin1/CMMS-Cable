@@ -10,6 +10,7 @@ import {
   generateDuePm,
   listPmTemplateItems,
   listPmTemplates,
+  nextDueAt,
   updatePmTemplate,
   updatePmTemplateItem,
   validateItem,
@@ -375,6 +376,9 @@ function deptName(code: string | null): string {
               </p>
               <p v-if="tpl.last_generated_at" class="mt-1 text-[11px] text-slate-400">
                 {{ t('pm.lastGenerated') }}: {{ formatDateTime(tpl.last_generated_at, locale.locale) }}
+              </p>
+              <p v-if="tpl.last_generated_at" class="mt-0.5 text-[11px] font-semibold text-brand">
+                {{ t('pm.nextDue') }}: {{ formatDateTime(nextDueAt(tpl.last_generated_at, tpl.frequency_days), locale.locale) }}
               </p>
             </button>
           </li>
