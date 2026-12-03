@@ -33,6 +33,10 @@ env_set() {
   cat "$tmp" > "$ENV_FILE"; rm -f "$tmp"
 }
 
+# Path usable in `docker run -v` (Git-Bash on Windows needs D:/... form).
+host_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+export MSYS_NO_PATHCONV=1
+
 compose() { (cd "$DEPLOY_DIR" && docker compose "$@"); }
 
 # psql inside the db container as the postgres superuser (local stack only).

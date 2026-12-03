@@ -108,9 +108,10 @@ check("last admin cannot be demoted -> SELF_LOCKOUT", s == 409 and d.get("code")
 
 s, d = req("PATCH", "/rest/v1/factory_roles?code=eq.ADMIN", admin, {"web_access": False}, {"Prefer": "return=representation"})
 check("ADMIN role keeps web access", s >= 400, (s, d))
-s, d = req("POST", "/rest/v1/factory_roles", admin, {"code": f"E2E_ROLE_{RUN.upper()}", "name_en": "E2E", "name_ar": "تجربة", "web_access": False},
-           {"Prefer": "return=representation"})
-check("admin can add a role", s == 201, (s, d))
+s, d = req("POST", "/rest/v1/factory_roles?on_conflict=code", admin,
+           {"code": "E2E_TEST_ROLE", "name_en": "E2E test role", "name_ar": "دور اختبار", "web_access": False},
+           {"Prefer": "return=representation,resolution=merge-duplicates"})
+check("admin can add/update a role", s in (200, 201), (s, d))
 
 # Deactivation takes effect immediately even with a still-valid JWT.
 s, d = req("GET", "/rest/v1/machines?select=id&limit=1", op)

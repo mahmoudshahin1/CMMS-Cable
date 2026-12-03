@@ -24,15 +24,25 @@ export const useAuthStore = defineStore('auth', () => {
   let authSubscription: { unsubscribe: () => void } | null = null
   let profileRequest = 0
 
-  async function loadProfile(nextUser: User | null) {
-    const request = ++profileRequest
-    user.value = nextUser
+  function clearProfile() {
     fullName.value = ''
     role.value = ''
     webAccess.value = false
     roleNameAr.value = ''
     roleNameEn.value = ''
     department.value = null
+  }
+
+  // Auth events (INITIAL_SESSION, TOKEN_REFRESHED, ...) re-run this for the
+  // SAME user. Keep the current profile while re-fetching so the router guard
+  // never sees a transient webAccess=false (which bounced admins opening
+  // /admin/users directly to /no-access). Values are only cleared when the
+  // user actually changes or signs out, and are assigned together at the end.
+  async function loadProfile(nextUser: User | null) {
+    const request = ++profileRequest
+    const sameUser = Boolean(nextUser && user.value?.id === nextUser.id && role.value)
+    user.value = nextUser
+    if (!sameUser) clearProfile()
     if (!nextUser || !supabase) return
 
     const { data, error: profileError } = await supabase
@@ -42,23 +52,27 @@ export const useAuthStore = defineStore('auth', () => {
       .maybeSingle()
     if (request !== profileRequest) return
 
-    fullName.value = data?.full_name ?? nextUser.email ?? ''
-    role.value = data?.role ?? ''
-    department.value = data?.department ?? null
-
-    if (profileError || !role.value) return
+    const nextRole = data?.role ?? ''
+    if (profileError || !nextRole) {
+      clearProfile()
+      fullName.value = data?.full_name ?? nextUser.email ?? ''
+      return
+    }
 
     const { data: factoryRole, error: factoryRoleError } = await supabase
       .from('factory_roles')
       .select('web_access, name_ar, name_en')
-      .eq('code', role.value.toUpperCase())
+      .eq('code', nextRole.toUpperCase())
       .maybeSingle()
     if (request !== profileRequest) return
 
-    const normalizedRole = role.value.toUpperCase()
-    roleNameAr.value = factoryRole?.name_ar || WEB_ROLE_LABELS[normalizedRole] || role.value
-    roleNameEn.value = factoryRole?.name_en || WEB_ROLE_LABELS_EN[normalizedRole] || role.value
+    const normalizedRole = nextRole.toUpperCase()
     const explicitlyAllowed = (WEB_ACCESS_ROLES as readonly string[]).includes(normalizedRole)
+    fullName.value = data?.full_name ?? nextUser.email ?? ''
+    role.value = nextRole
+    department.value = data?.department ?? null
+    roleNameAr.value = factoryRole?.name_ar || WEB_ROLE_LABELS[normalizedRole] || nextRole
+    roleNameEn.value = factoryRole?.name_en || WEB_ROLE_LABELS_EN[normalizedRole] || nextRole
     webAccess.value = explicitlyAllowed || (!factoryRoleError && factoryRole?.web_access === true)
   }
 

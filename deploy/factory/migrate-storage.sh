@@ -17,5 +17,5 @@ SRC="${1:-}"
 docker run --rm -i --network host \
   -e SOURCE_URL -e SOURCE_SERVICE_ROLE_KEY \
   -e TARGET_URL="$(local_api)" -e TARGET_KEY="$(env_get SERVICE_ROLE_KEY)" \
-  -v "$SRC:/data" -v "$DEPLOY_DIR/factory/migrate-storage.mjs:/app/m.mjs:ro" \
+  -v "$(host_path "$SRC"):/data" -v "$(host_path "$DEPLOY_DIR/factory/migrate-storage.mjs"):/app/m.mjs:ro" \
   node:22-bookworm-slim node /app/m.mjs /data/storage_objects.tsv /data/storage_migration_report.tsv

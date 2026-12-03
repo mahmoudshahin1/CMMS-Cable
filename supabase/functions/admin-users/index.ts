@@ -17,13 +17,21 @@
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '')
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
-const ALLOWED_ORIGIN = Deno.env.get('ADMIN_ALLOWED_ORIGIN') ?? '*'
+// Comma-separated list of browser origins allowed to call this function.
+const ALLOWED_ORIGINS = (Deno.env.get('ADMIN_ALLOWED_ORIGIN') ?? '*').split(',').map((o) => o.trim())
 const BAN_FOREVER = '876000h' // ~100 years
 
-const cors = {
-  'Access-Control-Allow-Origin': ALLOWED_ORIGIN,
+const CORS_BASE = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  Vary: 'Origin',
+}
+let cors: Record<string, string> = { ...CORS_BASE }
+
+function corsFor(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') ?? ''
+  const allow = ALLOWED_ORIGINS.includes('*') ? '*' : ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0]
+  return { ...CORS_BASE, 'Access-Control-Allow-Origin': allow }
 }
 
 type Code = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL'
@@ -299,6 +307,7 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
 }
 
 Deno.serve(async (req) => {
+  cors = corsFor(req)
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: 'Method not allowed', code: 'VALIDATION' }, 405)
   if (!SUPABASE_URL || !SERVICE_KEY) {
