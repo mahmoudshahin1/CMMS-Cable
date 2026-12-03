@@ -13,6 +13,7 @@ import '../../../../work_orders/domain/models/work_order_model.dart';
 import '../../../domain/enums/user_role.dart';
 import '../../../domain/models/user_model.dart';
 import '../../screens/settings_screen.dart';
+import '../../../../support/presentation/screens/support_screen.dart';
 
 /// Shared building blocks for the Concept C role home dashboards
 /// (operator / technician / supervisor) and the settings header.
@@ -265,6 +266,26 @@ class HomeHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
+          Material(
+            color: Colors.white.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(30),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: const Key('home_support_btn'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const SupportScreen()),
+              ),
+              child: const Padding(
+                padding: EdgeInsets.all(9),
+                child: Icon(
+                  Icons.headset_mic_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Material(
             color: Colors.white.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(30),

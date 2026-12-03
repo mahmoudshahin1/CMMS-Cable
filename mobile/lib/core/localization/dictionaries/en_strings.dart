@@ -5,6 +5,7 @@ import 'en_redesign_assets_strings.dart';
 import 'en_nav_strings.dart';
 import 'en_work_order_strings.dart';
 import 'en_analytics_strings.dart';
+import 'en_support.dart';
 
 const Map<String, String> enStrings = {
   ...enNavStrings,
@@ -14,4 +15,5 @@ const Map<String, String> enStrings = {
   ...enRedesignWoStrings,
   ...enRedesignAssetsStrings,
   ...enRedesignTourStrings,
+  ...enSupportStrings,
 };

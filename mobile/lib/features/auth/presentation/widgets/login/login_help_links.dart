@@ -4,43 +4,23 @@ import 'package:orning_and_evening_remembrances/core/localization/app_strings.da
 import 'package:orning_and_evening_remembrances/core/theme/app_colors.dart';
 import 'package:orning_and_evening_remembrances/core/theme/c_palette.dart';
 import 'package:orning_and_evening_remembrances/core/widgets/c_kit.dart';
+import 'package:orning_and_evening_remembrances/features/support/presentation/widgets/contact_admin_sheet.dart';
 
 /// "Forgot password?" and "Contact system admin" links under the form card.
 /// Both open a small help sheet (accounts are managed by the administrator).
 class LoginHelpLinks extends StatelessWidget {
   const LoginHelpLinks({super.key});
 
-  void _showHelp(BuildContext context) {
-    showCSheet<void>(
-      context: context,
-      builder: (ctx) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            ctx.tr('c_login_help_title'),
-            style: TextStyle(
-              color: cTitleColor(ctx),
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            ctx.tr('c_login_help_body'),
-            style: TextStyle(
-              color: cMutedColor(ctx),
-              fontSize: 13.5,
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 18),
-          CGradientButton(
-            label: ctx.tr('c_ok'),
-            onPressed: () => Navigator.of(ctx).pop(),
-          ),
-        ],
-      ),
+  void _showForgotHelp(BuildContext context) {
+    showContactAdminSheet(
+      context,
+      titleOverride: context.tr('c_login_help_title'),
+      bodyOverride: context.tr('c_login_help_body'),
     );
+  }
+
+  void _showContactAdmin(BuildContext context) {
+    showContactAdminSheet(context);
   }
 
   @override
@@ -53,7 +33,7 @@ class LoginHelpLinks extends StatelessWidget {
       children: [
         InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => _showHelp(context),
+          onTap: () => _showForgotHelp(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
@@ -67,8 +47,9 @@ class LoginHelpLinks extends StatelessWidget {
           ),
         ),
         InkWell(
+          key: const Key('c_login_contact_admin'),
           borderRadius: BorderRadius.circular(8),
-          onTap: () => _showHelp(context),
+          onTap: () => _showContactAdmin(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
             child: Text(
