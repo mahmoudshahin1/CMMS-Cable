@@ -15,3 +15,10 @@
 *.tpl eol=lf
 Caddyfile eol=lf
 Dockerfile* eol=lf
+
+# Factory scripts run on Linux servers: always LF.
+factory/** text eol=lf
+*.sh text eol=lf
+*.mjs text eol=lf
+*.py text eol=lf
+volumes/** text eol=lf
