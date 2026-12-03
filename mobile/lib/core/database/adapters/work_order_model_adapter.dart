@@ -67,13 +67,14 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       downtimeMinutes: fields[25] as int?,
       reviewNote: fields[26] as String?,
       dueAt: fields[27] as DateTime?,
+      pmTemplateId: fields[28] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, WorkOrderModel obj) {
     writer
-      ..writeByte(28)
+      ..writeByte(29)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -129,6 +130,8 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       ..writeByte(26)
       ..write(obj.reviewNote)
       ..writeByte(27)
-      ..write(obj.dueAt);
+      ..write(obj.dueAt)
+      ..writeByte(28)
+      ..write(obj.pmTemplateId);
   }
 }

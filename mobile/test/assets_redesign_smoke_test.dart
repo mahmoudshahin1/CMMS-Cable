@@ -20,7 +20,6 @@ import 'package:orning_and_evening_remembrances/features/assets/presentation/scr
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/qr_machine_scanner_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/downtime_report_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/production_update_sheet.dart';
-import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/scanned_machine_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/auth/data/mock_users.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/downtime/domain/repositories/downtime_repository.dart';

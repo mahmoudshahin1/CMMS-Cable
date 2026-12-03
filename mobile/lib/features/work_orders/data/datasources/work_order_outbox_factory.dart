@@ -20,6 +20,7 @@ class WorkOrderOutboxFactory {
     'reject_completion',
     'add_attachment',
     'add_comment',
+    'record_pm_reading',
     'confirm_test_run',
     'close_work_order',
   };
@@ -230,6 +231,29 @@ class WorkOrderOutboxFactory {
       },
       occurredAt: DateTime.now(),
       expectedVersion: expectedVersion ?? wo.version,
+    );
+  }
+
+  static OutboxCommand recordPmReading(
+    String woId, {
+    required String itemId,
+    double? numericValue,
+    bool? pass,
+    String? comment,
+  }) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'record_pm_reading',
+      aggregateId: woId,
+      payload: {
+        'item_id': itemId,
+        if (numericValue != null) 'numeric_value': numericValue,
+        if (pass != null) 'pass': pass,
+        if (comment != null && comment.trim().isNotEmpty)
+          'comment': comment.trim(),
+      },
+      occurredAt: DateTime.now(),
+      expectedVersion: 0,
     );
   }
 

@@ -72,6 +72,11 @@ void main() {
         WorkOrderOutboxFactory.rejectCompletion(wo, reason: 'Recheck torque'),
         WorkOrderOutboxFactory.addAttachment(wo.id, localPath: '/tmp/a.jpg'),
         WorkOrderOutboxFactory.addComment(wo.id, body: 'On it'),
+        WorkOrderOutboxFactory.recordPmReading(
+          wo.id,
+          itemId: 'pm-item-1',
+          numericValue: 42.5,
+        ),
         WorkOrderOutboxFactory.confirmTestRun(wo),
         WorkOrderOutboxFactory.close(wo),
       ];

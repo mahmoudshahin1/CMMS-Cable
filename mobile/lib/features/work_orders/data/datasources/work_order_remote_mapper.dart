@@ -77,6 +77,7 @@ class WorkOrderRemoteMapper {
       dueAt: row['due_at'] != null
           ? DateTime.tryParse(row['due_at'] as String)
           : null,
+      pmTemplateId: row['pm_template_id'] as String?,
     );
   }
 

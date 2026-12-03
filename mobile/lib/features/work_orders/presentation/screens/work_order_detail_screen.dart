@@ -25,6 +25,7 @@ import '../widgets/repair/repair_action_bar.dart';
 import '../widgets/repair/repair_progress.dart';
 import '../widgets/photos/photo_picker_row.dart';
 import '../widgets/comments/wo_comments_section.dart';
+import '../widgets/pm/pm_checklist_section.dart';
 import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
@@ -52,6 +53,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   String? _failureCode;
   bool _showAuditLog = false;
   bool _isSubmitting = false;
+  bool _pmChecklistComplete = false;
 
   @override
   void initState() {
@@ -286,7 +288,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           rootCauseOverride: _rootCauseController.text,
           actionsTakenOverride: _actionsTakenController.text,
           failureCodeOverride: _failureCode ?? wo.failureCode,
-          pmChecklistComplete: !isPreventive,
+          pmChecklistComplete:
+              !isPreventive || wo.pmTemplateId == null || _pmChecklistComplete,
         );
 
         final machine = woFindMachine(context, wo.machineId);
@@ -446,6 +449,20 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             enabled: isTechActiveRepair,
             onSelected: (fc) => setState(() => _failureCode = fc.code),
           ),
+          checklistSlot: wo.pmTemplateId != null
+              ? PmChecklistSection(
+                  workOrderId: wo.id,
+                  templateId: wo.pmTemplateId!,
+                  enabled:
+                      isTechActiveRepair &&
+                      wo.status == WorkOrderStatus.inProgress,
+                  onCompletionChanged: (complete) {
+                    if (_pmChecklistComplete != complete) {
+                      setState(() => _pmChecklistComplete = complete);
+                    }
+                  },
+                )
+              : null,
           photosSlot: WoPhotosSection(
             workOrderId: wo.id,
             canUpload: !isCompleted,

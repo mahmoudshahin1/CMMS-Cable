@@ -311,6 +311,8 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         return 'rpc_resume_work_order';
       case 'reject_completion':
         return 'rpc_reject_completion';
+      case 'record_pm_reading':
+        return 'rpc_record_pm_reading';
       default:
         throw ArgumentError('Unknown work order command type: $commandType');
     }
@@ -402,6 +404,15 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
               cmd.expectedVersion ?? p['expected_version'] ?? 1,
           'p_reason': p['reason'] ?? '',
           'p_occurred_at': occurredIso,
+        };
+      case 'record_pm_reading':
+        return {
+          'p_command_id': cmd.commandId,
+          'p_wo_id': cmd.aggregateId,
+          'p_item_id': p['item_id'],
+          'p_numeric_value': p['numeric_value'],
+          'p_pass': p['pass'],
+          'p_comment': p['comment'],
         };
       case 'confirm_test_run':
         return confirmTestRunRpcParams(cmd);

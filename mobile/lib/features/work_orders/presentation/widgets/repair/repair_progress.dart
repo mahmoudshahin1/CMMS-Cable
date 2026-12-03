@@ -1,3 +1,4 @@
+import '../../../domain/enums/work_order_type.dart';
 import '../../../domain/models/work_order_model.dart';
 
 /// Computes completion progress for a work order repair form.
@@ -16,8 +17,13 @@ import '../../../domain/models/work_order_model.dart';
   final missing = <String>[];
   var total = 0;
 
+  final isInspectionOrPreventive =
+      isPreventive ||
+      wo.type == WorkOrderType.preventive ||
+      wo.type == WorkOrderType.inspection;
+
   // Failure code (required for breakdown / corrective WOs)
-  if (!isPreventive && requireFailureCode) {
+  if (!isInspectionOrPreventive && requireFailureCode) {
     total++;
     final fc = (failureCodeOverride ?? wo.failureCode ?? '').trim();
     if (fc.isEmpty) {
@@ -25,11 +31,13 @@ import '../../../domain/models/work_order_model.dart';
     }
   }
 
-  // Root cause
-  total++;
-  final rc = (rootCauseOverride ?? wo.rootCause ?? '').trim();
-  if (rc.isEmpty) {
-    missing.add('repair_missing_root_cause');
+  // Root cause (required for breakdown / corrective; optional for preventive / inspection)
+  if (!isInspectionOrPreventive) {
+    total++;
+    final rc = (rootCauseOverride ?? wo.rootCause ?? '').trim();
+    if (rc.isEmpty) {
+      missing.add('repair_missing_root_cause');
+    }
   }
 
   // Actions taken
