@@ -25,7 +25,7 @@ for line in (DEPLOY / ".env").read_text(encoding="utf-8").splitlines():
         k, v = line.split("=", 1)
         ENV[k.strip()] = v.strip().strip('"')
 
-API = f"http://127.0.0.1:{ENV.get('API_GW_HTTP_PORT') or '8000'}"
+API = os.environ.get("CMMS_API_BASE") or f"http://127.0.0.1:{ENV.get('API_GW_HTTP_PORT') or '8000'}"
 ANON = ENV["ANON_KEY"]
 ADMIN_EMAIL = os.environ["CMMS_ADMIN_EMAIL"]
 ADMIN_PASSWORD = os.environ["CMMS_ADMIN_PASSWORD"]
