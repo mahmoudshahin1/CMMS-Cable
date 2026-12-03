@@ -15,9 +15,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
   final bool isTech;
   final TextEditingController rootCauseController;
   final TextEditingController actionsTakenController;
-  final TextEditingController partNameController;
-  final TextEditingController partQtyController;
-  final VoidCallback onAddSparePart;
+  final VoidCallback onOpenPartsPicker;
   final List<RepairStepModel> repairSteps;
   final ValueChanged<List<RepairStepModel>> onStepsChanged;
   final String? repairVoiceUrl;
@@ -30,9 +28,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
     required this.isTech,
     required this.rootCauseController,
     required this.actionsTakenController,
-    required this.partNameController,
-    required this.partQtyController,
-    required this.onAddSparePart,
+    required this.onOpenPartsPicker,
     required this.repairSteps,
     required this.onStepsChanged,
     required this.repairVoiceUrl,
@@ -74,9 +70,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
           workOrder: workOrder,
           isCompleted: isCompleted,
           canAddParts: isTech,
-          partNameController: partNameController,
-          partQtyController: partQtyController,
-          onAddSparePart: onAddSparePart,
+          onOpenPartsPicker: onOpenPartsPicker,
         ),
         const SizedBox(height: 14),
         VoiceNoteRecorderWidget(

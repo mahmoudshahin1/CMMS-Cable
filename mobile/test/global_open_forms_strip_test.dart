@@ -33,7 +33,13 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
   @override
   Future<void> startRepair(String id, {required dynamic caller}) async {}
   @override
-  Future<void> addSparePart(String id, SparePartModel sp, {dynamic caller}) async {}
+  Future<void> addSparePart(
+    String id,
+    SparePartModel sp, {
+    dynamic caller,
+    String? sparePartId,
+    double? exactQuantity,
+  }) async {}
   @override
   Future<void> completeWorkOrder(
     String id, {

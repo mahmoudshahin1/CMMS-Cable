@@ -256,6 +256,7 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
           'p_quantity': p['quantity'],
           'p_unit_cost': p['unit_cost'] ?? 0.0,
           'p_occurred_at': occurredIso,
+          if (p['spare_part_id'] != null) 'p_spare_part_id': p['spare_part_id'],
         };
       case 'complete_work_order':
         return {

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -10,13 +9,13 @@ import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/repair_step_model.dart';
-import '../../domain/models/spare_part_model.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
 import '../widgets/interactive_work_order_action_card.dart';
 import '../widgets/live_mttr_timer_card.dart';
 import '../widgets/live_downtime_counter_widget.dart';
+import '../widgets/parts_picker/spare_parts_picker_sheet.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
@@ -39,10 +38,6 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   int _elapsedSeconds = 0;
   final TextEditingController _rootCauseController = TextEditingController();
   final TextEditingController _actionsTakenController = TextEditingController();
-  final TextEditingController _partNameController = TextEditingController();
-  final TextEditingController _partQtyController = TextEditingController(
-    text: '1',
-  );
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
 
@@ -75,8 +70,6 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     _timer?.cancel();
     _rootCauseController.dispose();
     _actionsTakenController.dispose();
-    _partNameController.dispose();
-    _partQtyController.dispose();
     super.dispose();
   }
 
@@ -87,28 +80,18 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
-  void _addSparePart() {
-    final name = _partNameController.text.trim();
-    final qty = int.tryParse(_partQtyController.text.trim()) ?? 1;
-
-    if (name.isNotEmpty) {
-      final part = SparePartModel(
-        id: const Uuid().v4(),
-        partNumber: 'PN-${const Uuid().v4().substring(0, 5).toUpperCase()}',
-        name: name,
-        quantityUsed: qty,
-        unitCost: 45.0,
-      );
-
-      final currentUser = context.read<AuthCubit>().currentUser;
-      context.read<WorkOrderCubit>().addSparePart(
-        widget.workOrder.id,
-        part,
-        caller: currentUser,
-      );
-      _partNameController.clear();
-      _partQtyController.text = '1';
-    }
+  Future<void> _openPartsPicker(WorkOrderModel wo) async {
+    final picked = await showSparePartsPicker(
+      context,
+      machineId: wo.machineId,
+    );
+    if (!mounted || picked == null || picked.isEmpty) return;
+    final currentUser = context.read<AuthCubit>().currentUser;
+    await context.read<WorkOrderCubit>().addSpareParts(
+      wo.id,
+      picked,
+      caller: currentUser,
+    );
   }
 
   void _onCompleteRepairRequested(WorkOrderModel wo) {
@@ -238,9 +221,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           isTech: isTech,
           rootCauseController: _rootCauseController,
           actionsTakenController: _actionsTakenController,
-          partNameController: _partNameController,
-          partQtyController: _partQtyController,
-          onAddSparePart: _addSparePart,
+          onOpenPartsPicker: () => _openPartsPicker(wo),
           repairSteps: _repairSteps,
           onStepsChanged: (steps) => setState(() => _repairSteps = steps),
           repairVoiceUrl: _repairVoiceUrl,

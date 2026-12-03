@@ -156,12 +156,22 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
     String workOrderId,
     SparePartModel sparePart, {
     UserModel? caller,
+    String? sparePartId,
+    double? exactQuantity,
   }) async {
     final wo = await _localDataSource.getWorkOrderById(workOrderId);
     if (wo == null) return;
 
     final updated = WorkOrderHandshakeMutator.applyAddSparePart(wo, sparePart, caller);
-    await _save(updated, WorkOrderOutboxFactory.addPart(updated, sparePart));
+    await _save(
+      updated,
+      WorkOrderOutboxFactory.addPart(
+        updated,
+        sparePart,
+        sparePartId: sparePartId,
+        exactQuantity: exactQuantity,
+      ),
+    );
   }
 
   @override

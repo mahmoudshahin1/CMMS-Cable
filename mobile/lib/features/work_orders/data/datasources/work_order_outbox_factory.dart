@@ -58,16 +58,22 @@ class WorkOrderOutboxFactory {
     );
   }
 
-  static OutboxCommand addPart(WorkOrderModel wo, SparePartModel part) {
+  static OutboxCommand addPart(
+    WorkOrderModel wo,
+    SparePartModel part, {
+    String? sparePartId,
+    double? exactQuantity,
+  }) {
     return OutboxCommand(
       commandId: _uuid.v4(),
       commandType: 'add_work_order_part',
       aggregateId: wo.id,
       payload: {
         'part_id': part.id.isNotEmpty ? part.id : _uuid.v4(),
+        if (sparePartId != null) 'spare_part_id': sparePartId,
         'part_code': part.partNumber,
         'part_name': part.name,
-        'quantity': part.quantityUsed,
+        'quantity': exactQuantity ?? part.quantityUsed,
         'unit_cost': part.unitCost ?? 0.0,
       },
       occurredAt: DateTime.now(),

@@ -19,7 +19,13 @@ abstract class WorkOrderRepository {
     String? technicianName,
   });
   Future<void> startRepair(String workOrderId, {required UserModel caller});
-  Future<void> addSparePart(String workOrderId, SparePartModel sparePart, {UserModel? caller});
+  Future<void> addSparePart(
+    String workOrderId,
+    SparePartModel sparePart, {
+    UserModel? caller,
+    String? sparePartId,
+    double? exactQuantity,
+  });
   Future<void> completeWorkOrder(
     String workOrderId, {
     required String rootCause,

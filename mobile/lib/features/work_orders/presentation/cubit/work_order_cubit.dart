@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'work_order_state.dart';
 import '../../domain/repositories/work_order_repository.dart';
+import 'package:uuid/uuid.dart';
+import '../../domain/models/catalog_part.dart';
 import '../../domain/models/work_order_model.dart';
 import '../../domain/models/spare_part_model.dart';
 import '../../domain/models/repair_step_model.dart';
@@ -185,9 +187,17 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
     String workOrderId,
     SparePartModel sparePart, {
     UserModel? caller,
+    String? sparePartId,
+    double? exactQuantity,
   }) async {
     try {
-      await repository.addSparePart(workOrderId, sparePart, caller: caller);
+      await repository.addSparePart(
+        workOrderId,
+        sparePart,
+        caller: caller,
+        sparePartId: sparePartId,
+        exactQuantity: exactQuantity,
+      );
       await loadWorkOrders(silent: true);
     } on SecurityException catch (e) {
       emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
@@ -195,6 +205,43 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
       emit(
         WorkOrderError(
           'Failed to add spare part: ${e.toString()}',
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+    }
+  }
+
+  Future<void> addSpareParts(
+    String workOrderId,
+    List<({CatalogPart part, double qty})> items, {
+    UserModel? caller,
+  }) async {
+    if (items.isEmpty) return;
+    try {
+      const uuid = Uuid();
+      for (final item in items) {
+        final model = SparePartModel(
+          id: uuid.v4(),
+          partNumber: item.part.code,
+          name: item.part.name,
+          quantityUsed: item.qty.ceil(),
+          unitCost: item.part.unitCost,
+        );
+        await repository.addSparePart(
+          workOrderId,
+          model,
+          caller: caller,
+          sparePartId: item.part.id,
+          exactQuantity: item.qty,
+        );
+      }
+      await loadWorkOrders(silent: true);
+    } on SecurityException catch (e) {
+      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+    } catch (e) {
+      emit(
+        WorkOrderError(
+          'Failed to add spare parts: ${e.toString()}',
           previousWorkOrders: _currentOrders,
         ),
       );

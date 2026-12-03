@@ -162,8 +162,13 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
   }
 
   @override
-  Future<void> addSparePart(String workOrderId, SparePartModel sparePart,
-      {UserModel? caller}) async {
+  Future<void> addSparePart(
+    String workOrderId,
+    SparePartModel sparePart, {
+    UserModel? caller,
+    String? sparePartId,
+    double? exactQuantity,
+  }) async {
     if (caller != null && caller.role != UserRole.maintenanceTech) {
       throw UnauthorizedRoleException(
         requiredRole: 'Maintenance Technician',
