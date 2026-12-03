@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Activity, Boxes, ChartColumnIncreasing, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { supabase } from '../api/supabase'
+import { countOpenTickets } from '../api/support'
+import { createLiveRefresh } from '../lib/liveRefresh'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { motionMode, toggleMotion } from '../lib/motion'
@@ -12,7 +15,39 @@ const t = locale.t
 const route = useRoute()
 const router = useRouter()
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
-const links = computed((): { to: string; label: string; icon: LucideIcon }[] => [
+const openSupportCount = ref(0)
+
+async function refreshOpenSupport() {
+  if (!auth.isAdmin) { openSupportCount.value = 0; return }
+  openSupportCount.value = await countOpenTickets()
+}
+
+const supportBadgeLive = createLiveRefresh(refreshOpenSupport)
+let supportBadgeChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
+
+function setupSupportBadge() {
+  if (supabase && supportBadgeChannel) {
+    void supabase.removeChannel(supportBadgeChannel)
+    supportBadgeChannel = null
+  }
+  if (!auth.isAdmin) { openSupportCount.value = 0; return }
+  void refreshOpenSupport()
+  if (supabase) {
+    supportBadgeChannel = supabase
+      .channel('web-support-badge')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'support_tickets' }, () => supportBadgeLive.request())
+      .subscribe()
+  }
+}
+
+onMounted(() => setupSupportBadge())
+watch(() => auth.isAdmin, () => setupSupportBadge())
+onUnmounted(() => {
+  supportBadgeLive.dispose()
+  if (supabase && supportBadgeChannel) void supabase.removeChannel(supportBadgeChannel)
+})
+
+const links = computed((): { to: string; label: string; icon: LucideIcon; badge?: number }[] => [
   { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
   { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
   { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
@@ -20,7 +55,11 @@ const links = computed((): { to: string; label: string; icon: LucideIcon }[] => 
   { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
   { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
   { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
-  ...(auth.isAdmin ? [{ to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound }] : []),
+  { to: '/support', label: t('nav.support'), icon: Headphones },
+  ...(auth.isAdmin ? [
+    { to: '/admin/inbox', label: t('nav.adminInbox'), icon: Inbox, badge: openSupportCount.value },
+    { to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound },
+  ] : []),
 ])
 const activePage = computed(() => [...links.value].reverse().find((link) => route.path.startsWith(link.to))?.label ?? t('nav.operations'))
 const initials = computed(() => auth.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('') || 'EC')
@@ -58,7 +97,8 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
             <span v-if="route.path === link.to || (link.to !== '/plant-floor' && route.path.startsWith(`${link.to}/`))" class="absolute inset-0 -z-10 rounded-xl bg-gradient-to-r from-accent to-accent-dark shadow-accent"></span>
             <component :is="link.icon" :size="18" :stroke-width="1.8" class="shrink-0 transition-transform duration-200 group-hover:scale-110" />
             <span class="whitespace-nowrap font-semibold">{{ link.label }}</span>
-            <span v-if="route.path === link.to || (link.to !== '/plant-floor' && route.path.startsWith(`${link.to}/`))" class="ms-auto hidden h-1.5 w-1.5 animate-pulse rounded-full bg-white lg:block"></span>
+            <span v-if="link.badge && link.badge > 0" class="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">{{ link.badge }}</span>
+            <span v-else-if="route.path === link.to || (link.to !== '/plant-floor' && route.path.startsWith(`${link.to}/`))" class="ms-auto hidden h-1.5 w-1.5 animate-pulse rounded-full bg-white lg:block"></span>
           </RouterLink>
         </nav>
       </div>

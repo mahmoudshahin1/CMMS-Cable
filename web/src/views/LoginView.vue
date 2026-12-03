@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Activity, ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck, Zap } from 'lucide-vue-next'
+import { Activity, ArrowLeft, ArrowRight, Check, Copy, Eye, EyeOff, Headphones, Lock, Mail, ShieldCheck, X, Zap } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { supabaseConfigError } from '../api/supabase'
+import { ADMIN_EMAIL_FALLBACK, fetchAdminEmail } from '../api/support'
 import { useLocaleStore } from '../stores/locale'
 
 const email = ref('')
@@ -16,6 +17,22 @@ const router = useRouter()
 const route = useRoute()
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 const strands = [[0, 0], [18, 0], [9, 15.6], [-9, 15.6], [-18, 0], [-9, -15.6], [9, -15.6]]
+const contactOpen = ref(false)
+const adminEmail = ref(ADMIN_EMAIL_FALLBACK)
+const copied = ref(false)
+
+async function openContactDialog() {
+  contactOpen.value = true
+  copied.value = false
+  adminEmail.value = await fetchAdminEmail()
+}
+
+async function copyAdminEmail() {
+  try {
+    await navigator.clipboard.writeText(adminEmail.value)
+    copied.value = true
+  } catch { /* clipboard unavailable */ }
+}
 
 function track(event: MouseEvent) {
   const el = event.currentTarget as HTMLElement
@@ -116,9 +133,53 @@ async function submit() {
               <component :is="locale.direction === 'rtl' ? ArrowLeft : ArrowRight" v-if="!auth.loading" :size="17" class="transition-transform duration-300 ltr:group-hover:translate-x-1.5 rtl:group-hover:-translate-x-1.5" />
             </button>
             <p class="enter mt-6 text-center text-[11px] text-slate-400" style="--d:620ms">{{ t('login.access') }}</p>
+            <div class="enter mt-3 text-center" style="--d:660ms">
+              <button type="button" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand transition hover:text-accent" @click="openContactDialog">
+                <Headphones :size="14" />
+                {{ t('login.contactAdmin') }}
+              </button>
+            </div>
           </form>
         </div>
       </section>
+    </div>
+
+    <div v-if="contactOpen" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" @click.self="contactOpen = false">
+      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <span class="grid h-10 w-10 place-items-center rounded-xl bg-brand/10 text-brand">
+              <Headphones :size="20" />
+            </span>
+            <h2 class="text-base font-extrabold text-slate-900">{{ t('login.contactTitle') }}</h2>
+          </div>
+          <button type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" :aria-label="t('login.close')" @click="contactOpen = false">
+            <X :size="18" />
+          </button>
+        </div>
+        <p class="mt-3 text-sm leading-relaxed text-slate-600">{{ t('login.contactSubtitle') }}</p>
+        <div class="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+          <Mail :size="16" class="shrink-0 text-brand" />
+          <span class="select-all truncate text-sm font-bold text-slate-800" dir="ltr">{{ adminEmail }}</span>
+        </div>
+        <div class="mt-5 flex flex-wrap gap-2">
+          <a
+            :href="`mailto:${adminEmail}?subject=${encodeURIComponent('CMMS - طلب دعم')}`"
+            class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+          >
+            <Mail :size="16" />
+            {{ t('login.sendEmail') }}
+          </a>
+          <button
+            type="button"
+            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+            @click="copyAdminEmail"
+          >
+            <component :is="copied ? Check : Copy" :size="15" />
+            {{ copied ? t('login.emailCopied') : t('login.copyEmail') }}
+          </button>
+        </div>
+      </div>
     </div>
   </main>
 </template>
