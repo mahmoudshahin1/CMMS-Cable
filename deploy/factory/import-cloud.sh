@@ -17,10 +17,11 @@ SRC="${1:-}"; BASELINE="${2:-}"
 existing="$(db_psql -tA -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_name='work_orders'")"
 [ "$existing" = "0" ] || die "public.work_orders already exists: import needs a fresh database."
 
-su_psql() {  # supabase_admin is the superuser in the supabase/postgres image
-  docker exec -i -e PGPASSWORD="$(env_get POSTGRES_PASSWORD)" "$DB_CONTAINER" \
-    psql -v ON_ERROR_STOP=1 -X -q -U supabase_admin -d "$(env_get POSTGRES_DB)" "$@"
-}
+# Import as a temporary superuser without default privileges (see lib.sh),
+# so table grants end up exactly as in the cloud dump.
+clean_role_begin
+trap clean_role_end EXIT
+su_psql() { clean_psql "$@"; }
 
 log "1/5 schema"
 su_psql -c 'CREATE SCHEMA IF NOT EXISTS private;' >/dev/null
@@ -64,7 +65,7 @@ printf 'table\tcloud\tlocal\tstatus\n' > "$REPORT"
 while IFS=$'\t' read -r kind obj cnt; do
   [ "$kind" = "rows" ] || continue
   [ "$obj" = "storage.objects" ] && continue   # copied by migrate-storage.sh
-  local_cnt="$(db_psql -tA -c "SELECT count(*) FROM $obj" 2>/dev/null || echo MISSING)"
+  local_cnt="$(db_psql -tA -c "SELECT count(*) FROM $obj" </dev/null 2>/dev/null || echo MISSING)"
   status=OK; [ "$local_cnt" = "$cnt" ] || { status=MISMATCH; fail=1; }
   printf '%s\t%s\t%s\t%s\n' "$obj" "$cnt" "$local_cnt" "$status" >> "$REPORT"
 done < "$SRC/inventory.tsv"

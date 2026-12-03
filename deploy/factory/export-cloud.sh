@@ -20,7 +20,7 @@ umask 077; mkdir -p "$OUT"
 
 PGIMAGE="${PGIMAGE:-supabase/postgres:17.6.1.136}"
 pg() {  # run a pg client tool against the SOURCE, read-only
-  docker run --rm -i --network host \
+  docker run --rm -i --network "${SOURCE_DOCKER_NETWORK:-host}" \
     -e PGOPTIONS='-c default_transaction_read_only=on -c statement_timeout=0' \
     -e SOURCE_DB_URL \
     --entrypoint "$1" "$PGIMAGE" "${@:2}"

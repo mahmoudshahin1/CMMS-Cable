@@ -1,52 +1,73 @@
 #!/usr/bin/env bash
-# Restores a backup made by backup.sh into the running LOCAL stack.
+# Disaster-recovery restore of a backup made by backup.sh.
 #
 # Usage: factory/restore.sh <backup-dir> [--yes]
 #
-# Safety: before touching anything it takes a fresh "pre-restore" backup of
-# the current state, verifies the checksums of the backup being restored, and
-# asks for confirmation (unless --yes). The database is restored into a new
-# database first and only swapped in after pg_restore succeeded.
+# Procedure (verified by a restore drill, see docs/deployment/BACKUP_AND_RECOVERY.md):
+#   1. verify SHA256SUMS of the backup, ask for confirmation
+#   2. take a safety backup of the current state (if the DB is running)
+#   3. stop the stack and MOVE the current database/storage directories aside
+#      (nothing is deleted)
+#   4. start a fresh database, create roles that services normally create on
+#      first start, then pg_restore --clean --if-exists as supabase_admin
+#   5. put back the storage files and start the whole stack
+#
+# On a NEW server: copy env.backup to deploy/.env first (same secrets), then run this.
+# Test setups that keep Postgres in a named Docker volume can set
+# CMMS_DB_NAMED_VOLUME=<volume>; that volume is then REMOVED in step 3.
 source "$(dirname "$0")/lib.sh"
-require_running_db
 
 SRC="${1:-}"; YES="${2:-}"
-[ -d "$SRC" ] || die "Usage: $0 <backup-dir> [--yes]"
+[ -f "$SRC/db.dump" ] || die "Usage: $0 <backup-dir> [--yes]"
 (cd "$SRC" && sha256sum -c SHA256SUMS >/dev/null) || die "checksum mismatch in $SRC"
-
 if [ "$YES" != "--yes" ]; then
-  read -r -p "Restore $SRC over the CURRENT data? Type RESTORE: " ans
+  read -r -p "Replace the CURRENT database and files with $SRC? Type RESTORE: " ans
   [ "$ans" = "RESTORE" ] || die "aborted"
 fi
 
-log "safety backup of current state first"
-"$(dirname "$0")/backup.sh"
-
-DB="$(env_get POSTGRES_DB)"; TMPDB="${DB}_restore_$$"
-PGPW="$(env_get POSTGRES_PASSWORD)"
-log "stopping API services (db stays up)"
-compose stop auth rest realtime storage functions meta studio supavisor caddy api-gw >/dev/null
-
-log "restoring into temporary database $TMPDB"
-docker exec -e PGPASSWORD="$PGPW" "$DB_CONTAINER" createdb -U postgres -T template0 "$TMPDB"
-if ! docker exec -i -e PGPASSWORD="$PGPW" "$DB_CONTAINER" \
-     pg_restore -U postgres -d "$TMPDB" --no-owner --role=postgres --exit-on-error < "$SRC/db.dump"; then
-  docker exec -e PGPASSWORD="$PGPW" "$DB_CONTAINER" dropdb -U postgres "$TMPDB" || true
-  compose start >/dev/null
-  die "pg_restore failed; current database left untouched"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+if docker inspect -f '{{.State.Health.Status}}' "$DB_CONTAINER" 2>/dev/null | grep -q healthy; then
+  log "1/5 safety backup of the current state"
+  "$(dirname "$0")/backup.sh"
 fi
 
-log "swapping databases ($DB -> ${DB}_pre_restore_$$, $TMPDB -> $DB)"
-docker exec -i -e PGPASSWORD="$PGPW" "$DB_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d template1 <<SQL
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('$DB','$TMPDB') AND pid <> pg_backend_pid();
-ALTER DATABASE "$DB" RENAME TO "${DB}_pre_restore_$$";
-ALTER DATABASE "$TMPDB" RENAME TO "$DB";
-SQL
+log "2/5 stopping the stack and moving current data aside"
+compose down >/dev/null 2>&1 || true
+if [ -n "${CMMS_DB_NAMED_VOLUME:-}" ]; then
+  docker volume rm "$CMMS_DB_NAMED_VOLUME" >/dev/null
+else
+  [ -d "$DEPLOY_DIR/volumes/db/data" ] && mv "$DEPLOY_DIR/volumes/db/data" "$DEPLOY_DIR/volumes/db/data.pre_restore_$STAMP"
+fi
+[ -d "$DEPLOY_DIR/volumes/storage" ] && mv "$DEPLOY_DIR/volumes/storage" "$DEPLOY_DIR/volumes/storage.pre_restore_$STAMP"
+mkdir -p "$DEPLOY_DIR/volumes/storage"
 
-log "restoring storage files"
-mv "$DEPLOY_DIR/volumes/storage" "$DEPLOY_DIR/volumes/storage.pre_restore_$$"
+log "3/5 starting a fresh database"
+compose up -d --no-deps db >/dev/null
+for _ in $(seq 1 90); do
+  docker inspect -f '{{.State.Health.Status}}' "$DB_CONTAINER" 2>/dev/null | grep -q healthy && break
+  sleep 2
+done
+require_running_db
+
+PGPW="$(env_get POSTGRES_PASSWORD)"; DB="$(env_get POSTGRES_DB)"
+su() { docker exec -i -e PGPASSWORD="$PGPW" "$DB_CONTAINER" "$@"; }
+
+log "4/5 restoring database"
+# Roles created lazily by services (e.g. supabase_realtime_admin) must exist
+# before objects owned by / granted to them are restored.
+grep -oE '^CREATE ROLE [A-Za-z0-9_"]+' "$SRC/roles.sql" | awk '{print $3}' | tr -d '"' |
+  while read -r r; do
+    printf "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='%s') THEN CREATE ROLE \"%s\" NOLOGIN; END IF; END \$\$;\n" "$r" "$r"
+  done | su psql -q -v ON_ERROR_STOP=1 -U supabase_admin -d "$DB"
+restore_as_clean_role "$SRC/db.dump" \
+  || die "pg_restore failed. Previous data is untouched in volumes/*.pre_restore_$STAMP"
+
+log "5/5 restoring storage files and starting all services"
 tar -C "$DEPLOY_DIR/volumes" -xzf "$SRC/storage.tar.gz"
+compose up -d >/dev/null
 
-compose start >/dev/null
-log "restore complete. Previous data kept as database ${DB}_pre_restore_$$ and"
-log "volumes/storage.pre_restore_$$ — drop them manually once verified."
+for t in public.work_orders public.machines public.user_profiles auth.users storage.objects; do
+  printf '  %-24s %s rows\n' "$t" "$(db_psql -tA -c "SELECT count(*) FROM $t")"
+done
+log "restore complete. Old data kept in volumes/*.pre_restore_$STAMP (delete after verification)."
+log "Run factory/verify.sh and sign in to the dashboard to confirm."

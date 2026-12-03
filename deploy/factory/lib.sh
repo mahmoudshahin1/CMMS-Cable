@@ -42,6 +42,40 @@ db_psql() {
     psql -v ON_ERROR_STOP=1 -X -q -U postgres -d "$(env_get POSTGRES_DB)" "$@"
 }
 
+# A temporary superuser with NO "ALTER DEFAULT PRIVILEGES". Restoring or
+# importing as postgres/supabase_admin would silently re-grant anon /
+# authenticated privileges that the migrations revoked (found in the restore
+# drill). Objects keep the owners recorded in the dump; anything the temp role
+# still owns at the end is reassigned to postgres.
+clean_role_begin() {
+  CLEAN_ROLE="cmms_restore_$$"; CLEAN_PW="$(openssl rand -hex 24)"
+  docker exec -i -e PGPASSWORD="$(env_get POSTGRES_PASSWORD)" "$DB_CONTAINER" \
+    psql -q -v ON_ERROR_STOP=1 -U supabase_admin -d "$(env_get POSTGRES_DB)" \
+    -c "CREATE ROLE $CLEAN_ROLE LOGIN SUPERUSER PASSWORD '$CLEAN_PW'" >/dev/null
+}
+clean_psql() {
+  docker exec -i -e PGPASSWORD="$CLEAN_PW" -e PGOPTIONS='-c client_min_messages=warning' \
+    "$DB_CONTAINER" psql -q -v ON_ERROR_STOP=1 -X -h 127.0.0.1 -U "$CLEAN_ROLE" \
+    -d "$(env_get POSTGRES_DB)" "$@"
+}
+clean_role_end() {
+  [ -n "${CLEAN_ROLE:-}" ] || return 0
+  docker exec -i -e PGPASSWORD="$(env_get POSTGRES_PASSWORD)" "$DB_CONTAINER" \
+    psql -q -U supabase_admin -d "$(env_get POSTGRES_DB)" \
+    -c "REASSIGN OWNED BY $CLEAN_ROLE TO postgres; DROP OWNED BY $CLEAN_ROLE; DROP ROLE $CLEAN_ROLE;" \
+    >/dev/null || true
+  CLEAN_ROLE=""
+}
+restore_as_clean_role() {
+  local dump="$1" rc=0
+  clean_role_begin
+  docker exec -i -e PGPASSWORD="$CLEAN_PW" "$DB_CONTAINER" \
+    pg_restore -h 127.0.0.1 -U "$CLEAN_ROLE" -d "$(env_get POSTGRES_DB)" \
+    --clean --if-exists --exit-on-error < "$dump" || rc=$?
+  clean_role_end
+  return $rc
+}
+
 require_running_db() {
   docker inspect -f '{{.State.Health.Status}}' "$DB_CONTAINER" 2>/dev/null | grep -q healthy \
     || die "Database container $DB_CONTAINER is not healthy. Start the stack first."
