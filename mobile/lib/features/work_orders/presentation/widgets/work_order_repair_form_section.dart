@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/widgets/c_kit.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/enums/work_order_type.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
-import 'root_cause_maintenance_section.dart';
-import 'spare_parts_consumption_section.dart';
+import 'repair/repair_section_card.dart';
 import 'structured_repair_steps_section.dart';
 import 'voice_note_recorder_widget.dart';
+import 'wo_visuals.dart';
 
-/// Renders the repair steps, spare parts, root cause notes, and voice attachments.
+/// Renders the redesigned numbered repair sections:
+/// 1 Diagnosis, 2 Actions, 3 Spare Parts, 4 PM Checklist (preventive only),
+/// 5 Attachments, 6 Comments.
 class WorkOrderRepairFormSection extends StatelessWidget {
   final WorkOrderModel workOrder;
   final bool isCompleted;
@@ -20,6 +27,10 @@ class WorkOrderRepairFormSection extends StatelessWidget {
   final ValueChanged<List<RepairStepModel>> onStepsChanged;
   final String? repairVoiceUrl;
   final ValueChanged<String?> onRepairVoiceUrlChanged;
+  final Widget? diagnosisHeaderSlot;
+  final Widget? checklistSlot;
+  final Widget? photosSlot;
+  final Widget? commentsSlot;
 
   const WorkOrderRepairFormSection({
     super.key,
@@ -33,53 +44,198 @@ class WorkOrderRepairFormSection extends StatelessWidget {
     required this.onStepsChanged,
     required this.repairVoiceUrl,
     required this.onRepairVoiceUrlChanged,
+    this.diagnosisHeaderSlot,
+    this.checklistSlot,
+    this.photosSlot,
+    this.commentsSlot,
   });
 
   @override
   Widget build(BuildContext context) {
     final canEdit =
         !isCompleted &&
-        workOrder.status == WorkOrderStatus.inProgress &&
+        (workOrder.status == WorkOrderStatus.inProgress ||
+            workOrder.status == WorkOrderStatus.pendingParts) &&
         isTech;
+    final textStyle = TextStyle(color: cTitleColor(context), fontSize: 13.5);
+    final hasRootCause = rootCauseController.text.trim().isNotEmpty;
+    final hasActions = actionsTakenController.text.trim().isNotEmpty;
+    final isPreventive = workOrder.type == WorkOrderType.preventive;
+    final hasAttachments =
+        workOrder.voiceNoteUrl != null ||
+        (repairVoiceUrl ?? workOrder.repairVoiceUrl) != null;
+
+    var sec = 1;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (workOrder.voiceNoteUrl != null) ...[
-          VoiceNoteRecorderWidget(
-            label: context.tr('cwo_voice_fault_label'),
-            initialAudioUrl: workOrder.voiceNoteUrl,
-            isEditable: false,
-            onAudioUrlChanged: (_) {},
+        // 1. Diagnosis
+        RepairSectionCard(
+          number: sec++,
+          title: context.tr('repair_sec_diagnosis'),
+          isComplete: hasRootCause,
+          initiallyExpanded: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (diagnosisHeaderSlot != null) ...[
+                diagnosisHeaderSlot!,
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                key: const Key('cwo_root_cause_field'),
+                controller: rootCauseController,
+                enabled: canEdit,
+                minLines: 1,
+                maxLines: 3,
+                style: textStyle,
+                decoration: cInputDecoration(
+                  context,
+                  label: context.tr('cwo_root_cause'),
+                  hint: context.tr('root_cause_hint'),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
-        ],
-        RootCauseMaintenanceSection(
-          rootCauseController: rootCauseController,
-          actionsTakenController: actionsTakenController,
-          isEnabled: canEdit,
         ),
-        const SizedBox(height: 14),
-        StructuredRepairStepsSection(
-          workOrder: workOrder,
-          isEditable: canEdit,
-          onStepsChanged: onStepsChanged,
+
+        // 2. Actions
+        RepairSectionCard(
+          number: sec++,
+          title: context.tr('repair_sec_actions'),
+          isComplete: hasActions,
+          initiallyExpanded: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('cwo_actions_taken_field'),
+                controller: actionsTakenController,
+                enabled: canEdit,
+                minLines: 1,
+                maxLines: 4,
+                style: textStyle,
+                decoration: cInputDecoration(
+                  context,
+                  label: context.tr('cwo_actions_taken'),
+                  hint: context.tr('actions_taken_hint'),
+                ),
+              ),
+              const SizedBox(height: 12),
+              StructuredRepairStepsSection(
+                workOrder: workOrder,
+                isEditable: canEdit,
+                onStepsChanged: onStepsChanged,
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 14),
-        SparePartsConsumptionSection(
-          workOrder: workOrder,
-          isCompleted: isCompleted,
-          canAddParts: isTech,
-          onOpenPartsPicker: onOpenPartsPicker,
+
+        // 3. Spare Parts
+        RepairSectionCard(
+          number: sec++,
+          title: context.tr('repair_sec_parts'),
+          isComplete: workOrder.spareParts.isNotEmpty,
+          initiallyExpanded: true,
+          trailing: CStatusPill(
+            label: '${workOrder.spareParts.length}',
+            color: CPalette.sky,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (workOrder.spareParts.isEmpty)
+                Text(
+                  context.tr('cwo_no_parts'),
+                  style: TextStyle(
+                    color: cMutedColor(context),
+                    fontSize: 12.5,
+                    fontStyle: FontStyle.italic,
+                  ),
+                )
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: workOrder.spareParts.map((part) {
+                    return WoSoftChip(
+                      label: '${part.name} ×${part.quantityUsed}',
+                      icon: Icons.settings_suggest_rounded,
+                      color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                    );
+                  }).toList(),
+                ),
+              if (canEdit) ...[
+                const SizedBox(height: 12),
+                CSoftButton(
+                  key: const Key('cwo_open_parts_picker_btn'),
+                  label: context.tr('parts_add_btn'),
+                  icon: Icons.add_shopping_cart_rounded,
+                  onPressed: onOpenPartsPicker,
+                ),
+              ],
+            ],
+          ),
         ),
-        const SizedBox(height: 14),
-        VoiceNoteRecorderWidget(
-          label: context.tr('cwo_voice_repair_label'),
-          workOrderId: workOrder.id,
-          initialAudioUrl: repairVoiceUrl ?? workOrder.repairVoiceUrl,
-          isEditable: canEdit,
-          onAudioUrlChanged: onRepairVoiceUrlChanged,
+
+        // 4. PM Checklist (preventive only)
+        if (isPreventive)
+          RepairSectionCard(
+            number: sec++,
+            title: context.tr('repair_sec_checklist'),
+            initiallyExpanded: true,
+            child: checklistSlot ??
+                Text(
+                  context.tr('repair_missing_checklist'),
+                  style: TextStyle(
+                    color: cMutedColor(context),
+                    fontSize: 12.5,
+                  ),
+                ),
+          ),
+
+        // 5. Attachments
+        RepairSectionCard(
+          number: sec++,
+          title: context.tr('repair_sec_attachments'),
+          isComplete: hasAttachments,
+          initiallyExpanded: hasAttachments,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (workOrder.voiceNoteUrl != null) ...[
+                VoiceNoteRecorderWidget(
+                  label: context.tr('cwo_voice_fault_label'),
+                  initialAudioUrl: workOrder.voiceNoteUrl,
+                  isEditable: false,
+                  onAudioUrlChanged: (_) {},
+                ),
+                const SizedBox(height: 12),
+              ],
+              VoiceNoteRecorderWidget(
+                label: context.tr('cwo_voice_repair_label'),
+                workOrderId: workOrder.id,
+                initialAudioUrl: repairVoiceUrl ?? workOrder.repairVoiceUrl,
+                isEditable: canEdit,
+                onAudioUrlChanged: onRepairVoiceUrlChanged,
+              ),
+              if (photosSlot != null) ...[
+                const SizedBox(height: 12),
+                photosSlot!,
+              ],
+            ],
+          ),
         ),
+
+        // 6. Comments
+        if (commentsSlot != null)
+          RepairSectionCard(
+            number: sec++,
+            title: context.tr('repair_sec_comments'),
+            initiallyExpanded: false,
+            child: commentsSlot!,
+          ),
       ],
     );
   }
