@@ -94,7 +94,7 @@ def finish():
 
 def sql(query):
     proc = subprocess.run(
-        ["docker", "compose", "exec", "-T", "db", "psql", "-U", "postgres", "-d", "postgres", "-At", "-c", query],
+        ["docker", "compose", "exec", "-T", "db", "psql", "-U", "postgres", "-d", "postgres", "-qAt", "-c", query],
         cwd=str(DEPLOY),
         capture_output=True,
         text=True,
