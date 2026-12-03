@@ -15,7 +15,6 @@ import '../widgets/home/home_kit.dart';
 import '../widgets/login/login_header_logo.dart';
 import '../widgets/login/login_form_card.dart';
 import '../widgets/login/login_help_links.dart';
-import '../widgets/login/login_quick_access.dart';
 import '../widgets/login/login_top_bar.dart';
 
 /// Industrial authentication screen for Cable Ops CMMS.
@@ -81,32 +80,6 @@ class _LoginScreenState extends State<LoginScreen>
       final password = _passwordController.text;
       context.read<AuthCubit>().signIn(email: email, password: password);
     }
-  }
-
-  void _onSelectQuickAccount(String email, String labelKey) {
-    const demoPassword = String.fromEnvironment('DEMO_PASSWORD', defaultValue: '123456');
-    setState(() {
-      _emailController.text = email;
-      _passwordController.text = demoPassword;
-    });
-    final label = context.tr(labelKey);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            context.trArgs('login_quick_autofilled', {'label': label}),
-            style: const TextStyle(fontFamily: 'Cairo', fontSize: 13),
-          ),
-          duration: const Duration(seconds: 2),
-          backgroundColor: AppColors.electricBlue,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-          margin: const EdgeInsets.all(16),
-        ),
-      );
   }
 
   @override
@@ -236,17 +209,6 @@ class _LoginScreenState extends State<LoginScreen>
                                     ),
                                     const SizedBox(height: 14),
                                     const LoginHelpLinks(),
-                                    if (kDebugMode ||
-                                        const bool.fromEnvironment(
-                                          'DEMO_LOGIN',
-                                          defaultValue: true,
-                                        )) ...[
-                                      const SizedBox(height: 14),
-                                      LoginQuickAccessPanel(
-                                        isDark: isDark,
-                                        onSelectAccount: _onSelectQuickAccount,
-                                      ),
-                                    ],
                                     const SizedBox(height: 18),
                                     Text(
                                       context.tr('login_footer'),
