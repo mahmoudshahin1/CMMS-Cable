@@ -33,6 +33,7 @@ import '../../features/work_orders/data/datasources/work_order_local_data_source
 import '../../features/work_orders/data/datasources/work_order_remote_data_source.dart';
 import '../../features/work_orders/data/datasources/supabase_work_order_remote_data_source.dart';
 import '../../features/work_orders/data/repositories/hive_work_order_repository.dart';
+import '../../features/work_orders/data/spare_parts_catalog_repository.dart';
 import '../../features/work_orders/domain/repositories/work_order_repository.dart';
 import '../../features/work_orders/presentation/cubit/work_order_cubit.dart';
 
@@ -151,6 +152,10 @@ Future<void> setupServiceLocator() async {
       remoteDataSource: getIt<WorkOrderRemoteDataSource>(),
       syncEngine: getIt<OutboxSyncEngine>(),
     ),
+  );
+
+  getIt.registerLazySingleton<SparePartsCatalogRepository>(
+    () => SparePartsCatalogRepository(),
   );
 
   // ---------------------------------------------------------------------------
