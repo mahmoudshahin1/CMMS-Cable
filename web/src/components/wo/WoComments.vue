@@ -209,7 +209,7 @@ onUnmounted(() => {
                 {{ formatCommentTime(comment.created_at, locale.locale, nowTick) }}
               </time>
             </div>
-            <p class="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-700">{{ comment.body }}</p>
+            <p dir="auto" class="mt-1.5 whitespace-pre-wrap text-sm leading-6 text-slate-700">{{ comment.body }}</p>
           </div>
         </article>
       </div>

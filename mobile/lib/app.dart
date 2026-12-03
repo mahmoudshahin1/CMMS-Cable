@@ -9,6 +9,7 @@ import 'core/theme/theme_cubit.dart';
 import 'core/theme/theme_state.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/app_colors.dart';
+import 'core/theme/c_palette.dart';
 import 'core/navigation/main_navigation_shell.dart';
 import 'core/sync/manager/sync_manager.dart';
 
@@ -88,6 +89,26 @@ class CableCmmsApp extends StatelessWidget {
                   secondaryColor: themeState.secondaryColor,
                 ),
                 themeMode: themeState.themeMode,
+                builder: (context, child) {
+                  final topPad = MediaQuery.paddingOf(context).top;
+                  if (topPad <= 0 || child == null) {
+                    return child ?? const SizedBox.shrink();
+                  }
+                  return Stack(
+                    children: [
+                      child,
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: topPad,
+                        child: const IgnorePointer(
+                          child: ColoredBox(color: CPalette.navy),
+                        ),
+                      ),
+                    ],
+                  );
+                },
                 home: const _AuthGate(),
               );
             },

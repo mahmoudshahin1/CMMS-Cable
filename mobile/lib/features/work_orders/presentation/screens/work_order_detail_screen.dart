@@ -322,42 +322,30 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                       : context.tr('repair_pending_parts_btn'),
                 )
               : null,
-          body: Stack(
-            children: [
-              SingleChildScrollView(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    WorkOrderPriorityHeaderCard(workOrder: wo, machine: machine),
-                    WoOverlap(
-                      overlap: 26,
-                      child: SafeArea(
-                        top: false,
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          child: _buildBody(
-                            context,
-                            wo,
-                            isCompleted,
-                            isTech,
-                            isTechActiveRepair,
-                            tiles,
-                          ),
-                        ),
+          body: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                WorkOrderPriorityHeaderCard(workOrder: wo, machine: machine),
+                WoOverlap(
+                  overlap: 26,
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                      child: _buildBody(
+                        context,
+                        wo,
+                        isCompleted,
+                        isTech,
+                        isTechActiveRepair,
+                        tiles,
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
-              if (MediaQuery.paddingOf(context).top > 0)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: MediaQuery.paddingOf(context).top,
-                  child: const ColoredBox(color: CPalette.navy),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },

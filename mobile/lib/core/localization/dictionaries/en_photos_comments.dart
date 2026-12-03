@@ -14,6 +14,7 @@ const Map<String, String> enPhotosCommentsStrings = {
   'wo_comments_empty': 'No comments yet. Add a note below.',
   'wo_comments_placeholder': 'Write a comment or update...',
   'wo_comments_send': 'Send',
+  'wo_comments_view_all': 'View all comments ({n})',
   'wo_comments_queued': 'Will send when online',
   'wo_comments_just_now': 'Just now',
   'wo_comments_min_ago': '{n} min ago',

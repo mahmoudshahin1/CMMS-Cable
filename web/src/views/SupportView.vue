@@ -241,14 +241,14 @@ onUnmounted(() => {
               </span>
             </div>
             <h3 class="mt-2.5 text-sm font-extrabold text-slate-900">{{ item.subject }}</h3>
-            <p class="mt-1 whitespace-pre-wrap text-sm text-slate-600">{{ item.body }}</p>
+            <p dir="auto" class="mt-1 whitespace-pre-wrap text-sm text-slate-600">{{ item.body }}</p>
 
             <div
               v-if="item.admin_reply"
               class="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-sm"
             >
               <p class="text-xs font-extrabold text-emerald-800">{{ t('support.adminReply') }}</p>
-              <p class="mt-1 whitespace-pre-wrap text-slate-800">{{ item.admin_reply }}</p>
+              <p dir="auto" class="mt-1 whitespace-pre-wrap text-slate-800">{{ item.admin_reply }}</p>
             </div>
           </article>
         </div>

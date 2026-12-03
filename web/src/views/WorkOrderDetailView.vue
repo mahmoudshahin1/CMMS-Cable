@@ -411,7 +411,7 @@ onUnmounted(() => { liveRefresh.dispose();
         <div class="space-y-5">
           <section class="panel p-5">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.details') }}</h2>
-            <p class="whitespace-pre-wrap leading-7 text-slate-700">{{ order.description || t('workOrders.noDescription') }}</p>
+            <p dir="auto" class="whitespace-pre-wrap leading-7 text-slate-700">{{ order.description || t('workOrders.noDescription') }}</p>
             <dl class="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
               <div><dt class="text-xs text-slate-500">{{ t('workOrders.machine') }}</dt><dd class="mt-1 font-semibold">{{ machine ? `${machine.code} — ${machine.name}` : shortId(order.machine_id) }}</dd></div>
               <div><dt class="text-xs text-slate-500">{{ t('workOrders.department') }}</dt><dd class="mt-1 font-semibold">{{ departmentLabel(machine?.department, locale.locale) }}</dd></div>
@@ -437,15 +437,15 @@ onUnmounted(() => { liveRefresh.dispose();
             </dl>
             <div v-if="order.review_note" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
               <p class="text-xs font-bold uppercase tracking-wide text-amber-700">{{ t('workOrders.reviewNote') }}</p>
-              <p class="mt-1 whitespace-pre-wrap leading-6">{{ order.review_note }}</p>
+              <p dir="auto" class="mt-1 whitespace-pre-wrap leading-6">{{ order.review_note }}</p>
             </div>
           </section>
 
           <section class="panel p-5">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.rootActions') }}</h2>
             <div class="grid gap-4 md:grid-cols-2">
-              <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.root') }}</h3><p class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.root_cause || t('workOrders.notEntered') }}</p></div>
-              <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.actions') }}</h3><p class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.actions_taken || t('workOrders.notEnteredF') }}</p></div>
+              <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.root') }}</h3><p dir="auto" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.root_cause || t('workOrders.notEntered') }}</p></div>
+              <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.actions') }}</h3><p dir="auto" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.actions_taken || t('workOrders.notEnteredF') }}</p></div>
             </div>
           </section>
 

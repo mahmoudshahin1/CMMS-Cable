@@ -7,7 +7,9 @@ import 'outbox_command.dart';
 import 'outbox_local_data_source.dart';
 import 'outbox_terminal_failure.dart';
 import '../network/network_connectivity_checker.dart';
+import '../../../features/work_orders/data/datasources/work_order_outbox_factory.dart';
 import '../../../features/work_orders/data/datasources/work_order_remote_data_source.dart';
+import '../../../features/downtime/data/datasources/downtime_outbox_factory.dart';
 import '../../../features/downtime/data/datasources/downtime_remote_data_source.dart';
 import 'outbox_aggregate_reconciler.dart';
 
@@ -204,11 +206,9 @@ class OutboxSyncEngine {
   }
 
   Future<void> _dispatchCommand(OutboxCommand cmd) async {
-    const extraWoCmds = {'set_pending_parts', 'reject_completion', 'add_attachment', 'add_comment'};
-    if (cmd.commandType.endsWith('_work_order') || cmd.commandType.endsWith('_part') ||
-        cmd.commandType.contains('test_run') || extraWoCmds.contains(cmd.commandType)) {
+    if (WorkOrderOutboxFactory.commandTypes.contains(cmd.commandType)) {
       await _workOrderRemote.executeCommand(cmd);
-    } else if (cmd.commandType.contains('downtime')) {
+    } else if (DowntimeOutboxFactory.commandTypes.contains(cmd.commandType)) {
       await _downtimeRemote.executeCommand(cmd);
     } else {
       throw ArgumentError('Unknown commandType: ${cmd.commandType}');

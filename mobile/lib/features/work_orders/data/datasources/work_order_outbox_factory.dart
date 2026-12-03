@@ -8,6 +8,22 @@ import '../../../../core/sync/outbox/outbox_command.dart';
 class WorkOrderOutboxFactory {
   static const _uuid = Uuid();
 
+  /// Explicit set of every work-order command type produced by this factory.
+  static const Set<String> commandTypes = {
+    'create_work_order',
+    'assign_work_order',
+    'start_work_order',
+    'add_work_order_part',
+    'complete_work_order',
+    'set_pending_parts',
+    'resume_work_order',
+    'reject_completion',
+    'add_attachment',
+    'add_comment',
+    'confirm_test_run',
+    'close_work_order',
+  };
+
   static OutboxCommand create(WorkOrderModel wo, {String? voiceNoteUrl}) {
     return OutboxCommand(
       commandId: _uuid.v4(),

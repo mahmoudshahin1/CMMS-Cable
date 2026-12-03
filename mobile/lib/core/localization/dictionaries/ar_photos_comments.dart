@@ -14,6 +14,7 @@ const Map<String, String> arPhotosCommentsStrings = {
   'wo_comments_empty': 'لا توجد تعليقات بعد. أضف ملاحظة أدناه.',
   'wo_comments_placeholder': 'اكتب تعليقاً أو متابعة...',
   'wo_comments_send': 'إرسال',
+  'wo_comments_view_all': 'عرض كل التعليقات ({n})',
   'wo_comments_queued': 'سيتم الإرسال عند الاتصال',
   'wo_comments_just_now': 'الآن',
   'wo_comments_min_ago': 'منذ {n} دقائق',

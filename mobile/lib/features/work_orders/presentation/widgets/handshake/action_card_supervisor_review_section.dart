@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/c_palette.dart';
+import '../../../../../core/utils/bidi_text.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/models/user_model.dart';
 import '../../../data/failure_codes_repository.dart';
@@ -156,6 +157,7 @@ class ActionCardSupervisorReviewSection extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   workOrder.rootCause!,
+                  textDirection: textDirectionFor(workOrder.rootCause!),
                   style: TextStyle(
                     color: cTitleColor(context),
                     fontSize: 13.5,

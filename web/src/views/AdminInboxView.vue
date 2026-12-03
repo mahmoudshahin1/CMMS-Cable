@@ -270,7 +270,7 @@ onUnmounted(() => {
             </p>
           </div>
 
-          <div class="rounded-xl border border-slate-200 p-4 text-sm whitespace-pre-wrap text-slate-800">
+          <div dir="auto" class="rounded-xl border border-slate-200 p-4 text-sm whitespace-pre-wrap text-slate-800">
             {{ selected.body }}
           </div>
 

@@ -6,6 +6,11 @@ import '../../../../core/sync/outbox/outbox_command.dart';
 class DowntimeOutboxFactory {
   static const _uuid = Uuid();
 
+  static const Set<String> commandTypes = {
+    'create_downtime_log',
+    'close_downtime_log',
+  };
+
   static OutboxCommand create(DowntimeLogModel log) {
     return OutboxCommand(
       commandId: _uuid.v4(),

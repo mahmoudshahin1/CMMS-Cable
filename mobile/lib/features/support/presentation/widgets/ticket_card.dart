@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/c_palette.dart';
+import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../data/support_repository.dart';
 
@@ -93,6 +94,7 @@ class TicketCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             ticket.body,
+            textDirection: textDirectionFor(ticket.body),
             style: TextStyle(
               color: cMutedColor(context),
               fontSize: 13.5,
@@ -135,6 +137,7 @@ class TicketCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     ticket.adminReply!,
+                    textDirection: textDirectionFor(ticket.adminReply!),
                     style: TextStyle(
                       color: cTitleColor(context),
                       fontSize: 13,
