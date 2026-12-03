@@ -32,8 +32,14 @@ class CBrandHeader extends StatelessWidget {
   }
 }
 
-/// The real Energya logo (assets/images/energya_logo.png) rendered as a
-/// faint white ghost mark. Never rebuild the logo as text.
+/// The real Energya logo (assets/images/logo.png) rendered as a faint white
+/// ghost mark behind the blue header gradient. Never rebuild the logo as
+/// text.
+///
+/// Note: `assets/images/energya_logo.png` is NOT the logo despite its name
+/// (it's a stray leftover file already in the repo before this redesign) —
+/// `logo.png` is the real asset, also used by the login screen and the nav
+/// header logo chip.
 class CLogoWatermark extends StatelessWidget {
   final double width;
   final double opacity;
@@ -41,7 +47,7 @@ class CLogoWatermark extends StatelessWidget {
   const CLogoWatermark({
     super.key,
     this.width = 180,
-    this.opacity = 0.12,
+    this.opacity = 0.16,
   });
 
   @override
@@ -52,7 +58,7 @@ class CLogoWatermark extends StatelessWidget {
         child: Opacity(
           opacity: opacity,
           child: Image.asset(
-            'assets/images/energya_logo.png',
+            'assets/images/logo.png',
             width: width,
           ),
         ),
