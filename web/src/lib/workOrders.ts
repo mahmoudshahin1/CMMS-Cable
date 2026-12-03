@@ -85,6 +85,7 @@ export const departmentLabels: Record<string, string> = {
   drawing: 'السحب',
   ccv: 'العزل والتكسية',
   stranding: 'الجدل',
+  tapeArmour: 'التسليح',
   armouring: 'قسم التسليح والتدريع',
   extrusion: 'الغلاف الخارجي',
   assembly: 'التجميع',
@@ -93,7 +94,7 @@ export const departmentLabels: Record<string, string> = {
 }
 
 const departmentLabelsEn: Record<string, string> = {
-  drawing: 'Drawing', ccv: 'Insulation & CCV', stranding: 'Stranding', armouring: 'Armouring',
+  drawing: 'Drawing', ccv: 'Insulation & CCV', stranding: 'Stranding', tapeArmour: 'Tape Armouring', armouring: 'Armouring',
   extrusion: 'Outer Sheath', assembly: 'Assembly', screening: 'Screening', rewinding: 'Rewinding',
 }
 

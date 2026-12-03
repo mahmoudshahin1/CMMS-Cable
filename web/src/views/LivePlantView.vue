@@ -9,7 +9,7 @@ import { useLocaleStore } from '../stores/locale'
 const live = useLiveMonitoringStore()
 const locale = useLocaleStore()
 const t = locale.t
-const departments = computed<Record<string, string>>(() => ({ drawing: t('downtime.departments.drawing'), ccv: t('downtime.departments.ccv'), stranding: t('downtime.departments.stranding'), armouring: t('downtime.departments.armouring'), extrusion: t('downtime.departments.extrusion'), assembly: t('downtime.departments.assembly'), screening: t('downtime.departments.screening'), rewinding: t('downtime.departments.rewinding') }))
+const departments = computed<Record<string, string>>(() => ({ drawing: t('downtime.departments.drawing'), ccv: t('downtime.departments.ccv'), stranding: t('downtime.departments.stranding'), tapeArmour: t('downtime.departments.tapeArmour'), armouring: t('downtime.departments.armouring'), extrusion: t('downtime.departments.extrusion'), assembly: t('downtime.departments.assembly'), screening: t('downtime.departments.screening'), rewinding: t('downtime.departments.rewinding') }))
 const now = ref(Date.now())
 type StatusFilter = 'all' | 'running' | 'idle' | 'down' | 'repair'
 const statusGroups: Record<Exclude<StatusFilter, 'all'>, string[]> = {

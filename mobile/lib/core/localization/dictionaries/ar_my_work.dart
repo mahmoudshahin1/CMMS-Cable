@@ -19,6 +19,8 @@ const Map<String, String> arMyWorkStrings = {
   'machine_detail_report_btn': 'تبليغ عطل',
   'machine_detail_tab_downtime': 'الأعطال',
   'machine_detail_tab_wos': 'أوامر الشغل',
+  'machine_history_standalone_stop': 'توقف مسجّل',
+  'machine_history_downtime_min': '{n} دقيقة توقف',
   'machine_detail_no_downtime': 'لا توجد سجلات أعطال محفوظة لهذه الماكينة.',
   'machine_detail_no_wos': 'لا توجد أوامر شغل لهذه الماكينة.',
   'machine_detail_not_found': 'الماكينة غير موجودة',

@@ -18,6 +18,9 @@ import '../../../work_orders/presentation/screens/create_repair_request_screen.d
 import '../../../work_orders/presentation/widgets/work_order_list_card.dart';
 import '../../../work_orders/presentation/widgets/wo_visuals.dart';
 import '../../domain/enums/department_type.dart';
+import '../../domain/logic/breakdown_history.dart';
+import '../../../work_orders/data/failure_codes_repository.dart';
+import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/models/machine_model.dart';
 import '../cubit/machine_cubit.dart';
@@ -169,6 +172,11 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
             ..sort((a, b) => b.startTime.compareTo(a.startTime)))
         : const <DowntimeLogModel>[];
     final recentDowntime = machineDowntime.take(20).toList();
+    // "تاريخ الأعطال": breakdown/corrective WOs + standalone downtime logs.
+    final history = buildBreakdownHistory(
+      workOrders: machineWos,
+      downtimeLogs: machineDowntime,
+    ).take(30).toList();
     final activeDowntime = recentDowntime
         .where((d) => d.endTime == null)
         .firstOrNull;
@@ -350,7 +358,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
             tabs: [
               Tab(
                 text:
-                    '${context.tr('machine_detail_tab_downtime')} (${recentDowntime.length})',
+                    '${context.tr('machine_detail_tab_downtime')} (${history.length})',
               ),
               Tab(
                 text:
@@ -362,7 +370,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildDowntimeTab(context, recentDowntime),
+                _buildHistoryTab(context, history),
                 _buildWorkOrdersTab(context, machineWos, machine),
               ],
             ),
@@ -372,8 +380,19 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
     );
   }
 
-  Widget _buildDowntimeTab(BuildContext context, List<DowntimeLogModel> logs) {
-    if (logs.isEmpty) {
+  String? _failureName(BuildContext context, String? code) {
+    if (code == null) return null;
+    for (final f in FailureCodesRepository.defaults) {
+      if (f.code == code) return context.isArabic ? f.nameAr : f.nameEn;
+    }
+    return null;
+  }
+
+  Widget _buildHistoryTab(
+    BuildContext context,
+    List<BreakdownHistoryEntry> rows,
+  ) {
+    if (rows.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -386,14 +405,29 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
       );
     }
     return ListView.separated(
+      key: const Key('machine_breakdown_history_list'),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      itemCount: logs.length,
+      itemCount: rows.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (ctx, i) {
-        final log = logs[i];
-        final dur = (log.endTime ?? DateTime.now()).difference(log.startTime);
+        final row = rows[i];
+        final wo = row.workOrder;
+        final title = wo != null
+            ? wo.title
+            : (row.downtimeLog!.reason.isNotEmpty
+                  ? row.downtimeLog!.reason
+                  : ctx.tr('machine_history_standalone_stop'));
+        final failureName = _failureName(ctx, row.failureCode);
         return CCard(
+          key: Key('machine_history_row_${row.id}'),
           padding: const EdgeInsets.all(14),
+          onTap: wo == null
+              ? null
+              : () => Navigator.of(ctx).push(
+                  MaterialPageRoute(
+                    builder: (_) => WorkOrderDetailScreen(workOrder: wo),
+                  ),
+                ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -401,8 +435,8 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                 children: [
                   Expanded(
                     child: Text(
-                      log.reason.isNotEmpty ? log.reason : log.category.name,
-                      textDirection: textDirectionFor(log.reason),
+                      title,
+                      textDirection: textDirectionFor(title),
                       style: TextStyle(
                         color: cTitleColor(ctx),
                         fontSize: 14,
@@ -411,19 +445,65 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                     ),
                   ),
                   const SizedBox(width: 8),
-                  CStatusPill(
-                    label: _formatDuration(ctx, dur),
-                    color: log.endTime == null
-                        ? CPalette.critical
-                        : CPalette.blue,
-                  ),
+                  if (wo != null)
+                    CStatusPill(
+                      label: woStatusLabel(ctx, wo.status),
+                      color: woStatusColor(wo.status),
+                    )
+                  else
+                    CStatusPill(
+                      label: ctx.tr('machine_history_standalone_stop'),
+                      color: row.downtimeLog!.endTime == null
+                          ? CPalette.critical
+                          : CPalette.blue,
+                    ),
                 ],
               ),
+              if (row.failureCode != null) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    if (failureName != null)
+                      Flexible(
+                        child: Text(
+                          failureName,
+                          style: TextStyle(
+                            color: cTitleColor(ctx),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 6),
+                    Text(
+                      row.failureCode!,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(color: cMutedColor(ctx), fontSize: 12),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 6),
-              Text(
-                _formatDate(log.startTime),
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: cMutedColor(ctx), fontSize: 12),
+              Row(
+                children: [
+                  Text(
+                    _formatDate(row.at),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: cMutedColor(ctx), fontSize: 12),
+                  ),
+                  const Spacer(),
+                  if (row.downtimeMinutes != null)
+                    Text(
+                      ctx.trArgs('machine_history_downtime_min', {
+                        'n': '${row.downtimeMinutes}',
+                      }),
+                      style: TextStyle(
+                        color: CPalette.critical,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
               ),
             ],
           ),

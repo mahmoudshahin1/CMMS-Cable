@@ -19,6 +19,8 @@ const Map<String, String> enMyWorkStrings = {
   'machine_detail_report_btn': 'Report Breakdown',
   'machine_detail_tab_downtime': 'Downtime',
   'machine_detail_tab_wos': 'Work Orders',
+  'machine_history_standalone_stop': 'Recorded stop',
+  'machine_history_downtime_min': '{n} min downtime',
   'machine_detail_no_downtime': 'No downtime logs cached for this machine.',
   'machine_detail_no_wos': 'No work orders for this machine.',
   'machine_detail_not_found': 'Machine not found',
