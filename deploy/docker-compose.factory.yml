@@ -1,0 +1,73 @@
+# Factory overlay for the self-hosted Supabase stack (Energya Cable Ops CMMS).
+#
+# Use together with the upstream file (set in .env):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.factory.yml
+#
+# What it changes vs. upstream:
+#   * Only Caddy is reachable from the LAN (443 = app + API, 8443 = Studio).
+#     The API gateway and the Postgres pooler are bound to 127.0.0.1 so the
+#     database is never exposed on the network.
+#   * Caddy serves the built web dashboard (web-dist/) on the same origin as
+#     the API, so the browser needs no CORS and the mobile app uses one URL.
+#   * TLS uses Caddy's internal CA by default (works with no internet). Put
+#     company-issued certs in volumes/proxy/certs to use them instead.
+#   * Mounts this repo's Edge Functions (admin-users) next to the router.
+
+services:
+  api-gw:
+    ports: !override
+      - "127.0.0.1:${API_GW_HTTP_PORT:-8000}:8000/tcp"
+
+  supavisor:
+    ports: !override
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+      - "127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION}:6543"
+
+  functions:
+    volumes:
+      - ../supabase/functions/admin-users:/home/deno/functions/admin-users:ro,z
+    environment:
+      # Browser origin allowed to call admin-users (the web dashboard).
+      ADMIN_ALLOWED_ORIGIN: https://${PROXY_DOMAIN}
+
+  caddy:
+    container_name: cmms-caddy
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "443:443"
+      - "443:443/udp"
+      - "80:80"
+      - "${STUDIO_HTTPS_PORT:-8443}:8443"
+    depends_on:
+      api-gw:
+        condition: service_healthy
+      studio:
+        condition: service_healthy
+    environment:
+      PROXY_DOMAIN: ${PROXY_DOMAIN}
+      TLS_MODE: ${TLS_MODE:-internal}
+      PROXY_AUTH_USERNAME: ${DASHBOARD_USERNAME}
+      PROXY_AUTH_PASSWORD: ${DASHBOARD_PASSWORD}
+    command:
+      - /bin/sh
+      - -c
+      - |
+        PROXY_AUTH_HASH=$$(caddy hash-password --plaintext "$$PROXY_AUTH_PASSWORD") && \
+        printf '%s %s\n' "$$PROXY_AUTH_USERNAME" "$$PROXY_AUTH_HASH" > /config/dashboard-auth && \
+        exec caddy run --config /etc/caddy/Caddyfile.factory --adapter caddyfile
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "--no-check-certificate", "https://localhost/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    volumes:
+      - ./volumes/proxy/caddy/Caddyfile.factory:/etc/caddy/Caddyfile.factory:ro
+      - ./volumes/proxy/certs:/certs:ro
+      - ./web-dist:/srv/web:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

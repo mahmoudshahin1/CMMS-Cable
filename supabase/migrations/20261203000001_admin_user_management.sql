@@ -123,12 +123,12 @@ GRANT INSERT, UPDATE ON public.factory_roles TO authenticated;
 DROP POLICY IF EXISTS "Admins insert factory roles" ON public.factory_roles;
 CREATE POLICY "Admins insert factory roles" ON public.factory_roles
   FOR INSERT TO authenticated
-  WITH CHECK (private.is_admin() AND code ~ '^[A-Z_]{3,40}$');
+  WITH CHECK (private.is_admin() AND code ~ '^[A-Z][A-Z0-9_]{2,39}$');
 DROP POLICY IF EXISTS "Admins update factory roles" ON public.factory_roles;
 CREATE POLICY "Admins update factory roles" ON public.factory_roles
   FOR UPDATE TO authenticated
   USING (private.is_admin())
-  WITH CHECK (private.is_admin() AND code ~ '^[A-Z_]{3,40}$');
+  WITH CHECK (private.is_admin() AND code ~ '^[A-Z][A-Z0-9_]{2,39}$');
 
 -- ADMIN must always keep web access, otherwise nobody can manage users.
 CREATE OR REPLACE FUNCTION private.protect_admin_role()
@@ -217,7 +217,8 @@ BEGIN
     (id, email, full_name, role, department, specialty, employee_code,
      is_active, updated_at, updated_by)
   VALUES
-    (p_user_id, p_email, trim(p_full_name), v_new_role,
+    (p_user_id, coalesce(p_email, v_existing.email),
+     coalesce(nullif(trim(p_full_name), ''), v_existing.full_name), v_new_role,
      nullif(trim(p_department), ''), nullif(trim(p_specialty), ''),
      nullif(trim(p_employee_code), ''), v_new_active, NOW(), p_actor_id)
   ON CONFLICT (id) DO UPDATE SET
