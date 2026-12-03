@@ -21,6 +21,7 @@ import '../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
+import '../widgets/home/repeat_failure_alert_card.dart';
 
 /// Concept C home dashboard for maintenance / production supervisors.
 ///
@@ -218,6 +219,7 @@ class SupervisorHomeScreen extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 14),
+        const RepeatFailureAlertCard(),
         CCard(
           padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Column(

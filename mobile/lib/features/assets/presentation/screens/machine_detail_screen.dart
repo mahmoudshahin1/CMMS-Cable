@@ -5,6 +5,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/c_palette.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/widgets/c_kit.dart';
+import '../../../analytics/data/reliability_repository.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../downtime/domain/models/downtime_log_model.dart';
@@ -29,8 +30,13 @@ import '../widgets/production_update_sheet.dart';
 /// [DowntimeCubit] state.
 class MachineDetailScreen extends StatefulWidget {
   final String machineCode;
+  final MachineReliability? initialReliability;
 
-  const MachineDetailScreen({super.key, required this.machineCode});
+  const MachineDetailScreen({
+    super.key,
+    required this.machineCode,
+    this.initialReliability,
+  });
 
   @override
   State<MachineDetailScreen> createState() => _MachineDetailScreenState();
@@ -39,11 +45,27 @@ class MachineDetailScreen extends StatefulWidget {
 class _MachineDetailScreenState extends State<MachineDetailScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
+  final ReliabilityRepository _reliabilityRepo = ReliabilityRepository();
+  MachineReliability? _reliability;
+  String? _loadedReliabilityMachineId;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _reliability = widget.initialReliability;
+  }
+
+  Future<void> _ensureReliabilityLoaded(String machineId) async {
+    if (widget.initialReliability != null) return;
+    final cached = await _reliabilityRepo.getCachedMachineReliability(machineId);
+    if (mounted && cached != null) {
+      setState(() => _reliability = cached);
+    }
+    final fresh = await _reliabilityRepo.fetchMachineReliability(machineId);
+    if (mounted && fresh != null) {
+      setState(() => _reliability = fresh);
+    }
   }
 
   @override
@@ -152,6 +174,13 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         .firstOrNull;
 
     final canProduce = user != null && canRecordProduction(context, machine);
+    if (widget.initialReliability == null &&
+        _loadedReliabilityMachineId != machine.id) {
+      _loadedReliabilityMachineId = machine.id;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _ensureReliabilityLoaded(machine.id),
+      );
+    }
 
     return Scaffold(
       body: Column(
@@ -257,6 +286,32 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                       ),
                     );
                   },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: CStatTile(
+                        value: formatMobileMtbf(
+                          _reliability?.mtbfHours,
+                          isArabic: context.isArabic,
+                        ),
+                        label: 'MTBF (90d)',
+                        valueColor: CPalette.blue,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: CStatTile(
+                        value: formatMobileMttr(
+                          _reliability?.mttrMinutes,
+                          isArabic: context.isArabic,
+                        ),
+                        label: 'MTTR (90d)',
+                        valueColor: CPalette.fixing,
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Row(
