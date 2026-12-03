@@ -1,10 +1,80 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
+import 'package:orning_and_evening_remembrances/features/assets/domain/enums/machine_status.dart';
+import 'package:orning_and_evening_remembrances/features/assets/domain/models/machine_model.dart';
+import 'package:orning_and_evening_remembrances/features/assets/domain/repositories/machine_repository.dart';
+import 'package:orning_and_evening_remembrances/features/assets/presentation/cubit/machine_cubit.dart';
+import 'package:orning_and_evening_remembrances/features/assets/presentation/cubit/machine_state.dart';
+import 'package:orning_and_evening_remembrances/features/auth/domain/enums/user_role.dart';
+import 'package:orning_and_evening_remembrances/features/auth/domain/models/user_model.dart';
+import 'package:orning_and_evening_remembrances/features/auth/domain/repositories/auth_repository.dart';
+import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
+import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_state.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/priority.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_status.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_type.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/logic/my_work_filter.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/domain/repositories/work_order_repository.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_cubit.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_state.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/screens/work_orders_list_screen.dart';
+
+class _FakeAuthRepo implements AuthRepository {
+  final UserModel user;
+  _FakeAuthRepo(this.user);
+  @override
+  UserModel? get cachedUser => user;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeMachineRepo implements MachineRepository {
+  final List<MachineModel> machines;
+  _FakeMachineRepo(this.machines);
+  @override
+  Future<List<MachineModel>> getAllMachines() async => machines;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeWorkOrderRepo implements WorkOrderRepository {
+  final List<WorkOrderModel> orders;
+  _FakeWorkOrderRepo(this.orders);
+  @override
+  Future<List<WorkOrderModel>> getAllWorkOrders() async => orders;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _StubAuthCubit extends AuthCubit {
+  _StubAuthCubit(UserModel user) : super(_FakeAuthRepo(user)) {
+    emit(Authenticated(user));
+  }
+}
+
+class _StubMachineCubit extends MachineCubit {
+  _StubMachineCubit(List<MachineModel> machines)
+    : super(_FakeMachineRepo(machines)) {
+    emit(MachineLoaded(allMachines: machines, filteredMachines: machines));
+  }
+}
+
+class _StubWorkOrderCubit extends WorkOrderCubit {
+  final List<WorkOrderModel> _orders;
+  _StubWorkOrderCubit(this._orders) : super(_FakeWorkOrderRepo(_orders)) {
+    emit(WorkOrderLoaded(allWorkOrders: _orders, activeWorkOrders: _orders));
+  }
+
+  @override
+  Future<void> loadWorkOrders({bool silent = false}) async {
+    emit(WorkOrderLoaded(allWorkOrders: _orders, activeWorkOrders: _orders));
+  }
+}
 
 WorkOrderModel _wo({
   required String id,
@@ -197,4 +267,78 @@ void main() {
       'crit-early',
     );
   });
+
+  testWidgets(
+    'WorkOrdersListScreen keeps search field and tabs pinned after scrolling 2000px',
+    (tester) async {
+      const tech = UserModel(
+        id: 'tech-1',
+        name: 'Ali Tech',
+        email: 'ali@test.local',
+        role: UserRole.maintenanceTech,
+        department: DepartmentType.drawing,
+      );
+      const machine = MachineModel(
+        id: 'm-1',
+        code: 'DR01',
+        name: 'Copper Drawing 01',
+        department: DepartmentType.drawing,
+        status: MachineStatus.running,
+        subCategory: 'drawing',
+      );
+      final manyOrders = List.generate(
+        25,
+        (i) => _wo(
+          id: 'wo-scroll-${i.toString().padLeft(2, '0')}',
+          title: 'Work order #$i',
+          machineId: 'm-1',
+          status: WorkOrderStatus.inProgress,
+          assignee: 'tech-1',
+          createdAt: DateTime.utc(2026, 12, 4, 8, i),
+          dueAt: DateTime.utc(2026, 12, 4, 6, 0),
+        ),
+      );
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<AuthCubit>(create: (_) => _StubAuthCubit(tech)),
+            BlocProvider<MachineCubit>(
+              create: (_) => _StubMachineCubit([machine]),
+            ),
+            BlocProvider<WorkOrderCubit>(
+              create: (_) => _StubWorkOrderCubit(manyOrders),
+            ),
+          ],
+          child: const MaterialApp(
+            locale: Locale('ar'),
+            supportedLocales: [Locale('ar'), Locale('en')],
+            localizationsDelegates: [
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            home: WorkOrdersListScreen(assignedOnly: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Scroll the CustomScrollView down by 2000px
+      await tester.drag(
+        find.byType(CustomScrollView),
+        const Offset(0, -2000),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('my_work_search_field')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('my_work_tab_overdue')).hitTestable(),
+        findsOneWidget,
+      );
+    },
+  );
 }

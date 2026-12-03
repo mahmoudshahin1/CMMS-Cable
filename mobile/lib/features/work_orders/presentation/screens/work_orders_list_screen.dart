@@ -257,150 +257,182 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   child: CustomScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: TextField(
-                                      key: const Key('my_work_search_field'),
-                                      controller: _searchController,
-                                      onChanged: (v) =>
-                                          setState(() => _searchQuery = v),
-                                      style: TextStyle(
-                                        color: cTitleColor(context),
-                                        fontSize: 13.5,
-                                      ),
-                                      decoration: cInputDecoration(
-                                        context,
-                                        hint: context.tr('my_work_search_hint'),
-                                        prefixIcon: Icons.search_rounded,
-                                      ).copyWith(
-                                        suffixIcon: _searchQuery.isNotEmpty
-                                            ? IconButton(
-                                                icon: const Icon(
-                                                  Icons.close_rounded,
-                                                  size: 18,
-                                                ),
-                                                onPressed: () => setState(() {
-                                                  _searchController.clear();
-                                                  _searchQuery = '';
-                                                }),
-                                              )
-                                            : null,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  SizedBox(
-                                    width: 46,
-                                    height: 46,
-                                    child: Material(
-                                      color: CPalette.blue.withValues(
-                                        alpha: 0.14,
-                                      ),
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: IconButton(
-                                        key: const Key('my_work_qr_btn'),
-                                        tooltip: context.tr(
-                                          'my_work_qr_tooltip',
-                                        ),
-                                        icon: const Icon(
-                                          Icons.qr_code_scanner_rounded,
-                                          color: CPalette.sky,
-                                        ),
-                                        onPressed: _scanMachineForFilter,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  SizedBox(
-                                    width: 46,
-                                    height: 46,
-                                    child: Material(
-                                      color: _statusFilter != null
-                                          ? CPalette.blue
-                                          : CPalette.sky.withValues(
-                                              alpha: 0.14,
-                                            ),
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: IconButton(
-                                        key: const Key(
-                                          'my_work_status_filter_btn',
-                                        ),
-                                        tooltip: context.tr(
-                                          'my_work_filter_tooltip',
-                                        ),
-                                        icon: Icon(
-                                          Icons.tune_rounded,
-                                          color: _statusFilter != null
-                                              ? Colors.white
-                                              : CPalette.sky,
-                                        ),
-                                        onPressed: _openStatusFilterSheet,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(
+                      SliverPersistentHeader(
+                        pinned: true,
+                        delegate: _PinnedSearchAndTabsDelegate(
+                          backgroundColor: Theme.of(
+                            context,
+                          ).scaffoldBackgroundColor,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Row(
                                   children: [
-                                    for (final entry in [
-                                      (
-                                        tab: MyWorkTab.all,
-                                        key: 'my_work_tab_all',
-                                        label: context.tr('my_work_tab_all'),
-                                        color: CPalette.blue,
-                                      ),
-                                      (
-                                        tab: MyWorkTab.requests,
-                                        key: 'my_work_tab_requests',
-                                        label: context.tr(
-                                          'my_work_tab_requests',
-                                        ),
-                                        color: CPalette.high,
-                                      ),
-                                      (
-                                        tab: MyWorkTab.active,
-                                        key: 'my_work_tab_active',
-                                        label: context.tr('my_work_tab_active'),
-                                        color: CPalette.fixing,
-                                      ),
-                                      (
-                                        tab: MyWorkTab.overdue,
-                                        key: 'my_work_tab_overdue',
-                                        label: context.tr(
-                                          'my_work_tab_overdue',
-                                        ),
-                                        color: CPalette.critical,
-                                      ),
-                                    ])
-                                      Padding(
-                                        padding:
-                                            const EdgeInsetsDirectional.only(
-                                              end: 8,
-                                            ),
-                                        child: CChip(
-                                          key: Key(entry.key),
-                                          label: entry.label,
-                                          selected: _selectedTab == entry.tab,
-                                          selectedColor: entry.color,
-                                          onTap: () => setState(
-                                            () => _selectedTab = entry.tab,
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 46,
+                                        child: TextField(
+                                          key: const Key(
+                                            'my_work_search_field',
                                           ),
+                                          controller: _searchController,
+                                          onChanged: (v) => setState(
+                                            () => _searchQuery = v,
+                                          ),
+                                          style: TextStyle(
+                                            color: cTitleColor(context),
+                                            fontSize: 13.5,
+                                          ),
+                                          decoration:
+                                              cInputDecoration(
+                                                context,
+                                                hint: context.tr(
+                                                  'my_work_search_hint',
+                                                ),
+                                                prefixIcon:
+                                                    Icons.search_rounded,
+                                              ).copyWith(
+                                                contentPadding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 10,
+                                                    ),
+                                                suffixIcon:
+                                                    _searchQuery.isNotEmpty
+                                                    ? IconButton(
+                                                        icon: const Icon(
+                                                          Icons.close_rounded,
+                                                          size: 18,
+                                                        ),
+                                                        onPressed: () =>
+                                                            setState(() {
+                                                              _searchController
+                                                                  .clear();
+                                                              _searchQuery = '';
+                                                            }),
+                                                      )
+                                                    : null,
+                                              ),
                                         ),
                                       ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 46,
+                                      height: 46,
+                                      child: Material(
+                                        color: CPalette.blue.withValues(
+                                          alpha: 0.14,
+                                        ),
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: IconButton(
+                                          key: const Key('my_work_qr_btn'),
+                                          tooltip: context.tr(
+                                            'my_work_qr_tooltip',
+                                          ),
+                                          icon: const Icon(
+                                            Icons.qr_code_scanner_rounded,
+                                            color: CPalette.sky,
+                                          ),
+                                          onPressed: _scanMachineForFilter,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    SizedBox(
+                                      width: 46,
+                                      height: 46,
+                                      child: Material(
+                                        color: _statusFilter != null
+                                            ? CPalette.blue
+                                            : CPalette.sky.withValues(
+                                                alpha: 0.14,
+                                              ),
+                                        borderRadius: BorderRadius.circular(14),
+                                        child: IconButton(
+                                          key: const Key(
+                                            'my_work_status_filter_btn',
+                                          ),
+                                          tooltip: context.tr(
+                                            'my_work_filter_tooltip',
+                                          ),
+                                          icon: Icon(
+                                            Icons.tune_rounded,
+                                            color: _statusFilter != null
+                                                ? Colors.white
+                                                : CPalette.sky,
+                                          ),
+                                          onPressed: _openStatusFilterSheet,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
-                              ),
-                            ],
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  height: 38,
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: [
+                                        for (final entry in [
+                                          (
+                                            tab: MyWorkTab.all,
+                                            key: 'my_work_tab_all',
+                                            label: context.tr(
+                                              'my_work_tab_all',
+                                            ),
+                                            color: CPalette.blue,
+                                          ),
+                                          (
+                                            tab: MyWorkTab.requests,
+                                            key: 'my_work_tab_requests',
+                                            label: context.tr(
+                                              'my_work_tab_requests',
+                                            ),
+                                            color: CPalette.high,
+                                          ),
+                                          (
+                                            tab: MyWorkTab.active,
+                                            key: 'my_work_tab_active',
+                                            label: context.tr(
+                                              'my_work_tab_active',
+                                            ),
+                                            color: CPalette.fixing,
+                                          ),
+                                          (
+                                            tab: MyWorkTab.overdue,
+                                            key: 'my_work_tab_overdue',
+                                            label: context.tr(
+                                              'my_work_tab_overdue',
+                                            ),
+                                            color: CPalette.critical,
+                                          ),
+                                        ])
+                                          Padding(
+                                            padding:
+                                                const EdgeInsetsDirectional.only(
+                                                  end: 8,
+                                                ),
+                                            child: CChip(
+                                              key: Key(entry.key),
+                                              label: entry.label,
+                                              selected:
+                                                  _selectedTab == entry.tab,
+                                              selectedColor: entry.color,
+                                              onTap: () => setState(
+                                                () => _selectedTab = entry.tab,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -511,4 +543,38 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
       ],
     );
   }
+}
+
+class _PinnedSearchAndTabsDelegate extends SliverPersistentHeaderDelegate {
+  static const double _height = 114;
+
+  final Color backgroundColor;
+  final Widget child;
+
+  const _PinnedSearchAndTabsDelegate({
+    required this.backgroundColor,
+    required this.child,
+  });
+
+  @override
+  double get minExtent => _height;
+
+  @override
+  double get maxExtent => _height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Material(
+      color: backgroundColor,
+      elevation: overlapsContent ? 2 : 0,
+      child: child,
+    );
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedSearchAndTabsDelegate oldDelegate) => true;
 }
