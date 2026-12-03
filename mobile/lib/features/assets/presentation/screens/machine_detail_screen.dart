@@ -195,9 +195,23 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  CStatusPill(
-                    label: _statusLabel(context, machine.status),
-                    color: statusColor,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: statusColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      _statusLabel(context, machine.status),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
                   ),
                   if (isDown && activeDowntime != null)
                     Container(

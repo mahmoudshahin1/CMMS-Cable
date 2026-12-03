@@ -20,6 +20,7 @@ const t = locale.t
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 
 const machines = ref<MachineRow[]>([])
+const deptNamesAr = ref<Record<string, string>>({})
 const qrByCode = ref<Record<string, string>>({})
 const selectedCodes = ref<Set<string>>(new Set())
 const departmentFilter = ref('')
@@ -71,6 +72,10 @@ async function generateQrs(list: MachineRow[]) {
   qrByCode.value = Object.fromEntries(entries)
 }
 
+function arabicDepartmentName(dept: string): string {
+  return deptNamesAr.value[dept] || departmentLabel(dept, 'ar')
+}
+
 async function load() {
   if (!supabase) {
     error.value = t('workOrders.supabaseMissing')
@@ -80,12 +85,16 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data, error: queryError } = await supabase
-      .from('machines')
-      .select('id, code, name, department')
-      .order('department')
-      .order('code')
+    const [{ data, error: queryError }, { data: deptRows }] = await Promise.all([
+      supabase.from('machines').select('id, code, name, department').order('department').order('code'),
+      supabase.from('factory_departments').select('code, name_ar'),
+    ])
     if (queryError) throw queryError
+    if (deptRows) {
+      deptNamesAr.value = Object.fromEntries(
+        (deptRows as { code: string; name_ar: string }[]).map((d) => [d.code, d.name_ar]),
+      )
+    }
     const list = (data ?? []) as MachineRow[]
     machines.value = list
 
@@ -213,7 +222,7 @@ onMounted(() => void load())
         <div class="w-full space-y-0.5">
           <p class="truncate text-sm font-extrabold text-brand-navy">{{ m.name }}</p>
           <p dir="ltr" class="font-mono text-lg font-black tracking-wider text-slate-900">{{ m.code }}</p>
-          <p class="text-xs font-semibold text-slate-600">{{ departmentLabel(m.department, 'ar') }}</p>
+          <p dir="rtl" class="font-medium text-sm text-slate-800 print:text-[11pt]">{{ arabicDepartmentName(m.department) }}</p>
         </div>
       </article>
     </div>
