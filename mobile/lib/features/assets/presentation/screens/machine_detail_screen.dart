@@ -1,0 +1,406 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/localization/app_strings.dart';
+import '../../../../core/theme/c_palette.dart';
+import '../../../../core/utils/bidi_text.dart';
+import '../../../../core/widgets/c_kit.dart';
+import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../auth/presentation/cubit/auth_state.dart';
+import '../../../downtime/domain/models/downtime_log_model.dart';
+import '../../../downtime/presentation/cubit/downtime_cubit.dart';
+import '../../../downtime/presentation/cubit/downtime_state.dart';
+import '../../../work_orders/domain/models/work_order_model.dart';
+import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
+import '../../../work_orders/presentation/cubit/work_order_state.dart';
+import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
+import '../../../work_orders/presentation/widgets/work_order_list_card.dart';
+import '../../../work_orders/presentation/widgets/wo_visuals.dart';
+import '../../domain/enums/department_type.dart';
+import '../../domain/enums/machine_status.dart';
+import '../../domain/models/machine_model.dart';
+import '../cubit/machine_cubit.dart';
+import '../cubit/machine_state.dart';
+import '../widgets/downtime_report_sheet.dart';
+import '../widgets/production_update_sheet.dart';
+
+/// Machine detail page opened from Plant Overview or by scanning a machine QR.
+/// Works fully offline from cached [MachineCubit], [WorkOrderCubit], and
+/// [DowntimeCubit] state.
+class MachineDetailScreen extends StatefulWidget {
+  final String machineCode;
+
+  const MachineDetailScreen({super.key, required this.machineCode});
+
+  @override
+  State<MachineDetailScreen> createState() => _MachineDetailScreenState();
+}
+
+class _MachineDetailScreenState extends State<MachineDetailScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Color _statusColor(MachineStatus status) {
+    switch (status) {
+      case MachineStatus.running:
+        return CPalette.done;
+      case MachineStatus.underRepair:
+      case MachineStatus.preventiveMaintenance:
+        return CPalette.fixing;
+      case MachineStatus.downtimeMaintenance:
+      case MachineStatus.downtimeProcess:
+        return CPalette.critical;
+      case MachineStatus.idle:
+      case MachineStatus.offline:
+        return CPalette.medium;
+    }
+  }
+
+  String _statusLabel(BuildContext context, MachineStatus status) {
+    final isAr = context.isArabic;
+    switch (status) {
+      case MachineStatus.running:
+        return isAr ? 'تعمل' : 'Running';
+      case MachineStatus.underRepair:
+        return isAr ? 'قيد الصيانة' : 'Under Repair';
+      case MachineStatus.preventiveMaintenance:
+        return isAr ? 'صيانة وقائية' : 'Preventive Maintenance';
+      case MachineStatus.downtimeMaintenance:
+        return isAr ? 'توقف صيانة' : 'Maintenance Stop';
+      case MachineStatus.downtimeProcess:
+        return isAr ? 'توقف تشغيل' : 'Process Stop';
+      case MachineStatus.idle:
+        return isAr ? 'متوقفة / خاملة' : 'Idle';
+      case MachineStatus.offline:
+        return isAr ? 'غير متصلة' : 'Offline';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final machineState = context.watch<MachineCubit>().state;
+    final woState = context.watch<WorkOrderCubit>().state;
+    final dtState = context.watch<DowntimeCubit>().state;
+    final authState = context.watch<AuthCubit>().state;
+    final user = authState is Authenticated ? authState.user : null;
+
+    final allMachines = machineState is MachineLoaded
+        ? machineState.allMachines
+        : const <MachineModel>[];
+    final machine = allMachines
+        .where(
+          (m) =>
+              m.code.toLowerCase() == widget.machineCode.toLowerCase() ||
+              m.id.toLowerCase() == widget.machineCode.toLowerCase(),
+        )
+        .firstOrNull;
+
+    if (machine == null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(widget.machineCode)),
+        body: Center(
+          child: Text(
+            context.tr('machine_detail_not_found'),
+            style: TextStyle(color: cMutedColor(context), fontSize: 15),
+          ),
+        ),
+      );
+    }
+
+    final isDown =
+        machine.status == MachineStatus.downtimeMaintenance ||
+        machine.status == MachineStatus.downtimeProcess ||
+        machine.status == MachineStatus.underRepair;
+    final statusColor = _statusColor(machine.status);
+
+    final machineWos = woState is WorkOrderLoaded
+        ? (woState.allWorkOrders
+              .where(
+                (w) =>
+                    w.machineId == machine.id ||
+                    w.machineId.toLowerCase() == machine.code.toLowerCase(),
+              )
+              .toList()
+            ..sort((a, b) => b.createdAt.compareTo(a.createdAt)))
+        : const <WorkOrderModel>[];
+
+    final machineDowntime = dtState is DowntimeLoaded
+        ? (dtState.allLogs
+              .where(
+                (d) =>
+                    d.machineId == machine.id ||
+                    d.machineId.toLowerCase() == machine.code.toLowerCase(),
+              )
+              .toList()
+            ..sort((a, b) => b.startTime.compareTo(a.startTime)))
+        : const <DowntimeLogModel>[];
+    final recentDowntime = machineDowntime.take(20).toList();
+    final activeDowntime = recentDowntime
+        .where((d) => d.endTime == null)
+        .firstOrNull;
+
+    final canProduce = user != null && canRecordProduction(context, machine);
+
+    return Scaffold(
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          WoHeader(
+            title: machine.name.isNotEmpty ? machine.name : machine.code,
+            bottomPadding: 20,
+            bottom: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      machine.code,
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                  Text(
+                    machine.department.localizedName(context.isArabic),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  CStatusPill(
+                    label: _statusLabel(context, machine.status),
+                    color: statusColor,
+                  ),
+                  if (isDown && activeDowntime != null)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: CPalette.critical.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        _formatDuration(
+                          context,
+                          DateTime.now().difference(activeDowntime.startTime),
+                        ),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CGradientButton(
+                  key: const Key('machine_detail_report_btn'),
+                  label: context.tr('machine_detail_report_btn'),
+                  icon: Icons.warning_amber_rounded,
+                  solidColor: CPalette.critical,
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            CreateRepairRequestScreen(initialMachine: machine),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: CSoftButton(
+                        label: context.tr('sm_log_downtime'),
+                        icon: Icons.timer_outlined,
+                        height: 42,
+                        onPressed: () =>
+                            DowntimeReportSheet.show(context, machine),
+                      ),
+                    ),
+                    if (canProduce) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: CSoftButton(
+                          label: context.tr('sm_update_production'),
+                          icon: Icons.speed_rounded,
+                          height: 42,
+                          onPressed: () =>
+                              ProductionUpdateSheet.show(context, machine),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          TabBar(
+            controller: _tabController,
+            labelColor: CPalette.sky,
+            unselectedLabelColor: cMutedColor(context),
+            indicatorColor: CPalette.sky,
+            tabs: [
+              Tab(
+                text:
+                    '${context.tr('machine_detail_tab_downtime')} (${recentDowntime.length})',
+              ),
+              Tab(
+                text:
+                    '${context.tr('machine_detail_tab_wos')} (${machineWos.length})',
+              ),
+            ],
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildDowntimeTab(context, recentDowntime),
+                _buildWorkOrdersTab(context, machineWos, machine),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDowntimeTab(BuildContext context, List<DowntimeLogModel> logs) {
+    if (logs.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            context.tr('machine_detail_no_downtime'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cMutedColor(context), fontSize: 13.5),
+          ),
+        ),
+      );
+    }
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: logs.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (ctx, i) {
+        final log = logs[i];
+        final dur = (log.endTime ?? DateTime.now()).difference(log.startTime);
+        return CCard(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      log.reason.isNotEmpty ? log.reason : log.category.name,
+                      textDirection: textDirectionFor(log.reason),
+                      style: TextStyle(
+                        color: cTitleColor(ctx),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  CStatusPill(
+                    label: _formatDuration(ctx, dur),
+                    color: log.endTime == null
+                        ? CPalette.critical
+                        : CPalette.blue,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                _formatDate(log.startTime),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: cMutedColor(ctx), fontSize: 12),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildWorkOrdersTab(
+    BuildContext context,
+    List<WorkOrderModel> orders,
+    MachineModel machine,
+  ) {
+    if (orders.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            context.tr('machine_detail_no_wos'),
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cMutedColor(context), fontSize: 13.5),
+          ),
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      itemCount: orders.length,
+      itemBuilder: (ctx, i) =>
+          WorkOrderListCard(workOrder: orders[i], machine: machine),
+    );
+  }
+
+  String _formatDuration(BuildContext context, Duration d) {
+    final mins = d.inMinutes.clamp(0, 999999);
+    if (mins < 60) {
+      return context.isArabic ? '$mins د' : '${mins}m';
+    }
+    final h = mins ~/ 60;
+    final m = mins % 60;
+    return context.isArabic ? '$h س $m د' : '${h}h ${m}m';
+  }
+
+  String _formatDate(DateTime dt) {
+    final local = dt.toLocal();
+    return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} '
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  }
+}

@@ -30,8 +30,13 @@ import '../widgets/wo_visuals.dart';
 /// Screen displaying filtered, scoped industrial Work Orders.
 class WorkOrdersListScreen extends StatefulWidget {
   final bool assignedOnly;
+  final String? initialMachineCode;
 
-  const WorkOrdersListScreen({super.key, this.assignedOnly = false});
+  const WorkOrdersListScreen({
+    super.key,
+    this.assignedOnly = false,
+    this.initialMachineCode,
+  });
 
   @override
   State<WorkOrdersListScreen> createState() => _WorkOrdersListScreenState();
@@ -40,6 +45,7 @@ class WorkOrdersListScreen extends StatefulWidget {
 class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   WorkOrderStatus? _statusFilter;
   MyWorkTab _selectedTab = MyWorkTab.all;
+  String? _machineCodeFilter;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   late bool _onlyMyTasks;
@@ -49,6 +55,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   void initState() {
     super.initState();
     _onlyMyTasks = widget.assignedOnly;
+    _machineCodeFilter = widget.initialMachineCode;
     context.read<WorkOrderCubit>().loadWorkOrders();
     _loadEngagement();
   }
@@ -67,8 +74,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     );
     if (!mounted || code == null || code.trim().isEmpty) return;
     setState(() {
-      _searchController.text = code.trim();
-      _searchQuery = code.trim();
+      _machineCodeFilter = code.trim();
     });
   }
 
@@ -189,6 +195,15 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
               isSupervisor: isSupervisor,
               machinesById: machineLookup,
             );
+
+            if (_machineCodeFilter != null && _machineCodeFilter!.isNotEmpty) {
+              final target = _machineCodeFilter!.toLowerCase();
+              filteredList = filteredList.where((wo) {
+                final m = machineMap[wo.machineId];
+                return wo.machineId.toLowerCase() == target ||
+                    (m?.code.toLowerCase() == target);
+              }).toList();
+            }
 
             if (_statusFilter != null) {
               filteredList = filteredList
@@ -436,6 +451,33 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                           ),
                         ),
                       ),
+                      if (_machineCodeFilter != null &&
+                          _machineCodeFilter!.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: InputChip(
+                                key: const Key('my_work_machine_filter_chip'),
+                                label: Text(
+                                  context.trArgs('my_work_machine_chip', {
+                                    'code': _machineCodeFilter!,
+                                  }),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                backgroundColor: CPalette.blue,
+                                deleteIconColor: Colors.white,
+                                onDeleted: () =>
+                                    setState(() => _machineCodeFilter = null),
+                              ),
+                            ),
+                          ),
+                        ),
                       SliverToBoxAdapter(
                         child: WorkOrderScopeBanner(
                           currentUser: currentUser,

@@ -8,9 +8,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../domain/enums/department_type.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/models/machine_model.dart';
+import '../../domain/qr_payload.dart';
 import '../cubit/machine_cubit.dart';
 import '../cubit/machine_state.dart';
-import '../widgets/scanned_machine_sheet.dart';
+import 'machine_detail_screen.dart';
 import '../widgets/scanner/scanned_machine_actions.dart';
 import '../widgets/scanner/scanner_last_scanned_card.dart';
 import '../widgets/scanner/scanner_manual_lookup_panel.dart';
@@ -74,8 +75,65 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
     super.dispose();
   }
 
-  void _openSheet(MachineModel machine) {
-    ScannedMachineSheet.show(context, machine).whenComplete(() {
+  void _openMachineDetail(MachineModel machine) {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => MachineDetailScreen(machineCode: machine.code),
+          ),
+        )
+        .whenComplete(() {
+          Future.delayed(const Duration(milliseconds: 600), () {
+            if (mounted) setState(() => _isProcessingCode = false);
+          });
+        });
+  }
+
+  void _showUnknownMachineSheet(String rawCode) {
+    showCSheet<void>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const CIconTile(
+                icon: Icons.qr_code_2_rounded,
+                color: CPalette.critical,
+                size: 44,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  ctx.tr('machine_qr_unknown_title'),
+                  style: TextStyle(
+                    color: cTitleColor(ctx),
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            ctx.trArgs('machine_qr_unknown_body', {'code': rawCode}),
+            style: TextStyle(color: cMutedColor(ctx), fontSize: 13.5),
+          ),
+          const SizedBox(height: 14),
+          ScannerManualLookupPanel(
+            manualInputController: _manualInputController,
+            isProcessingCode: false,
+            onCodeSubmitted: (code) {
+              Navigator.of(ctx).pop();
+              setState(() => _isProcessingCode = false);
+              _handleCodeDetected(code);
+            },
+          ),
+        ],
+      ),
+    ).whenComplete(() {
       Future.delayed(const Duration(milliseconds: 600), () {
         if (mounted) setState(() => _isProcessingCode = false);
       });
@@ -84,9 +142,8 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
 
   void _handleCodeDetected(String rawCode) {
     if (_isProcessingCode) return;
-    final trimmed = rawCode.trim().startsWith('CMMS:MACHINE:')
-        ? rawCode.trim().substring('CMMS:MACHINE:'.length).trim()
-        : rawCode.trim();
+    final parsed = parseMachineQr(rawCode);
+    final trimmed = parsed ?? rawCode.trim();
     if (trimmed.isEmpty) return;
 
     setState(() => _isProcessingCode = true);
@@ -97,22 +154,28 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
       allMachines = machineState.allMachines;
     }
 
-    final matched = allMachines.firstWhere(
-      (m) =>
-          m.code.toLowerCase() == trimmed.toLowerCase() ||
-          m.id.toLowerCase() == trimmed.toLowerCase(),
-      orElse: () => allMachines.firstWhere(
-        (m) => m.name.toLowerCase().contains(trimmed.toLowerCase()),
-        orElse: () => const MachineModel(
-          id: '',
-          code: '',
-          name: '',
-          department: DepartmentType.drawing,
-          status: MachineStatus.running,
-          subCategory: '',
-        ),
-      ),
-    );
+    final matched = parsed == null
+        ? const MachineModel(
+            id: '',
+            code: '',
+            name: '',
+            department: DepartmentType.drawing,
+            status: MachineStatus.running,
+            subCategory: '',
+          )
+        : allMachines.firstWhere(
+            (m) =>
+                m.code.toLowerCase() == parsed.toLowerCase() ||
+                m.id.toLowerCase() == parsed.toLowerCase(),
+            orElse: () => const MachineModel(
+              id: '',
+              code: '',
+              name: '',
+              department: DepartmentType.drawing,
+              status: MachineStatus.running,
+              subCategory: '',
+            ),
+          );
 
     if (matched.code.isNotEmpty) {
       if (widget.pickCodeOnly) {
@@ -120,20 +183,9 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
         return;
       }
       setState(() => _lastScanned = matched);
-      _openSheet(matched);
+      _openMachineDetail(matched);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.trArgs('machine_not_found_snack', {'code': trimmed}),
-          ),
-          backgroundColor: AppColors.downMaintenanceRed,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-      Future.delayed(const Duration(milliseconds: 1200), () {
-        if (mounted) setState(() => _isProcessingCode = false);
-      });
+      _showUnknownMachineSheet(trimmed);
     }
   }
 
@@ -253,7 +305,7 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
               const SizedBox(height: 8),
               ScannerLastScannedCard(
                 machine: last,
-                onTap: last == null ? null : () => _openSheet(last!),
+                onTap: last == null ? null : () => _openMachineDetail(last!),
               ),
               const SizedBox(height: 12),
               if (last != null)

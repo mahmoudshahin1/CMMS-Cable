@@ -15,6 +15,7 @@ import 'package:orning_and_evening_remembrances/features/assets/domain/models/ma
 import 'package:orning_and_evening_remembrances/features/assets/domain/models/process_log_model.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/repositories/machine_repository.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/cubit/machine_cubit.dart';
+import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/machine_detail_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/plant_overview_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/qr_machine_scanner_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/downtime_report_sheet.dart';
@@ -213,8 +214,9 @@ void main() {
         expect(find.byType(QrMachineScannerScreen), findsOneWidget);
         await t.enterText(find.byType(TextField), 'ccv-1');
         await t.testTextInput.receiveAction(TextInputAction.search);
+        await t.pump();
         await t.pump(const Duration(milliseconds: 500));
-        expect(find.byType(ScannedMachineSheet), findsOneWidget);
+        expect(find.byType(MachineDetailScreen), findsOneWidget);
       });
 
       testWidgets('downtime sheet renders [$tag]', (t) async {
@@ -255,8 +257,9 @@ void main() {
           lang: lang, brightness: Brightness.light, size: narrow);
       await t.enterText(find.byType(TextField), 'ccv-1');
       await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pump();
       await t.pump(const Duration(milliseconds: 500));
-      expect(find.byType(ScannedMachineSheet), findsOneWidget);
+      expect(find.byType(MachineDetailScreen), findsOneWidget);
     });
   }
 
