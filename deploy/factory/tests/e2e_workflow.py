@@ -574,6 +574,105 @@ def test_work_order_due_dates(admin_token):
     check("assign_with_p_due_at_overrides", override_ok, (s2, wo2))
 
 
+def test_dashboard_and_reliability_views(admin_token):
+    """Phase 8 (Task 8.1): v_dashboard_kpis, v_reliability_machine_90d,
+    v_reliability_department_90d, v_repeat_failures (re-runnable)."""
+    suffix = uuid.uuid4().hex[:8]
+    test_machine_id = f"rel-test-{suffix}"
+    test_machine_code = f"RT{suffix[:4].upper()}"
+    reporter_id = sql("SELECT id FROM auth.users ORDER BY created_at LIMIT 1;").strip()
+
+    sql(
+        f"INSERT INTO public.machines (id, code, name, department, status) "
+        f"VALUES ('{test_machine_id}', '{test_machine_code}', 'Reliability Fixture {suffix}', 'drawing', 'running');"
+    )
+    try:
+        # 1. v_dashboard_kpis returns one row with all 5 fields
+        s_kpi, kpis = req("GET", "/rest/v1/v_dashboard_kpis?select=*", token=admin_token)
+        kpi_ok = (
+            s_kpi == 200
+            and isinstance(kpis, list)
+            and len(kpis) == 1
+            and all(
+                k in kpis[0]
+                for k in ("open_count", "overdue_count", "pm_this_week", "completed_this_month", "assets_in_downtime")
+            )
+        )
+        check("v_dashboard_kpis_shape", kpi_ok, (s_kpi, kpis))
+
+        # Insert 2 breakdown WOs with 30 min downtime each (=60 total) and 30 min repair duration
+        wo1, wo2, wo3 = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        sql(
+            f"INSERT INTO public.work_orders "
+            f"(id, machine_id, title, description, priority, type, status, reported_by, failure_code, downtime_minutes, started_at, completed_at, created_at, updated_at) VALUES "
+            f"('{wo1}', '{test_machine_id}', 'Rel WO 1 {suffix}', 'fixture', 'high', 'breakdown', 'verifiedClosed', '{reporter_id}', 'MECH-BRG', 30, NOW() - INTERVAL '10 days', NOW() - INTERVAL '10 days' + INTERVAL '30 minutes', NOW() - INTERVAL '10 days', NOW()), "
+            f"('{wo2}', '{test_machine_id}', 'Rel WO 2 {suffix}', 'fixture', 'high', 'breakdown', 'verifiedClosed', '{reporter_id}', 'MECH-BRG', 30, NOW() - INTERVAL '5 days', NOW() - INTERVAL '5 days' + INTERVAL '30 minutes', NOW() - INTERVAL '5 days', NOW());"
+        )
+
+        # 2. MTBF for 2 failures with 60 downtime min = (2160 - 1) / 2 = 1079.5; MTTR = 30.0
+        s_rel, rel_rows = req(
+            "GET",
+            f"/rest/v1/v_reliability_machine_90d?machine_id=eq.{test_machine_id}&select=*",
+            token=admin_token,
+        )
+        rel_ok = (
+            s_rel == 200
+            and isinstance(rel_rows, list)
+            and len(rel_rows) == 1
+            and int(rel_rows[0]["failures"]) == 2
+            and float(rel_rows[0]["downtime_minutes"]) == 60.0
+            and abs(float(rel_rows[0]["mtbf_hours"]) - 1079.5) < 0.05
+            and abs(float(rel_rows[0]["mttr_minutes"]) - 30.0) < 0.05
+        )
+        check("v_reliability_machine_90d_mtbf_1079_5", rel_ok, (s_rel, rel_rows))
+
+        # 3. With 2 x MECH-BRG -> NOT in v_repeat_failures
+        s_rep2, rep2 = req(
+            "GET",
+            f"/rest/v1/v_repeat_failures?machine_id=eq.{test_machine_id}&select=*",
+            token=admin_token,
+        )
+        check("v_repeat_failures_excludes_2_occurrences", s_rep2 == 200 and rep2 == [], (s_rep2, rep2))
+
+        # 4. Add 3rd MECH-BRG within last 30 days -> appears in v_repeat_failures with occurrences = 3
+        sql(
+            f"INSERT INTO public.work_orders "
+            f"(id, machine_id, title, description, priority, type, status, reported_by, failure_code, downtime_minutes, started_at, completed_at, created_at, updated_at) VALUES "
+            f"('{wo3}', '{test_machine_id}', 'Rel WO 3 {suffix}', 'fixture', 'high', 'breakdown', 'completed', '{reporter_id}', 'MECH-BRG', 15, NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days' + INTERVAL '20 minutes', NOW() - INTERVAL '2 days', NOW());"
+        )
+        s_rep3, rep3 = req(
+            "GET",
+            f"/rest/v1/v_repeat_failures?machine_id=eq.{test_machine_id}&select=*",
+            token=admin_token,
+        )
+        rep3_ok = (
+            s_rep3 == 200
+            and isinstance(rep3, list)
+            and len(rep3) == 1
+            and rep3[0].get("failure_code") == "MECH-BRG"
+            and int(rep3[0].get("occurrences", 0)) == 3
+        )
+        check("v_repeat_failures_includes_3_occurrences", rep3_ok, (s_rep3, rep3))
+
+        # 5. v_reliability_department_90d returns drawing row
+        s_dept, dept_rows = req(
+            "GET",
+            "/rest/v1/v_reliability_department_90d?department=eq.drawing&select=*",
+            token=admin_token,
+        )
+        dept_ok = (
+            s_dept == 200
+            and isinstance(dept_rows, list)
+            and len(dept_rows) == 1
+            and int(dept_rows[0].get("failures", 0)) >= 3
+            and dept_rows[0].get("mtbf_hours") is not None
+        )
+        check("v_reliability_department_90d_drawing", dept_ok, (s_dept, dept_rows))
+    finally:
+        sql(f"DELETE FROM public.work_orders WHERE machine_id = '{test_machine_id}';")
+        sql(f"DELETE FROM public.machines WHERE id = '{test_machine_id}';")
+
+
 def main():
     admin_token = login(ADMIN_EMAIL, ADMIN_PASSWORD)
     check("admin sign in", bool(admin_token))
@@ -584,6 +683,7 @@ def main():
     test_parts_stock_deduction(admin_token)
     test_failure_codes_and_review(admin_token)
     test_work_order_due_dates(admin_token)
+    test_dashboard_and_reliability_views(admin_token)
     sys.exit(finish())
 
 
