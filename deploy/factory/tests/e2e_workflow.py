@@ -88,6 +88,8 @@ def test_full_lifecycle(admin_token):
         p_actions_taken="Replaced bearing and aligned shaft",
         p_repair_steps=[{"description": "x"}],
         p_repair_voice_url=None,
+        p_failure_code="MECH-BRG",
+        p_downtime_minutes=30,
     )
     check("lifecycle: tech completes WO with repair_steps", s == 200 and wo.get("status") == "completed", (s, wo))
     if s != 200:
@@ -299,6 +301,231 @@ def test_parts_stock_deduction(admin_token):
     check("part_add_zero_rejected", s_zero == 400, (s_zero, d_zero))
 
 
+def test_failure_codes_and_review(admin_token):
+    op_id, op_email, op_pw = admin_create_user(admin_token, "OPERATOR", "drawing")
+    tech_id, tech_email, tech_pw = admin_create_user(admin_token, "MAINTENANCE_TECH", None, "mechanical")
+    ms_id, ms_email, ms_pw = admin_create_user(admin_token, "MAINTENANCE_SUPERVISOR", None)
+    ps_id, ps_email, ps_pw = admin_create_user(admin_token, "PRODUCTION_SUPERVISOR", "drawing")
+
+    op_t = login(op_email, op_pw)
+    tech_t = login(tech_email, tech_pw)
+    ms_t = login(ms_email, ms_pw)
+    ps_t = login(ps_email, ps_pw)
+
+    s, machines = req("GET", "/rest/v1/machines?department=eq.drawing&select=id,code&limit=1", op_t)
+    machine_id = machines[0]["id"]
+
+    # Create breakdown WO -> assign -> start
+    wo_id = str(uuid.uuid4())
+    s, wo = rpc(
+        "rpc_create_work_order",
+        op_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_title="Breakdown failure code test",
+        p_description="Testing failure code + downtime + review rules",
+        p_machine_id=machine_id,
+        p_type="breakdown",
+        p_priority="critical",
+    )
+    # Check v_assets_in_downtime includes this breakdown machine
+    s_down, d_down = req("GET", f"/rest/v1/v_assets_in_downtime?id=eq.{machine_id}", ms_t)
+    check(
+        "assets_in_downtime_counts_breakdown_machine",
+        s_down == 200 and isinstance(d_down, list) and len(d_down) == 1,
+        (s_down, d_down),
+    )
+
+    s, wo = rpc(
+        "rpc_assign_work_order",
+        ms_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_technician_id=tech_id,
+    )
+    s, wo = rpc(
+        "rpc_start_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+    )
+
+    # 1. pending_parts_roundtrip (inProgress -> pendingParts -> inProgress)
+    s_pp, wo_pp = rpc(
+        "rpc_set_pending_parts",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_note="Waiting for 6205 bearing from store",
+    )
+    pp_ok = s_pp == 200 and wo_pp.get("status") == "pendingParts"
+    if pp_ok:
+        wo = wo_pp
+        s_res, wo_res = rpc(
+            "rpc_resume_work_order",
+            ms_t,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_id,
+            p_expected_version=wo["version"],
+        )
+        res_ok = s_res == 200 and wo_res.get("status") == "inProgress"
+        if res_ok:
+            wo = wo_res
+    else:
+        s_res, wo_res, res_ok = None, None, False
+    check("pending_parts_roundtrip", pp_ok and res_ok, {"pp": (s_pp, wo_pp), "resume": (s_res, wo_res)})
+
+    # 2. complete_breakdown_without_failure_code_rejected
+    s_nofc, d_nofc = rpc(
+        "rpc_complete_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_root_cause="Worn bearing",
+        p_actions_taken="Replaced bearing",
+        p_failure_code=None,
+        p_downtime_minutes=25,
+    )
+    check(
+        "complete_breakdown_without_failure_code_rejected",
+        s_nofc == 400 and "failure_code_required" in str(d_nofc).lower(),
+        (s_nofc, d_nofc),
+    )
+
+    # 3. complete_breakdown_without_downtime_rejected
+    s_nodt, d_nodt = rpc(
+        "rpc_complete_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_root_cause="Worn bearing",
+        p_actions_taken="Replaced bearing",
+        p_failure_code="MECH-BRG",
+        p_downtime_minutes=None,
+    )
+    check(
+        "complete_breakdown_without_downtime_rejected",
+        s_nodt == 400 and "downtime_required" in str(d_nodt).lower(),
+        (s_nodt, d_nodt),
+    )
+
+    # Now complete properly
+    s_ok, wo_done = rpc(
+        "rpc_complete_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_root_cause="Worn bearing",
+        p_actions_taken="Replaced bearing",
+        p_failure_code="MECH-BRG",
+        p_downtime_minutes=45,
+    )
+    if s_ok == 200:
+        wo = wo_done
+
+    # 4. reject_completion_returns_to_in_progress
+    s_rej, wo_rej = rpc(
+        "rpc_reject_completion",
+        ms_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_reason="Vibration still high, re-check alignment",
+    )
+    check(
+        "reject_completion_returns_to_in_progress",
+        s_rej == 200
+        and wo_rej.get("status") == "inProgress"
+        and wo_rej.get("review_note") == "Vibration still high, re-check alignment",
+        (s_rej, wo_rej),
+    )
+    if s_rej == 200:
+        wo = wo_rej
+        # Complete again for close_by_assignee_rejected test
+        s_ok2, wo_done2 = rpc(
+            "rpc_complete_work_order",
+            tech_t,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_id,
+            p_expected_version=wo["version"],
+            p_root_cause="Misaligned coupling",
+            p_actions_taken="Laser aligned coupling",
+            p_failure_code="MECH-ALIGN",
+            p_downtime_minutes=50,
+        )
+        if s_ok2 == 200:
+            wo = wo_done2
+
+    # 5. close_by_assignee_rejected: set ms_id as assignee on completed WO via sql(), then call rpc_close_work_order as ms
+    sql(f"UPDATE public.work_orders SET assigned_to_technician_id = '{ms_id}' WHERE id = '{wo_id}';")
+    s_self, d_self = rpc(
+        "rpc_close_work_order",
+        ms_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"],
+        p_comments="Trying to self-close",
+    )
+    check(
+        "close_by_assignee_rejected",
+        s_self in (401, 403) and "reviewer_must_differ" in str(d_self).lower(),
+        (s_self, d_self),
+    )
+    # Restore assignee and let ps close
+    sql(f"UPDATE public.work_orders SET assigned_to_technician_id = '{tech_id}' WHERE id = '{wo_id}';")
+
+    # 6. complete_preventive_without_failure_code_ok
+    pm_id = str(uuid.uuid4())
+    s_pm, pm = rpc(
+        "rpc_create_work_order",
+        ms_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=pm_id,
+        p_title="Weekly preventive check",
+        p_description="Routine PM",
+        p_machine_id=machine_id,
+        p_type="preventive",
+        p_priority="low",
+    )
+    s_pm, pm = rpc(
+        "rpc_assign_work_order",
+        ms_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=pm_id,
+        p_expected_version=pm["version"],
+        p_technician_id=tech_id,
+    )
+    s_pm, pm = rpc(
+        "rpc_start_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=pm_id,
+        p_expected_version=pm["version"],
+    )
+    s_pm_done, pm_done = rpc(
+        "rpc_complete_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=pm_id,
+        p_expected_version=pm["version"],
+        p_root_cause="Routine lubrication",
+        p_actions_taken="Greased bearings",
+        p_failure_code=None,
+        p_downtime_minutes=None,
+    )
+    check(
+        "complete_preventive_without_failure_code_ok",
+        s_pm_done == 200 and pm_done.get("status") == "completed",
+        (s_pm_done, pm_done),
+    )
+
+
 def main():
     admin_token = login(ADMIN_EMAIL, ADMIN_PASSWORD)
     check("admin sign in", bool(admin_token))
@@ -307,6 +534,7 @@ def main():
 
     test_full_lifecycle(admin_token)
     test_parts_stock_deduction(admin_token)
+    test_failure_codes_and_review(admin_token)
     sys.exit(finish())
 
 
