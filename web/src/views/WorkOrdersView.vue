@@ -1,10 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Camera, CircleCheck, ClipboardList, Download, Flame, Layers, MessageSquare, Search, SlidersHorizontal, X } from 'lucide-vue-next'
+import { CalendarDays, Camera, CircleCheck, ClipboardList, Columns3, Download, Flame, LayoutList, Layers, MessageSquare, Search, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
+import WoCard, { type BoardWorkOrder } from '../components/wo/WoCard.vue'
+import WoBoard from '../components/wo/WoBoard.vue'
+import WoCalendar from '../components/wo/WoCalendar.vue'
+import { useAuthStore } from '../stores/auth'
+import { WORK_ORDER_ASSIGN_ROLES, WORK_ORDER_CLOSE_ROLES } from '../lib/roles'
+import { allowedTargets, boardDropAction, loadWoView, saveWoView, type BoardStatus, type WoView } from '../lib/woBoard'
 import { supabase } from '../api/supabase'
 import {
+  assignWorkOrder,
+  closeWorkOrder,
+  fetchTechnicians,
+  rejectCompletion,
+  type Technician,
   departmentLabel,
   departmentLabels,
   formatDateTime,
@@ -33,6 +44,8 @@ type WorkOrder = {
   reported_by: string | null
   assigned_to_technician_id: string | null
   started_at: string | null
+  due_at: string | null
+  version: number
   created_at: string
   updated_at: string
   machine: Machine | Machine[] | null
@@ -41,6 +54,7 @@ type WorkOrder = {
 // Cap the payload so the page stays fast as the table grows over the years.
 const ROW_LIMIT = 500
 const router = useRouter()
+const auth = useAuthStore()
 const locale = useLocaleStore()
 const t = locale.t
 const rows = ref<WorkOrder[]>([])
@@ -56,6 +70,92 @@ const typeFilter = ref('')
 const technicianFilter = ref('')
 const showFilters = ref(false)
 const departmentKeys = Object.keys(departmentLabels)
+
+// ---- views: list / table / board / calendar (Map deferred per plan) ----
+const view = ref<WoView>(loadWoView())
+function setView(next: WoView) { view.value = next; saveWoView(next) }
+const views = computed(() => [
+  { key: 'list' as const, label: t('woViews.list'), icon: LayoutList },
+  { key: 'table' as const, label: t('woViews.table'), icon: Table2 },
+  { key: 'board' as const, label: t('woViews.board'), icon: Columns3 },
+  { key: 'calendar' as const, label: t('woViews.calendar'), icon: CalendarDays },
+])
+
+const boardRows = computed<BoardWorkOrder[]>(() => filteredRows.value.map((row) => ({
+  id: row.id,
+  title: row.title,
+  status: row.status,
+  priority: row.priority,
+  due_at: row.due_at,
+  machineCode: machineOf(row)?.code ?? shortId(row.machine_id),
+  assigneeName: row.assigned_to_technician_id ? technicianName(row.assigned_to_technician_id) : null,
+  photos: engagement.value[row.id]?.photo_count ?? 0,
+  comments: engagement.value[row.id]?.comment_count ?? 0,
+})))
+
+function boardContext(woId: string) {
+  const row = rows.value.find((r) => r.id === woId)
+  const role = auth.role.toUpperCase()
+  return {
+    canAssign: (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(role),
+    isSupervisor: (WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role),
+    isAssignee: Boolean(auth.user?.id && row?.assigned_to_technician_id === auth.user.id),
+  }
+}
+const targetsFor = (wo: BoardWorkOrder): BoardStatus[] => allowedTargets(wo.status, boardContext(wo.id))
+
+// ---- board actions (same RPCs as the work-order detail page) ----
+const notice = ref('')
+const actionError = ref('')
+const actionLoading = ref(false)
+const pending = ref<{ row: WorkOrder; action: 'assign' | 'close' | 'reject' } | null>(null)
+const technicians = ref<Technician[]>([])
+const selectedTechnician = ref('')
+const rejectReason = ref('')
+
+async function onMove(id: string, to: BoardStatus) {
+  const row = rows.value.find((r) => r.id === id)
+  if (!row) return
+  actionError.value = ''
+  const action = boardDropAction(row.status, to, boardContext(id))
+  if (!action) { notice.value = t('woViews.notAllowed'); return }
+  notice.value = ''
+  pending.value = { row, action }
+  if (action === 'assign') {
+    selectedTechnician.value = row.assigned_to_technician_id ?? ''
+    try { technicians.value = await fetchTechnicians() } catch (cause) { actionError.value = cause instanceof Error ? cause.message : t('workOrders.loadTechsError') }
+  }
+  if (action === 'reject') rejectReason.value = ''
+}
+
+async function confirmPending() {
+  const current = pending.value
+  if (!current) return
+  if (current.action === 'assign' && !selectedTechnician.value) return
+  if (current.action === 'reject' && !rejectReason.value.trim()) return
+  actionLoading.value = true
+  actionError.value = ''
+  try {
+    if (current.action === 'assign') {
+      await assignWorkOrder(current.row, selectedTechnician.value)
+      notice.value = t('workOrders.assignedSuccess')
+    } else if (current.action === 'close') {
+      await closeWorkOrder(current.row, '')
+      notice.value = t('workOrders.closedSuccess')
+    } else {
+      await rejectCompletion(current.row, rejectReason.value)
+      notice.value = t('workOrders.rejectedSuccess')
+    }
+    pending.value = null
+    await refresh()
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : ''
+    if (/version mismatch|conflict|40001/i.test(message)) { pending.value = null; notice.value = t('workOrders.conflict'); await refresh() }
+    else actionError.value = message || t(current.action === 'assign' ? 'workOrders.assignError' : current.action === 'close' ? 'workOrders.closeError' : 'workOrders.rejectError')
+  } finally {
+    actionLoading.value = false
+  }
+}
 
 const liveRefresh = createLiveRefresh(refresh)
 let channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
@@ -162,7 +262,7 @@ async function refresh() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, started_at, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
+      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, started_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
       .order('created_at', { ascending: false })
       .limit(ROW_LIMIT)
 
@@ -246,7 +346,20 @@ onUnmounted(() => { liveRefresh.dispose();
           <Search :size="15" class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input v-model="search" type="search" class="form-control !min-h-10 !ps-9 !text-sm" :placeholder="t('workOrders.searchPlaceholder')" :aria-label="t('workOrders.searchPlaceholder')" />
         </label>
-        <button type="button" class="chip ms-auto disabled:opacity-50" :disabled="!filteredRows.length" @click="exportCsv"><Download :size="14" />{{ t('workOrders.exportCsv') }}<b>{{ filteredRows.length }}</b></button>
+        <div class="ms-auto inline-flex rounded-xl border border-slate-200 bg-white p-1" role="tablist" :aria-label="t('woViews.viewsLabel')">
+          <button
+            v-for="item in views"
+            :key="item.key"
+            type="button"
+            role="tab"
+            :aria-selected="view === item.key"
+            :data-view="item.key"
+            class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition"
+            :class="view === item.key ? 'bg-brand text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'"
+            @click="setView(item.key)"
+          ><component :is="item.icon" :size="14" /><span class="hidden sm:inline">{{ item.label }}</span></button>
+        </div>
+        <button type="button" class="chip disabled:opacity-50" :disabled="!filteredRows.length" @click="exportCsv"><Download :size="14" />{{ t('workOrders.exportCsv') }}<b>{{ filteredRows.length }}</b></button>
       </div>
 
 
@@ -298,12 +411,19 @@ onUnmounted(() => { liveRefresh.dispose();
 
       <p v-if="error" class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800" role="status">{{ t('workOrders.refreshError') }} {{ error }}</p>
 
+      <p v-if="notice" class="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-800" role="status">{{ notice }}</p>
+
       <div v-if="!rows.length" class="rounded-xl border border-dashed bg-white p-8 text-center text-slate-500">
         {{ t('workOrders.empty') }}
       </div>
       <div v-else-if="!filteredRows.length" class="rounded-xl border border-dashed bg-white p-8 text-center">
         <p class="text-slate-600">{{ t('workOrders.noMatch') }}</p>
         <button class="mt-3 rounded-lg px-3 py-2 text-sm font-semibold text-brand-dark hover:bg-brand-50" @click="clearFilters">{{ t('workOrders.clear') }}</button>
+      </div>
+      <WoBoard v-else-if="view === 'board'" :rows="boardRows" :targets-for="targetsFor" @open="openWorkOrder" @move="onMove" />
+      <WoCalendar v-else-if="view === 'calendar'" :rows="boardRows" :targets-for="targetsFor" @open="openWorkOrder" @move="onMove" />
+      <div v-else-if="view === 'list'" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <WoCard v-for="wo in boardRows" :key="wo.id" :wo="wo" :targets="targetsFor(wo)" @open="openWorkOrder" @move="onMove" />
       </div>
       <div v-else class="table-scroll overflow-x-auto rounded-xl border bg-white shadow-sm">
         <table class="w-full min-w-[960px] text-start text-sm">
@@ -365,5 +485,33 @@ onUnmounted(() => { liveRefresh.dispose();
       <p v-if="truncated" class="mt-3 rounded-lg bg-amber-50 p-2.5 text-xs text-amber-800">{{ t('workOrders.truncated').replace('{n}', String(ROW_LIMIT)) }}</p>
       <p v-if="rows.length" class="mt-3 text-xs text-slate-500">{{ t('workOrders.count') }} {{ filteredRows.length }} {{ t('workOrders.of') }} {{ rows.length }} {{ t('workOrders.orders') }}</p>
     </template>
+
+    <div v-if="pending" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="pending = null">
+      <section role="dialog" aria-modal="true" aria-labelledby="board-action-title" class="enter w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+        <h2 id="board-action-title" class="mb-1 text-lg font-bold">
+          {{ pending.action === 'assign' ? t('workOrders.assignTitle') : pending.action === 'close' ? t('workOrders.closeTitle') : t('workOrders.rejectTitle') }}
+        </h2>
+        <p class="mb-4 text-sm text-slate-500" dir="auto">#{{ shortId(pending.row.id) }} · {{ pending.row.title }}</p>
+        <label v-if="pending.action === 'assign'" class="block text-sm font-medium">
+          {{ t('workOrders.technician') }}
+          <select v-model="selectedTechnician" class="mt-2 block w-full rounded-lg border-slate-300">
+            <option value="" disabled>—</option>
+            <option v-for="tech in technicians" :key="tech.id" :value="tech.id">{{ tech.full_name }}<template v-if="tech.specialty"> · {{ tech.specialty }}</template></option>
+          </select>
+        </label>
+        <p v-else-if="pending.action === 'close'" class="text-sm text-slate-700">{{ t('woViews.closeConfirm') }}</p>
+        <textarea v-else v-model="rejectReason" rows="4" maxlength="2000" class="block w-full rounded-lg border-slate-300" :placeholder="t('workOrders.rejectPlaceholder')" />
+        <p v-if="actionError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>
+        <div class="mt-6 flex justify-end gap-2">
+          <button class="rounded-lg border px-4 py-2 text-sm" @click="pending = null">{{ t('workOrders.cancel') }}</button>
+          <button
+            :disabled="actionLoading || (pending.action === 'assign' && !selectedTechnician) || (pending.action === 'reject' && !rejectReason.trim())"
+            class="rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            :class="pending.action === 'reject' ? 'bg-red-700' : pending.action === 'close' ? 'bg-emerald-700' : 'bg-brand'"
+            @click="confirmPending"
+          >{{ pending.action === 'assign' ? t('workOrders.confirmAssign') : pending.action === 'close' ? t('workOrders.approveAndClose') : t('workOrders.confirmReject') }}</button>
+        </div>
+      </section>
+    </div>
   </section>
 </template>

@@ -18,12 +18,13 @@ function requireSupabase() {
 
 export async function fetchTechnicians(): Promise<Technician[]> {
   const client = requireSupabase()
-  // user_profiles has no is_active column in the current schema; filter by the
-  // technician roles that are provisioned in factory_roles instead.
+  // Only active technicians can be assigned (deactivated accounts lose access
+  // immediately, see admin_apply_profile), filtered by the technician roles.
   const { data, error } = await client
     .from('user_profiles')
     .select('id, full_name, specialty, department')
     .in('role', [...TECHNICIAN_ROLES])
+    .eq('is_active', true)
     .order('full_name')
 
   if (error) throw error
