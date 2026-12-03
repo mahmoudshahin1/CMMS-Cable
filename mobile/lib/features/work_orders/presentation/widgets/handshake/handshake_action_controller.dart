@@ -173,4 +173,28 @@ class HandshakeActionController {
       ),
     );
   }
+
+  Future<void> rejectCompletion(UserModel user, String reason) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final workOrderCubit = context.read<WorkOrderCubit>();
+    final isDark = context.isDarkMode;
+
+    await workOrderCubit.rejectCompletion(
+      workOrder.id,
+      reason: reason,
+      caller: user,
+    );
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Work order returned to technician for revision.',
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isDark
+            ? AppColors.slateCard
+            : AppColors.energyaDeepNavy,
+      ),
+    );
+  }
 }

@@ -59,6 +59,12 @@ class WorkOrderModel extends Equatable {
   final String? repairVoiceUrl;
   @HiveField(23)
   final String? voiceNoteLocalPath;
+  @HiveField(24)
+  final String? failureCode;
+  @HiveField(25)
+  final int? downtimeMinutes;
+  @HiveField(26)
+  final String? reviewNote;
 
   const WorkOrderModel({
     required this.id,
@@ -85,6 +91,9 @@ class WorkOrderModel extends Equatable {
     this.voiceNoteUrl,
     this.repairVoiceUrl,
     this.voiceNoteLocalPath,
+    this.failureCode,
+    this.downtimeMinutes,
+    this.reviewNote,
   });
 
   Map<String, dynamic>? get latestCheck =>
@@ -92,6 +101,9 @@ class WorkOrderModel extends Equatable {
 
   String? get latestRejectionNotes {
     if (status != WorkOrderStatus.inProgress) return null;
+    if (reviewNote != null && reviewNote!.trim().isNotEmpty) {
+      return reviewNote!.trim();
+    }
     for (final check in checks.reversed) {
       final outcome = check['outcome'] as String?;
       if (outcome == 'needs_followup' || outcome == 'not_fixed') {
@@ -134,6 +146,9 @@ class WorkOrderModel extends Equatable {
     String? voiceNoteUrl,
     String? repairVoiceUrl,
     String? voiceNoteLocalPath,
+    String? failureCode,
+    int? downtimeMinutes,
+    String? reviewNote,
   }) {
     return WorkOrderModel(
       id: id ?? this.id,
@@ -162,6 +177,9 @@ class WorkOrderModel extends Equatable {
       voiceNoteUrl: voiceNoteUrl ?? this.voiceNoteUrl,
       repairVoiceUrl: repairVoiceUrl ?? this.repairVoiceUrl,
       voiceNoteLocalPath: voiceNoteLocalPath ?? this.voiceNoteLocalPath,
+      failureCode: failureCode ?? this.failureCode,
+      downtimeMinutes: downtimeMinutes ?? this.downtimeMinutes,
+      reviewNote: reviewNote ?? this.reviewNote,
     );
   }
 
@@ -191,6 +209,9 @@ class WorkOrderModel extends Equatable {
       'voice_note_url': voiceNoteUrl,
       'repair_voice_url': repairVoiceUrl,
       'voice_note_local_path': voiceNoteLocalPath,
+      'failure_code': failureCode,
+      'downtime_minutes': downtimeMinutes,
+      'review_note': reviewNote,
     };
   }
 
@@ -257,6 +278,9 @@ class WorkOrderModel extends Equatable {
       voiceNoteUrl: json['voice_note_url'] as String?,
       repairVoiceUrl: json['repair_voice_url'] as String?,
       voiceNoteLocalPath: json['voice_note_local_path'] as String?,
+      failureCode: json['failure_code'] as String?,
+      downtimeMinutes: (json['downtime_minutes'] as num?)?.toInt(),
+      reviewNote: json['review_note'] as String?,
     );
   }
 
@@ -286,5 +310,8 @@ class WorkOrderModel extends Equatable {
     voiceNoteUrl,
     repairVoiceUrl,
     voiceNoteLocalPath,
+    failureCode,
+    downtimeMinutes,
+    reviewNote,
   ];
 }

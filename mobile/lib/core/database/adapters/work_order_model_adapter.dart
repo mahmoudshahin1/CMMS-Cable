@@ -63,13 +63,16 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       voiceNoteUrl: fields[21] as String?,
       repairVoiceUrl: fields[22] as String?,
       voiceNoteLocalPath: fields[23] as String?,
+      failureCode: fields[24] as String?,
+      downtimeMinutes: fields[25] as int?,
+      reviewNote: fields[26] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, WorkOrderModel obj) {
     writer
-      ..writeByte(24)
+      ..writeByte(27)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -117,6 +120,12 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       ..writeByte(22)
       ..write(obj.repairVoiceUrl)
       ..writeByte(23)
-      ..write(obj.voiceNoteLocalPath);
+      ..write(obj.voiceNoteLocalPath)
+      ..writeByte(24)
+      ..write(obj.failureCode)
+      ..writeByte(25)
+      ..write(obj.downtimeMinutes)
+      ..writeByte(26)
+      ..write(obj.reviewNote);
   }
 }

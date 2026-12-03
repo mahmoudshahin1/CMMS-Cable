@@ -119,7 +119,7 @@ void main() {
     expect(currentMachine?.status, MachineStatus.underRepair);
 
     // 5. Ticket A completed & closed through handshake
-    await workOrderRepo.completeWorkOrder('WO-A', rootCause: 'Belt fatigue', actionsTaken: 'Replaced belt', caller: techUser);
+    await workOrderRepo.completeWorkOrder('WO-A', rootCause: 'Belt fatigue', actionsTaken: 'Replaced belt', failureCode: 'MECH-BELT', downtimeMinutes: 20, caller: techUser);
     await workOrderRepo.confirmTestRun('WO-A', caller: operatorUser);
     await workOrderRepo.approveAndClose('WO-A', caller: supervisorUser);
 
@@ -155,7 +155,7 @@ void main() {
     // 6. Ticket B is now also processed through handshake and closed
     await workOrderRepo.assignTechnician('WO-B', techUser.id, supervisorUser.id, caller: supervisorUser);
     await workOrderRepo.startRepair('WO-B', caller: techUser);
-    await workOrderRepo.completeWorkOrder('WO-B', rootCause: 'Wire short', actionsTaken: 'Rewired thermocouple', caller: techUser);
+    await workOrderRepo.completeWorkOrder('WO-B', rootCause: 'Wire short', actionsTaken: 'Rewired thermocouple', failureCode: 'ELEC-SENSOR', downtimeMinutes: 15, caller: techUser);
     await workOrderRepo.confirmTestRun('WO-B', caller: operatorUser);
     await workOrderRepo.approveAndClose('WO-B', caller: supervisorUser);
 

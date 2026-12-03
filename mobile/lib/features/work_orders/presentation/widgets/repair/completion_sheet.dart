@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
+import '../../../data/failure_codes_repository.dart';
 import '../../../domain/models/work_order_model.dart';
 
 Future<({int downtimeMinutes})?> showCompletionSheet(
@@ -117,11 +118,47 @@ class _CompletionSheetContentState extends State<_CompletionSheetContent> {
             children: [
               if (widget.failureCode != null &&
                   widget.failureCode!.isNotEmpty) ...[
-                _SummaryLine(
-                  label: context.tr('repair_sec_diagnosis'),
-                  value: widget.failureCode!,
+                Builder(
+                  builder: (ctx) {
+                    final fc = FailureCodesRepository.findDefaultByCode(
+                      widget.failureCode,
+                    );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          ctx.tr('fc_label'),
+                          style: TextStyle(
+                            color: cMutedColor(ctx),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          fc != null
+                              ? fc.label(ctx.isArabic)
+                              : widget.failureCode!,
+                          style: TextStyle(
+                            color: cTitleColor(ctx),
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          widget.failureCode!,
+                          textDirection: TextDirection.ltr,
+                          style: TextStyle(
+                            color: cMutedColor(ctx),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
               ],
               _SummaryLine(
                 label: context.tr('cwo_root_cause'),

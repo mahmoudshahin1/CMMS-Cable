@@ -10,11 +10,20 @@ import '../../../domain/models/work_order_model.dart';
   String? rootCauseOverride,
   String? actionsTakenOverride,
   String? failureCodeOverride,
-  bool requireFailureCode = false,
+  bool requireFailureCode = true,
   bool pmChecklistComplete = false,
 }) {
   final missing = <String>[];
   var total = 0;
+
+  // Failure code (required for breakdown / corrective WOs)
+  if (!isPreventive && requireFailureCode) {
+    total++;
+    final fc = (failureCodeOverride ?? wo.failureCode ?? '').trim();
+    if (fc.isEmpty) {
+      missing.add('repair_missing_failure_code');
+    }
+  }
 
   // Root cause
   total++;
@@ -28,15 +37,6 @@ import '../../../domain/models/work_order_model.dart';
   final act = (actionsTakenOverride ?? wo.actionsTaken ?? '').trim();
   if (act.isEmpty) {
     missing.add('repair_missing_actions');
-  }
-
-  // Failure code (required for non-preventive once enabled in Phase 3)
-  if (!isPreventive && requireFailureCode) {
-    total++;
-    final fc = (failureCodeOverride ?? '').trim();
-    if (fc.isEmpty) {
-      missing.add('repair_missing_failure_code');
-    }
   }
 
   // Preventive checklist

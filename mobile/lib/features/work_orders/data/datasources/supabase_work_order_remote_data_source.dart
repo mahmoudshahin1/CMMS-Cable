@@ -207,6 +207,12 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         return 'rpc_confirm_test_run';
       case 'close_work_order':
         return 'rpc_close_work_order';
+      case 'set_pending_parts':
+        return 'rpc_set_pending_parts';
+      case 'resume_work_order':
+        return 'rpc_resume_work_order';
+      case 'reject_completion':
+        return 'rpc_reject_completion';
       default:
         throw ArgumentError('Unknown work order command type: $commandType');
     }
@@ -269,6 +275,34 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
           'p_repair_steps': p['p_repair_steps'] ?? p['repair_steps'] ?? [],
           'p_repair_voice_url':
               p['p_repair_voice_url'] ?? p['repair_voice_url'],
+          'p_failure_code': p['failure_code'],
+          'p_downtime_minutes': p['downtime_minutes'],
+          'p_occurred_at': occurredIso,
+        };
+      case 'set_pending_parts':
+        return {
+          'p_command_id': cmd.commandId,
+          'p_wo_id': cmd.aggregateId,
+          'p_expected_version':
+              cmd.expectedVersion ?? p['expected_version'] ?? 1,
+          'p_note': p['note'] ?? '',
+          'p_occurred_at': occurredIso,
+        };
+      case 'resume_work_order':
+        return {
+          'p_command_id': cmd.commandId,
+          'p_wo_id': cmd.aggregateId,
+          'p_expected_version':
+              cmd.expectedVersion ?? p['expected_version'] ?? 1,
+          'p_occurred_at': occurredIso,
+        };
+      case 'reject_completion':
+        return {
+          'p_command_id': cmd.commandId,
+          'p_wo_id': cmd.aggregateId,
+          'p_expected_version':
+              cmd.expectedVersion ?? p['expected_version'] ?? 1,
+          'p_reason': p['reason'] ?? '',
           'p_occurred_at': occurredIso,
         };
       case 'confirm_test_run':

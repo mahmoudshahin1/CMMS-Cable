@@ -71,6 +71,9 @@ class WorkOrderRemoteMapper {
       repairSteps: repairSteps,
       voiceNoteUrl: row['voice_note_url'] as String?,
       repairVoiceUrl: row['repair_voice_url'] as String?,
+      failureCode: row['failure_code'] as String?,
+      downtimeMinutes: (row['downtime_minutes'] as num?)?.toInt(),
+      reviewNote: row['review_note'] as String?,
     );
   }
 

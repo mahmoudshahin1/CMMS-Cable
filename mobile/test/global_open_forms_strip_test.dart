@@ -47,8 +47,16 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     dynamic caller,
   }) async {}
+  @override
+  Future<void> setPendingParts(String id, {required String note, required dynamic caller}) async {}
+  @override
+  Future<void> resumeWorkOrder(String id, {required dynamic caller}) async {}
+  @override
+  Future<void> rejectCompletion(String id, {required String reason, required dynamic caller}) async {}
   @override
   Future<void> confirmTestRun(
     String id, {

@@ -196,6 +196,8 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     UserModel? caller,
   }) async {
     if (caller != null && caller.role != UserRole.maintenanceTech) {
@@ -263,6 +265,26 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
       ],
     );
   }
+
+  @override
+  Future<void> setPendingParts(
+    String workOrderId, {
+    required String note,
+    required UserModel caller,
+  }) async {}
+
+  @override
+  Future<void> resumeWorkOrder(
+    String workOrderId, {
+    required UserModel caller,
+  }) async {}
+
+  @override
+  Future<void> rejectCompletion(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  }) async {}
 
   @override
   Future<void> approveAndClose(String workOrderId,

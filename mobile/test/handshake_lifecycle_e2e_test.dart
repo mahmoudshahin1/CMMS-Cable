@@ -130,6 +130,8 @@ void main() {
       woId,
       rootCause: 'Ceramic insulation cracked causing ground short',
       actionsTaken: 'Replaced band heater and torqued terminal lugs',
+      failureCode: 'ELEC-MOTOR',
+      downtimeMinutes: 25,
       caller: technicianUser,
     );
     current = (await repository.getWorkOrderById(woId))!;

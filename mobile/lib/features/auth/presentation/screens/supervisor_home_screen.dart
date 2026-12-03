@@ -42,6 +42,75 @@ class SupervisorHomeScreen extends StatelessWidget {
     if (context.mounted) context.read<AnalyticsCubit>().computeAnalytics();
   }
 
+  void _showDownMachinesSheet(
+    BuildContext context,
+    List<MachineModel> downMachines,
+  ) {
+    showCSheet<void>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CSectionTitle(
+            ctx.tr('home_stat_assets_downtime'),
+            trailing: CStatusPill(
+              label: '${downMachines.length}',
+              color: CPalette.critical,
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (downMachines.isEmpty)
+            Text(
+              ctx.tr('home_assets_downtime_empty'),
+              style: TextStyle(color: cMutedColor(ctx), fontSize: 13.5),
+            )
+          else
+            for (final m in downMachines)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: cFieldColor(ctx),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            m.name,
+                            style: TextStyle(
+                              color: cTitleColor(ctx),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            m.code,
+                            textDirection: TextDirection.ltr,
+                            style: TextStyle(
+                              color: cMutedColor(ctx),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    CStatusPill(
+                      label: homeMachineStatusLabel(ctx, m.status),
+                      color: homeMachineStatusColor(m.status),
+                    ),
+                  ],
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = context.watch<AuthCubit>().state;
@@ -67,12 +136,11 @@ class SupervisorHomeScreen extends StatelessWidget {
             .toList()
         : const [];
 
-    final stopped = machines
+    final downMachines = machines
         .where((m) =>
-            m.status == MachineStatus.downtimeProcess ||
             m.status == MachineStatus.downtimeMaintenance ||
-            m.status == MachineStatus.preventiveMaintenance)
-        .length;
+            m.status == MachineStatus.underRepair)
+        .toList();
     final underRepair =
         machines.where((m) => m.status == MachineStatus.underRepair).length;
 
@@ -118,22 +186,34 @@ class SupervisorHomeScreen extends StatelessWidget {
       header: HomeHeader(user: user),
       onRefresh: () => _refresh(context),
       children: [
-        HomeStatRow(
-          stats: [
-            (
-              value: num(stopped),
-              label: context.tr('home_stat_stopped'),
-              color: CPalette.critical,
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                key: const Key('sup_assets_downtime_tile'),
+                onTap: () => _showDownMachinesSheet(context, downMachines),
+                child: CStatTile(
+                  value: num(downMachines.length),
+                  label: context.tr('home_stat_assets_downtime'),
+                  valueColor: CPalette.critical,
+                ),
+              ),
             ),
-            (
-              value: num(underRepair),
-              label: context.tr('home_stat_under_repair'),
-              color: CPalette.fixing,
+            const SizedBox(width: 10),
+            Expanded(
+              child: CStatTile(
+                value: num(underRepair),
+                label: context.tr('home_stat_under_repair'),
+                valueColor: CPalette.fixing,
+              ),
             ),
-            (
-              value: oeeText,
-              label: context.tr('home_stat_oee'),
-              color: CPalette.blue,
+            const SizedBox(width: 10),
+            Expanded(
+              child: CStatTile(
+                value: oeeText,
+                label: context.tr('home_stat_oee'),
+                valueColor: CPalette.blue,
+              ),
             ),
           ],
         ),

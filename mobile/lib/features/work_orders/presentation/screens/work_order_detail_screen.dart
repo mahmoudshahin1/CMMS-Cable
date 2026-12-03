@@ -19,6 +19,8 @@ import '../widgets/live_downtime_counter_widget.dart';
 import '../widgets/live_mttr_timer_card.dart';
 import '../widgets/parts_picker/spare_parts_picker_sheet.dart';
 import '../widgets/repair/completion_sheet.dart';
+import '../widgets/repair/failure_code_dropdown.dart';
+import '../widgets/repair/pending_parts_sheet.dart';
 import '../widgets/repair/repair_action_bar.dart';
 import '../widgets/repair/repair_progress.dart';
 import '../widgets/wo_visuals.dart';
@@ -45,6 +47,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   final TextEditingController _actionsTakenController = TextEditingController();
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
+  String? _failureCode;
   bool _showAuditLog = false;
   bool _isSubmitting = false;
 
@@ -57,6 +60,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     _actionsTakenController.addListener(_onFormChanged);
     _repairSteps = widget.workOrder.repairSteps;
     _repairVoiceUrl = widget.workOrder.repairVoiceUrl;
+    _failureCode = widget.workOrder.failureCode;
 
     if (widget.workOrder.status == WorkOrderStatus.inProgress &&
         widget.workOrder.startedAt != null) {
@@ -171,6 +175,35 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     );
   }
 
+  Future<void> _onPendingPartsOrResume(WorkOrderModel wo) async {
+    final currentUser = context.read<AuthCubit>().currentUser;
+    if (currentUser == null) return;
+    if (wo.status == WorkOrderStatus.pendingParts) {
+      setState(() => _isSubmitting = true);
+      try {
+        await context.read<WorkOrderCubit>().resumeWorkOrder(
+          wo.id,
+          caller: currentUser,
+        );
+      } finally {
+        if (mounted) setState(() => _isSubmitting = false);
+      }
+      return;
+    }
+    final note = await showPendingPartsSheet(context);
+    if (!mounted || note == null || note.isEmpty) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await context.read<WorkOrderCubit>().setPendingParts(
+        wo.id,
+        note: note,
+        caller: currentUser,
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
   Future<void> _onFinishRepairPressed(
     WorkOrderModel wo,
     List<String> missingKeys,
@@ -190,6 +223,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       workOrder: wo,
       rootCause: _rootCauseController.text.trim(),
       actionsTaken: _actionsTakenController.text.trim(),
+      failureCode: _failureCode,
       initialDowntimeMinutes: downtimeMinutes,
     );
     if (!mounted || confirmed == null) return;
@@ -203,6 +237,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         actionsTaken: _actionsTakenController.text.trim(),
         repairSteps: _repairSteps,
         repairVoiceUrl: _repairVoiceUrl,
+        failureCode: _failureCode,
+        downtimeMinutes: confirmed.downtimeMinutes,
         caller: currentUser,
       );
       if (!mounted) return;
@@ -247,6 +283,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           isPreventive: isPreventive,
           rootCauseOverride: _rootCauseController.text,
           actionsTakenOverride: _actionsTakenController.text,
+          failureCodeOverride: _failureCode ?? wo.failureCode,
           pmChecklistComplete: !isPreventive,
         );
 
@@ -277,6 +314,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                   loading: _isSubmitting,
                   onCompletePressed: () =>
                       _onFinishRepairPressed(wo, progress.missingKeys),
+                  onPendingPartsPressed: () => _onPendingPartsOrResume(wo),
+                  secondaryLabel: wo.status == WorkOrderStatus.pendingParts
+                      ? context.tr('pp_resume_btn')
+                      : context.tr('repair_pending_parts_btn'),
                 )
               : null,
           body: SingleChildScrollView(
@@ -398,6 +439,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           repairVoiceUrl: _repairVoiceUrl,
           onRepairVoiceUrlChanged: (url) =>
               setState(() => _repairVoiceUrl = url),
+          diagnosisHeaderSlot: FailureCodeDropdown(
+            selectedCode: _failureCode ?? wo.failureCode,
+            enabled: isTechActiveRepair,
+            onSelected: (fc) => setState(() => _failureCode = fc.code),
+          ),
         ),
         const SizedBox(height: 6),
         CSoftButton(

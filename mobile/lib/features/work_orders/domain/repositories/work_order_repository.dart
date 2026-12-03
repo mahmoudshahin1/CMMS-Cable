@@ -32,7 +32,23 @@ abstract class WorkOrderRepository {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     UserModel? caller,
+  });
+  Future<void> setPendingParts(
+    String workOrderId, {
+    required String note,
+    required UserModel caller,
+  });
+  Future<void> resumeWorkOrder(
+    String workOrderId, {
+    required UserModel caller,
+  });
+  Future<void> rejectCompletion(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
   });
   Future<void> confirmTestRun(
     String workOrderId, {

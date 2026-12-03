@@ -6,6 +6,8 @@ import '../models/work_order_model.dart';
 import '../models/spare_part_model.dart';
 import '../models/repair_step_model.dart';
 import '../enums/work_order_status.dart';
+import '../enums/work_order_type.dart';
+import '../../../auth/domain/enums/user_role.dart';
 import 'work_order_state_machine.dart';
 import 'work_order_activity_logger.dart';
 import 'work_order_security_guard.dart';
@@ -122,6 +124,8 @@ class WorkOrderHandshakeMutator {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     UserModel? caller,
   }) {
     WorkOrderSecurityGuard.validateComplete(caller, wo);
@@ -129,6 +133,12 @@ class WorkOrderHandshakeMutator {
       wo.status,
       WorkOrderStatus.completed,
     );
+
+    if ((wo.type == WorkOrderType.breakdown ||
+            wo.type == WorkOrderType.corrective) &&
+        (failureCode == null || failureCode.trim().isEmpty)) {
+      throw ArgumentError('failure_code_required');
+    }
 
     final resolvedSteps = repairSteps ?? wo.repairSteps;
     final derivedActions = actionsTaken.trim().isNotEmpty
@@ -146,6 +156,8 @@ class WorkOrderHandshakeMutator {
         'actionsTaken': derivedActions,
         'totalSparePartsUsed': wo.spareParts.length,
         'stepsCount': resolvedSteps.length,
+        if (failureCode != null) 'failureCode': failureCode.trim(),
+        if (downtimeMinutes != null) 'downtimeMinutes': downtimeMinutes,
       },
       fallbackName: 'Technician',
       fallbackRole: 'MAINTENANCE_TECH',
@@ -158,6 +170,103 @@ class WorkOrderHandshakeMutator {
       actionsTaken: derivedActions,
       repairSteps: resolvedSteps,
       repairVoiceUrl: repairVoiceUrl ?? wo.repairVoiceUrl,
+      failureCode: failureCode?.trim() ?? wo.failureCode,
+      downtimeMinutes: downtimeMinutes ?? wo.downtimeMinutes,
+      activityLogs: [...wo.activityLogs, log],
+    );
+  }
+
+  static WorkOrderModel applySetPendingParts(
+    WorkOrderModel wo,
+    String note,
+    UserModel caller,
+  ) {
+    WorkOrderSecurityGuard.validateComplete(caller, wo);
+    if (note.trim().isEmpty) {
+      throw ArgumentError('note_required');
+    }
+    WorkOrderStateMachine.validateTransition(
+      wo.status,
+      WorkOrderStatus.pendingParts,
+    );
+
+    final log = WorkOrderActivityLogger.createLog(
+      stepName: 'WAITING_FOR_PARTS',
+      caller: caller,
+      actionSummary: 'Waiting for spare parts: ${note.trim()}',
+      details: {'note': note.trim()},
+    );
+
+    return wo.copyWith(
+      status: WorkOrderStatus.pendingParts,
+      activityLogs: [...wo.activityLogs, log],
+    );
+  }
+
+  static WorkOrderModel applyResumeWorkOrder(
+    WorkOrderModel wo,
+    UserModel caller,
+  ) {
+    final isAssignee = wo.assignedToTechnicianId == caller.id;
+    final isMaintSup = caller.role == UserRole.maintenanceSupervisor ||
+        caller.role == UserRole.plantManager;
+    if (!isAssignee && !isMaintSup) {
+      throw UnauthorizedRoleException(
+        requiredRole: 'Assignee or Maintenance Supervisor',
+        actualRole: caller.role.name,
+      );
+    }
+    WorkOrderStateMachine.validateTransition(
+      wo.status,
+      WorkOrderStatus.inProgress,
+    );
+
+    final log = WorkOrderActivityLogger.createLog(
+      stepName: 'PARTS_RECEIVED',
+      caller: caller,
+      actionSummary: 'Spare parts received; repair resumed',
+    );
+
+    return wo.copyWith(
+      status: WorkOrderStatus.inProgress,
+      activityLogs: [...wo.activityLogs, log],
+    );
+  }
+
+  static WorkOrderModel applyRejectCompletion(
+    WorkOrderModel wo,
+    String reason,
+    UserModel caller,
+  ) {
+    WorkOrderSecurityGuard.validateApproveAndClose(caller);
+    if (caller.id == wo.assignedToTechnicianId) {
+      throw UnauthorizedRoleException(
+        requiredRole: 'Supervisor (different from assignee)',
+        actualRole: caller.role.name,
+        message: 'reviewer_must_differ',
+      );
+    }
+    if (reason.trim().isEmpty) {
+      throw ArgumentError('reason_required');
+    }
+    if (wo.status != WorkOrderStatus.completed &&
+        wo.status != WorkOrderStatus.verified) {
+      throw IllegalStateTransitionException(
+        fromStatus: wo.status.name,
+        toStatus: WorkOrderStatus.inProgress.name,
+      );
+    }
+
+    final log = WorkOrderActivityLogger.createLog(
+      stepName: 'REVIEW_REJECTED',
+      caller: caller,
+      actionSummary: 'Completion rejected by supervisor: ${reason.trim()}',
+      details: {'reason': reason.trim()},
+    );
+
+    return wo.copyWith(
+      status: WorkOrderStatus.inProgress,
+      reviewNote: reason.trim(),
       activityLogs: [...wo.activityLogs, log],
     );
   }
@@ -222,6 +331,13 @@ class WorkOrderHandshakeMutator {
     UserModel caller,
   ) {
     WorkOrderSecurityGuard.validateApproveAndClose(caller);
+    if (caller.id == wo.assignedToTechnicianId) {
+      throw UnauthorizedRoleException(
+        requiredRole: 'Supervisor (different from assignee)',
+        actualRole: caller.role.name,
+        message: 'reviewer_must_differ',
+      );
+    }
     WorkOrderStateMachine.validateTransition(
       wo.status,
       WorkOrderStatus.verifiedClosed,

@@ -86,6 +86,8 @@ class WorkOrderOutboxFactory {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     int? expectedVersion,
   }) {
     return OutboxCommand(
@@ -105,7 +107,54 @@ class WorkOrderOutboxFactory {
           'repair_voice_url': repairVoiceUrl ?? wo.repairVoiceUrl,
           'p_repair_voice_url': repairVoiceUrl ?? wo.repairVoiceUrl,
         },
+        if (failureCode != null && failureCode.trim().isNotEmpty)
+          'failure_code': failureCode.trim(),
+        if (downtimeMinutes != null) 'downtime_minutes': downtimeMinutes,
       },
+      occurredAt: DateTime.now(),
+      expectedVersion: expectedVersion ?? wo.version,
+    );
+  }
+
+  static OutboxCommand setPendingParts(
+    WorkOrderModel wo, {
+    required String note,
+    int? expectedVersion,
+  }) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'set_pending_parts',
+      aggregateId: wo.id,
+      payload: {'note': note.trim()},
+      occurredAt: DateTime.now(),
+      expectedVersion: expectedVersion ?? wo.version,
+    );
+  }
+
+  static OutboxCommand resumeWorkOrder(
+    WorkOrderModel wo, {
+    int? expectedVersion,
+  }) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'resume_work_order',
+      aggregateId: wo.id,
+      payload: {},
+      occurredAt: DateTime.now(),
+      expectedVersion: expectedVersion ?? wo.version,
+    );
+  }
+
+  static OutboxCommand rejectCompletion(
+    WorkOrderModel wo, {
+    required String reason,
+    int? expectedVersion,
+  }) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'reject_completion',
+      aggregateId: wo.id,
+      payload: {'reason': reason.trim()},
       occurredAt: DateTime.now(),
       expectedVersion: expectedVersion ?? wo.version,
     );

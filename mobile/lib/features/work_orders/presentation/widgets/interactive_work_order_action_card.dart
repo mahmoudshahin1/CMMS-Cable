@@ -11,7 +11,7 @@ import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
 import 'handshake/action_card_operator_test_run_section.dart';
 import 'handshake/action_card_supervisor_assign_section.dart';
-import 'handshake/action_card_supervisor_close_section.dart';
+import 'handshake/action_card_supervisor_review_section.dart';
 import 'handshake/action_card_tech_repair_section.dart';
 import 'handshake/action_card_waiting_notice_section.dart';
 import 'handshake/handshake_action_controller.dart';
@@ -151,14 +151,23 @@ class _InteractiveWorkOrderActionCardState
       );
     }
 
-    // Step 5: Supervisor Approves & Closes
-    if (status == WorkOrderStatus.verified &&
-        (role == UserRole.maintenanceSupervisor ||
-            role == UserRole.productionSupervisor)) {
-      return ActionCardSupervisorCloseSection(
+    // Step 5: Supervisor Reviews (Approve & Close or Reject back to tech)
+    final canReview = (status == WorkOrderStatus.verified &&
+            (role == UserRole.maintenanceSupervisor ||
+                role == UserRole.productionSupervisor ||
+                role == UserRole.plantManager)) ||
+        (status == WorkOrderStatus.completed &&
+            (role == UserRole.maintenanceSupervisor ||
+                role == UserRole.plantManager));
+    if (canReview) {
+      return ActionCardSupervisorReviewSection(
+        workOrder: widget.workOrder,
+        currentUser: user,
         isProcessing: _isProcessing,
         onApproveAndClose: () =>
             _handleAction(() => controller.approveAndClose(user)),
+        onReject: (reason) =>
+            _handleAction(() => controller.rejectCompletion(user, reason)),
       );
     }
 

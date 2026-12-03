@@ -37,12 +37,15 @@ class WorkOrderStateMachine {
         return next == WorkOrderStatus.completed ||
             next == WorkOrderStatus.pendingParts;
       case WorkOrderStatus.pendingParts:
-        return next == WorkOrderStatus.inProgress;
+        return next == WorkOrderStatus.inProgress ||
+            next == WorkOrderStatus.completed;
       case WorkOrderStatus.completed:
         return next == WorkOrderStatus.verified ||
+            next == WorkOrderStatus.verifiedClosed ||
             next == WorkOrderStatus.inProgress;
       case WorkOrderStatus.verified:
-        return next == WorkOrderStatus.verifiedClosed;
+        return next == WorkOrderStatus.verifiedClosed ||
+            next == WorkOrderStatus.inProgress;
       case WorkOrderStatus.verifiedClosed:
         return false; // Terminal state
     }
@@ -61,14 +64,21 @@ class WorkOrderStateMachine {
           WorkOrderStatus.pendingParts,
         ];
       case WorkOrderStatus.pendingParts:
-        return const [WorkOrderStatus.inProgress];
+        return const [
+          WorkOrderStatus.inProgress,
+          WorkOrderStatus.completed,
+        ];
       case WorkOrderStatus.completed:
         return const [
           WorkOrderStatus.verified,
+          WorkOrderStatus.verifiedClosed,
           WorkOrderStatus.inProgress,
         ];
       case WorkOrderStatus.verified:
-        return const [WorkOrderStatus.verifiedClosed];
+        return const [
+          WorkOrderStatus.verifiedClosed,
+          WorkOrderStatus.inProgress,
+        ];
       case WorkOrderStatus.verifiedClosed:
         return const [];
     }

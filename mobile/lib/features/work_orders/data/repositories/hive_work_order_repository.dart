@@ -181,6 +181,8 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     UserModel? caller,
   }) async {
     final wo = await _localDataSource.getWorkOrderById(workOrderId);
@@ -192,6 +194,8 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
       actionsTaken: actionsTaken,
       repairSteps: repairSteps,
       repairVoiceUrl: repairVoiceUrl,
+      failureCode: failureCode,
+      downtimeMinutes: downtimeMinutes,
       caller: caller,
     );
     await _save(
@@ -202,7 +206,64 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
         actionsTaken: actionsTaken,
         repairSteps: repairSteps,
         repairVoiceUrl: repairVoiceUrl,
+        failureCode: failureCode,
+        downtimeMinutes: downtimeMinutes,
       ),
+    );
+  }
+
+  @override
+  Future<void> setPendingParts(
+    String workOrderId, {
+    required String note,
+    required UserModel caller,
+  }) async {
+    final wo = await _localDataSource.getWorkOrderById(workOrderId);
+    if (wo == null) return;
+
+    final updated = WorkOrderHandshakeMutator.applySetPendingParts(
+      wo,
+      note,
+      caller,
+    );
+    await _save(
+      updated,
+      WorkOrderOutboxFactory.setPendingParts(updated, note: note),
+    );
+  }
+
+  @override
+  Future<void> resumeWorkOrder(
+    String workOrderId, {
+    required UserModel caller,
+  }) async {
+    final wo = await _localDataSource.getWorkOrderById(workOrderId);
+    if (wo == null) return;
+
+    final updated = WorkOrderHandshakeMutator.applyResumeWorkOrder(wo, caller);
+    await _save(
+      updated,
+      WorkOrderOutboxFactory.resumeWorkOrder(updated),
+    );
+  }
+
+  @override
+  Future<void> rejectCompletion(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  }) async {
+    final wo = await _localDataSource.getWorkOrderById(workOrderId);
+    if (wo == null) return;
+
+    final updated = WorkOrderHandshakeMutator.applyRejectCompletion(
+      wo,
+      reason,
+      caller,
+    );
+    await _save(
+      updated,
+      WorkOrderOutboxFactory.rejectCompletion(updated, reason: reason),
     );
   }
 

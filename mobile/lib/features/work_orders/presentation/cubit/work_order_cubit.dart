@@ -254,6 +254,8 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
+    String? failureCode,
+    int? downtimeMinutes,
     UserModel? caller,
   }) async {
     try {
@@ -263,6 +265,8 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
         actionsTaken: actionsTaken,
         repairSteps: repairSteps,
         repairVoiceUrl: repairVoiceUrl,
+        failureCode: failureCode,
+        downtimeMinutes: downtimeMinutes,
         caller: caller,
       );
       await loadWorkOrders(silent: true);
@@ -272,6 +276,69 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
       emit(
         WorkOrderError(
           'Failed to complete work order: ${e.toString()}',
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+    }
+  }
+
+  Future<void> setPendingParts(
+    String workOrderId, {
+    required String note,
+    required UserModel caller,
+  }) async {
+    try {
+      await repository.setPendingParts(workOrderId, note: note, caller: caller);
+      await loadWorkOrders(silent: true);
+    } on SecurityException catch (e) {
+      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+    } catch (e) {
+      emit(
+        WorkOrderError(
+          'Failed to set pending parts: ${e.toString()}',
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+    }
+  }
+
+  Future<void> resumeWorkOrder(
+    String workOrderId, {
+    required UserModel caller,
+  }) async {
+    try {
+      await repository.resumeWorkOrder(workOrderId, caller: caller);
+      await loadWorkOrders(silent: true);
+    } on SecurityException catch (e) {
+      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+    } catch (e) {
+      emit(
+        WorkOrderError(
+          'Failed to resume work order: ${e.toString()}',
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+    }
+  }
+
+  Future<void> rejectCompletion(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  }) async {
+    try {
+      await repository.rejectCompletion(
+        workOrderId,
+        reason: reason,
+        caller: caller,
+      );
+      await loadWorkOrders(silent: true);
+    } on SecurityException catch (e) {
+      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+    } catch (e) {
+      emit(
+        WorkOrderError(
+          'Failed to reject completion: ${e.toString()}',
           previousWorkOrders: _currentOrders,
         ),
       );

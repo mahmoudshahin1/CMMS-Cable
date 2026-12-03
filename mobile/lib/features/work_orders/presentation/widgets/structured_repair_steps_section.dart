@@ -29,8 +29,6 @@ class _StructuredRepairStepsSectionState
     extends State<StructuredRepairStepsSection> {
   late final List<RepairStepModel> _steps;
   final TextEditingController _descController = TextEditingController();
-  final TextEditingController _partNameController = TextEditingController();
-  final TextEditingController _partQtyController = TextEditingController();
 
   @override
   void initState() {
@@ -41,8 +39,6 @@ class _StructuredRepairStepsSectionState
   @override
   void dispose() {
     _descController.dispose();
-    _partNameController.dispose();
-    _partQtyController.dispose();
     super.dispose();
   }
 
@@ -50,22 +46,15 @@ class _StructuredRepairStepsSectionState
     final desc = _descController.text.trim();
     if (desc.isEmpty) return;
 
-    final part = _partNameController.text.trim();
-    final qty = int.tryParse(_partQtyController.text.trim());
-
     final step = RepairStepModel(
       id: 'step-${DateTime.now().millisecondsSinceEpoch}',
       description: desc,
-      partName: part.isNotEmpty ? part : null,
-      quantity: qty,
       completedAt: DateTime.now(),
     );
 
     setState(() {
       _steps.add(step);
       _descController.clear();
-      _partNameController.clear();
-      _partQtyController.clear();
     });
     widget.onStepsChanged(List.unmodifiable(_steps));
   }
@@ -123,36 +112,6 @@ class _StructuredRepairStepsSectionState
               context,
               hint: context.tr('cwo_step_action_hint'),
             ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                  controller: _partNameController,
-                  style: style,
-                  decoration: cInputDecoration(
-                    context,
-                    hint: context.tr('cwo_step_part_hint'),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                flex: 2,
-                child: TextField(
-                  controller: _partQtyController,
-                  keyboardType: TextInputType.number,
-                  textAlign: TextAlign.center,
-                  style: style,
-                  decoration: cInputDecoration(
-                    context,
-                    hint: context.tr('cwo_qty_hint'),
-                  ),
-                ),
-              ),
-            ],
           ),
           const SizedBox(height: 10),
           Align(

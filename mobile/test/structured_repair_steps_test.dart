@@ -77,6 +77,8 @@ void main() {
         rootCause: 'Bearing race fatigue',
         actionsTaken: '',
         repairSteps: steps,
+        failureCode: 'MECH-BRG',
+        downtimeMinutes: 30,
       );
 
       expect(updated.status, WorkOrderStatus.completed);
