@@ -3,6 +3,8 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import WoPhotos from '../components/wo/WoPhotos.vue'
+import WoComments from '../components/wo/WoComments.vue'
 import { supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -446,6 +448,10 @@ onUnmounted(() => { liveRefresh.dispose();
               <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.actions') }}</h3><p class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.actions_taken || t('workOrders.notEnteredF') }}</p></div>
             </div>
           </section>
+
+          <WoPhotos :work-order-id="order.id" />
+
+          <WoComments :work-order-id="order.id" />
 
           <section class="panel p-5">
             <div class="mb-4 flex items-center justify-between gap-3">

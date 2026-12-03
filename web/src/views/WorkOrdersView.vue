@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { CircleCheck, ClipboardList, Download, Flame, Layers, Search, SlidersHorizontal, X } from 'lucide-vue-next'
+import { Camera, CircleCheck, ClipboardList, Download, Flame, Layers, MessageSquare, Search, SlidersHorizontal, X } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
 import { supabase } from '../api/supabase'
 import {
@@ -45,6 +45,7 @@ const locale = useLocaleStore()
 const t = locale.t
 const rows = ref<WorkOrder[]>([])
 const people = ref<Record<string, string>>({})
+const engagement = ref<Record<string, { photo_count: number; comment_count: number }>>({})
 const error = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
@@ -132,6 +133,24 @@ async function loadProfiles(workOrders: WorkOrder[]) {
   people.value = Object.fromEntries((data ?? []).map((profile) => [profile.id, profile.full_name]))
 }
 
+async function loadEngagement(workOrders: WorkOrder[]) {
+  if (!supabase || !workOrders.length) {
+    engagement.value = {}
+    return
+  }
+  const ids = workOrders.map((row) => row.id)
+  const { data } = await supabase
+    .from('v_work_order_engagement')
+    .select('work_order_id, photo_count, comment_count')
+    .in('work_order_id', ids)
+  engagement.value = Object.fromEntries(
+    ((data ?? []) as { work_order_id: string; photo_count: number; comment_count: number }[]).map((row) => [
+      row.work_order_id,
+      { photo_count: row.photo_count, comment_count: row.comment_count },
+    ]),
+  )
+}
+
 async function refresh() {
   if (!supabase) {
     error.value = t('workOrders.supabaseMissing')
@@ -151,7 +170,7 @@ async function refresh() {
     const workOrders = (data ?? []) as unknown as WorkOrder[]
     rows.value = workOrders
     error.value = ''
-    await loadProfiles(workOrders)
+    await Promise.all([loadProfiles(workOrders), loadEngagement(workOrders)])
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('workOrders.loadListError')
   } finally {
@@ -313,7 +332,25 @@ onUnmounted(() => { liveRefresh.dispose();
               @keydown.enter="openWorkOrder(row.id)"
             >
               <td class="p-3 font-mono text-xs text-brand-dark">#{{ shortId(row.id) }}</td>
-              <td class="max-w-64 truncate p-3 font-semibold text-slate-800">{{ row.title }}</td>
+              <td class="max-w-64 p-3 font-semibold text-slate-800">
+                <div class="flex items-center gap-2">
+                  <span class="min-w-0 truncate">{{ row.title }}</span>
+                  <span
+                    v-if="(engagement[row.id]?.photo_count ?? 0) > 0"
+                    class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-sky-50 px-1.5 py-0.5 text-[11px] font-semibold text-sky-700"
+                    :title="t('workOrders.photos')"
+                  >
+                    <Camera :size="12" />{{ engagement[row.id]?.photo_count }}
+                  </span>
+                  <span
+                    v-if="(engagement[row.id]?.comment_count ?? 0) > 0"
+                    class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 text-[11px] font-semibold text-indigo-700"
+                    :title="t('workOrders.comments')"
+                  >
+                    <MessageSquare :size="12" />{{ engagement[row.id]?.comment_count }}
+                  </span>
+                </div>
+              </td>
               <td class="p-3">{{ machineOf(row)?.code ?? shortId(row.machine_id) }}</td>
               <td class="p-3">{{ departmentLabel(machineOf(row)?.department, locale.locale) }}</td>
               <td class="p-3">{{ technicianName(row.assigned_to_technician_id) }}</td>
