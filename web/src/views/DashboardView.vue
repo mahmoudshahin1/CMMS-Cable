@@ -31,6 +31,7 @@ const pareto = ref<Pareto[]>([])
 const mttr = ref<Mttr[]>([])
 const spans = ref<DowntimeSpan[]>([])
 const orders = ref<AttentionOrder[]>([])
+const assetsInDowntime = ref<number>(0)
 const latestDate = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
@@ -128,6 +129,7 @@ async function refresh() {
       .order('created_at', { ascending: true })
       .limit(100),
     supabase.from('v_line_availability_daily').select('production_date').order('production_date', { ascending: false }).limit(1),
+    supabase.from('v_assets_in_downtime').select('id'),
   ])
   const errors = results.flatMap((result) => result.error ? [result.error.message] : [])
   if (!results[0].error) machines.value = (results[0].data ?? []) as Machine[]
@@ -137,6 +139,7 @@ async function refresh() {
   if (!results[4].error) spans.value = (results[4].data ?? []) as DowntimeSpan[]
   if (!results[5].error) orders.value = (results[5].data ?? []) as unknown as AttentionOrder[]
   if (!results[6].error) latestDate.value = (results[6].data?.[0] as { production_date?: string } | undefined)?.production_date ?? ''
+  if (!results[7].error) assetsInDowntime.value = (results[7].data ?? []).length
   error.value = [...new Set(errors)].join(' · ')
   updatedAt.value = new Date()
   now.value = Date.now()
@@ -179,13 +182,14 @@ onUnmounted(() => { if (timer) clearInterval(timer); liveRefresh.dispose(); if (
     <div v-if="error" class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status"><TriangleAlert :size="18" class="mt-0.5 shrink-0" /><div class="min-w-0"><p class="font-bold">{{ t('sourceError') }}</p><p class="mt-1 break-words text-xs leading-5">{{ error }}</p></div></div>
 
     <div v-if="loading" class="space-y-4" role="status" :aria-label="t('loading')">
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"><div v-for="i in 6" :key="i" class="skeleton h-[74px] rounded-2xl"></div></div>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7"><div v-for="i in 7" :key="i" class="skeleton h-[74px] rounded-2xl"></div></div>
       <div class="grid gap-4 xl:grid-cols-[1.4fr_1fr]"><div class="skeleton h-72 rounded-2xl"></div><div class="skeleton h-72 rounded-2xl"></div></div>
     </div>
 
     <template v-else>
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <StatTile :label="t('running')" :value="number(counts.running)" :hint="fill(t('ofMachines'), number(counts.total))" tone="emerald" :icon="Zap" />
+        <StatTile :label="t('assetsInDowntime')" :value="number(assetsInDowntime)" :hint="t('assetsInDowntimeHint')" tone="red" :icon="Siren" />
         <StatTile :label="t('stopped')" :value="number(counts.stopped)" tone="red" :icon="Octagon" />
         <StatTile :label="t('underRepair')" :value="number(counts.repair)" tone="violet" :icon="Wrench" />
         <StatTile :label="t('openOrders')" :value="number(openOrders)" tone="brand" :icon="ClipboardList" />

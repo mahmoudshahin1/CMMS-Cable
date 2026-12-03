@@ -9,6 +9,7 @@ enum CommandFailureType {
   retryableRateLimit,
   terminalConflict, // 40001
   terminalUnauthorized, // 42501
+  terminalMissingData, // INVALID_ARGUMENT: *_required
   terminalIllegalState, // P0001
   terminalNotFound, // P0002
   terminalConstraint, // 22P02, 23502, 23503, etc.
@@ -88,6 +89,21 @@ class CommandErrorClassifier {
         terminalStatus: OutboxCommandStatus.failedRejected,
         userMessageEn: 'You are not assigned to this ticket or lack permission.',
         userMessageAr: 'لست الفني المعين لهذا التذكرة أو لا تملك الصلاحية.',
+      );
+    }
+
+    // 3a. Server-side validation: required repair data missing
+    //     (e.g. failure_code_required / downtime_required / root_cause_required
+    //     from a command queued by an older app build).
+    if (str.contains('_required') || str.contains('pm_checklist_incomplete')) {
+      return const CommandClassification(
+        type: CommandFailureType.terminalMissingData,
+        isRetryable: false,
+        terminalStatus: OutboxCommandStatus.failedRejected,
+        userMessageEn:
+            'Required repair data is missing (failure code, downtime or root cause). Open the work order and finish it again.',
+        userMessageAr:
+            'بيانات الإصلاح المطلوبة ناقصة (كود العطل أو وقت التوقف أو السبب الجذري). افتح أمر الشغل وأنهِه مرة أخرى.',
       );
     }
 

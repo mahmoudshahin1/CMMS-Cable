@@ -1,5 +1,5 @@
 import { supabase } from '../api/supabase'
-import { TECHNICIAN_ROLES } from './roles'
+import { TECHNICIAN_ROLES, WORK_ORDER_CLOSE_ROLES } from './roles'
 import { useLocaleStore } from '../stores/locale'
 
 export type Technician = {
@@ -52,6 +52,35 @@ export async function closeWorkOrder(order: VersionedWorkOrder, comments: string
   if (error) throw error
 }
 
+export async function rejectCompletion(order: VersionedWorkOrder, reason: string) {
+  const trimmed = reason.trim()
+  if (!trimmed) throw new Error('reason_required')
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_reject_completion', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+    p_reason: trimmed,
+  })
+  if (error) throw error
+}
+
+export function canReview(
+  wo: { status: string; assigned_to_technician_id: string | null } | null | undefined,
+  userId: string | null | undefined,
+  role?: string,
+): boolean {
+  if (!wo) return false
+  if (!['completed', 'verified'].includes(wo.status)) return false
+  if (userId && wo.assigned_to_technician_id && userId === wo.assigned_to_technician_id) {
+    return false
+  }
+  if (role !== undefined) {
+    return (WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role.toUpperCase())
+  }
+  return true
+}
+
 export const departmentLabels: Record<string, string> = {
   drawing: 'السحب',
   ccv: 'العزل والتكسية',
@@ -101,8 +130,11 @@ export const eventTypeLabels: Record<string, string> = {
   REPORTED: 'تم تسجيل أمر الشغل',
   ASSIGNED: 'تم إسناد الفني',
   REPAIR_STARTED: 'بدأ الإصلاح',
+  PENDING_PARTS: 'متوقف بانتظار قطع غيار',
+  RESUMED: 'تم استئناف الإصلاح',
   SPARE_PART_ADDED: 'تمت إضافة قطعة غيار',
   REPAIR_COMPLETED: 'اكتمل الإصلاح',
+  COMPLETION_REJECTED: 'تم رفض الإكمال وإرجاعه للفني',
   TEST_RUN_PASSED: 'تم اجتياز التشغيل التجريبي',
   CLOSED: 'تم إغلاق أمر الشغل',
 }
@@ -145,7 +177,18 @@ export function statusClass(status: string | null | undefined): string {
 
 export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar' | 'en' = 'en'): string {
   if (!eventType) return locale === 'en' ? 'Update' : 'تحديث'
-  const english: Record<string, string> = { REPORTED: 'Work order reported', ASSIGNED: 'Technician assigned', REPAIR_STARTED: 'Repair started', SPARE_PART_ADDED: 'Spare part added', REPAIR_COMPLETED: 'Repair completed', TEST_RUN_PASSED: 'Test run passed', CLOSED: 'Work order closed' }
+  const english: Record<string, string> = {
+    REPORTED: 'Work order reported',
+    ASSIGNED: 'Technician assigned',
+    REPAIR_STARTED: 'Repair started',
+    PENDING_PARTS: 'Waiting for parts',
+    RESUMED: 'Repair resumed',
+    SPARE_PART_ADDED: 'Spare part added',
+    REPAIR_COMPLETED: 'Repair completed',
+    COMPLETION_REJECTED: 'Completion rejected',
+    TEST_RUN_PASSED: 'Test run passed',
+    CLOSED: 'Work order closed',
+  }
   if (locale === 'en') return english[eventType.toUpperCase()] ?? eventType.replaceAll('_', ' ')
   return eventTypeLabels[eventType.toUpperCase()] ?? eventType.replaceAll('_', ' ')
 }
