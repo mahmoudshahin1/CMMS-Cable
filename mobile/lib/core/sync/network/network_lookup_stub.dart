@@ -7,8 +7,8 @@ import '../../config/supabase_config.dart';
 ///
 /// Uses endpoints that explicitly return `Access-Control-Allow-Origin: *` so the
 /// browser's fetch does not throw `ClientException: Failed to fetch`.
-Future<bool> checkPlatformNetwork() async {
-  final projectUrl = SupabaseConfig.projectUrl.trim();
+Future<bool> checkPlatformNetwork({String? baseUrl}) async {
+  final projectUrl = (baseUrl ?? SupabaseConfig.projectUrl).trim();
   final apiKey = SupabaseConfig.publishableKey.trim();
 
   // 1. Primary check: Supabase Auth health endpoint (CORS-enabled, returns 200 OK)

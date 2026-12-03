@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'firebase_options.dart';
+import 'core/config/factory_trust.dart';
 import 'core/config/supabase_config.dart';
 import 'core/database/hive_service.dart';
 import 'core/di/service_locator.dart';
@@ -38,6 +39,9 @@ void main() async {
   } catch (e) {
     debugPrint('⚠️ Firebase initialization failed: $e');
   }
+
+  // Trust the factory server's private CA (only when bundled in the build).
+  await FactoryTrust.install();
 
   // Initialize Supabase
   try {

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Factory deployment: the self-hosted server uses a private CA.
+  * Dart networking (Supabase) trusts it via assets/certs/factory_ca.pem.
+  * Native Android stacks (ExoPlayer voice-note playback, WebViews) use this
+    file: they trust the system store plus CAs installed on the device by IT
+    (Settings > Security > Install certificate, or MDM).
+  Cleartext HTTP stays disabled.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
