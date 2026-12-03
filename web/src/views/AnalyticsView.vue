@@ -101,9 +101,9 @@ const availabilityTrendOption = computed<Record<string, unknown>>(() => {
   return {
     color: colors,
     tooltip: { trigger: 'axis', valueFormatter: (value: number) => `${number(value, 1)}%` },
-    legend: { bottom: 0, type: 'scroll', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter', fontSize: 10 } },
+    legend: { bottom: 0, type: 'scroll', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } },
     grid: { top: 22, left: 8, right: 16, bottom: 48, containLabel: true },
-    xAxis: { type: 'category', boundaryGap: false, data: dates.map(dateLabel), axisLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { color: '#64748b', fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter' } },
+    xAxis: { type: 'category', boundaryGap: false, data: dates.map(dateLabel), axisLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { color: '#64748b', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' } },
     yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
     series: seriesDepartments.map((department) => ({ name: departmentName(department), type: 'line', smooth: true, symbol: 'circle', symbolSize: 6, emphasis: { focus: 'series' }, areaStyle: { opacity: .055 }, data: dates.map((date) => visibleAvailability.value.find((row) => row.production_date === date && row.department === department)?.availability_pct ?? null) })),
   }
@@ -116,17 +116,17 @@ const causesOption = computed<Record<string, unknown>>(() => ({
 const departmentOption = computed<Record<string, unknown>>(() => ({
   color: ['#0C4595'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: number) => `${number(value, 1)}%` },
   grid: { top: 12, left: 8, right: 20, bottom: 4, containLabel: true }, xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%', color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
-  yAxis: { type: 'category', data: departmentAvailability.value.map((row) => departmentName(row.department)).reverse(), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter' }, axisLine: { show: false }, axisTick: { show: false } },
+  yAxis: { type: 'category', data: departmentAvailability.value.map((row) => departmentName(row.department)).reverse(), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' }, axisLine: { show: false }, axisTick: { show: false } },
   series: [{ type: 'bar', barWidth: 15, showBackground: true, backgroundStyle: { color: '#f1f5f9', borderRadius: 8 }, itemStyle: { borderRadius: [0, 8, 8, 0], color: (params: { value: number }) => params.value >= 90 ? '#24B47E' : params.value >= 75 ? '#F3A63B' : '#F06464' }, data: departmentAvailability.value.map((row) => Number(row.availability_pct)).reverse() }],
 }))
 const workOrderOption = computed<Record<string, unknown>>(() => ({
   color: ['#0C4595'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } }, grid: { top: 10, left: 8, right: 20, bottom: 4, containLabel: true },
-  xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf2f7' } }, axisLabel: { color: '#94a3b8' } }, yAxis: { type: 'category', data: workOrderStatus.value.map((row) => statusLabel(row.status, locale.locale)).reverse(), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter' }, axisLine: { show: false }, axisTick: { show: false } },
+  xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf2f7' } }, axisLabel: { color: '#94a3b8' } }, yAxis: { type: 'category', data: workOrderStatus.value.map((row) => statusLabel(row.status, locale.locale)).reverse(), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' }, axisLine: { show: false }, axisTick: { show: false } },
   series: [{ type: 'bar', barWidth: 17, itemStyle: { borderRadius: [0, 8, 8, 0], color: '#123B66' }, data: workOrderStatus.value.map((row) => Number(row.count)).reverse(), label: { show: true, position: 'insideRight', color: '#fff', fontWeight: 'bold' } }],
 }))
 const shiftOption = computed<Record<string, unknown>>(() => ({
-  color: ['#0C4595', '#F04E37', '#082957'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: number) => `${number(value)} ${t('minuteUnit')}` }, legend: { bottom: 0, textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter', fontSize: 10 } },
-  grid: { top: 20, left: 8, right: 15, bottom: 45, containLabel: true }, xAxis: { type: 'category', data: shiftsByDate.value.map(([date]) => dateLabel(date)), axisLabel: { color: '#64748b', fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter' } }, yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
+  color: ['#0C4595', '#F04E37', '#082957'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: number) => `${number(value)} ${t('minuteUnit')}` }, legend: { bottom: 0, textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } },
+  grid: { top: 20, left: 8, right: 15, bottom: 45, containLabel: true }, xAxis: { type: 'category', data: shiftsByDate.value.map(([date]) => dateLabel(date)), axisLabel: { color: '#64748b', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' } }, yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
   series: [
     { name: t('shifts.morning'), type: 'bar', stack: 'total', barMaxWidth: 25, itemStyle: { borderRadius: [0, 0, 4, 4] }, data: shiftsByDate.value.map(([, value]) => Math.round(value.morning)) },
     { name: t('shifts.evening'), type: 'bar', stack: 'total', itemStyle: { borderRadius: [0, 0, 4, 4] }, data: shiftsByDate.value.map(([, value]) => Math.round(value.evening)) },
@@ -139,7 +139,7 @@ const machineStatusOption = computed<Record<string, unknown>>(() => {
   for (const machine of machines.value) statuses.set(machine.status, (statuses.get(machine.status) ?? 0) + 1)
   const statusNames: Record<string, string> = { running: machineStatusLabel('running'), idle: machineStatusLabel('idle'), downtimeProcess: machineStatusLabel('downtimeProcess'), downtimeMaintenance: machineStatusLabel('downtimeMaintenance'), underRepair: machineStatusLabel('underRepair'), preventiveMaintenance: machineStatusLabel('preventiveMaintenance'), offline: machineStatusLabel('offline') }
   const statusColors: Record<string, string> = { running: '#24B47E', idle: '#CBD5E1', downtimeProcess: '#F06464', downtimeMaintenance: '#DC4C64', underRepair: '#F97362', preventiveMaintenance: '#F3A63B', offline: '#475569' }
-  return { tooltip: { trigger: 'item', formatter: (params: { name: string; value: number; percent: number }) => `${params.name}<br/><b>${number(params.value)}</b> ${t('machines')} · ${params.percent}%` }, legend: { bottom: 0, left: 'center', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo' : 'Inter', fontSize: 10 } }, series: [{ type: 'pie', radius: ['54%', '76%'], center: ['50%', '43%'], itemStyle: { borderColor: '#fff', borderWidth: 4 }, label: { show: false }, data: [...statuses.entries()].map(([key, value]) => ({ name: statusNames[key] ?? key, value, itemStyle: { color: statusColors[key] ?? '#94A3B8' } })) }] }
+  return { tooltip: { trigger: 'item', formatter: (params: { name: string; value: number; percent: number }) => `${params.name}<br/><b>${number(params.value)}</b> ${t('machines')} · ${params.percent}%` }, legend: { bottom: 0, left: 'center', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } }, series: [{ type: 'pie', radius: ['54%', '76%'], center: ['50%', '43%'], itemStyle: { borderColor: '#fff', borderWidth: 4 }, label: { show: false }, data: [...statuses.entries()].map(([key, value]) => ({ name: statusNames[key] ?? key, value, itemStyle: { color: statusColors[key] ?? '#94A3B8' } })) }] }
 })
 
 async function refresh() {

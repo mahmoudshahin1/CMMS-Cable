@@ -50,7 +50,7 @@ export const useLocaleStore = defineStore('locale', () => {
       document.documentElement.lang = value
       document.documentElement.dir = value === 'ar' ? 'rtl' : 'ltr'
       document.body.dir = value === 'ar' ? 'rtl' : 'ltr'
-      document.documentElement.style.fontFamily = value === 'ar' ? "'Cairo', sans-serif" : "Inter, Arial, sans-serif"
+      document.documentElement.style.fontFamily = value === 'ar' ? "'Cairo Variable', 'Cairo', sans-serif" : "'Inter Variable', Inter, Arial, sans-serif"
     }
   }, { immediate: true })
 

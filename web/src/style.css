@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 :root {
-  font-family: 'Cairo', sans-serif;
+  font-family: 'Cairo Variable', 'Cairo', sans-serif;
   color: #0a2540;
   background: #f4f8fc;
   font-synthesis: none;
