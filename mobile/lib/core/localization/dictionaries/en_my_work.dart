@@ -1,0 +1,15 @@
+const Map<String, String> enMyWorkStrings = {
+  'home_stat_work_orders': 'Work Orders',
+  'home_stat_requests': 'Requests',
+  'home_stat_down_machines': 'Down Machines',
+  'home_next_wo_title': 'Next Work Order',
+  'my_work_tab_all': 'All',
+  'my_work_tab_requests': 'Requests',
+  'my_work_tab_active': 'Active',
+  'my_work_tab_overdue': 'Overdue',
+  'my_work_search_hint': 'Search title, WO #, or machine...',
+  'my_work_qr_tooltip': 'Filter by machine QR',
+  'my_work_filter_tooltip': 'Filter by status',
+  'my_work_filter_sheet_title': 'Filter by Status',
+  'my_work_overdue_badge': 'Overdue',
+};

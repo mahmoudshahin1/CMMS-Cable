@@ -74,6 +74,9 @@ class WorkOrderRemoteMapper {
       failureCode: row['failure_code'] as String?,
       downtimeMinutes: (row['downtime_minutes'] as num?)?.toInt(),
       reviewNote: row['review_note'] as String?,
+      dueAt: row['due_at'] != null
+          ? DateTime.tryParse(row['due_at'] as String)
+          : null,
     );
   }
 

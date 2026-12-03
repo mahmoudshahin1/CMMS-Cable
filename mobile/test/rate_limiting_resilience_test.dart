@@ -124,7 +124,7 @@ void main() {
       final cmd = OutboxCommand(
         commandId: 'cmd-throttled-1',
         aggregateId: 'wo-rate-limit-1',
-        commandType: 'start_repair_work_order',
+        commandType: 'start_work_order',
         payload: {'version': 1},
         occurredAt: DateTime.now(),
       );

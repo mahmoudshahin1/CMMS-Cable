@@ -6,6 +6,7 @@ import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/logic/my_work_filter.dart';
 import '../../domain/models/work_order_model.dart';
 import '../screens/work_order_detail_screen.dart';
 import 'live_downtime_counter_widget.dart';
@@ -45,6 +46,7 @@ class WorkOrderListCard extends StatelessWidget {
         workOrder.status != WorkOrderStatus.verified &&
         workOrder.status != WorkOrderStatus.verifiedClosed;
 
+    final isOverdue = isWorkOrderOverdue(workOrder, DateTime.now());
     final techId = workOrder.assignedToTechnicianId;
     final techName = techId == null
         ? null
@@ -130,6 +132,7 @@ class WorkOrderListCard extends StatelessWidget {
             ),
           ),
           if (showLiveDowntime ||
+              isOverdue ||
               techName != null ||
               photoCount > 0 ||
               commentCount > 0) ...[
@@ -139,6 +142,12 @@ class WorkOrderListCard extends StatelessWidget {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                if (isOverdue)
+                  WoSoftChip(
+                    label: context.tr('my_work_overdue_badge'),
+                    color: CPalette.critical,
+                    icon: Icons.schedule_rounded,
+                  ),
                 if (showLiveDowntime)
                   LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
                 if (techName != null)

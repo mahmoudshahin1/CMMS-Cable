@@ -1,0 +1,15 @@
+const Map<String, String> arMyWorkStrings = {
+  'home_stat_work_orders': 'أوامر الشغل',
+  'home_stat_requests': 'طلبات الصيانة',
+  'home_stat_down_machines': 'ماكينات متوقفة',
+  'home_next_wo_title': 'أمر الشغل التالي',
+  'my_work_tab_all': 'الكل',
+  'my_work_tab_requests': 'طلبات',
+  'my_work_tab_active': 'نشط',
+  'my_work_tab_overdue': 'متأخر',
+  'my_work_search_hint': 'ابحث بالعنوان أو رقم الأمر أو الماكينة...',
+  'my_work_qr_tooltip': 'تصفية بمسح QR للماكينة',
+  'my_work_filter_tooltip': 'تصفية حسب الحالة',
+  'my_work_filter_sheet_title': 'تصفية حسب الحالة',
+  'my_work_overdue_badge': 'متأخر',
+};

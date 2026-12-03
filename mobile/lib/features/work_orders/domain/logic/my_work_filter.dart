@@ -1,0 +1,89 @@
+import '../../presentation/widgets/wo_visuals.dart';
+import '../enums/work_order_status.dart';
+import '../models/work_order_model.dart';
+
+enum MyWorkTab { all, requests, active, overdue }
+
+const Set<WorkOrderStatus> _openWorkOrderStatuses = {
+  WorkOrderStatus.open,
+  WorkOrderStatus.assigned,
+  WorkOrderStatus.inProgress,
+  WorkOrderStatus.pendingParts,
+};
+
+/// Returns true when a work order is past its SLA due date (`dueAt < now`,
+/// strictly before `now`) and still in an active/open status.
+bool isWorkOrderOverdue(WorkOrderModel wo, DateTime now) {
+  final due = wo.dueAt;
+  if (due == null) return false;
+  if (!_openWorkOrderStatuses.contains(wo.status)) return false;
+  return due.isBefore(now);
+}
+
+/// Pure filter powering the "My Work" tabs and search bar.
+///
+/// - [MyWorkTab.requests]:
+///   - Technician (`isSupervisor == false`): assigned to tech and not started (`assigned`)
+///   - Supervisor (`isSupervisor == true`): `open` and unassigned (`assignedToTechnicianId == null`)
+/// - [MyWorkTab.active]: `inProgress` or `pendingParts`
+/// - [MyWorkTab.overdue]: `dueAt < now` and still open/assigned/inProgress/pendingParts
+/// - [query]: case-insensitive match against title, `woNumber(id)`, machineId,
+///   or machine code/name when [machinesById] is provided.
+List<WorkOrderModel> filterMyWork(
+  List<WorkOrderModel> all, {
+  required MyWorkTab tab,
+  required String query,
+  required DateTime now,
+  bool isSupervisor = false,
+  Map<String, ({String code, String name})>? machinesById,
+}) {
+  final q = query.trim().toLowerCase();
+
+  return all.where((wo) {
+    final tabMatch = switch (tab) {
+      MyWorkTab.all => true,
+      MyWorkTab.requests =>
+        isSupervisor
+            ? (wo.status == WorkOrderStatus.open &&
+                  wo.assignedToTechnicianId == null)
+            : wo.status == WorkOrderStatus.assigned,
+      MyWorkTab.active =>
+        wo.status == WorkOrderStatus.inProgress ||
+            wo.status == WorkOrderStatus.pendingParts,
+      MyWorkTab.overdue => isWorkOrderOverdue(wo, now),
+    };
+    if (!tabMatch) return false;
+
+    if (q.isEmpty) return true;
+    final m = machinesById?[wo.machineId];
+    return wo.title.toLowerCase().contains(q) ||
+        wo.id.toLowerCase().contains(q) ||
+        woNumber(wo.id).toLowerCase().contains(q) ||
+        wo.machineId.toLowerCase().contains(q) ||
+        (m?.code.toLowerCase().contains(q) ?? false) ||
+        (m?.name.toLowerCase().contains(q) ?? false);
+  }).toList();
+}
+
+/// Picks the next job for a technician: highest priority first (`critical` >
+/// `high` > `medium` > `low`), then earliest `dueAt` (falling back to
+/// `createdAt`).
+WorkOrderModel? pickNextWorkOrder(List<WorkOrderModel> candidates) {
+  final eligible = candidates
+      .where(
+        (w) =>
+            w.status == WorkOrderStatus.assigned ||
+            w.status == WorkOrderStatus.inProgress ||
+            w.status == WorkOrderStatus.pendingParts,
+      )
+      .toList();
+  if (eligible.isEmpty) return null;
+  eligible.sort((a, b) {
+    final byPriority = b.priority.index.compareTo(a.priority.index);
+    if (byPriority != 0) return byPriority;
+    final aDue = a.dueAt ?? a.createdAt;
+    final bDue = b.dueAt ?? b.createdAt;
+    return aDue.compareTo(bDue);
+  });
+  return eligible.first;
+}

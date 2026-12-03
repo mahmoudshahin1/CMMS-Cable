@@ -11,6 +11,7 @@ import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../assets/presentation/screens/qr_machine_scanner_screen.dart';
 import '../../../work_orders/domain/enums/priority.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
+import '../../../work_orders/domain/logic/my_work_filter.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
@@ -65,35 +66,36 @@ class TechnicianHomeScreen extends StatelessWidget {
         : <WorkOrderModel>[];
 
     final assigned =
-        mine.where((w) => w.status == WorkOrderStatus.assigned).toList()
-          ..sort((a, b) {
-            final byPriority =
-                b.priority.index.compareTo(a.priority.index); // critical first
-            return byPriority != 0
-                ? byPriority
-                : a.createdAt.compareTo(b.createdAt);
-          });
+        mine.where((w) => w.status == WorkOrderStatus.assigned).toList();
     final inProgress = mine
         .where((w) =>
             w.status == WorkOrderStatus.inProgress ||
             w.status == WorkOrderStatus.pendingParts)
-        .toList()
-      ..sort((a, b) => (a.startedAt ?? a.createdAt)
-          .compareTo(b.startedAt ?? b.createdAt));
-
-    // Repair timer: elapsed time on the oldest repair that is actually running.
-    final running = inProgress
-        .where((w) =>
-            w.status == WorkOrderStatus.inProgress && w.startedAt != null)
         .toList();
-    final timerSince = running.isEmpty ? null : running.first.startedAt;
+    final totalActiveWorkOrders = assigned.length + inProgress.length;
+    final nextWorkOrder = pickNextWorkOrder(mine);
+
+    final allMachines = machineState is MachineLoaded
+        ? machineState.allMachines
+        : const <MachineModel>[];
+    final scopedMachines = user?.department != null
+        ? allMachines.where((m) => m.department == user!.department).toList()
+        : allMachines;
+    final downMachinesCount = scopedMachines
+        .where(
+          (m) =>
+              m.status == MachineStatus.downtimeProcess ||
+              m.status == MachineStatus.downtimeMaintenance ||
+              m.status == MachineStatus.underRepair,
+        )
+        .length;
 
     final machineById = <String, MachineModel>{
-      if (machineState is MachineLoaded)
-        for (final m in machineState.allMachines) m.id: m,
+      for (final m in allMachines) m.id: m,
     };
 
     String num(int n) => loaded ? '$n' : '—';
+    String mNum(int n) => machineState is MachineLoaded ? '$n' : '—';
 
     return HomeScaffold(
       header: HomeHeader(user: user),
@@ -103,45 +105,41 @@ class TechnicianHomeScreen extends StatelessWidget {
           children: [
             Expanded(
               child: CStatTile(
-                value: num(assigned.length),
-                label: context.tr('home_stat_new'),
-                valueColor: CPalette.critical,
+                key: const Key('tech_stat_work_orders'),
+                value: num(totalActiveWorkOrders),
+                label: context.tr('home_stat_work_orders'),
+                valueColor: CPalette.blue,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: CStatTile(
-                value: num(inProgress.length),
-                label: context.tr('home_stat_in_progress'),
-                valueColor: CPalette.fixing,
+                key: const Key('tech_stat_requests'),
+                value: num(assigned.length),
+                label: context.tr('home_stat_requests'),
+                valueColor: CPalette.high,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: HomeElapsedStatTile(
-                since: timerSince,
-                label: context.tr('home_stat_repair_timer'),
-                color: CPalette.blue,
+              child: CStatTile(
+                key: const Key('tech_stat_down_machines'),
+                value: mNum(downMachinesCount),
+                label: context.tr('home_stat_down_machines'),
+                valueColor: CPalette.critical,
               ),
             ),
           ],
         ),
         const SizedBox(height: 14),
-        if (assigned.isNotEmpty)
+        if (nextWorkOrder != null)
           _TaskCard(
-            caption: context.tr('home_next_task'),
-            workOrder: assigned.first,
-            machine: machineById[assigned.first.machineId],
+            key: const Key('tech_next_wo_card'),
+            caption: context.tr('home_next_wo_title'),
+            workOrder: nextWorkOrder,
+            machine: machineById[nextWorkOrder.machineId],
             user: user,
-            canStart: true,
-          )
-        else if (inProgress.isNotEmpty)
-          _TaskCard(
-            caption: context.tr('home_current_task'),
-            workOrder: inProgress.first,
-            machine: machineById[inProgress.first.machineId],
-            user: user,
-            canStart: false,
+            canStart: nextWorkOrder.status == WorkOrderStatus.assigned,
           )
         else
           CCard(
@@ -198,6 +196,7 @@ class _TaskCard extends StatelessWidget {
   final bool canStart;
 
   const _TaskCard({
+    super.key,
     required this.caption,
     required this.workOrder,
     required this.machine,

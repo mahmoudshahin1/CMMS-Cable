@@ -22,7 +22,9 @@ import '../../../../core/widgets/c_kit.dart';
 
 /// Screen allowing camera-based QR scanning and manual code lookup for cable factory machinery.
 class QrMachineScannerScreen extends StatefulWidget {
-  const QrMachineScannerScreen({super.key});
+  final bool pickCodeOnly;
+
+  const QrMachineScannerScreen({super.key, this.pickCodeOnly = false});
 
   @override
   State<QrMachineScannerScreen> createState() => _QrMachineScannerScreenState();
@@ -82,7 +84,9 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
 
   void _handleCodeDetected(String rawCode) {
     if (_isProcessingCode) return;
-    final trimmed = rawCode.trim();
+    final trimmed = rawCode.trim().startsWith('CMMS:MACHINE:')
+        ? rawCode.trim().substring('CMMS:MACHINE:'.length).trim()
+        : rawCode.trim();
     if (trimmed.isEmpty) return;
 
     setState(() => _isProcessingCode = true);
@@ -111,6 +115,10 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
     );
 
     if (matched.code.isNotEmpty) {
+      if (widget.pickCodeOnly) {
+        Navigator.of(context).pop(matched.code);
+        return;
+      }
       setState(() => _lastScanned = matched);
       _openSheet(matched);
     } else {

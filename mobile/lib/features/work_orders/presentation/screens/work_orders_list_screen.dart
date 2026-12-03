@@ -4,16 +4,19 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
+import '../../../assets/presentation/screens/qr_machine_scanner_screen.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/screens/settings_screen.dart';
 import '../../../auth/presentation/widgets/role_guard.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/logic/my_work_filter.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
@@ -36,6 +39,9 @@ class WorkOrdersListScreen extends StatefulWidget {
 
 class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   WorkOrderStatus? _statusFilter;
+  MyWorkTab _selectedTab = MyWorkTab.all;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
   late bool _onlyMyTasks;
   Map<String, ({int photos, int comments})> _engagement = const {};
 
@@ -45,6 +51,53 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     _onlyMyTasks = widget.assignedOnly;
     context.read<WorkOrderCubit>().loadWorkOrders();
     _loadEngagement();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _scanMachineForFilter() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => const QrMachineScannerScreen(pickCodeOnly: true),
+      ),
+    );
+    if (!mounted || code == null || code.trim().isEmpty) return;
+    setState(() {
+      _searchController.text = code.trim();
+      _searchQuery = code.trim();
+    });
+  }
+
+  void _openStatusFilterSheet() {
+    showCSheet<void>(
+      context: context,
+      builder: (ctx) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            ctx.tr('my_work_filter_sheet_title'),
+            style: TextStyle(
+              color: cTitleColor(ctx),
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 12),
+          WorkOrderFilterBar(
+            selectedStatus: _statusFilter,
+            onStatusChanged: (status) {
+              setState(() => _statusFilter = status);
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadEngagement() async {
@@ -116,9 +169,26 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                     .toList()
               : <WorkOrderModel>[];
 
+          final isSupervisor =
+              currentUser?.role == UserRole.maintenanceSupervisor ||
+              currentUser?.role == UserRole.productionSupervisor ||
+              currentUser?.role == UserRole.plantManager;
+          final machineLookup = <String, ({String code, String name})>{
+            for (final entry in machineMap.entries)
+              entry.key: (code: entry.value.code, name: entry.value.name),
+          };
+          final now = DateTime.now();
+
           List<WorkOrderModel> filteredList = [];
           if (state is WorkOrderLoaded) {
-            filteredList = List<WorkOrderModel>.from(scopedOrders);
+            filteredList = filterMyWork(
+              scopedOrders,
+              tab: _selectedTab,
+              query: _searchQuery,
+              now: now,
+              isSupervisor: isSupervisor,
+              machinesById: machineLookup,
+            );
 
             if (_statusFilter != null) {
               filteredList = filteredList
@@ -188,10 +258,150 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     slivers: [
                       SliverToBoxAdapter(
-                        child: WorkOrderFilterBar(
-                          selectedStatus: _statusFilter,
-                          onStatusChanged: (status) =>
-                              setState(() => _statusFilter = status),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      key: const Key('my_work_search_field'),
+                                      controller: _searchController,
+                                      onChanged: (v) =>
+                                          setState(() => _searchQuery = v),
+                                      style: TextStyle(
+                                        color: cTitleColor(context),
+                                        fontSize: 13.5,
+                                      ),
+                                      decoration: cInputDecoration(
+                                        context,
+                                        hint: context.tr('my_work_search_hint'),
+                                        prefixIcon: Icons.search_rounded,
+                                      ).copyWith(
+                                        suffixIcon: _searchQuery.isNotEmpty
+                                            ? IconButton(
+                                                icon: const Icon(
+                                                  Icons.close_rounded,
+                                                  size: 18,
+                                                ),
+                                                onPressed: () => setState(() {
+                                                  _searchController.clear();
+                                                  _searchQuery = '';
+                                                }),
+                                              )
+                                            : null,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  SizedBox(
+                                    width: 46,
+                                    height: 46,
+                                    child: Material(
+                                      color: CPalette.blue.withValues(
+                                        alpha: 0.14,
+                                      ),
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: IconButton(
+                                        key: const Key('my_work_qr_btn'),
+                                        tooltip: context.tr(
+                                          'my_work_qr_tooltip',
+                                        ),
+                                        icon: const Icon(
+                                          Icons.qr_code_scanner_rounded,
+                                          color: CPalette.sky,
+                                        ),
+                                        onPressed: _scanMachineForFilter,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  SizedBox(
+                                    width: 46,
+                                    height: 46,
+                                    child: Material(
+                                      color: _statusFilter != null
+                                          ? CPalette.blue
+                                          : CPalette.sky.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: IconButton(
+                                        key: const Key(
+                                          'my_work_status_filter_btn',
+                                        ),
+                                        tooltip: context.tr(
+                                          'my_work_filter_tooltip',
+                                        ),
+                                        icon: Icon(
+                                          Icons.tune_rounded,
+                                          color: _statusFilter != null
+                                              ? Colors.white
+                                              : CPalette.sky,
+                                        ),
+                                        onPressed: _openStatusFilterSheet,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    for (final entry in [
+                                      (
+                                        tab: MyWorkTab.all,
+                                        key: 'my_work_tab_all',
+                                        label: context.tr('my_work_tab_all'),
+                                        color: CPalette.blue,
+                                      ),
+                                      (
+                                        tab: MyWorkTab.requests,
+                                        key: 'my_work_tab_requests',
+                                        label: context.tr(
+                                          'my_work_tab_requests',
+                                        ),
+                                        color: CPalette.high,
+                                      ),
+                                      (
+                                        tab: MyWorkTab.active,
+                                        key: 'my_work_tab_active',
+                                        label: context.tr('my_work_tab_active'),
+                                        color: CPalette.fixing,
+                                      ),
+                                      (
+                                        tab: MyWorkTab.overdue,
+                                        key: 'my_work_tab_overdue',
+                                        label: context.tr(
+                                          'my_work_tab_overdue',
+                                        ),
+                                        color: CPalette.critical,
+                                      ),
+                                    ])
+                                      Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              end: 8,
+                                            ),
+                                        child: CChip(
+                                          key: Key(entry.key),
+                                          label: entry.label,
+                                          selected: _selectedTab == entry.tab,
+                                          selectedColor: entry.color,
+                                          onTap: () => setState(
+                                            () => _selectedTab = entry.tab,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                       SliverToBoxAdapter(

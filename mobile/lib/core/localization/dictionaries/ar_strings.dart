@@ -8,6 +8,7 @@ import 'ar_analytics_strings.dart';
 import 'ar_support.dart';
 import 'ar_parts_repair.dart';
 import 'ar_photos_comments.dart';
+import 'ar_my_work.dart';
 
 const Map<String, String> arStrings = {
   ...arNavStrings,
@@ -20,4 +21,5 @@ const Map<String, String> arStrings = {
   ...arSupportStrings,
   ...arPartsRepairStrings,
   ...arPhotosCommentsStrings,
+  ...arMyWorkStrings,
 };
