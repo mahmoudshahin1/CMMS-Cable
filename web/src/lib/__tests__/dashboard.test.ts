@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import {
+  formatMtbfHours,
+  formatMttrMinutes,
+  isOrderOverdue,
+  sortOpenWorkOrders,
+  statusBuckets,
+  type OpenWorkOrderRow,
+} from '../dashboard'
+
+describe('sortOpenWorkOrders', () => {
+  const nowMs = Date.parse('2026-12-05T12:00:00Z')
+
+  const mk = (overrides: Partial<OpenWorkOrderRow>): OpenWorkOrderRow => ({
+    id: overrides.id ?? 'wo-1',
+    title: overrides.title ?? 'WO',
+    status: overrides.status ?? 'open',
+    priority: overrides.priority ?? 'medium',
+    due_at: overrides.due_at ?? '2026-12-06T12:00:00Z',
+    created_at: overrides.created_at ?? '2026-12-04T12:00:00Z',
+    machine: overrides.machine ?? null,
+  })
+
+  it('orders critical before high before medium before low', () => {
+    const sorted = sortOpenWorkOrders(
+      [
+        mk({ id: 'low', priority: 'low' }),
+        mk({ id: 'high', priority: 'high' }),
+        mk({ id: 'crit', priority: 'critical' }),
+        mk({ id: 'med', priority: 'medium' }),
+      ],
+      nowMs,
+    )
+    expect(sorted.map((w) => w.id)).toEqual(['crit', 'high', 'med', 'low'])
+  })
+
+  it('orders overdue first within the same priority, then by status and earliest due_at', () => {
+    const sorted = sortOpenWorkOrders(
+      [
+        mk({ id: 'future-open', priority: 'high', status: 'open', due_at: '2026-12-07T12:00:00Z' }),
+        mk({ id: 'overdue-inprog', priority: 'high', status: 'inProgress', due_at: '2026-12-05T10:00:00Z' }),
+        mk({ id: 'overdue-open', priority: 'high', status: 'open', due_at: '2026-12-05T11:00:00Z' }),
+        mk({ id: 'soon-open', priority: 'high', status: 'open', due_at: '2026-12-06T08:00:00Z' }),
+      ],
+      nowMs,
+    )
+    expect(sorted.map((w) => w.id)).toEqual([
+      'overdue-open',
+      'overdue-inprog',
+      'soon-open',
+      'future-open',
+    ])
+  })
+
+  it('detects overdue accurately', () => {
+    expect(isOrderOverdue(mk({ due_at: '2026-12-05T11:59:59Z' }), nowMs)).toBe(true)
+    expect(isOrderOverdue(mk({ due_at: '2026-12-05T12:00:00Z' }), nowMs)).toBe(false)
+    expect(isOrderOverdue(mk({ status: 'completed', due_at: '2026-12-01T00:00:00Z' }), nowMs)).toBe(false)
+  })
+})
+
+describe('statusBuckets', () => {
+  it('groups machines into running, maintenance, and stopped using Global Constraints sets', () => {
+    const res = statusBuckets([
+      { status: 'running' },
+      { status: 'idle' },
+      { status: 'underRepair' },
+      { status: 'preventiveMaintenance' },
+      { status: 'downtimeMaintenance' },
+      { status: 'down' },
+      { status: 'downtimeProcess' },
+    ])
+    expect(res.running).toBe(2)
+    expect(res.maintenance).toBe(2)
+    expect(res.stopped).toBe(3)
+    expect(res.total).toBe(7)
+  })
+})
+
+describe('MTBF / MTTR formatters', () => {
+  it('formats MTBF to 1 decimal and returns em-dash when null', () => {
+    expect(formatMtbfHours(null, 'en')).toBe('—')
+    expect(formatMtbfHours(1079.5, 'en')).toBe('1079.5 h')
+    expect(formatMtbfHours(120, 'ar')).toBe('120.0 ساعة')
+  })
+
+  it('formats MTTR in minutes and returns em-dash when null', () => {
+    expect(formatMttrMinutes(null, 'en')).toBe('—')
+    expect(formatMttrMinutes(34.6, 'en')).toBe('35 min')
+    expect(formatMttrMinutes(30, 'ar')).toBe('30 دقيقة')
+  })
+})
