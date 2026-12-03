@@ -160,6 +160,41 @@ class WorkOrderOutboxFactory {
     );
   }
 
+  static OutboxCommand addAttachment(
+    String woId, {
+    required String localPath,
+    String kind = 'photo',
+    String? storagePath,
+  }) {
+    final cmdId = _uuid.v4();
+    final fileName = Uri.file(localPath).pathSegments.isNotEmpty
+        ? Uri.file(localPath).pathSegments.last
+        : 'photo.jpg';
+    return OutboxCommand(
+      commandId: cmdId,
+      commandType: 'add_attachment',
+      aggregateId: woId,
+      payload: {
+        'local_path': localPath,
+        'kind': kind,
+        'storage_path': storagePath ?? '$woId/photo-$cmdId-$fileName',
+      },
+      occurredAt: DateTime.now(),
+      expectedVersion: 0,
+    );
+  }
+
+  static OutboxCommand addComment(String woId, {required String body}) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'add_comment',
+      aggregateId: woId,
+      payload: {'body': body.trim()},
+      occurredAt: DateTime.now(),
+      expectedVersion: 0,
+    );
+  }
+
   static OutboxCommand confirmTestRun(
     WorkOrderModel wo, {
     String outcome = 'fixed',

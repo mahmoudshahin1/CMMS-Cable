@@ -204,9 +204,9 @@ class OutboxSyncEngine {
   }
 
   Future<void> _dispatchCommand(OutboxCommand cmd) async {
-    if (cmd.commandType.endsWith('_work_order') ||
-        cmd.commandType.endsWith('_part') ||
-        cmd.commandType.contains('test_run')) {
+    const extraWoCmds = {'set_pending_parts', 'reject_completion', 'add_attachment', 'add_comment'};
+    if (cmd.commandType.endsWith('_work_order') || cmd.commandType.endsWith('_part') ||
+        cmd.commandType.contains('test_run') || extraWoCmds.contains(cmd.commandType)) {
       await _workOrderRemote.executeCommand(cmd);
     } else if (cmd.commandType.contains('downtime')) {
       await _downtimeRemote.executeCommand(cmd);

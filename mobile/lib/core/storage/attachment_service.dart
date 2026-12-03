@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
@@ -83,6 +84,8 @@ class AttachmentService {
     required Uint8List bytes,
     required String fileName,
     String? mimeType,
+    String? storagePath,
+    bool upsert = false,
   }) async {
     if (workOrderId.trim().isEmpty) {
       throw const AttachmentValidationException(
@@ -94,23 +97,46 @@ class AttachmentService {
 
     final ext = _extractExtension(fileName);
     final uniqueId = _uuid.v4();
-    final storagePath = '$workOrderId/$uniqueId$ext';
+    final targetPath = storagePath ?? '$workOrderId/$uniqueId$ext';
     final resolvedMime = mimeType ?? _inferMimeType(ext);
 
     debugPrint(
-      '📤 AttachmentService: uploading ${bytes.length} bytes to $bucketName/$storagePath',
+      '📤 AttachmentService: uploading ${bytes.length} bytes to $bucketName/$targetPath',
     );
 
     await _effectiveClient.storage
         .from(bucketName)
         .uploadBinary(
-          storagePath,
+          targetPath,
           bytes,
-          fileOptions: FileOptions(contentType: resolvedMime, upsert: false),
+          fileOptions: FileOptions(contentType: resolvedMime, upsert: upsert),
         );
 
-    debugPrint('✅ AttachmentService: successfully uploaded $storagePath');
-    return storagePath;
+    debugPrint('✅ AttachmentService: successfully uploaded $targetPath');
+    return targetPath;
+  }
+
+  /// Convenience wrapper accepting a [File] on device and returning the
+  /// uploaded Supabase Storage path `<workOrderId>/...`.
+  Future<String> uploadPhoto(
+    String woId,
+    File file, {
+    String? storagePath,
+    bool upsert = true,
+  }) async {
+    final bytes = await file.readAsBytes();
+    final fileName = Uri.file(file.path).pathSegments.last;
+    final ext = _extractExtension(fileName).isEmpty
+        ? '.jpg'
+        : _extractExtension(fileName);
+    final resolvedFileName = fileName.contains('.') ? fileName : '$fileName$ext';
+    return uploadAttachment(
+      workOrderId: woId,
+      bytes: bytes,
+      fileName: resolvedFileName,
+      storagePath: storagePath,
+      upsert: upsert,
+    );
   }
 
   /// Uploads binary audio voice note to existing 'work-order-attachments' bucket with prefix.

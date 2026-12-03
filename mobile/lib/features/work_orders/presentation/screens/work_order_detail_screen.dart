@@ -23,6 +23,8 @@ import '../widgets/repair/failure_code_dropdown.dart';
 import '../widgets/repair/pending_parts_sheet.dart';
 import '../widgets/repair/repair_action_bar.dart';
 import '../widgets/repair/repair_progress.dart';
+import '../widgets/photos/photo_picker_row.dart';
+import '../widgets/comments/wo_comments_section.dart';
 import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
@@ -456,6 +458,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             enabled: isTechActiveRepair,
             onSelected: (fc) => setState(() => _failureCode = fc.code),
           ),
+          photosSlot: WoPhotosSection(
+            workOrderId: wo.id,
+            canUpload: !isCompleted,
+          ),
+          commentsSlot: WoCommentsSection(workOrderId: wo.id),
         ),
         const SizedBox(height: 6),
         CSoftButton(

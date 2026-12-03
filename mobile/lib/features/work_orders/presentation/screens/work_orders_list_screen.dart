@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -36,12 +37,35 @@ class WorkOrdersListScreen extends StatefulWidget {
 class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   WorkOrderStatus? _statusFilter;
   late bool _onlyMyTasks;
+  Map<String, ({int photos, int comments})> _engagement = const {};
 
   @override
   void initState() {
     super.initState();
     _onlyMyTasks = widget.assignedOnly;
     context.read<WorkOrderCubit>().loadWorkOrders();
+    _loadEngagement();
+  }
+
+  Future<void> _loadEngagement() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('v_work_order_engagement')
+          .select('work_order_id, photo_count, comment_count');
+      if (!mounted) return;
+      final map = <String, ({int photos, int comments})>{};
+      for (final r in (rows as List)) {
+        final m = Map<String, dynamic>.from(r as Map);
+        final id = m['work_order_id'] as String?;
+        if (id != null) {
+          map[id] = (
+            photos: (m['photo_count'] as num?)?.toInt() ?? 0,
+            comments: (m['comment_count'] as num?)?.toInt() ?? 0,
+          );
+        }
+      }
+      setState(() => _engagement = map);
+    } catch (_) {}
   }
 
   @override
@@ -210,11 +234,16 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
                             sliver: SliverList(
                               delegate: SliverChildBuilderDelegate(
-                                (context, index) => WorkOrderListCard(
-                                  workOrder: filteredList[index],
-                                  machine:
-                                      machineMap[filteredList[index].machineId],
-                                ),
+                                (context, index) {
+                                  final wo = filteredList[index];
+                                  final eng = _engagement[wo.id];
+                                  return WorkOrderListCard(
+                                    workOrder: wo,
+                                    machine: machineMap[wo.machineId],
+                                    photoCount: eng?.photos ?? 0,
+                                    commentCount: eng?.comments ?? 0,
+                                  );
+                                },
                                 childCount: filteredList.length,
                               ),
                             ),

@@ -17,8 +17,16 @@ import 'wo_visuals.dart';
 class WorkOrderListCard extends StatelessWidget {
   final WorkOrderModel workOrder;
   final MachineModel? machine;
+  final int photoCount;
+  final int commentCount;
 
-  const WorkOrderListCard({super.key, required this.workOrder, this.machine});
+  const WorkOrderListCard({
+    super.key,
+    required this.workOrder,
+    this.machine,
+    this.photoCount = 0,
+    this.commentCount = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -121,7 +129,10 @@ class WorkOrderListCard extends StatelessWidget {
               fontWeight: FontWeight.w600,
             ),
           ),
-          if (showLiveDowntime || techName != null) ...[
+          if (showLiveDowntime ||
+              techName != null ||
+              photoCount > 0 ||
+              commentCount > 0) ...[
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -135,6 +146,18 @@ class WorkOrderListCard extends StatelessWidget {
                     label: techName,
                     color: CPalette.fixing,
                     icon: Icons.handyman_rounded,
+                  ),
+                if (photoCount > 0)
+                  WoSoftChip(
+                    label: '$photoCount',
+                    color: CPalette.sky,
+                    icon: Icons.photo_camera_outlined,
+                  ),
+                if (commentCount > 0)
+                  WoSoftChip(
+                    label: '$commentCount',
+                    color: CPalette.blue,
+                    icon: Icons.chat_bubble_outline_rounded,
                   ),
               ],
             ),

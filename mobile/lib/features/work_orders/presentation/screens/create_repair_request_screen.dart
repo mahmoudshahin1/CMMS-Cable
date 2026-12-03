@@ -19,6 +19,7 @@ import '../widgets/create_request/create_request_quick_presets_section.dart';
 import '../widgets/create_request/create_request_step_progress.dart';
 import '../widgets/create_request/create_request_submit_button.dart';
 import '../widgets/create_request/create_request_type_priority_section.dart';
+import '../widgets/photos/photo_picker_row.dart';
 import '../widgets/wo_visuals.dart';
 import 'work_orders_list_screen.dart';
 
@@ -58,6 +59,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   bool _isSubmitting = false;
   String? _voiceNoteUrl;
   String? _voiceNoteLocalPath;
+  final List<PendingPhotoItem> _photos = [];
   late final String _draftWorkOrderId;
 
   @override
@@ -95,6 +97,10 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
         selectedPriority: _selectedPriority,
         voiceNoteUrl: _voiceNoteUrl,
         voiceNoteLocalPath: _voiceNoteLocalPath,
+        photoLocalPaths: _photos
+            .map((p) => p.localPath)
+            .whereType<String>()
+            .toList(),
         workOrderId: _draftWorkOrderId,
       );
     } finally {
@@ -243,6 +249,23 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                             CreateRequestDetailsFields(
                               titleController: _titleController,
                               descriptionController: _descriptionController,
+                            ),
+                            const SizedBox(height: 14),
+                            CCard(
+                              child: PhotoPickerRow(
+                                photos: _photos,
+                                editable: !_isSubmitting,
+                                onPhotoAdded: (path) => setState(() {
+                                  _photos.add(
+                                    PendingPhotoItem(
+                                      id: const Uuid().v4(),
+                                      localPath: path,
+                                    ),
+                                  );
+                                }),
+                                onRemove: (index) =>
+                                    setState(() => _photos.removeAt(index)),
+                              ),
                             ),
                             const SizedBox(height: 14),
                             VoiceNoteRecorderWidget(

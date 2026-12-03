@@ -11,9 +11,13 @@ import 'confirm_test_run_rpc_params.dart';
 /// Real Supabase-backed implementation of [WorkOrderRemoteDataSource].
 class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
   final SupabaseClient _client;
+  final AttachmentService? _attachmentService;
 
-  SupabaseWorkOrderRemoteDataSource({SupabaseClient? client})
-    : _client = client ?? Supabase.instance.client;
+  SupabaseWorkOrderRemoteDataSource({
+    SupabaseClient? client,
+    AttachmentService? attachmentService,
+  }) : _client = client ?? Supabase.instance.client,
+       _attachmentService = attachmentService;
 
   @override
   Future<List<WorkOrderModel>> fetchWorkOrders() async {
@@ -101,6 +105,13 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         ? command
         : OutboxCommand.fromJson(command as Map<String, dynamic>);
 
+    if (outboxCmd.commandType == 'add_attachment') {
+      return _executeAddAttachment(outboxCmd);
+    }
+    if (outboxCmd.commandType == 'add_comment') {
+      return _executeAddComment(outboxCmd);
+    }
+
     final rpcName = _resolveRpcName(outboxCmd.commandType);
     final params = _buildRpcParams(outboxCmd);
 
@@ -118,6 +129,93 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
       return Map<String, dynamic>.from(response);
     }
     return {'result': response};
+  }
+
+  /// Uploads a queued photo/attachment and links it via
+  /// `rpc_add_work_order_attachment`. Follows the same non-blocking rule as
+  /// voice notes: missing local file, client validation failure, permanent
+  /// storage 4xx, or permanent RPC rejection are skipped and logged so a bad
+  /// photo never blocks subsequent work-order commands in the outbox queue.
+  Future<Map<String, dynamic>> _executeAddAttachment(
+    OutboxCommand command,
+  ) async {
+    try {
+      return await _executeAddAttachmentOrThrow(command);
+    } on VoiceNoteSkipped catch (skip) {
+      debugPrint(
+        '⚠️ Photo attachment skipped for WO ${command.aggregateId}: ${skip.reason}',
+      );
+      return {'skipped': true, 'reason': skip.reason};
+    }
+  }
+
+  Future<Map<String, dynamic>> _executeAddAttachmentOrThrow(
+    OutboxCommand command,
+  ) async {
+    final localPath = command.payload['local_path'] as String?;
+    final kind = (command.payload['kind'] as String?) ?? 'photo';
+    final plannedPath = command.payload['storage_path'] as String?;
+
+    if (localPath == null || localPath.trim().isEmpty) {
+      throw const VoiceNoteSkipped('missing local_path');
+    }
+    final file = File(localPath);
+    if (!await file.exists()) {
+      throw VoiceNoteSkipped('local photo file is missing ($localPath)');
+    }
+
+    final service = _attachmentService ?? AttachmentService(client: _client);
+    final String uploadedPath;
+    try {
+      uploadedPath = await service.uploadPhoto(
+        command.aggregateId,
+        file,
+        storagePath: plannedPath,
+        upsert: true,
+      );
+    } on AttachmentValidationException catch (e) {
+      throw VoiceNoteSkipped('rejected by client validation: ${e.message}');
+    } on StorageException catch (e) {
+      if (isPermanentStorageRejection(e.statusCode)) {
+        throw VoiceNoteSkipped(
+          'rejected by storage (${e.statusCode}): ${e.message}',
+        );
+      }
+      rethrow;
+    }
+
+    try {
+      final response = await _client.rpc(
+        'rpc_add_work_order_attachment',
+        params: {
+          'p_command_id': command.commandId,
+          'p_wo_id': command.aggregateId,
+          'p_storage_path': uploadedPath,
+          'p_kind': kind,
+        },
+      );
+      if (response is Map) {
+        return Map<String, dynamic>.from(response);
+      }
+      return {'storage_path': uploadedPath, 'result': response};
+    } on PostgrestException catch (e) {
+      final code = e.code ?? '';
+      if (code.isNotEmpty && !code.startsWith('5') && !code.startsWith('08')) {
+        throw VoiceNoteSkipped('link rejected ($code): ${e.message}');
+      }
+      rethrow;
+    }
+  }
+
+  Future<Map<String, dynamic>> _executeAddComment(OutboxCommand command) async {
+    final body = (command.payload['body'] as String? ?? '').trim();
+    if (body.isEmpty) return {'skipped': true, 'reason': 'empty_comment'};
+    final inserted = await _client
+        .from('work_order_comments')
+        .insert({'work_order_id': command.aggregateId, 'body': body})
+        .select()
+        .maybeSingle();
+    return inserted is Map<String, dynamic> ? inserted : {'ok': true};
   }
 
   /// Uploads the queued voice note and links it to the (already created) work

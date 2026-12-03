@@ -250,7 +250,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
           number: sec++,
           title: context.tr('repair_sec_attachments'),
           isComplete: hasAttachments,
-          initiallyExpanded: hasAttachments,
+          initiallyExpanded: hasAttachments || photosSlot != null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -283,7 +283,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
           RepairSectionCard(
             number: sec++,
             title: context.tr('repair_sec_comments'),
-            initiallyExpanded: false,
+            initiallyExpanded: true,
             child: commentsSlot!,
           ),
       ],

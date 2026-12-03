@@ -7,6 +7,7 @@ import 'en_work_order_strings.dart';
 import 'en_analytics_strings.dart';
 import 'en_support.dart';
 import 'en_parts_repair.dart';
+import 'en_photos_comments.dart';
 
 const Map<String, String> enStrings = {
   ...enNavStrings,
@@ -18,4 +19,5 @@ const Map<String, String> enStrings = {
   ...enRedesignTourStrings,
   ...enSupportStrings,
   ...enPartsRepairStrings,
+  ...enPhotosCommentsStrings,
 };
