@@ -526,6 +526,54 @@ def test_failure_codes_and_review(admin_token):
     )
 
 
+def test_work_order_due_dates(admin_token):
+    from datetime import datetime, timezone, timedelta
+
+    op_id, op_e, op_p = admin_create_user(admin_token, "OPERATOR", "drawing")
+    ms_id, ms_e, ms_p = admin_create_user(admin_token, "MAINTENANCE_SUPERVISOR", "drawing")
+    tech_id, tech_e, tech_p = admin_create_user(admin_token, "MAINTENANCE_TECH", "drawing")
+    op_t = login(op_e, op_p)
+    ms_t = login(ms_e, ms_p)
+    _, machines = req("GET", "/rest/v1/machines?department=eq.drawing&select=id&limit=1", token=admin_token)
+    machine_id = machines[0]["id"]
+
+    wo_id = str(uuid.uuid4())
+    s, wo = rpc(
+        "rpc_create_work_order",
+        op_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_machine_id=machine_id,
+        p_title="Critical due_at test",
+        p_description="Testing default critical +4h due_at",
+        p_priority="critical",
+        p_type="breakdown",
+    )
+    due_ok = False
+    if s == 200 and isinstance(wo, dict) and wo.get("created_at") and wo.get("due_at"):
+        c = datetime.fromisoformat(wo["created_at"].replace("Z", "+00:00"))
+        d = datetime.fromisoformat(wo["due_at"].replace("Z", "+00:00"))
+        due_ok = abs((d - c).total_seconds() - 4 * 3600) < 5
+    check("due_at_critical_plus_4h", due_ok, (s, wo))
+
+    custom_due = (datetime.now(timezone.utc) + timedelta(hours=12)).replace(microsecond=0).isoformat()
+    s2, wo2 = rpc(
+        "rpc_assign_work_order",
+        ms_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=wo_id,
+        p_expected_version=wo["version"] if isinstance(wo, dict) and "version" in wo else 1,
+        p_technician_id=tech_id,
+        p_due_at=custom_due,
+    )
+    override_ok = False
+    if s2 == 200 and isinstance(wo2, dict) and wo2.get("due_at"):
+        d2 = datetime.fromisoformat(wo2["due_at"].replace("Z", "+00:00"))
+        exp = datetime.fromisoformat(custom_due)
+        override_ok = abs((d2 - exp).total_seconds()) < 2
+    check("assign_with_p_due_at_overrides", override_ok, (s2, wo2))
+
+
 def main():
     admin_token = login(ADMIN_EMAIL, ADMIN_PASSWORD)
     check("admin sign in", bool(admin_token))
@@ -535,6 +583,7 @@ def main():
     test_full_lifecycle(admin_token)
     test_parts_stock_deduction(admin_token)
     test_failure_codes_and_review(admin_token)
+    test_work_order_due_dates(admin_token)
     sys.exit(finish())
 
 
