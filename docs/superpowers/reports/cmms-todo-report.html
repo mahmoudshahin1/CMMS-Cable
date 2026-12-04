@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تقرير تنفيذ CMMS-Cable</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@500;700&display=swap">
+<style>
+/* VOICE work: a delivery report for the factory team, read top to bottom
+   IDEA a maintenance job sheet: header band, stamped stations, then itemised lines
+   PICTURE the 13-phase route as a line of stations, coloured by who built each one, with review rounds marked
+   COLOUR Energya navy #0b1f4b band, Energya blue #1d5fb8, signal orange #e8452c accent, white ground
+   TYPE Cairo 800 display + Cairo text, Inter for codes and numbers
+   LAYOUT navy band with title, finding and four figures; route full width under it; then tables in one column (stack on phones) */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1424);--ink:light-dark(#111827,#e8edf5);--mut:light-dark(#5b6576,#9aa6b8);--line:light-dark(#e3e8ef,#243049);--panel:light-dark(#f4f7fb,#131c30);--navy:#0b1f4b;--blue:light-dark(#1d5fb8,#6aa3f0);--or:#e8452c;--ok:light-dark(#0f8a5f,#4fd39c);--ag:light-dark(#6b4fd8,#a996ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Cairo,"Segoe UI",Tahoma,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin-inline:auto}
+.top{background:var(--navy);color:#fff}
+h1{font-size:clamp(32px,4.6vw,48px);line-height:1.15;margin:0 0 12px;font-weight:800;text-wrap:balance}
+.lead{font-size:18px;max-width:62ch;color:#d6e1f5;margin:0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:28px}
+.fg{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px 16px}
+.fg b{display:block;font:700 clamp(30px,4vw,40px)/1 Inter,Cairo,sans-serif;color:#fff}
+.fg span{color:#c3d0e8;font-size:14px}
+.fg.hot b{color:#ffb4a6}
+h2{font-size:28px;line-height:1.2;margin:0 0 6px;font-weight:800}
+.sub{color:var(--mut);margin:0 0 20px}
+.route{position:relative;display:grid;grid-template-columns:repeat(13,minmax(0,1fr));gap:6px;padding-top:26px}
+.route::before{content:"";position:absolute;top:44px;inset-inline:3%;height:4px;background:var(--line);border-radius:4px}
+.st{position:relative;text-align:center}
+.dot{position:relative;z-index:1;margin:0 auto 10px;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font:700 15px/1 Inter,sans-serif;color:#fff;box-shadow:0 0 0 5px var(--bg)}
+.dot.ag{background:var(--ag)}.dot.cl{background:var(--or)}
+.st h3{font-size:13.5px;line-height:1.35;margin:0;font-weight:700}
+.rv{display:inline-block;margin-top:4px;font-size:12.5px;color:var(--mut)}
+.rv.fix{color:var(--or);font-weight:700}
+.key{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px;font-size:14px;color:var(--mut)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:6px;vertical-align:-1px}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{background:var(--panel);text-align:start;font-weight:700;padding:10px 12px;white-space:nowrap}
+td{padding:11px 12px;border-top:1px solid var(--line);vertical-align:top}
+td.n{font:700 14px Inter,sans-serif;color:var(--blue);white-space:nowrap}
+.tag{display:inline-block;font-size:12.5px;font-weight:700;border-radius:999px;padding:1px 9px;margin:2px 0 2px 4px;background:var(--panel);color:var(--mut);white-space:nowrap}
+.done{color:var(--ok);font-weight:800;white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px}
+.card{background:var(--panel);border-radius:16px;padding:18px 20px}
+.card h3{margin:0 0 8px;font-size:18px}
+.card ul{margin:0;padding-inline-start:20px}
+.card li{margin-bottom:6px}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:minmax(9em,13em) minmax(0,1fr) auto;gap:12px;align-items:center}
+.trk{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.trk i{display:block;height:100%;background:var(--ok);border-radius:7px}
+.bar b{font:700 14px Inter,sans-serif;white-space:nowrap}
+code{font-family:Inter,Consolas,monospace;font-size:.92em;background:var(--panel);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.alt{background:var(--panel)}
+.note{font-size:14px;color:var(--mut);margin-top:12px}
+.nav{display:flex;gap:16px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-weight:700;font-size:15px}
+.nav a{flex:none;color:var(--blue);text-decoration:none}
+@media(max-width:900px){.route{grid-template-columns:repeat(7,minmax(0,1fr));row-gap:22px}.route::before{display:none}}
+@media(max-width:600px){.route{grid-template-columns:repeat(4,minmax(0,1fr))}.bar{grid-template-columns:minmax(0,1fr) auto}.bar .trk{grid-column:1/-1;order:3}table{font-size:13.5px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:7.5em}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7em;color:var(--mut);font-weight:600}}
+@media(prefers-reduced-motion:no-preference){.trk i{animation:grow .9s ease-out both}@keyframes grow{from{width:0}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band top">
+  <div class="in">
+    <h1>كل بنود ملف المهام اتنفذت، واختبرت، وموجودة على فرع واحد</h1>
+    <p class="lead">١٠ بنود من ملف CMMS-todo و٤ طلبات إضافية (التواصل مع المدير، الرسائل والشكاوى، إعادة تصميم شاشة الإصلاح، اختيار قطع الغيار). الشغل على فرع <code style="background:rgba(255,255,255,.12);color:#fff">feature/cmms-todo</code> على الجهاز ومش مرفوع لـ GitHub ولا مدموج في main.</p>
+    <div class="figs">
+      <div class="fg"><b>14 / 14</b><span>بند اتنفذ</span></div>
+      <div class="fg"><b>13</b><span>مرحلة، كل واحدة اتراجعت</span></div>
+      <div class="fg"><b>384</b><span>اختبار ناجح (سيرفر + موبايل + ويب)</span></div>
+      <div class="fg hot"><b>6</b><span>أخطاء اتكشفت واتصلحت في الطريق</span></div>
+    </div>
+  </div>
+</header>
+
+<nav class="nav" aria-label="أقسام التقرير">
+  <a href="#route">مسار التنفيذ</a><a href="#items">البنود</a><a href="#extras">الإضافات</a><a href="#tests">الاختبارات</a><a href="#left">المتبقي</a>
+</nav>
+
+<section class="band" id="route">
+  <div class="in">
+    <h2>13 مرحلة: من فصل الفرع لحد التحقق النهائي</h2>
+    <p class="sub">Antigravity نفّذ المراحل 0–8 وأنا راجعت كل مرحلة وشغّلت اختباراتها بنفسي. لما وقف عن الشغل، كمّلت أنا المراحل 9–12.</p>
+    <div class="route" id="phases"></div>
+    <div class="key"><span><i style="background:var(--ag)"></i>نفّذها Antigravity</span><span><i style="background:var(--or)"></i>نفّذها Claude</span><span style="color:var(--or);font-weight:700">جولة تصليح = اترجعت بملاحظات قبل الاعتماد</span></div>
+  </div>
+</section>
+
+<section class="band alt" id="items">
+  <div class="in">
+    <h2>البنود: إيه اللي اتعمل وفين</h2>
+    <p class="sub">الطلبات الإضافية أولًا، بعدها بنود ملف الـ PDF بالترتيب.</p>
+    <div class="tw"><table class="stack"><thead><tr><th>#</th><th>البند</th><th>اللي اتنفذ</th><th>فين</th><th>الحالة</th></tr></thead><tbody id="itemRows"></tbody></table></div>
+  </div>
+</section>
+
+<section class="band" id="extras">
+  <div class="in">
+    <h2>الإضافات: حاجات ماكانتش في الطلب بس كانت لازمة</h2>
+    <p class="sub">أخطاء موجودة اتكشفت أثناء الشغل واتصلحت، وأدوات اتضافت عشان الشغل يكمل صح.</p>
+    <div class="grid2">
+      <div class="card"><h3>أخطاء اتصلحت</h3><ul id="bugs"></ul></div>
+      <div class="card"><h3>أدوات وتحسينات اتضافت</h3><ul id="adds"></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band alt" id="tests">
+  <div class="in">
+    <h2>384 اختبار، كلها ناجحة في آخر تشغيل</h2>
+    <p class="sub">أي اختبار جديد لازم ينجح لو اتشغل أكتر من مرة على نفس قاعدة البيانات.</p>
+    <div class="bars" id="tbars"></div>
+    <p class="note">اتجرب كمان في المتصفح: لوحة أوامر الشغل (إسناد حقيقي)، التقويم، شاشة الـ TV على 1920×1080 بالعربي والإنجليزي، والجولة التعريفية للآخر.</p>
+  </div>
+</section>
+
+<section class="band" id="left">
+  <div class="in grid2">
+    <div class="card"><h3>المتبقي</h3><ul id="left"></ul></div>
+    <div class="card"><h3>حالة البيانات والملفات</h3><ul id="state"></ul></div>
+  </div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const phases=[
+ [0,'الفرع + إصلاح قاعدة البيانات + أدوات الاختبار','ag',0],
+ [1,'التواصل مع المدير، الرسائل والشكاوى','ag',0],
+ [2,'قطع الغيار + شاشة الإصلاح','ag',1],
+ [3,'كود العطل، التوقف، مراجعة المشرف','ag',0],
+ [4,'الصور والتعليقات','ag',0],
+ [5,'تواريخ الاستحقاق + الرئيسية و"شغلي"','ag',1],
+ [6,'QR لكل ماكينة','ag',0],
+ [7,'قوائم فحص الصيانة الوقائية','ag',1],
+ [8,'الداشبورد + MTBF/MTTR','ag',0],
+ [9,'لوحة وتقويم أوامر الشغل','cl',0],
+ [10,'شاشة الـ TV','cl',0],
+ [11,'الجولة التعريفية للويب','cl',0],
+ [12,'تحقق نهائي + تنظيف + APK','cl',0]];
+document.getElementById('phases').innerHTML=phases.map(([n,t,w,r])=>`<div class="st"><div class="dot ${w}">${n}</div><h3>${esc(t)}</h3><span class="rv ${r?'fix':''}">${r?'جولة تصليح':'اعتماد مباشر'}</span></div>`).join('');
+
+const items=[
+ ['U1','تواصل مع مدير النظام','يظهر إيميل المدير وزرار يفتح تطبيق الإيميل، من شاشة الدخول','موبايل،ويب'],
+ ['U2','رسائل للمدير + صندوق رسائل','أي يوزر يبعت رسالة؛ المدير عنده صفحة "صندوق الرسائل" بعدّاد للجديد، يرد ويغيّر الحالة','موبايل،ويب،قاعدة بيانات'],
+ ['U3','صفحة الشكاوى','شكوى بتصنيف (معدات، سلامة، بيئة العمل…) لكل يوزر، وكل يوزر يشوف طلباته والرد بس','موبايل،ويب،قاعدة بيانات'],
+ ['U4','إعادة تصميم شاشة الإصلاح','أقسام مرقّمة (تشخيص، إجراءات، قطع، فحص، مرفقات، تعليقات)، زرار إنهاء واحد ثابت تحت، شاشة ملخص قبل الإنهاء','موبايل'],
+ ['U5','قطع الغيار من قايمة','اختيار أكتر من قطعة من المخزن وجنب كل واحدة الكمية؛ قطع الماكينة أولًا؛ الخصم من المخزن تلقائي ولو أكتر من الرصيد بتتسجل بتحذير','موبايل،قاعدة بيانات'],
+ ['1','QR لكل ماكينة','مسح الـ QR يفتح صفحة الماكينة (تاريخ الأعطال، أوامر الشغل، زرار تبليغ عطل، MTBF/MTTR)؛ طباعة الملصقات من الويب على A4؛ زرار QR في "شغلي"','موبايل،ويب'],
+ ['2','صور وتعليقات على البلاغ','لحد 5 صور (مضغوطة، تترفع لما النت يرجع)، تعليقات بالاسم والدور والوقت، وأيقونات 📷💬 في القوايم','موبايل،ويب،قاعدة بيانات'],
+ ['3','سبب العطل ووقت التوقف + مراجعة المشرف','كود العطل والسبب الجذري ووقت التوقف إجباريين للأعطال؛ حالة "انتظار قطع غيار"؛ المشرف يعتمد أو يرفض بسبب؛ الفني مايقدرش يعتمد شغله؛ عدّاد "أصول متوقفة"','موبايل،ويب،قاعدة بيانات'],
+ ['4','قايمة فحص PM بحدود رقمية','بند رقمي بوحدة وحد أدنى وأقصى أو سليم/عيب؛ القراءة برا الحد حمرا وتعليقها إجباري؛ تقدّم 3/9 وفلاتر؛ صفحة قوالب وتوليد أوامر الصيانة المستحقة','موبايل،ويب،قاعدة بيانات'],
+ ['5','الويب يفتح على الداشبورد','4 أرقام (مفتوحة، متأخرة، PM الأسبوع من السبت للجمعة، مكتمل الشهر)، شريط حالة الماكينات، جدول الأوامر المفتوحة، الـ PM القادمة','ويب،قاعدة بيانات'],
+ ['6','شاشة TV لكل خط','صف لكل خط إنتاج، كروت حمرا/رمادي/خضرا/سودا، بتتحدث لوحدها، ملء الشاشة، ساعة 24 ساعة','ويب'],
+ ['7','MTBF وMTTR + تنبيه العطل المتكرر','لكل ماكينة ولكل خط على 90 يوم؛ تنبيه لو نفس كود العطل اتكرر 3 مرات في 30 يوم على نفس الماكينة','موبايل،ويب،قاعدة بيانات'],
+ ['8','عروض Board وCalendar','قايمة / جدول / لوحة / تقويم؛ السحب على اللوحة بس للحركات المسموحة لدورك، وقايمة "نقل إلى…" بديلة؛ الخريطة اتأجلت (اختيارية في الملف)','ويب'],
+ ['9','الصفحة الرئيسية و"شغلي"','عدّادات، "أمر الشغل التالي"، تبويبات الكل/طلبات/نشط/متأخر، بحث، زرار QR ثابت؛ تواريخ استحقاق حسب الأولوية','موبايل،قاعدة بيانات'],
+ ['10','جولة تعريفية للويب','6 خطوات حسب الدور بالعربي والإنجليزي، تظهر أول دخول، وزرار لإعادتها','ويب']];
+document.getElementById('itemRows').innerHTML=items.map(([n,t,d,w])=>`<tr><td class="n">${esc(n)}</td><td><b>${esc(t)}</b></td><td>${esc(d)}</td><td>${w.split('،').map(x=>`<span class="tag">${esc(x)}</span>`).join('')}</td><td class="done">✓ تم</td></tr>`).join('');
+
+const bugs=['"إنهاء الإصلاح" من الموبايل كان بيفشل على السيرفر المحلي، لأن التطبيق بيبعت حقول مش موجودة في قاعدة البيانات','"انتظار قطع غيار" و"رفض" من الموبايل ماكانوش بيوصلوا للسيرفر خالص، واتضاف اختبار يتأكد إن كل حركة بتوصل','تكملة إصلاح متخزنة من نسخة قديمة كانت بتطلع رسالة غلط، دلوقتي بتقول بوضوح إيه الناقص','العربي والإنجليزي في نفس السطر (أكواد القطع، الوحدات، التعليقات) كانوا بيتعرضوا بترتيب غلط','قسم التسليح كان بيظهر بكوده الخام tapeArmour بدل اسمه','قايمة الإسناد كانت بتعرض فنيين حساباتهم متوقفة'];
+const adds=['قاعدة بيانات: 8 ملفات migration جديدة، كل واحد ليه ملف رجوع','اختبارات سيرفر حقيقية تمشي دورة أمر الشغل كاملة ومعاها صلاحيات كل دور','أداة اختبارات للويب (Vitest) ماكانتش موجودة','قطع غيار تجريبية واقعية وقالب فحص أسبوعي لماكينات السحب','سكريبت ينظّف بيانات الاختبار بس ويسيب الحسابات الحقيقية','نسخة ويب جديدة على Caddy وملف APK جديد على صفحة التحميل'];
+document.getElementById('bugs').innerHTML=bugs.map(b=>`<li>${esc(b)}</li>`).join('');
+document.getElementById('adds').innerHTML=adds.map(b=>`<li>${esc(b)}</li>`).join('');
+
+const tests=[['صلاحيات المستخدمين (سيرفر)',34],['دورة أمر الشغل (سيرفر)',29],['الرسائل والشكاوى (سيرفر)',9],['الصور والتعليقات (سيرفر)',15],['قوائم الفحص (سيرفر)',10],['تطبيق الموبايل',234],['الويب',53]];
+const max=Math.max(...tests.map(t=>t[1]));
+document.getElementById('tbars').innerHTML=tests.map(([n,v])=>`<div class="bar"><span>${esc(n)}</span><div class="trk"><i style="width:${(v/max*100).toFixed(1)}%"></i></div><b>${v}/${v}</b></div>`).join('');
+
+const left=['الفرع على الجهاز بس: محتاج push لـ GitHub ومراجعة قبل الدمج في main','مسح ملصق QR مطبوع بكاميرا موبايل حقيقي (المنطق نفسه متجرب)','مفيش سيرفر إيميل على شبكة المصنع، فالمدير بيتنبّه جوه البرنامج بس','عرض الخريطة لأوامر الشغل اتأجل (اختياري في الملف)','على السيرفر الحقيقي: تحديد فولدر النسخ الاحتياطي الخارجي'];
+const state=['بيانات الاختبار اتمسحت: 331 حساب تجريبي و137 أمر شغل','فاضل 13 حساب حقيقي (المدير، مشغّل لكل قسم، الفنيين، المهندسين) و4 أوامر شغل تجريبية','أرصدة قطع الغيار اللي اتغيرت أثناء الاختبارات ماترجعتش','التقرير التفصيلي في المشروع: docs/superpowers/reports/2026-12-cmms-todo-report.md'];
+document.getElementById('left').innerHTML=left.map(b=>`<li>${esc(b)}</li>`).join('');
+document.getElementById('state').innerHTML=state.map(b=>`<li>${esc(b)}</li>`).join('');
+}
+</script>
+</body>
+</html>
