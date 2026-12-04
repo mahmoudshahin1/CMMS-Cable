@@ -2,57 +2,29 @@ import 'package:flutter/material.dart';
 
 import '../../features/assets/domain/enums/machine_status.dart';
 import '../../features/assets/domain/models/machine_model.dart';
-import '../theme/c_palette.dart';
+import '../design/status_styles.dart' as ds;
 
-/// Concept C status vocabulary for machines:
-/// running = green, idle = amber, stopped = red, under repair = purple.
-///
-/// Single source of truth for status color / icon / label key so the plant
-/// floor cards, status pills, scanner and sheets always agree.
+/// Bridge wrapper preserving the legacy `MachineStatusStyle.of(status)` API
+/// while delegating to the unified [ds.MachineStatusStyle].
 class MachineStatusStyle {
   final Color color;
+  final Color backgroundColor;
   final IconData icon;
-
-  /// Localization key (see ar/en_redesign_assets_strings.dart).
   final String labelKey;
 
-  const MachineStatusStyle._(this.color, this.icon, this.labelKey);
+  const MachineStatusStyle._(
+    this.color,
+    this.backgroundColor,
+    this.icon,
+    this.labelKey,
+  );
 
-  static MachineStatusStyle of(MachineStatus status) {
-    switch (status) {
-      case MachineStatus.running:
-        return const MachineStatusStyle._(
-          CPalette.done,
-          Icons.play_circle_rounded,
-          'c_status_running',
-        );
-      case MachineStatus.idle:
-        return const MachineStatusStyle._(
-          CPalette.assigned,
-          Icons.pause_circle_rounded,
-          'c_status_idle',
-        );
-      case MachineStatus.downtimeProcess:
-      case MachineStatus.downtimeMaintenance:
-        return const MachineStatusStyle._(
-          CPalette.critical,
-          Icons.error_rounded,
-          'c_status_stopped',
-        );
-      case MachineStatus.preventiveMaintenance:
-      case MachineStatus.underRepair:
-        return const MachineStatusStyle._(
-          CPalette.fixing,
-          Icons.handyman_rounded,
-          'c_status_repair',
-        );
-      case MachineStatus.offline:
-        return const MachineStatusStyle._(
-          Color(0xFF64748B),
-          Icons.power_settings_new_rounded,
-          'c_status_offline',
-        );
-    }
+  static MachineStatusStyle of(
+    MachineStatus status, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final v = ds.MachineStatusStyle.of(status, brightness: brightness);
+    return MachineStatusStyle._(v.fg, v.bg, v.icon, v.labelKey);
   }
 }
 
