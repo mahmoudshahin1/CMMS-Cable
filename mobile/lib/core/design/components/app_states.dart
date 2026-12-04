@@ -88,11 +88,15 @@ class LoadingView extends StatelessWidget {
 }
 
 /// Consistent empty state with icon, title, optional subtitle, and optional CTA.
+///
+/// Set [compact] to `true` for a single-row (~72 dp) inline empty state inside
+/// home-screen sections.
 class EmptyView extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
   final Widget? action;
+  final bool compact;
 
   const EmptyView({
     super.key,
@@ -100,11 +104,68 @@ class EmptyView extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.action,
+    this.compact = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
+
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.md,
+          vertical: AppSpace.sm + 4,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: colors.border),
+              ),
+              child: Icon(icon, size: 20, color: colors.inkMuted),
+            ),
+            const SizedBox(width: AppSpace.sm + 4),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label(context).copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption(context).copyWith(
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (action != null) ...[
+              const SizedBox(width: AppSpace.sm),
+              action!,
+            ],
+          ],
+        ),
+      );
+    }
 
     return Center(
       child: Padding(

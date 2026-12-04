@@ -151,7 +151,9 @@ class TechnicianHomeScreen extends StatelessWidget {
           )
         else
           AppCard(
+            padding: EdgeInsets.zero,
             child: EmptyView(
+              compact: true,
               icon: Icons.task_alt_rounded,
               title: context.tr('home_no_tasks'),
               subtitle: context.tr('home_no_tasks_hint'),
@@ -159,42 +161,45 @@ class TechnicianHomeScreen extends StatelessWidget {
           ),
         const SizedBox(height: AppSpace.md),
 
-        // 2. Three compact tappable stat tiles
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                key: const Key('tech_stat_work_orders'),
-                value: num(totalActiveWorkOrders),
-                label: context.tr('home_stat_work_orders'),
-                icon: Icons.assignment_outlined,
-                tone: colors.brand,
-                onTap: () => _goToMyWork(context),
+        // 2. Three compact tappable stat tiles (equal height)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: StatTile(
+                  key: const Key('tech_stat_work_orders'),
+                  value: num(totalActiveWorkOrders),
+                  label: context.tr('home_stat_work_orders'),
+                  icon: Icons.assignment_outlined,
+                  tone: colors.brand,
+                  onTap: () => _goToMyWork(context),
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: StatTile(
-                key: const Key('tech_stat_requests'),
-                value: num(assigned.length),
-                label: context.tr('home_stat_requests'),
-                icon: Icons.notifications_active_outlined,
-                tone: colors.accent,
-                onTap: () => _goToMyWork(context),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: StatTile(
+                  key: const Key('tech_stat_requests'),
+                  value: num(assigned.length),
+                  label: context.tr('home_stat_requests'),
+                  icon: Icons.notifications_active_outlined,
+                  tone: colors.accent,
+                  onTap: () => _goToMyWork(context),
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: StatTile(
-                key: const Key('tech_stat_down_machines'),
-                value: mNum(downMachinesCount),
-                label: context.tr('home_stat_down_machines'),
-                icon: Icons.warning_amber_rounded,
-                tone: colors.danger,
-                onTap: () => _goToMyWork(context),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: StatTile(
+                  key: const Key('tech_stat_down_machines'),
+                  value: mNum(downMachinesCount),
+                  label: context.tr('home_stat_down_machines'),
+                  icon: Icons.warning_amber_rounded,
+                  tone: colors.danger,
+                  onTap: () => _goToMyWork(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
 
         // 3. "My queue" — next 3 WOs as compact RecordRows

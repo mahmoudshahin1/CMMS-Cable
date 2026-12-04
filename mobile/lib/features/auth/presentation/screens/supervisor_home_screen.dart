@@ -183,53 +183,56 @@ class SupervisorHomeScreen extends StatelessWidget {
       header: HomeHeader(user: user),
       onRefresh: () => _refresh(context),
       children: [
-        // 1. All three KPI tiles tappable with chevrons
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                key: const Key('sup_assets_downtime_tile'),
-                value: num(downMachines.length),
-                label: context.tr('home_stat_assets_downtime'),
-                icon: Icons.warning_amber_rounded,
-                tone: colors.danger,
-                onTap: () => _showDownMachinesSheet(context, downMachines),
-              ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: StatTile(
-                key: const Key('sup_under_repair_tile'),
-                value: num(underRepair),
-                label: context.tr('home_stat_under_repair'),
-                icon: Icons.build_circle_outlined,
-                tone: WoStatusStyle.of(
-                  WorkOrderStatus.inProgress,
-                  brightness: brightness,
-                ).fg,
-                onTap: () => homeGoToTab(
-                  context,
-                  2,
-                  () => const WorkOrdersListScreen(),
+        // 1. All three KPI tiles tappable with chevrons (equal height)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: StatTile(
+                  key: const Key('sup_assets_downtime_tile'),
+                  value: num(downMachines.length),
+                  label: context.tr('home_stat_assets_downtime'),
+                  icon: Icons.warning_amber_rounded,
+                  tone: colors.danger,
+                  onTap: () => _showDownMachinesSheet(context, downMachines),
                 ),
               ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: StatTile(
-                key: const Key('sup_oee_tile'),
-                value: oeeText,
-                label: context.tr('home_stat_oee'),
-                icon: Icons.speed_rounded,
-                tone: colors.brand,
-                onTap: () => homeGoToTab(
-                  context,
-                  3,
-                  () => const PlantAnalyticsScreen(),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: StatTile(
+                  key: const Key('sup_under_repair_tile'),
+                  value: num(underRepair),
+                  label: context.tr('home_stat_under_repair'),
+                  icon: Icons.build_circle_outlined,
+                  tone: WoStatusStyle.of(
+                    WorkOrderStatus.inProgress,
+                    brightness: brightness,
+                  ).fg,
+                  onTap: () => homeGoToTab(
+                    context,
+                    2,
+                    () => const WorkOrdersListScreen(),
+                  ),
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: StatTile(
+                  key: const Key('sup_oee_tile'),
+                  value: oeeText,
+                  label: context.tr('home_stat_oee'),
+                  icon: Icons.speed_rounded,
+                  tone: colors.brand,
+                  onTap: () => homeGoToTab(
+                    context,
+                    3,
+                    () => const PlantAnalyticsScreen(),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: AppSpace.md),
 
@@ -256,7 +259,9 @@ class SupervisorHomeScreen extends StatelessWidget {
           const LoadingView(itemCount: 2)
         else if (pending.isEmpty)
           AppCard(
+            padding: EdgeInsets.zero,
             child: EmptyView(
+              compact: true,
               icon: Icons.verified_outlined,
               title: context.tr('home_no_pending'),
             ),

@@ -152,7 +152,7 @@ class AnalyticsOeeHeader extends StatelessWidget {
                       ),
                       Text(
                         _basisText(context, d),
-                        maxLines: 1,
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: AppText.caption(context).copyWith(
                           color: Colors.white.withValues(alpha: 0.72),

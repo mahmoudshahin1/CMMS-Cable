@@ -442,4 +442,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(errors, isEmpty);
   });
+
+  testWidgets('Three StatTiles in an IntrinsicHeight row have identical height at textScale 1.3',
+      (tester) async {
+    await tester.pumpWidget(
+      _wrap(
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: StatTile(
+                    key: const Key('st_1'),
+                    label: 'Stopped Machines Right Now',
+                    value: '3',
+                    icon: Icons.warning_amber_rounded,
+                    onTap: () {},
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: StatTile(
+                    key: const Key('st_2'),
+                    label: 'Requests',
+                    value: '0',
+                    icon: Icons.notifications_outlined,
+                    onTap: () {},
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: StatTile(
+                    key: const Key('st_3'),
+                    label: 'WOs',
+                    value: '1',
+                    icon: Icons.assignment_outlined,
+                    onTap: () {},
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        textScale: 1.3,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final h1 = tester.getSize(find.byKey(const Key('st_1'))).height;
+    final h2 = tester.getSize(find.byKey(const Key('st_2'))).height;
+    final h3 = tester.getSize(find.byKey(const Key('st_3'))).height;
+    expect(h1, equals(h2));
+    expect(h2, equals(h3));
+  });
 }

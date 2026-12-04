@@ -131,39 +131,42 @@ class OperatorHomeScreen extends StatelessWidget {
         ),
         const SizedBox(height: AppSpace.md),
 
-        // 2. Three tappable stat tiles
-        Row(
-          children: [
-            Expanded(
-              child: StatTile(
-                value: num(openOrders.length),
-                label: context.tr('home_stat_open_reports'),
-                icon: Icons.report_problem_outlined,
-                tone: colors.danger,
-                onTap: () => _goToOrders(context),
+        // 2. Three tappable stat tiles (equal height)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: StatTile(
+                  value: num(openOrders.length),
+                  label: context.tr('home_stat_open_reports'),
+                  icon: Icons.report_problem_outlined,
+                  tone: colors.danger,
+                  onTap: () => _goToOrders(context),
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: StatTile(
-                value: num(running),
-                label: context.tr('home_stat_running'),
-                icon: Icons.play_circle_outline_rounded,
-                tone: colors.success,
-                onTap: () => _goToFactory(context),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: StatTile(
+                  value: num(running),
+                  label: context.tr('home_stat_running'),
+                  icon: Icons.play_circle_outline_rounded,
+                  tone: colors.success,
+                  onTap: () => _goToFactory(context),
+                ),
               ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Expanded(
-              child: StatTile(
-                value: num(idle),
-                label: context.tr('home_stat_idle'),
-                icon: Icons.pause_circle_outline_rounded,
-                tone: colors.warning,
-                onTap: () => _goToFactory(context),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: StatTile(
+                  value: num(idle),
+                  label: context.tr('home_stat_idle'),
+                  icon: Icons.pause_circle_outline_rounded,
+                  tone: colors.warning,
+                  onTap: () => _goToFactory(context),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         const SizedBox(height: AppSpace.md),
 
