@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 
 /// Fallback placeholder when camera hardware is unavailable (desktop, web,
 /// emulator). Designed to sit inside the dark camera card.
@@ -10,41 +12,40 @@ class ScannerNoCameraFallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = CmmsColors.dark.brand;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 32),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.lg,
+        ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(AppSpace.md),
               decoration: BoxDecoration(
-                color: CPalette.sky.withValues(alpha: 0.12),
+                color: accent.withValues(alpha: 0.16),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.qr_code_scanner_rounded,
                 size: 40,
-                color: CPalette.sky,
+                color: accent,
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpace.sm + 4),
             Text(
               context.tr('industrial_scanner_ready'),
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-              ),
+              style: AppText.heading(context).copyWith(color: Colors.white),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: AppSpace.xs),
             Text(
               context.tr('scanner_instruction'),
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
-                fontSize: 11.5,
+              style: AppText.caption(context).copyWith(
+                color: Colors.white.withValues(alpha: 0.7),
               ),
             ),
           ],

@@ -3,25 +3,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
 import '../../domain/enums/department_type.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/models/machine_model.dart';
 import '../../domain/qr_payload.dart';
 import '../cubit/machine_cubit.dart';
 import '../cubit/machine_state.dart';
-import 'machine_detail_screen.dart';
 import '../widgets/scanner/scanned_machine_actions.dart';
 import '../widgets/scanner/scanner_last_scanned_card.dart';
 import '../widgets/scanner/scanner_manual_lookup_panel.dart';
 import '../widgets/scanner/scanner_no_camera_fallback.dart';
 import '../widgets/scanner/scanner_reticle_overlay.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_brand_header.dart';
-import '../../../../core/widgets/c_kit.dart';
+import 'machine_detail_screen.dart';
 
-/// Screen allowing camera-based QR scanning and manual code lookup for cable factory machinery.
+/// Screen allowing camera-based QR scanning and manual code lookup for cable
+/// factory machinery.
 class QrMachineScannerScreen extends StatefulWidget {
   final bool pickCodeOnly;
 
@@ -90,49 +91,55 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
   }
 
   void _showUnknownMachineSheet(String rawCode) {
-    showCSheet<void>(
-      context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const CIconTile(
-                icon: Icons.qr_code_2_rounded,
-                color: CPalette.critical,
-                size: 44,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  ctx.tr('machine_qr_unknown_title'),
-                  style: TextStyle(
-                    color: cTitleColor(ctx),
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w900,
-                  ),
+    showAppSheet<void>(
+      context,
+      title: context.tr('machine_qr_unknown_title'),
+      body: (ctx) {
+        final colors = CmmsColors.of(ctx);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppSpace.sm + 4),
+              decoration: BoxDecoration(
+                color: colors.danger.withValues(alpha: 0.10),
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(
+                  color: colors.danger.withValues(alpha: 0.30),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            ctx.trArgs('machine_qr_unknown_body', {'code': rawCode}),
-            style: TextStyle(color: cMutedColor(ctx), fontSize: 13.5),
-          ),
-          const SizedBox(height: 14),
-          ScannerManualLookupPanel(
-            manualInputController: _manualInputController,
-            isProcessingCode: false,
-            onCodeSubmitted: (code) {
-              Navigator.of(ctx).pop();
-              setState(() => _isProcessingCode = false);
-              _handleCodeDetected(code);
-            },
-          ),
-        ],
-      ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.qr_code_2_rounded,
+                    color: colors.danger,
+                    size: 22,
+                  ),
+                  const SizedBox(width: AppSpace.sm + 2),
+                  Expanded(
+                    child: Text(
+                      ctx.trArgs('machine_qr_unknown_body', {'code': rawCode}),
+                      style: AppText.body(ctx).copyWith(color: colors.ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpace.md),
+            ScannerManualLookupPanel(
+              manualInputController: _manualInputController,
+              isProcessingCode: false,
+              onCodeSubmitted: (code) {
+                Navigator.of(ctx).pop();
+                setState(() => _isProcessingCode = false);
+                _handleCodeDetected(code);
+              },
+            ),
+          ],
+        );
+      },
     ).whenComplete(() {
       Future.delayed(const Duration(milliseconds: 600), () {
         if (mounted) setState(() => _isProcessingCode = false);
@@ -190,26 +197,17 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
   }
 
   Widget _buildCameraCard(BuildContext context, bool hasCamera) {
+    final colors = CmmsColors.of(context);
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFF1E293B), Color(0xFF0F172A)],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: CPalette.blue.withValues(alpha: 0.22),
-            blurRadius: 22,
-            offset: const Offset(0, 10),
-          ),
-        ],
+        borderRadius: AppRadius.xlAll,
+        color: CmmsColors.dark.surface,
+        border: Border.all(color: colors.border),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: AppRadius.xlAll,
         child: AspectRatio(
-          aspectRatio: 1.12,
+          aspectRatio: 1.05,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -241,6 +239,7 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final hasCamera = _isCameraSupported && _scannerController != null;
     MachineModel? last = _lastScanned;
     final machineState = context.watch<MachineCubit>().state;
@@ -254,81 +253,79 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
     }
 
     return Scaffold(
-      appBar: CAppBar(
-        title: context.tr('qs_title'),
-        actions: [
-          if (hasCamera) ...[
-            IconButton(
-              icon: Icon(
-                _isTorchOn ? Icons.flash_on_rounded : Icons.flash_off_rounded,
-                color: _isTorchOn ? AppColors.idleAmber : Colors.white,
-              ),
-              tooltip: context.tr('flash_toggle_tooltip'),
-              onPressed: () async {
-                await _scannerController?.toggleTorch();
-                setState(() => _isTorchOn = !_isTorchOn);
-              },
-            ),
-            IconButton(
-              icon: const Icon(
-                Icons.flip_camera_ios_rounded,
-                color: Colors.white,
-              ),
-              tooltip: context.tr('camera_toggle_tooltip'),
-              onPressed: () => _scannerController?.switchCamera(),
-            ),
-          ],
-        ],
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _buildCameraCard(context, hasCamera),
-              const SizedBox(height: 18),
-              ScannerManualLookupPanel(
-                manualInputController: _manualInputController,
-                isProcessingCode: _isProcessingCode,
-                onCodeSubmitted: _handleCodeDetected,
-              ),
-              const SizedBox(height: 18),
-              Text(
-                context.tr('qs_last_scanned'),
-                style: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              ScannerLastScannedCard(
-                machine: last,
-                onTap: last == null ? null : () => _openMachineDetail(last!),
-              ),
-              const SizedBox(height: 12),
-              if (last != null)
-                ScannedMachineActions(machine: last, compact: true)
-              else
-                Opacity(
-                  opacity: 0.5,
-                  child: IgnorePointer(
-                    child: ScannerButtonRow(
-                      children: [
-                        CGradientButton(
-                          label: context.tr('qs_report_breakdown'),
-                          icon: Icons.warning_amber_rounded,
-                          onPressed: () {},
-                        ),
-                        CSoftButton(label: context.tr('qs_maint_log')),
-                      ],
-                    ),
+      backgroundColor: colors.bg,
+      body: Column(
+        children: [
+          ScreenHeader.compact(
+            title: context.tr('qs_title'),
+            actions: [
+              if (hasCamera) ...[
+                IconButton(
+                  icon: Icon(
+                    _isTorchOn
+                        ? Icons.flash_on_rounded
+                        : Icons.flash_off_rounded,
+                    color: _isTorchOn ? colors.warning : colors.ink,
                   ),
+                  tooltip: context.tr('flash_toggle_tooltip'),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: () async {
+                    await _scannerController?.toggleTorch();
+                    setState(() => _isTorchOn = !_isTorchOn);
+                  },
                 ),
+                IconButton(
+                  icon: Icon(
+                    Icons.flip_camera_ios_rounded,
+                    color: colors.ink,
+                  ),
+                  tooltip: context.tr('camera_toggle_tooltip'),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: () => _scannerController?.switchCamera(),
+                ),
+              ],
             ],
           ),
-        ),
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.lg,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildCameraCard(context, hasCamera),
+                  const SizedBox(height: AppSpace.md),
+                  ScannerManualLookupPanel(
+                    manualInputController: _manualInputController,
+                    isProcessingCode: _isProcessingCode,
+                    onCodeSubmitted: _handleCodeDetected,
+                  ),
+                  if (last != null) ...[
+                    const SizedBox(height: AppSpace.lg),
+                    SectionHeader(title: context.tr('qs_last_scanned')),
+                    const SizedBox(height: AppSpace.sm),
+                    ScannerLastScannedCard(
+                      machine: last,
+                      onTap: () => _openMachineDetail(last!),
+                    ),
+                    const SizedBox(height: AppSpace.sm + 4),
+                    ScannedMachineActions(machine: last, compact: true),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

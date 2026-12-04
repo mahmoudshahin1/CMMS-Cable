@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import 'downtime_choice_pill.dart';
 
-/// Quick reason chips and the soft description field for the downtime sheet.
+/// Quick reason chips and description field for the downtime sheet.
 class DowntimeReasonNotesSection extends StatelessWidget {
   final TextEditingController reasonController;
   final List<String> quickReasons;
@@ -19,24 +21,21 @@ class DowntimeReasonNotesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           context.tr('ds_quick_reasons'),
-          style: TextStyle(
-            color: cTitleColor(context),
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-          ),
+          style: AppText.label(context).copyWith(color: colors.ink),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.sm),
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: reasonController,
           builder: (context, value, _) {
             return Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpace.sm,
+              runSpacing: AppSpace.sm,
               children: quickReasons.map((reason) {
                 return DowntimeChoicePill(
                   label: reason,
@@ -47,15 +46,14 @@ class DowntimeReasonNotesSection extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpace.sm + 4),
         TextField(
           controller: reasonController,
           minLines: 2,
           maxLines: 3,
-          style: TextStyle(color: cTitleColor(context), fontSize: 14),
-          decoration: cInputDecoration(
-            context,
-            hint: context.tr('ds_desc_hint'),
+          style: AppText.body(context).copyWith(color: colors.ink),
+          decoration: InputDecoration(
+            hintText: context.tr('ds_desc_hint'),
           ),
         ),
       ],

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/domain/models/user_model.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
@@ -26,14 +28,8 @@ bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
   return isReporter && !isOtherDept;
 }
 
-/// Action buttons for a scanned machine, shared by the scanned-machine sheet
-/// and the scanner screen's bottom row.
-///
-/// * gradient "report breakdown" (operators / maintenance supervisors; an
-///   operator is limited to machines of their own department),
-/// * soft "maintenance log" (work orders list, visible to everyone),
-/// * when [compact] is false: "log downtime" and "update production" as soft
-///   secondary actions where the role allows.
+/// Action buttons for a scanned machine, shared by the scanner screen's
+/// post-scan area and any machine action sheet.
 class ScannedMachineActions extends StatelessWidget {
   final MachineModel machine;
 
@@ -58,6 +54,7 @@ class ScannedMachineActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, state) {
         final user = state is Authenticated ? state.user : null;
@@ -66,17 +63,21 @@ class ScannedMachineActions extends StatelessWidget {
             machine.department != user!.department;
         final canReport = canReportMachineBreakdown(user, machine);
 
-        final maintenanceLog = CSoftButton(
+        final maintenanceLog = AppButton.tonal(
           label: context.tr('qs_maint_log'),
+          expanded: true,
+          fitLabel: true,
           onPressed: () => _push(context, (_) => const WorkOrdersListScreen()),
         );
 
         final primary = ScannerButtonRow(
           children: [
             if (canReport)
-              CGradientButton(
+              AppButton.primary(
                 label: context.tr('qs_report_breakdown'),
                 icon: Icons.warning_amber_rounded,
+                expanded: true,
+                fitLabel: true,
                 onPressed: () => _push(
                   context,
                   (_) => CreateRepairRequestScreen(initialMachine: machine),
@@ -89,10 +90,11 @@ class ScannedMachineActions extends StatelessWidget {
         final canProduce = !compact && canRecordProduction(context, machine);
         final secondary = <Widget>[
           if (!compact && canReport)
-            CSoftButton(
+            AppButton.tonal(
               label: context.tr('sm_log_downtime'),
               icon: Icons.timer_outlined,
-              height: 44,
+              expanded: true,
+              fitLabel: true,
               onPressed: () {
                 final navigator = Navigator.of(context);
                 if (closeSheetFirst) navigator.pop();
@@ -100,10 +102,11 @@ class ScannedMachineActions extends StatelessWidget {
               },
             ),
           if (canProduce)
-            CSoftButton(
+            AppButton.tonal(
               label: context.tr('sm_update_production'),
               icon: Icons.speed_rounded,
-              height: 44,
+              expanded: true,
+              fitLabel: true,
               onPressed: () => ProductionUpdateSheet.show(context, machine),
             ),
         ];
@@ -114,34 +117,32 @@ class ScannedMachineActions extends StatelessWidget {
           children: [
             if (isOtherDept) ...[
               Container(
-                padding: const EdgeInsets.all(12),
+                padding: const EdgeInsets.all(AppSpace.sm + 4),
                 decoration: BoxDecoration(
-                  color: CPalette.critical.withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(16),
+                  color: colors.danger.withValues(alpha: 0.10),
+                  borderRadius: AppRadius.mdAll,
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.lock_rounded,
-                        color: CPalette.critical, size: 20),
-                    const SizedBox(width: 10),
+                    Icon(Icons.lock_rounded, color: colors.danger, size: 20),
+                    const SizedBox(width: AppSpace.sm + 2),
                     Expanded(
                       child: Text(
                         context.tr('operator_machine_permission_denied'),
-                        style: const TextStyle(
-                          color: CPalette.critical,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
+                        style: AppText.caption(context).copyWith(
+                          color: colors.danger,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpace.sm + 2),
             ],
             primary,
             if (secondary.isNotEmpty) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpace.sm + 2),
               ScannerButtonRow(children: secondary),
             ],
           ],
@@ -168,7 +169,7 @@ class ScannerButtonRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(height: 10),
+                if (i > 0) const SizedBox(height: AppSpace.sm + 2),
                 children[i],
               ],
             ],
@@ -177,7 +178,7 @@ class ScannerButtonRow extends StatelessWidget {
         return Row(
           children: [
             for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const SizedBox(width: 10),
+              if (i > 0) const SizedBox(width: AppSpace.sm + 2),
               Expanded(child: children[i]),
             ],
           ],

@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../../downtime/domain/enums/downtime_category.dart';
 import 'downtime_choice_pill.dart';
 
-/// Choice pills for selecting downtime category (selected = gradient).
+/// Choice chips for selecting downtime category.
 class DowntimeCategorySelector extends StatelessWidget {
   final DowntimeCategory selectedCategory;
   final ValueChanged<DowntimeCategory> onCategorySelected;
@@ -18,21 +20,18 @@ class DowntimeCategorySelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           context.tr('ds_category'),
-          style: TextStyle(
-            color: cTitleColor(context),
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-          ),
+          style: AppText.label(context).copyWith(color: colors.ink),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: AppSpace.sm),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
           children: DowntimeCategory.values.map((cat) {
             return DowntimeChoicePill(
               label: cat.localizedName(context.isArabic),

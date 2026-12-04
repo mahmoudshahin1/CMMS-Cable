@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/models/machine_model.dart';
 
-/// Header of the downtime sheet: red alert icon, title + machine, and the
-/// "starts now" pill.
+/// Compact live-timer notice inside the downtime sheet body.
 class DowntimeMachineIdentityCard extends StatelessWidget {
   final MachineModel machine;
 
@@ -17,46 +17,35 @@ class DowntimeMachineIdentityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        const Icon(
-          Icons.warning_amber_rounded,
-          color: CPalette.critical,
-          size: 30,
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.tr('ds_title'),
-                style: TextStyle(
-                  color: cTitleColor(context),
-                  fontSize: 19,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${machine.name} · ${machine.code}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+    final colors = CmmsColors.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm + 4,
+        vertical: AppSpace.sm + 2,
+      ),
+      decoration: BoxDecoration(
+        color: colors.danger.withValues(alpha: 0.08),
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: colors.danger.withValues(alpha: 0.25)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            color: colors.danger,
+            size: 20,
           ),
-        ),
-        const SizedBox(width: 8),
-        CStatusPill(
-          label: context.tr('ds_starts_now'),
-          color: CPalette.critical,
-        ),
-      ],
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: Text(
+              '${machine.code} · ${context.tr('ds_starts_now')}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.label(context).copyWith(color: colors.danger),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

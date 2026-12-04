@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 
-/// Concept C choice pill: soft filled when idle, sky -> blue gradient when
-/// [selected]. Used for downtime categories and quick-reason chips.
+/// Standard selection chip for downtime categories and quick-reason presets.
 class DowntimeChoicePill extends StatelessWidget {
   final String label;
   final bool selected;
@@ -20,34 +19,28 @@ class DowntimeChoicePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected
-        ? Colors.white
-        : (context.isDarkMode ? AppColors.textSecondary : CPalette.navy);
-    return Material(
-      color: Colors.transparent,
-      borderRadius: BorderRadius.circular(30),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: selected ? CPalette.buttonGradient : null,
-          color: selected ? null : cFieldColor(context),
-          borderRadius: BorderRadius.circular(30),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(30),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: fg,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
+    final colors = CmmsColors.of(context);
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: AppText.label(context).copyWith(
+          color: selected ? colors.onBrand : colors.ink,
         ),
       ),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      showCheckmark: false,
+      selectedColor: colors.brand,
+      backgroundColor: colors.surfaceAlt,
+      side: BorderSide(
+        color: selected ? colors.brand : colors.border,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.pillAll),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm + 2,
+        vertical: AppSpace.xs + 2,
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
     );
   }
 }

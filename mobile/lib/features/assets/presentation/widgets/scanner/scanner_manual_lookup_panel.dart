@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 
-/// Pill-shaped manual code field with a round gradient search button.
+/// Manual machine-code entry field paired with a 48dp search submit button.
 class ScannerManualLookupPanel extends StatelessWidget {
   final TextEditingController manualInputController;
   final bool isProcessingCode;
@@ -20,80 +20,61 @@ class ScannerManualLookupPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
+    final colors = CmmsColors.of(context);
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
-          child: Container(
-            height: 52,
-            decoration: BoxDecoration(
-              color: cCardColor(context),
-              borderRadius: BorderRadius.circular(30),
-              boxShadow: dark ? null : CPalette.cardShadow,
+          child: TextField(
+            controller: manualInputController,
+            textCapitalization: TextCapitalization.characters,
+            textInputAction: TextInputAction.search,
+            style: AppText.body(context).copyWith(
+              color: colors.ink,
+              fontWeight: FontWeight.w600,
             ),
-            child: TextField(
-              controller: manualInputController,
-              textCapitalization: TextCapitalization.characters,
-              textInputAction: TextInputAction.search,
-              style: TextStyle(
-                color: cTitleColor(context),
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+            decoration: InputDecoration(
+              hintText: context.tr('qs_manual_hint'),
+              prefixIcon: Icon(
+                Icons.qr_code_rounded,
+                color: colors.inkMuted,
+                size: 20,
               ),
-              decoration: InputDecoration(
-                hintText: context.tr('qs_manual_hint'),
-                hintStyle: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 13.5,
-                ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 15,
-                ),
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
-              ),
-              onSubmitted: onCodeSubmitted,
             ),
+            onSubmitted: onCodeSubmitted,
           ),
         ),
-        const SizedBox(width: 10),
-        Container(
-          width: 52,
-          height: 52,
-          decoration: BoxDecoration(
-            gradient: CPalette.buttonGradient,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: CPalette.sky.withValues(alpha: 0.30),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
+        const SizedBox(width: AppSpace.sm + 2),
+        Semantics(
+          button: true,
+          label: context.tr('qs_manual_hint'),
           child: Material(
-            color: Colors.transparent,
-            shape: const CircleBorder(),
+            color: colors.brand,
+            borderRadius: AppRadius.mdAll,
             clipBehavior: Clip.antiAlias,
             child: InkWell(
-              onTap: () => onCodeSubmitted(manualInputController.text),
-              child: Center(
-                child: isProcessingCode
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.2,
-                          color: Colors.white,
+              onTap: isProcessingCode
+                  ? null
+                  : () => onCodeSubmitted(manualInputController.text),
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: isProcessingCode
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: colors.onBrand,
+                          ),
+                        )
+                      : Icon(
+                          Icons.search_rounded,
+                          color: colors.onBrand,
+                          size: 22,
                         ),
-                      )
-                    : const Icon(
-                        Icons.search_rounded,
-                        color: Colors.white,
-                        size: 24,
-                      ),
+                ),
               ),
             ),
           ),

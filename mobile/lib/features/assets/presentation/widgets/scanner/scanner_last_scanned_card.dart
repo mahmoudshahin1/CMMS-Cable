@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/status_styles.dart' as ds;
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
-import '../../../../../core/widgets/machine_status_style.dart';
+import '../../../../../core/utils/bidi_text.dart';
 import '../../../domain/enums/department_type.dart';
 import '../../../domain/models/machine_model.dart';
 
-/// "Last scanned" card on the scanner screen: icon tile, machine name,
-/// "department · status · last maintenance" and a status pill. Tapping it
-/// reopens the machine sheet.
+/// "Last scanned" summary card on the scanner screen.
 class ScannerLastScannedCard extends StatelessWidget {
   final MachineModel? machine;
   final VoidCallback? onTap;
@@ -34,26 +36,23 @@ class ScannerLastScannedCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final m = machine;
     if (m == null) {
-      return CCard(
-        radius: 22,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      return AppCard(
+        padding: const EdgeInsets.all(AppSpace.md),
         child: Row(
           children: [
-            CIconTile(
-              icon: Icons.qr_code_scanner_rounded,
-              color: cMutedColor(context),
+            Icon(
+              Icons.qr_code_scanner_rounded,
+              color: colors.inkMuted,
+              size: 22,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: AppSpace.sm + 4),
             Expanded(
               child: Text(
                 context.tr('qs_no_scan_yet'),
-                style: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: AppText.body(context).copyWith(color: colors.inkMuted),
               ),
             ),
           ],
@@ -61,19 +60,33 @@ class ScannerLastScannedCard extends StatelessWidget {
       );
     }
 
-    final style = MachineStatusStyle.of(m.status);
+    final style = ds.MachineStatusStyle.of(
+      m.status,
+      brightness: Theme.of(context).brightness,
+    );
     final statusLabel = context.tr(style.labelKey);
-    return CCard(
-      radius: 22,
+
+    return AppCard(
+      variant: AppCardVariant.accentEdge,
+      accentColor: style.fg,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Row(
         children: [
-          CIconTile(
-            icon: Icons.precision_manufacturing_rounded,
-            color: style.color,
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: style.bg,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Icon(
+              Icons.precision_manufacturing_rounded,
+              color: style.fg,
+              size: 20,
+            ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpace.sm + 4),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,28 +95,22 @@ class ScannerLastScannedCard extends StatelessWidget {
                   '${m.name} · ${m.code}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: cTitleColor(context),
-                    fontSize: 15,
-                    fontWeight: FontWeight.w900,
-                  ),
+                  textDirection: textDirectionFor(m.name),
+                  style: AppText.heading(context).copyWith(color: colors.ink),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Text(
                   _subtitle(context, m, statusLabel),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: AppText.caption(context)
+                      .copyWith(color: colors.inkMuted),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          CStatusPill(label: statusLabel, color: style.color),
+          const SizedBox(width: AppSpace.sm),
+          StatusChip.machine(context, m.status),
         ],
       ),
     );
