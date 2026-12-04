@@ -187,86 +187,95 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
               ),
             )
           : null,
-      body: NestedScrollView(
-        headerSliverBuilder: (context, innerBoxIsScrolled) => [
-          SliverToBoxAdapter(
-            child: ScreenHeader.hero(
-              title: title,
-              subtitle: machine.department.localizedName(context.isArabic),
-              bottom: Wrap(
-                spacing: AppSpace.sm,
-                runSpacing: AppSpace.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.sm + 2,
-                      vertical: 3,
+      body: Column(
+        children: [
+          ScreenHeader.compact(
+            title: title,
+            subtitle: machine.department.localizedName(context.isArabic),
+          ),
+          Expanded(
+            child: NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.md,
+                      AppSpace.sm + 4,
+                      AppSpace.md,
+                      AppSpace.sm,
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.16),
-                      borderRadius: AppRadius.smAll,
-                    ),
-                    child: Text(
-                      machine.code,
-                      textDirection: TextDirection.ltr,
-                      style: AppText.caption(context).copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                  StatusChip.machine(context, machine.status, compact: true),
-                  if (isDown && activeDowntime != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.sm,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.danger.withValues(alpha: 0.25),
-                        borderRadius: AppRadius.pillAll,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.timer_outlined,
-                            size: 13,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatDuration(
-                              context,
-                              DateTime.now().difference(
-                                activeDowntime.startTime,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Wrap(
+                          spacing: AppSpace.sm,
+                          runSpacing: AppSpace.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpace.sm + 2,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceAlt,
+                                borderRadius: AppRadius.smAll,
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: Text(
+                                machine.code,
+                                textDirection: TextDirection.ltr,
+                                style: AppText.caption(context).copyWith(
+                                  color: colors.ink,
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
                             ),
-                            style: AppText.caption(context).copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
+                            StatusChip.machine(
+                              context,
+                              machine.status,
+                              compact: true,
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpace.md,
-                AppSpace.md,
-                AppSpace.md,
-                AppSpace.sm,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+                            if (isDown && activeDowntime != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpace.sm,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.danger.withValues(alpha: 0.12),
+                                  borderRadius: AppRadius.pillAll,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.timer_outlined,
+                                      size: 13,
+                                      color: colors.danger,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      _formatDuration(
+                                        context,
+                                        DateTime.now().difference(
+                                          activeDowntime.startTime,
+                                        ),
+                                      ),
+                                      style: AppText.caption(context).copyWith(
+                                        color: colors.danger,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpace.sm + 4),
                   IntrinsicHeight(
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -364,6 +373,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
             _buildWorkOrdersTab(context, machineWos, machine),
           ],
         ),
+            ),
+          ),
+        ],
       ),
     );
   }
