@@ -69,7 +69,7 @@ async function loadTemplates() {
     const [tpls, deptRes] = await Promise.all([
       listPmTemplates(),
       supabase
-        ? supabase.from('factory_departments').select('code, name_ar, name_en').order('sort_order')
+        ? supabase.from('factory_departments').select('code, name_ar, name_en').order('name_en')
         : Promise.resolve({ data: [] }),
     ])
     templates.value = tpls

@@ -86,7 +86,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
 
 <template>
   <div class="min-h-screen lg:flex" :dir="locale.direction" :lang="locale.locale">
-    <aside class="print:hidden relative z-20 w-full shrink-0 overflow-hidden bg-brand-navy text-white lg:sticky lg:top-0 lg:h-screen lg:w-[272px] lg:overflow-y-auto">
+    <aside class="print:hidden relative z-20 w-full shrink-0 overflow-hidden bg-brand-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[272px] lg:flex-col lg:overflow-y-auto">
       <div class="pointer-events-none absolute -right-20 -top-16 h-56 w-56 rounded-full bg-brand/40 blur-3xl"></div>
       <div class="pointer-events-none absolute -left-16 bottom-24 h-56 w-56 rounded-full bg-accent/25 blur-3xl"></div>
       <div class="pointer-events-none absolute inset-x-0 top-0 h-[2px] cable-flow opacity-70"></div>
@@ -125,7 +125,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
         </nav>
       </div>
 
-      <div class="relative hidden px-5 pb-5 lg:absolute lg:inset-x-0 lg:bottom-0 lg:block">
+      <div class="relative hidden px-5 pb-5 pt-4 lg:mt-auto lg:block">
         <div class="mb-4 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
           <span class="relative flex h-2.5 w-2.5"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-40"></span><span class="relative h-2.5 w-2.5 rounded-full bg-emerald-400"></span></span>
           <div><p class="text-xs font-semibold text-white/90">{{ t('nav.factoryConnected') }}</p><p class="mt-0.5 text-[10px] text-white/45">{{ t('nav.realtime') }}</p></div>
