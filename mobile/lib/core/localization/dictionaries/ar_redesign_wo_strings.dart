@@ -147,6 +147,7 @@ const Map<String, String> arRedesignWoStrings = {
   'cwo_assign_snack': 'تم إسناد الأمر إلى {name}',
   'cwo_no_techs': 'لا يوجد فنيون متاحون',
   'cwo_show_all_techs': 'عرض جميع الفنيين',
+  'notif_inbox_title': 'صندوق المهام',
   'notif_new_title': 'مهام جديدة لك',
   'notif_active_title': 'إصلاحات جارية',
   'notif_done_title': 'تم إصلاحها مؤخرًا',

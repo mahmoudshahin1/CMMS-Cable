@@ -150,6 +150,7 @@ const Map<String, String> enRedesignWoStrings = {
   'cwo_assign_snack': 'Dispatched ticket to {name}',
   'cwo_no_techs': 'No technicians available',
   'cwo_show_all_techs': 'Show all technicians',
+  'notif_inbox_title': 'Task inbox',
   'notif_new_title': 'New tasks for you',
   'notif_active_title': 'Repairs in progress',
   'notif_done_title': 'Recently repaired',

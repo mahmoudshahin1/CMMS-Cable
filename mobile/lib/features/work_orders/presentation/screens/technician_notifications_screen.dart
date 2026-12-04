@@ -53,7 +53,7 @@ class TechnicianNotificationsScreen extends StatelessWidget {
           body: Column(
             children: [
               ScreenHeader.compact(
-                title: context.tr('tab_notifications'),
+                title: context.tr('notif_inbox_title'),
                 actions: [
                   const GlobalOpenFormsStrip(
                     compact: true,
