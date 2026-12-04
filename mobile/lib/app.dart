@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/design/cmms_colors.dart';
 import 'core/di/service_locator.dart';
 import 'core/localization/locale_cubit.dart';
 import 'core/localization/app_strings.dart';
 import 'core/theme/theme_cubit.dart';
 import 'core/theme/theme_state.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/app_colors.dart';
-import 'core/theme/c_palette.dart';
 import 'core/navigation/main_navigation_shell.dart';
 import 'core/sync/manager/sync_manager.dart';
 
@@ -82,23 +82,17 @@ class CableCmmsApp extends StatelessWidget {
                 darkTheme: AppTheme.build(Brightness.dark, locale),
                 themeMode: themeState.themeMode,
                 builder: (context, child) {
-                  final topPad = MediaQuery.paddingOf(context).top;
-                  if (topPad <= 0 || child == null) {
-                    return child ?? const SizedBox.shrink();
-                  }
-                  return Stack(
-                    children: [
-                      child,
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        height: topPad,
-                        child: const IgnorePointer(
-                          child: ColoredBox(color: CPalette.navy),
-                        ),
-                      ),
-                    ],
+                  final isDark = Theme.of(context).brightness == Brightness.dark;
+                  final overlayStyle = SystemUiOverlayStyle(
+                    statusBarColor: Colors.transparent,
+                    statusBarIconBrightness:
+                        isDark ? Brightness.light : Brightness.dark,
+                    statusBarBrightness:
+                        isDark ? Brightness.dark : Brightness.light,
+                  );
+                  return AnnotatedRegion<SystemUiOverlayStyle>(
+                    value: overlayStyle,
+                    child: child ?? const SizedBox.shrink(),
                   );
                 },
                 home: const _AuthGate(),
@@ -144,14 +138,15 @@ class _AuthGate extends StatelessWidget {
         }
 
         if (state is AuthInitial) {
+          final colors = CmmsColors.of(context);
           return Scaffold(
-            backgroundColor: context.scaffoldBg,
+            backgroundColor: colors.bg,
             body: Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const CircularProgressIndicator(
-                    color: AppColors.electricBlue,
+                  CircularProgressIndicator(
+                    color: colors.brand,
                     strokeWidth: 3,
                   ),
                   const SizedBox(height: 20),
@@ -160,7 +155,7 @@ class _AuthGate extends StatelessWidget {
                     style: TextStyle(
                       fontFamily: 'Cairo',
                       fontSize: 14,
-                      color: context.textSecondaryColor,
+                      color: colors.inkMuted,
                     ),
                   ),
                 ],
