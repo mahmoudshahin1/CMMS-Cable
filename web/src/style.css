@@ -208,11 +208,3 @@ button.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outl
     min-height: 100vh;
   }
 }
-
-/* Animated cable on the login hero: sits on the end side, away from the text. */
-/* Centre at ~67% across / 61% down the hero, where the old static artwork sat. */
-.login-cable { --cable: min(560px, 62vh); width: var(--cable); height: var(--cable); inset-inline-end: calc(32.5% - var(--cable) / 2); top: calc(61% - var(--cable) / 2); opacity: .8; }
-.login-cable .cable-core { transform-origin: 0 0; }
-@media (prefers-reduced-motion: reduce) {
-  .login-cable .cable-spin, .login-cable .cable-spin-rev, .login-cable .cable-orbit, .login-cable .cable-core { animation: none; }
-}
