@@ -1,21 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../assets/presentation/screens/qr_machine_scanner_screen.dart';
-import '../../../work_orders/domain/enums/priority.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/logic/my_work_filter.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
-import '../../../work_orders/presentation/screens/technician_notifications_screen.dart';
 import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../domain/models/user_model.dart';
@@ -23,10 +26,14 @@ import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
 
-/// Concept C home dashboard for maintenance technicians.
+/// Home dashboard for maintenance technicians.
 ///
-/// Built from [WorkOrderCubit] orders assigned to the signed-in technician:
-/// new (assigned), in-progress, a live repair timer and the next task.
+/// Layout hierarchy:
+/// 1. Hero greeting header with inline open-forms pill, QR scan, support, settings.
+/// 2. Hero "Next work order" card with machine code, WO#, status, priority edge,
+///    live downtime timer, and a single state-aware primary action.
+/// 3. Three compact tappable stat tiles (switch to My Work / Alerts).
+/// 4. "My queue" (next 3 assigned/active work orders as compact [RecordRow]s).
 class TechnicianHomeScreen extends StatelessWidget {
   const TechnicianHomeScreen({super.key});
 
@@ -37,21 +44,18 @@ class TechnicianHomeScreen extends StatelessWidget {
     ]);
   }
 
-  static Color _priorityColor(Priority p) {
-    switch (p) {
-      case Priority.critical:
-        return CPalette.critical;
-      case Priority.high:
-        return CPalette.high;
-      case Priority.medium:
-        return CPalette.medium;
-      case Priority.low:
-        return CPalette.done;
-    }
+  void _goToMyWork(BuildContext context) {
+    homeGoToTab(
+      context,
+      1,
+      () => const WorkOrdersListScreen(assignedOnly: true),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final brightness = Theme.of(context).brightness;
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
 
@@ -68,12 +72,25 @@ class TechnicianHomeScreen extends StatelessWidget {
     final assigned =
         mine.where((w) => w.status == WorkOrderStatus.assigned).toList();
     final inProgress = mine
-        .where((w) =>
-            w.status == WorkOrderStatus.inProgress ||
-            w.status == WorkOrderStatus.pendingParts)
+        .where(
+          (w) =>
+              w.status == WorkOrderStatus.inProgress ||
+              w.status == WorkOrderStatus.pendingParts,
+        )
         .toList();
     final totalActiveWorkOrders = assigned.length + inProgress.length;
     final nextWorkOrder = pickNextWorkOrder(mine);
+
+    final queueOrders = mine
+        .where(
+          (w) =>
+              (w.status == WorkOrderStatus.assigned ||
+                  w.status == WorkOrderStatus.inProgress ||
+                  w.status == WorkOrderStatus.pendingParts) &&
+              w.id != nextWorkOrder?.id,
+        )
+        .take(3)
+        .toList();
 
     final allMachines = machineState is MachineLoaded
         ? machineState.allMachines
@@ -98,215 +115,306 @@ class TechnicianHomeScreen extends StatelessWidget {
     String mNum(int n) => machineState is MachineLoaded ? '$n' : '—';
 
     return HomeScaffold(
-      header: HomeHeader(user: user),
-      onRefresh: () => _refresh(context),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: CStatTile(
-                key: const Key('tech_stat_work_orders'),
-                value: num(totalActiveWorkOrders),
-                label: context.tr('home_stat_work_orders'),
-                valueColor: CPalette.blue,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: CStatTile(
-                key: const Key('tech_stat_requests'),
-                value: num(assigned.length),
-                label: context.tr('home_stat_requests'),
-                valueColor: CPalette.high,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: CStatTile(
-                key: const Key('tech_stat_down_machines'),
-                value: mNum(downMachinesCount),
-                label: context.tr('home_stat_down_machines'),
-                valueColor: CPalette.critical,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        if (nextWorkOrder != null)
-          _TaskCard(
-            key: const Key('tech_next_wo_card'),
-            caption: context.tr('home_next_wo_title'),
-            workOrder: nextWorkOrder,
-            machine: machineById[nextWorkOrder.machineId],
-            user: user,
-            canStart: nextWorkOrder.status == WorkOrderStatus.assigned,
-          )
-        else
-          CCard(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            child: HomeEmptyHint(
-              icon: Icons.task_alt_rounded,
-              text: context.tr('home_no_tasks'),
-              subtext: context.tr('home_no_tasks_hint'),
-            ),
-          ),
-        const SizedBox(height: 14),
-        HomeShortcutRow(
-          items: [
-            HomeShortcut(
-              icon: Icons.build_rounded,
-              label: context.tr('home_shortcut_my_tasks'),
-              // Technician tabs: 0 Home, 1 My tasks, 2 Notifications.
-              onTap: () => homeGoToTab(
-                context,
-                1,
-                () => const WorkOrdersListScreen(assignedOnly: true),
-              ),
-            ),
-            HomeShortcut(
-              icon: Icons.notifications_none_rounded,
-              label: context.tr('home_shortcut_alerts'),
-              onTap: () => homeGoToTab(
-                context,
-                2,
-                () => const TechnicianNotificationsScreen(),
-              ),
-            ),
-            HomeShortcut(
-              icon: Icons.qr_code_scanner_rounded,
-              label: context.tr('home_shortcut_qr'),
-              onTap: () => Navigator.of(context).push(
+      header: HomeHeader(
+        user: user,
+        extraActions: [
+          Semantics(
+            button: true,
+            label: context.tr('home_shortcut_qr'),
+            child: IconButton(
+              key: const Key('tech_header_qr_btn'),
+              tooltip: context.tr('home_shortcut_qr'),
+              onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(
                   builder: (_) => const QrMachineScannerScreen(),
                 ),
               ),
+              icon: const Icon(
+                Icons.qr_code_scanner_rounded,
+                color: Colors.white,
+                size: AppIconSize.md,
+              ),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            ),
+          ),
+        ],
+      ),
+      onRefresh: () => _refresh(context),
+      children: [
+        // 1. Hero "Next work order" card
+        if (nextWorkOrder != null)
+          _NextWorkOrderHeroCard(
+            key: const Key('tech_next_wo_card'),
+            workOrder: nextWorkOrder,
+            machine: machineById[nextWorkOrder.machineId],
+            user: user,
+          )
+        else
+          AppCard(
+            child: EmptyView(
+              icon: Icons.task_alt_rounded,
+              title: context.tr('home_no_tasks'),
+              subtitle: context.tr('home_no_tasks_hint'),
+            ),
+          ),
+        const SizedBox(height: AppSpace.md),
+
+        // 2. Three compact tappable stat tiles
+        Row(
+          children: [
+            Expanded(
+              child: StatTile(
+                key: const Key('tech_stat_work_orders'),
+                value: num(totalActiveWorkOrders),
+                label: context.tr('home_stat_work_orders'),
+                icon: Icons.assignment_outlined,
+                tone: colors.brand,
+                onTap: () => _goToMyWork(context),
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: StatTile(
+                key: const Key('tech_stat_requests'),
+                value: num(assigned.length),
+                label: context.tr('home_stat_requests'),
+                icon: Icons.notifications_active_outlined,
+                tone: colors.accent,
+                onTap: () => _goToMyWork(context),
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: StatTile(
+                key: const Key('tech_stat_down_machines'),
+                value: mNum(downMachinesCount),
+                label: context.tr('home_stat_down_machines'),
+                icon: Icons.warning_amber_rounded,
+                tone: colors.danger,
+                onTap: () => _goToMyWork(context),
+              ),
             ),
           ],
         ),
+
+        // 3. "My queue" — next 3 WOs as compact RecordRows
+        if (queueOrders.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.md),
+          SectionHeader(
+            title: context.isArabic ? 'قائمتي' : 'My queue',
+            count: totalActiveWorkOrders,
+            actionLabel: context.isArabic ? 'عرض الكل' : 'View all',
+            onAction: () => _goToMyWork(context),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          for (var i = 0; i < queueOrders.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            Builder(
+              builder: (_) {
+                final wo = queueOrders[i];
+                final m = machineById[wo.machineId];
+                final mCode = m?.code ?? wo.machineId;
+                final prioStyle = PriorityStyle.of(
+                  wo.priority,
+                  brightness: brightness,
+                );
+                return RecordRow(
+                  code: '${homeWoCode(wo)} · $mCode',
+                  title: wo.title,
+                  subtitle: m?.name.isNotEmpty == true ? m!.name : null,
+                  accentColor: prioStyle.fg,
+                  badges: [
+                    StatusChip.workOrder(context, wo.status, compact: true),
+                    PriorityChip(priority: wo.priority, compact: true),
+                  ],
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WorkOrderDetailScreen(workOrder: wo),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
       ],
     );
   }
 }
 
-class _TaskCard extends StatelessWidget {
-  final String caption;
+class _NextWorkOrderHeroCard extends StatefulWidget {
   final WorkOrderModel workOrder;
   final MachineModel? machine;
   final UserModel? user;
-  final bool canStart;
 
-  const _TaskCard({
+  const _NextWorkOrderHeroCard({
     super.key,
-    required this.caption,
     required this.workOrder,
     required this.machine,
     required this.user,
-    required this.canStart,
   });
+
+  @override
+  State<_NextWorkOrderHeroCard> createState() => _NextWorkOrderHeroCardState();
+}
+
+class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
 
   void _openDetails(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
+        builder: (_) => WorkOrderDetailScreen(workOrder: widget.workOrder),
       ),
     );
   }
 
   void _acceptAndStart(BuildContext context) {
-    final u = user;
+    final u = widget.user;
     if (u == null) return;
     final navigator = Navigator.of(context);
-    // Same behavior as the assignment alert card: start the repair, flag the
-    // machine as under repair, then open the work order.
-    context.read<WorkOrderCubit>().startRepair(workOrder.id, caller: u);
-    context
-        .read<MachineCubit>()
-        .updateMachineStatus(workOrder.machineId, MachineStatus.underRepair);
+    context.read<WorkOrderCubit>().startRepair(widget.workOrder.id, caller: u);
+    context.read<MachineCubit>().updateMachineStatus(
+          widget.workOrder.machineId,
+          MachineStatus.underRepair,
+        );
     navigator.push(
       MaterialPageRoute(
-        builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
+        builder: (_) => WorkOrderDetailScreen(workOrder: widget.workOrder),
       ),
     );
   }
 
+  String _elapsedLabel(BuildContext context) {
+    final since = widget.workOrder.startedAt ?? widget.workOrder.createdAt;
+    var d = DateTime.now().difference(since);
+    if (d.isNegative) d = Duration.zero;
+    final hours = d.inHours;
+    final mins = d.inMinutes % 60;
+    if (hours > 0) {
+      return context.isArabic ? '$hours س $mins د' : '${hours}h ${mins}m';
+    }
+    return context.isArabic ? '${d.inMinutes} د' : '${d.inMinutes}m';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final color = TechnicianHomeScreen._priorityColor(workOrder.priority);
-    final machineLabel = machine == null
-        ? workOrder.machineId
-        : (machine!.name.isNotEmpty ? machine!.name : machine!.code);
-    final subtitle = [
-      homeWoCode(workOrder),
-      machineLabel,
-      context.trArgs('home_priority_inline', {
-        'p': workOrder.priority.localizedName(context.isArabic),
-      }),
-    ].join(' · ');
+    final colors = CmmsColors.of(context);
+    final brightness = Theme.of(context).brightness;
+    final wo = widget.workOrder;
+    final prioStyle = PriorityStyle.of(wo.priority, brightness: brightness);
+    final canStart = wo.status == WorkOrderStatus.assigned;
+    final mCode = widget.machine?.code ?? wo.machineId;
+    final mName = widget.machine?.name ?? '';
 
-    return CCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+    final primaryLabel = canStart
+        ? (context.isArabic ? 'قبول وبدء' : 'Accept & start')
+        : (context.isArabic ? 'متابعة الإصلاح' : 'Continue repair');
+
+    return AppCard(
+      variant: AppCardVariant.accentEdge,
+      accentColor: prioStyle.fg,
+      padding: const EdgeInsets.all(AppSpace.md),
+      onTap: () => _openDetails(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            caption,
-            style: TextStyle(
-              color: color,
-              fontSize: 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            workOrder.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: cTitleColor(context),
-              fontSize: 18,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: cMutedColor(context),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 14),
           Row(
             children: [
-              if (canStart) ...[
-                Expanded(
-                  child: CGradientButton(
-                    label: context.tr('home_accept_start'),
-                    solidColor: CPalette.done,
-                    height: 46,
-                    onPressed: () => _acceptAndStart(context),
+              Expanded(
+                child: Text(
+                  context.tr('home_next_wo_title'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.label(context).copyWith(
+                    color: prioStyle.fg,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: CSoftButton(
-                    label: context.tr('home_details'),
-                    height: 46,
-                    onPressed: () => _openDetails(context),
-                  ),
+              ),
+              const SizedBox(width: AppSpace.xs),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.sm,
+                  vertical: 3,
                 ),
-              ] else
-                Expanded(
-                  child: CGradientButton(
-                    label: context.tr('home_continue'),
-                    height: 46,
-                    onPressed: () => _openDetails(context),
-                  ),
+                decoration: BoxDecoration(
+                  color: colors.surfaceAlt,
+                  borderRadius: AppRadius.pillAll,
+                  border: Border.all(color: colors.border),
                 ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.timer_outlined,
+                      size: 13,
+                      color: colors.inkMuted,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      _elapsedLabel(context),
+                      style: AppText.caption(context).copyWith(
+                        color: colors.ink,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: AppSpace.xs + 2),
+          Text(
+            '${homeWoCode(wo)} · $mCode${mName.isNotEmpty ? ' · $mName' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption(context).copyWith(
+              color: colors.inkMuted,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+            wo.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.title(context).copyWith(color: colors.ink),
+          ),
+          const SizedBox(height: AppSpace.sm),
+          Wrap(
+            spacing: AppSpace.xs + 2,
+            runSpacing: AppSpace.xs,
+            children: [
+              StatusChip.workOrder(context, wo.status, compact: true),
+              PriorityChip(priority: wo.priority, compact: true),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          AppButton.primary(
+            key: const Key('tech_next_wo_primary_btn'),
+            label: primaryLabel,
+            icon: canStart ? Icons.play_arrow_rounded : Icons.build_rounded,
+            expanded: true,
+            large: true,
+            onPressed: canStart
+                ? () => _acceptAndStart(context)
+                : () => _openDetails(context),
           ),
         ],
       ),
