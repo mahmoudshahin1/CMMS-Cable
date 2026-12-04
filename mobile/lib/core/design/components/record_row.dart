@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../utils/bidi_text.dart';
 import '../app_typography.dart';
 import '../cmms_colors.dart';
 import '../tokens.dart';
@@ -87,6 +88,7 @@ class RecordRow extends StatelessWidget {
                   title,
                   maxLines: titleMaxLines,
                   overflow: TextOverflow.ellipsis,
+                  textDirection: textDirectionFor(title),
                   style: AppText.heading(context).copyWith(color: colors.ink),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -95,6 +97,7 @@ class RecordRow extends StatelessWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    textDirection: textDirectionFor(subtitle!),
                     style: AppText.caption(context).copyWith(
                       color: colors.inkMuted,
                     ),

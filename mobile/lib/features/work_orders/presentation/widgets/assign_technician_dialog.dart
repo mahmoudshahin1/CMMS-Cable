@@ -13,6 +13,7 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/auth/user_directory_helper.dart';
 import '../../../auth/data/mock_users.dart';
 import 'wo_visuals.dart';
@@ -323,6 +324,7 @@ class _TechnicianRow extends StatelessWidget {
                       tech.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      textDirection: textDirectionFor(tech.name),
                       style: AppText.label(context).copyWith(
                         color: colors.ink,
                         fontSize: 14.5,

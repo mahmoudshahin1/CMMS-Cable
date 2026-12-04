@@ -212,4 +212,101 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'KeyValueRow at 360 dp x textScale 1.3 keeps value >= 45% row width and <= 2 lines with trailing code below',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.build(Brightness.light, const Locale('ar')),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.3),
+            ),
+            child: child!,
+          ),
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: KeyValueRow(
+                icon: Icons.category_outlined,
+                label: 'كود العطل',
+                value: 'قطع سلك',
+                trailing: Text(
+                  'PROC-WIREBRK',
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(tester.takeException(), isNull);
+
+      final rowWidth = tester.getSize(find.byType(KeyValueRow)).width;
+      final valueFinder = find.text('قطع سلك');
+      final valueRect = tester.getRect(valueFinder);
+      final codeRect = tester.getRect(find.text('PROC-WIREBRK'));
+
+      // Value column width is >= 45% of row width (or value isn't squeezed)
+      final valueText = tester.widget<Text>(valueFinder);
+      final painter = TextPainter(
+        text: TextSpan(text: 'قطع سلك', style: valueText.style),
+        textDirection: TextDirection.rtl,
+        textScaler: const TextScaler.linear(1.3),
+      )..layout(maxWidth: valueRect.width);
+      expect(painter.computeLineMetrics().length, lessThanOrEqualTo(2));
+      expect(
+        tester.getSize(find.ancestor(of: valueFinder, matching: find.byType(Column)).first).width,
+        greaterThanOrEqualTo(rowWidth * 0.45),
+      );
+      // Trailing code sits below the value, not beside it
+      expect(codeRect.top, greaterThanOrEqualTo(valueRect.bottom - 1));
+    },
+  );
+
+  testWidgets(
+    'RecordRow renders Latin titles with LTR textDirection in RTL Arabic locale',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.build(Brightness.light, const Locale('ar')),
+          home: const Scaffold(
+            body: RecordRow(
+              code: 'DR01',
+              title: 'Copper Drawing Line 01',
+              subtitle: 'Samir Fawzy (Mechanical)',
+              titleMaxLines: 1,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final titleText = tester.widget<Text>(find.text('Copper Drawing Line 01'));
+      final subText = tester.widget<Text>(find.text('Samir Fawzy (Mechanical)'));
+      expect(titleText.textDirection, TextDirection.ltr);
+      expect(subText.textDirection, TextDirection.ltr);
+    },
+  );
 }

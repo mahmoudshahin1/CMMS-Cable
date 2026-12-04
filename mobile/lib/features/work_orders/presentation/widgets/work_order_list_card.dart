@@ -7,6 +7,7 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/bidi_text.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/logic/my_work_filter.dart';
@@ -156,6 +157,7 @@ class WorkOrderListCard extends StatelessWidget {
                               techName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              textDirection: textDirectionFor(techName),
                               style: metaStyle,
                             ),
                           ),
