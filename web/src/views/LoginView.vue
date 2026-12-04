@@ -17,6 +17,8 @@ const router = useRouter()
 const route = useRoute()
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 const contactOpen = ref(false)
+// Copper strand centres of the animated cable (1 + 6 around, 62 apart).
+const strands = [[0, 0], [62, 0], [31, 53.7], [-31, 53.7], [-62, 0], [-31, -53.7], [31, -53.7]]
 const adminEmail = ref(ADMIN_EMAIL_FALLBACK)
 const copied = ref(false)
 
@@ -47,6 +49,29 @@ async function submit() {
     <!-- Brand hero panel (56% diagonal on desktop, 220px band on tablet, 160px logo band on mobile) -->
     <section class="login-hero flex h-[160px] flex-col justify-center px-6 py-5 md:h-auto md:min-h-[220px] md:justify-between md:px-10 md:py-7 lg:py-10 lg:ps-12 lg:pe-24">
       <div class="login-hero-bg pointer-events-none" aria-hidden="true"></div>
+
+      <!-- Animated cable cross-section (desktop). Rings counter-rotate, the copper
+           core glows and a spark orbits the jacket; paused for reduced motion. -->
+      <svg class="login-cable pointer-events-none absolute hidden lg:block" viewBox="-400 -400 800 800" aria-hidden="true">
+        <defs>
+          <radialGradient id="lcCu" cx="35%" cy="30%" r="70%"><stop offset="0%" stop-color="#FFD0B5"/><stop offset="55%" stop-color="#F04E37"/><stop offset="100%" stop-color="#9A2616"/></radialGradient>
+          <radialGradient id="lcGlow"><stop offset="45%" stop-color="#FF7A5C" stop-opacity=".5"/><stop offset="100%" stop-color="#FF7A5C" stop-opacity="0"/></radialGradient>
+          <linearGradient id="lcSheath" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#F04E37"/><stop offset="100%" stop-color="#FF7A5C"/></linearGradient>
+        </defs>
+        <g class="cable-spin-rev"><circle r="380" fill="none" stroke="#fff" stroke-opacity=".07" stroke-width="2" stroke-dasharray="10 14"/></g>
+        <circle r="325" fill="none" stroke="#38BDF8" stroke-opacity=".14" stroke-width="1.5"/>
+        <circle r="275" fill="#061D3E" fill-opacity=".55" stroke="#fff" stroke-opacity=".1" stroke-width="2"/>
+        <circle r="245" fill="none" stroke="url(#lcSheath)" stroke-width="18" stroke-opacity=".75"/>
+        <g class="cable-spin-rev"><circle r="210" fill="none" stroke="#9FB7DE" stroke-width="14" stroke-dasharray="14 9" stroke-opacity=".5"/></g>
+        <circle r="178" fill="#0F3A7D" fill-opacity=".8" stroke="#38BDF8" stroke-opacity=".3" stroke-width="2"/>
+        <g class="cable-spin"><circle r="144" fill="none" stroke="#2563EB" stroke-width="22" stroke-opacity=".7"/><circle r="144" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 18" stroke-opacity=".4"/></g>
+        <circle r="110" fill="#072149"/>
+        <g class="cable-core">
+          <circle r="125" fill="url(#lcGlow)"/>
+          <circle v-for="(s, i) in strands" :key="i" :cx="s[0]" :cy="s[1]" r="28" fill="url(#lcCu)"/>
+        </g>
+        <g class="cable-orbit"><circle cx="245" cy="0" r="22" fill="#FF7A5C" opacity=".35"/><circle cx="245" cy="0" r="9" fill="#fff"/></g>
+      </svg>
 
       <!-- Top: Energya logo -->
       <div class="relative flex items-center justify-between gap-4">

@@ -39,35 +39,7 @@
     <polygon points="880,0 1010,0 690,1000 560,1000" fill="#38BDF8"/>
   </g>
 
-  <!-- Large power-cable cross-section artwork -->
-  <g transform="translate(810 610)">
-    <!-- outer concentric rings / reel aura -->
-    <circle r="380" stroke="#FFFFFF" stroke-opacity="0.06" stroke-width="2" stroke-dasharray="10 14"/>
-    <circle r="325" stroke="#38BDF8" stroke-opacity="0.12" stroke-width="1.5"/>
-    <circle r="275" fill="#061D3E" fill-opacity="0.55" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
-
-    <!-- outer jacket -->
-    <circle r="245" stroke="url(#sheathGrad)" stroke-width="18" stroke-opacity="0.72"/>
-    <!-- steel wire armour layer -->
-    <circle r="210" stroke="#9FB7DE" stroke-width="14" stroke-dasharray="14 9" stroke-opacity="0.45"/>
-    <!-- bedding & insulation -->
-    <circle r="178" fill="#0F3A7D" fill-opacity="0.78" stroke="#38BDF8" stroke-opacity="0.30" stroke-width="2"/>
-    <circle r="144" stroke="#2563EB" stroke-width="22" stroke-opacity="0.65"/>
-    <circle r="144" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="4 18" stroke-opacity="0.35"/>
-    <!-- inner core chamber -->
-    <circle r="110" fill="#072149"/>
-
-    <!-- 7 copper conductor strands -->
-    <g>
-      <circle cx="0" cy="0" r="28" fill="url(#cuStrand)"/>
-      <circle cx="62" cy="0" r="28" fill="url(#cuStrand)"/>
-      <circle cx="31" cy="53.7" r="28" fill="url(#cuStrand)"/>
-      <circle cx="-31" cy="53.7" r="28" fill="url(#cuStrand)"/>
-      <circle cx="-62" cy="0" r="28" fill="url(#cuStrand)"/>
-      <circle cx="-31" cy="-53.7" r="28" fill="url(#cuStrand)"/>
-      <circle cx="31" cy="-53.7" r="28" fill="url(#cuStrand)"/>
-    </g>
-  </g>
+  <!-- The main cable cross-section is drawn live (animated) by LoginView.vue. -->
 
   <!-- Secondary distant cable reel silhouette top-right -->
   <g transform="translate(970 165)" opacity="0.22">
