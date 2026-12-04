@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Boxes, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -126,11 +126,6 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
       </div>
 
       <div class="relative hidden px-5 pb-5 pt-4 lg:mt-auto lg:block">
-        <div class="mb-4 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
-          <span class="relative flex h-2.5 w-2.5"><span class="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-40"></span><span class="relative h-2.5 w-2.5 rounded-full bg-emerald-400"></span></span>
-          <div><p class="text-xs font-semibold text-white/90">{{ t('nav.factoryConnected') }}</p><p class="mt-0.5 text-[10px] text-white/45">{{ t('nav.realtime') }}</p></div>
-          <Activity :size="16" class="ms-auto text-accent-light" />
-        </div>
         <p class="px-1 text-[10px] text-white/35">Energya Cables · CMMS</p>
       </div>
     </aside>
