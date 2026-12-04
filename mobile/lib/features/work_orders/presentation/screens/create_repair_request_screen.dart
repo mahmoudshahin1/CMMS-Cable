@@ -1,10 +1,12 @@
-import '../widgets/voice_note_recorder_widget.dart';
-import 'package:uuid/uuid.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:uuid/uuid.dart';
 
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
@@ -16,12 +18,9 @@ import '../widgets/create_request/create_request_controller.dart';
 import '../widgets/create_request/create_request_details_fields.dart';
 import '../widgets/create_request/create_request_machine_selector.dart';
 import '../widgets/create_request/create_request_quick_presets_section.dart';
-import '../widgets/create_request/create_request_step_progress.dart';
-import '../widgets/create_request/create_request_submit_button.dart';
 import '../widgets/create_request/create_request_type_priority_section.dart';
 import '../widgets/photos/photo_picker_row.dart';
-import '../widgets/wo_visuals.dart';
-import 'work_orders_list_screen.dart';
+import '../widgets/voice_note_recorder_widget.dart';
 
 /// Screen allowing operators and supervisors to log a new breakdown or PM work order.
 class CreateRepairRequestScreen extends StatefulWidget {
@@ -82,6 +81,43 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
     super.dispose();
   }
 
+  Future<void> _onPresetSelected(String fault) async {
+    final current = _titleController.text.trim();
+    if (current.isEmpty || current == fault) {
+      setState(() => _titleController.text = fault);
+      return;
+    }
+    final isAr = context.isArabic;
+    final replace = await showAppSheet<bool>(
+      context,
+      title: isAr ? 'استبدال العنوان؟' : 'Replace title?',
+      body: (ctx) {
+        final colors = CmmsColors.of(ctx);
+        return Text(
+          isAr
+              ? 'سيتم استبدال العنوان الحالي بـ "$fault".'
+              : 'Replace the current title with "$fault"?',
+          style: AppText.body(ctx).copyWith(color: colors.ink),
+        );
+      },
+      actions: [
+        AppButton.outline(
+          label: context.tr('c_cancel'),
+          expanded: true,
+          onPressed: () => Navigator.of(context).pop(false),
+        ),
+        AppButton.primary(
+          label: isAr ? 'استبدال' : 'Replace',
+          expanded: true,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (replace == true && mounted) {
+      setState(() => _titleController.text = fault);
+    }
+  }
+
   Future<void> _submitRequest(List<MachineModel> allMachines) async {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
@@ -112,147 +148,151 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: BlocBuilder<MachineCubit, MachineState>(
-        builder: (context, machineState) {
-          final currentUser = context.watch<AuthCubit>().currentUser;
-          final userDept = currentUser?.department;
-          final isPlantManager = currentUser?.role == UserRole.plantManager;
-          final isOperator = currentUser?.role == UserRole.operator;
-          final hasDeptScope =
-              isOperator || (userDept != null && !isPlantManager);
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
 
-          List<MachineModel> allMachines = [];
-          if (machineState is MachineLoaded) {
-            allMachines = machineState.allMachines;
-          }
+    return BlocBuilder<MachineCubit, MachineState>(
+      builder: (context, machineState) {
+        final currentUser = context.watch<AuthCubit>().currentUser;
+        final userDept = currentUser?.department;
+        final isPlantManager = currentUser?.role == UserRole.plantManager;
+        final isOperator = currentUser?.role == UserRole.operator;
+        final hasDeptScope =
+            isOperator || (userDept != null && !isPlantManager);
 
-          final List<MachineModel> selectableMachines =
-              (hasDeptScope && userDept != null)
-              ? allMachines.where((m) => m.department == userDept).toList()
-              : (isOperator ? <MachineModel>[] : allMachines);
+        List<MachineModel> allMachines = [];
+        if (machineState is MachineLoaded) {
+          allMachines = machineState.allMachines;
+        }
 
-          if ((_selectedMachineId == null ||
-                  !selectableMachines.any((m) => m.id == _selectedMachineId)) &&
-              selectableMachines.isNotEmpty) {
-            final validInitialMachine =
-                widget.initialMachine != null &&
-                selectableMachines.any(
-                  (m) => m.id == widget.initialMachine!.id,
-                );
+        final List<MachineModel> selectableMachines =
+            (hasDeptScope && userDept != null)
+            ? allMachines.where((m) => m.department == userDept).toList()
+            : (isOperator ? <MachineModel>[] : allMachines);
 
-            _selectedMachineId = validInitialMachine
-                ? widget.initialMachine!.id
-                : selectableMachines.first.id;
-          }
+        if ((_selectedMachineId == null ||
+                !selectableMachines.any((m) => m.id == _selectedMachineId)) &&
+            selectableMachines.isNotEmpty) {
+          final validInitialMachine =
+              widget.initialMachine != null &&
+              selectableMachines.any(
+                (m) => m.id == widget.initialMachine!.id,
+              );
 
-          final effectiveMachineId =
-              selectableMachines.any((m) => m.id == _selectedMachineId)
-              ? _selectedMachineId
-              : (selectableMachines.isNotEmpty
-                    ? selectableMachines.first.id
-                    : null);
+          _selectedMachineId = validInitialMachine
+              ? widget.initialMachine!.id
+              : selectableMachines.first.id;
+        }
 
-          // Step progress: machine chosen -> type/priority (always preset)
-          // -> fault title typed.
-          final completedSteps =
-              (effectiveMachineId != null ? 1 : 0) +
-              1 +
-              (_titleController.text.trim().isNotEmpty ? 1 : 0);
+        final effectiveMachineId =
+            selectableMachines.any((m) => m.id == _selectedMachineId)
+            ? _selectedMachineId
+            : (selectableMachines.isNotEmpty
+                  ? selectableMachines.first.id
+                  : null);
 
-          final quickFaults = _quickFaultKeys
-              .map((k) => context.tr(k))
-              .toList();
+        final quickFaults = _quickFaultKeys
+            .map((k) => context.tr(k))
+            .toList();
 
-          return Form(
+        return Scaffold(
+          backgroundColor: colors.bg,
+          bottomNavigationBar: StickyActionBar(
+            primary: AppButton.primary(
+              key: const Key('create_request_submit_btn'),
+              label: isAr ? 'إرسال البلاغ' : context.tr('submit_request_btn'),
+              icon: Icons.send_rounded,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _submitRequest(selectableMachines),
+            ),
+          ),
+          body: Form(
             key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  WoHeader(
-                    title: context.tr('repair_request_btn'),
-                    bottomPadding: 46,
-                    actions: [
-                      TextButton(
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  const WorkOrdersListScreen(),
-                            ),
-                          );
-                        },
-                        style: TextButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        child: Text(
-                          context.tr('track_orders'),
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ScreenHeader.compact(
+                  title: context.tr('repair_request_btn'),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpace.md,
+                      AppSpace.md,
+                      AppSpace.md,
+                      AppSpace.xl,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // 1. الماكينة / Machine
+                        SectionHeader(title: isAr ? 'الماكينة' : 'Machine'),
+                        const SizedBox(height: AppSpace.sm),
+                        AppCard(
+                          padding: const EdgeInsets.all(AppSpace.md),
+                          child: CreateRequestMachineSelector(
+                            selectableMachines: selectableMachines,
+                            selectedMachineId: effectiveMachineId,
+                            userDept: userDept,
+                            hasDeptScope: hasDeptScope,
+                            onMachineChanged: (val) {
+                              if (val != null) {
+                                setState(() => _selectedMachineId = val);
+                              }
+                            },
                           ),
                         ),
-                      ),
-                    ],
-                    bottom: CreateRequestStepProgress(
-                      completed: completedSteps,
-                    ),
-                  ),
-                  WoOverlap(
-                    overlap: 30,
-                    child: SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            CreateRequestMachineSelector(
-                              selectableMachines: selectableMachines,
-                              selectedMachineId: effectiveMachineId,
-                              userDept: userDept,
-                              hasDeptScope: hasDeptScope,
-                              onMachineChanged: (val) {
-                                if (val != null) {
-                                  setState(() => _selectedMachineId = val);
-                                }
-                              },
-                            ),
-                            const SizedBox(height: 14),
-                            CCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  CreateRequestTypePrioritySection(
-                                    selectedType: _selectedType,
-                                    onTypeChanged: (t) =>
-                                        setState(() => _selectedType = t),
-                                    selectedPriority: _selectedPriority,
-                                    onPriorityChanged: (p) =>
-                                        setState(() => _selectedPriority = p),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  CreateRequestQuickPresetsSection(
-                                    quickFaults: quickFaults,
-                                    onFaultSelected: (fault) {
-                                      setState(
-                                        () => _titleController.text = fault,
-                                      );
-                                    },
-                                  ),
-                                ],
+                        const SizedBox(height: AppSpace.md),
+
+                        // 2. المشكلة / Issue
+                        SectionHeader(title: isAr ? 'المشكلة' : 'Issue'),
+                        const SizedBox(height: AppSpace.sm),
+                        AppCard(
+                          padding: const EdgeInsets.all(AppSpace.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              CreateRequestTypePrioritySection(
+                                selectedType: _selectedType,
+                                onTypeChanged: (t) =>
+                                    setState(() => _selectedType = t),
+                                selectedPriority: _selectedPriority,
+                                onPriorityChanged: (p) =>
+                                    setState(() => _selectedPriority = p),
                               ),
-                            ),
-                            const SizedBox(height: 14),
-                            CreateRequestDetailsFields(
-                              titleController: _titleController,
-                              descriptionController: _descriptionController,
-                            ),
-                            const SizedBox(height: 14),
-                            CCard(
-                              child: PhotoPickerRow(
+                              const SizedBox(height: AppSpace.md),
+                              CreateRequestQuickPresetsSection(
+                                quickFaults: quickFaults,
+                                onFaultSelected: _onPresetSelected,
+                              ),
+                              const SizedBox(height: AppSpace.md),
+                              CreateRequestDetailsFields(
+                                titleController: _titleController,
+                                descriptionController: _descriptionController,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpace.md),
+
+                        // 3. الأدلة (صور وصوت) / Evidence (Photos & Voice)
+                        SectionHeader(
+                          title: isAr
+                              ? 'الأدلة (صور وصوت)'
+                              : 'Evidence (Photos & Voice)',
+                        ),
+                        const SizedBox(height: AppSpace.sm),
+                        AppCard(
+                          padding: const EdgeInsets.all(AppSpace.md),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              PhotoPickerRow(
                                 photos: _photos,
                                 editable: !_isSubmitting,
                                 onPhotoAdded: (path) => setState(() {
@@ -266,35 +306,32 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                                 onRemove: (index) =>
                                     setState(() => _photos.removeAt(index)),
                               ),
-                            ),
-                            const SizedBox(height: 14),
-                            VoiceNoteRecorderWidget(
-                              label: context.tr('cwo_voice_fault_optional'),
-                              workOrderId: _draftWorkOrderId,
-                              initialAudioUrl: _voiceNoteUrl,
-                              isEditable: !_isSubmitting,
-                              onAudioUrlChanged: (path) => setState(() {
-                                _voiceNoteUrl = null;
-                                _voiceNoteLocalPath = path;
-                              }),
-                            ),
-                            const SizedBox(height: 22),
-                            CreateRequestSubmitButton(
-                              isSubmitting: _isSubmitting,
-                              onSubmit: () =>
-                                  _submitRequest(selectableMachines),
-                            ),
-                          ],
+                              const SizedBox(height: AppSpace.md),
+                              Divider(height: 1, color: colors.border),
+                              const SizedBox(height: AppSpace.md),
+                              VoiceNoteRecorderWidget(
+                                label: context.tr('cwo_voice_fault_optional'),
+                                workOrderId: _draftWorkOrderId,
+                                initialAudioUrl: _voiceNoteUrl,
+                                isEditable: !_isSubmitting,
+                                bare: true,
+                                onAudioUrlChanged: (path) => setState(() {
+                                  _voiceNoteUrl = null;
+                                  _voiceNoteLocalPath = path;
+                                }),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }

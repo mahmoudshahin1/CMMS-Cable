@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/chronology/event_chronology.dart';
 import '../../../../../core/chronology/plant_shift.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
+import '../../../../../core/utils/bidi_text.dart';
 import '../../../../assets/domain/enums/department_type.dart';
 import '../../../../assets/domain/models/machine_model.dart';
-import '../wo_visuals.dart';
 
-/// "Which machine?" card: soft dropdown for choosing the target machine,
-/// department scope note and a live shift chip.
+/// Machine selector fields (rendered inside the "الماكينة" section card):
+/// department scope note, machine dropdown, and live shift chip.
 class CreateRequestMachineSelector extends StatelessWidget {
   final List<MachineModel> selectableMachines;
   final String? selectedMachineId;
@@ -32,32 +32,33 @@ class CreateRequestMachineSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.isDarkMode ? CPalette.sky : CPalette.blue;
-    return WoSection(
-      title: context.tr('cwo_which_machine'),
-      margin: EdgeInsets.zero,
+    final colors = CmmsColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (hasDeptScope && userDept != null)
           Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.only(bottom: AppSpace.sm + 2),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.sm + 4,
+              vertical: AppSpace.sm,
+            ),
             decoration: BoxDecoration(
-              color: CPalette.sky.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(14),
+              color: colors.info.withValues(alpha: 0.12),
+              borderRadius: AppRadius.mdAll,
             ),
             child: Row(
               children: [
-                Icon(Icons.shield_outlined, color: accent, size: 16),
-                const SizedBox(width: 8),
+                Icon(Icons.shield_outlined, color: colors.info, size: 16),
+                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Text(
                     context.trArgs('dept_machines_restricted', {
                       'dept': userDept!.localizedName(context.isArabic),
                     }),
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11.5,
+                    style: AppText.caption(context).copyWith(
+                      color: colors.info,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -67,25 +68,26 @@ class CreateRequestMachineSelector extends StatelessWidget {
         Container(
           padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 10, 4),
           decoration: BoxDecoration(
-            color: cFieldColor(context),
-            borderRadius: BorderRadius.circular(16),
+            color: colors.surfaceAlt,
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(color: colors.border),
           ),
           child: Row(
             children: [
-              Icon(Icons.factory_rounded, size: 22, color: accent),
-              const SizedBox(width: 10),
+              Icon(Icons.factory_rounded, size: 22, color: colors.brand),
+              const SizedBox(width: AppSpace.sm + 2),
               Expanded(
                 child: DropdownButtonHideUnderline(
                   child: DropdownButton<String>(
                     isExpanded: true,
-                    dropdownColor: cCardColor(context),
-                    borderRadius: BorderRadius.circular(16),
-                    iconEnabledColor: cMutedColor(context),
+                    dropdownColor: colors.surface,
+                    borderRadius: AppRadius.mdAll,
+                    iconEnabledColor: colors.inkMuted,
                     hint: Text(
                       context.tr('select_machine_hint'),
-                      style: TextStyle(
-                        color: cMutedColor(context),
-                        fontSize: 13,
+                      style: AppText.body(context).copyWith(
+                        color: colors.inkMuted,
+                        fontSize: 13.5,
                       ),
                     ),
                     value: selectedMachineId,
@@ -105,7 +107,7 @@ class CreateRequestMachineSelector extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: AppSpace.sm + 4),
         const Align(
           alignment: AlignmentDirectional.centerStart,
           child: CreateRequestShiftChip(),
@@ -119,25 +121,27 @@ class CreateRequestMachineSelector extends StatelessWidget {
     MachineModel m, {
     bool selected = false,
   }) {
+    final colors = CmmsColors.of(context);
+    final label = selected
+        ? '${m.name} · ${m.code}'
+        : '${m.name} · ${m.code} (${m.department.localizedName(context.isArabic)})';
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: Text(
-        selected
-            ? '${m.name} · ${m.code}'
-            : '${m.name} · ${m.code} (${m.department.localizedName(context.isArabic)})',
+        label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: cTitleColor(context),
+        textDirection: textDirectionFor(label),
+        style: AppText.label(context).copyWith(
+          color: colors.ink,
           fontSize: 14,
-          fontWeight: FontWeight.w800,
         ),
       ),
     );
   }
 }
 
-/// Soft sky chip with the current plant shift and plant clock.
+/// Soft chip with the current plant shift and plant clock.
 class CreateRequestShiftChip extends StatefulWidget {
   const CreateRequestShiftChip({super.key});
 
@@ -166,30 +170,32 @@ class _CreateRequestShiftChipState extends State<CreateRequestShiftChip> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final shift = _now.activeShift;
-    final fg = context.isDarkMode ? CPalette.sky : CPalette.blue;
     final time = _now.plantTimeOnlyFormatted;
     final hhmm = time.length >= 5 ? time.substring(0, 5) : time;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm + 4,
+        vertical: AppSpace.xs + 2,
+      ),
       decoration: BoxDecoration(
-        color: CPalette.sky.withValues(alpha: context.isDarkMode ? 0.16 : 0.12),
-        borderRadius: BorderRadius.circular(30),
+        color: colors.brand.withValues(alpha: 0.12),
+        borderRadius: AppRadius.pillAll,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(shift.icon, size: 16, color: fg),
+          Icon(shift.icon, size: 15, color: colors.brand),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
               '${shift.localizedName(context.isArabic)} · $hhmm',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: fg,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
+              style: AppText.caption(context).copyWith(
+                color: colors.brand,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),

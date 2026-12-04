@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 
-/// Quick fault presets chips for cable plant common breakdowns.
-/// Rendered without its own card (grouped with the type / priority card).
+/// Quick fault preset chips for cable plant common breakdowns.
 class CreateRequestQuickPresetsSection extends StatelessWidget {
   final List<String> quickFaults;
   final ValueChanged<String> onFaultSelected;
@@ -19,46 +18,33 @@ class CreateRequestQuickPresetsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = context.isDarkMode ? Colors.white : CPalette.navy;
+    final colors = CmmsColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           context.tr('cwo_quick_presets'),
-          style: TextStyle(
-            color: cMutedColor(context),
-            fontSize: 12,
+          style: AppText.caption(context).copyWith(
+            color: colors.inkMuted,
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpace.sm),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
           children: quickFaults.map((fault) {
-            return Material(
-              color: context.isDarkMode
-                  ? AppColors.darkNavy
-                  : const Color(0xFFEDF3FC),
-              borderRadius: BorderRadius.circular(30),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => onFaultSelected(fault),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
-                  child: Text(
-                    fault,
-                    style: TextStyle(
-                      color: fg,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
+            return ActionChip(
+              label: Text(
+                fault,
+                style: AppText.caption(context).copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
+              backgroundColor: colors.surfaceAlt,
+              side: BorderSide(color: colors.border),
+              onPressed: () => onFaultSelected(fault),
             );
           }).toList(),
         ),

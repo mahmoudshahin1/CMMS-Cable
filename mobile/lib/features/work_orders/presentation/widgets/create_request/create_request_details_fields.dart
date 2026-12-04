@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
-import '../wo_visuals.dart';
 
-/// "Details" card: fault title (validated) as a soft field, with an optional
-/// description field revealed by a "+ description" chip. Extra [trailing]
-/// chips (e.g. voice note) can be placed next to it.
+/// Fault title (validated) and optional expandable description fields,
+/// rendered bare inside the "المشكلة" section card.
 class CreateRequestDetailsFields extends StatefulWidget {
   final TextEditingController titleController;
   final TextEditingController descriptionController;
@@ -36,18 +36,17 @@ class _CreateRequestDetailsFieldsState
 
   @override
   Widget build(BuildContext context) {
-    final style = TextStyle(color: cTitleColor(context), fontSize: 14);
-    return WoSection(
-      title: context.tr('cwo_details_title'),
-      margin: EdgeInsets.zero,
+    final colors = CmmsColors.of(context);
+    final style = AppText.body(context).copyWith(color: colors.ink);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextFormField(
           controller: widget.titleController,
           style: style,
-          decoration: cInputDecoration(
-            context,
-            label: context.tr('fault_title_field'),
-            hint: context.tr('fault_title_hint'),
+          decoration: InputDecoration(
+            labelText: context.tr('fault_title_field'),
+            hintText: context.tr('fault_title_hint'),
           ),
           validator: (val) {
             if (val == null || val.trim().isEmpty) {
@@ -57,33 +56,37 @@ class _CreateRequestDetailsFieldsState
           },
         ),
         if (_showDescription) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.sm + 4),
           TextFormField(
             controller: widget.descriptionController,
             maxLines: 3,
             style: style,
-            decoration: cInputDecoration(
-              context,
-              label: context.tr('additional_notes_field'),
-              hint: context.tr('additional_notes_hint'),
+            decoration: InputDecoration(
+              labelText: context.tr('additional_notes_field'),
+              hintText: context.tr('additional_notes_hint'),
+            ),
+          ),
+        ] else ...[
+          const SizedBox(height: AppSpace.sm),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: ActionChip(
+              avatar: Icon(Icons.add_rounded, size: 16, color: colors.brand),
+              label: Text(
+                context.tr('cwo_add_description'),
+                style: AppText.caption(context).copyWith(
+                  color: colors.brand,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              backgroundColor: colors.brand.withValues(alpha: 0.10),
+              side: BorderSide(color: colors.brand.withValues(alpha: 0.25)),
+              onPressed: () => setState(() => _showDescription = true),
             ),
           ),
         ],
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            if (!_showDescription)
-              WoSoftChip(
-                label: context.tr('cwo_add_description'),
-                icon: Icons.add_rounded,
-                onTap: () => setState(() => _showDescription = true),
-              ),
-          ],
-        ),
         if (widget.footer != null) ...[
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpace.xs),
           widget.footer!,
         ],
       ],

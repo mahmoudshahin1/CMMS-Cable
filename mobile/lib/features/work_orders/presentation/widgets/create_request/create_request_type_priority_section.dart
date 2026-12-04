@@ -1,16 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/status_styles.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/enums/priority.dart';
 import '../../../domain/enums/work_order_type.dart';
-import '../wo_visuals.dart';
 
-/// Request type and priority pill selectors for a new work order
-/// (breakdown = red, high priority = orange, ...). Rendered without its own
-/// card so the screen can group it with the quick presets.
+/// Request type and priority chip selectors for a new work order.
 class CreateRequestTypePrioritySection extends StatelessWidget {
   final WorkOrderType selectedType;
   final ValueChanged<WorkOrderType> onTypeChanged;
@@ -25,50 +23,52 @@ class CreateRequestTypePrioritySection extends StatelessWidget {
     required this.onPriorityChanged,
   });
 
-  Color _typeColor(WorkOrderType t) {
+  Color _typeColor(CmmsColors colors, WorkOrderType t) {
     switch (t) {
       case WorkOrderType.breakdown:
-        return CPalette.critical;
+        return colors.danger;
       case WorkOrderType.preventive:
-        return CPalette.blue;
+        return colors.brand;
       case WorkOrderType.corrective:
-        return CPalette.assigned;
+        return colors.warning;
       case WorkOrderType.inspection:
-        return CPalette.sky;
+        return colors.info;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final brightness = Theme.of(context).brightness;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CSectionTitle(context.tr('cwo_type_priority_title')),
-        const SizedBox(height: 14),
-        _label(context, context.tr('request_type_label')),
-        const SizedBox(height: 8),
+        _label(context, colors, context.tr('request_type_label')),
+        const SizedBox(height: AppSpace.sm),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
           children: WorkOrderType.values.map((t) {
-            return _Pill(
+            final c = _typeColor(colors, t);
+            return _SelectableChip(
               label: t.localizedName(context.isArabic),
-              color: _typeColor(t),
+              color: c,
               selected: selectedType == t,
               onTap: () => onTypeChanged(t),
             );
           }).toList(),
         ),
-        const SizedBox(height: 14),
-        _label(context, context.tr('severity_priority_label')),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpace.md),
+        _label(context, colors, context.tr('severity_priority_label')),
+        const SizedBox(height: AppSpace.sm),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
           children: Priority.values.reversed.map((p) {
-            return _Pill(
-              label: woPriorityLabel(context, p),
-              color: woPriorityColor(p),
+            final pStyle = PriorityStyle.of(p, brightness: brightness);
+            return _SelectableChip(
+              label: context.tr(pStyle.labelKey),
+              color: pStyle.fg,
               selected: selectedPriority == p,
               onTap: () => onPriorityChanged(p),
             );
@@ -78,23 +78,22 @@ class CreateRequestTypePrioritySection extends StatelessWidget {
     );
   }
 
-  Widget _label(BuildContext context, String text) => Text(
-    text,
-    style: TextStyle(
-      color: cMutedColor(context),
-      fontSize: 12,
-      fontWeight: FontWeight.w700,
-    ),
-  );
+  Widget _label(BuildContext context, CmmsColors colors, String text) => Text(
+        text,
+        style: AppText.caption(context).copyWith(
+          color: colors.inkMuted,
+          fontWeight: FontWeight.w700,
+        ),
+      );
 }
 
-class _Pill extends StatelessWidget {
+class _SelectableChip extends StatelessWidget {
   final String label;
   final Color color;
   final bool selected;
   final VoidCallback onTap;
 
-  const _Pill({
+  const _SelectableChip({
     required this.label,
     required this.color,
     required this.selected,
@@ -103,29 +102,18 @@ class _Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    return Material(
-      color: selected ? color : cFieldColor(context),
-      borderRadius: BorderRadius.circular(30),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: selected
-                  ? Colors.white
-                  : (dark ? AppColors.textSecondary : CPalette.textMuted),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
+    final colors = CmmsColors.of(context);
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onTap(),
+      selectedColor: color.withValues(alpha: 0.16),
+      backgroundColor: colors.surfaceAlt,
+      side: BorderSide(color: selected ? color : colors.border),
+      labelStyle: AppText.label(context).copyWith(
+        color: selected ? color : colors.ink,
       ),
+      showCheckmark: false,
     );
   }
 }
