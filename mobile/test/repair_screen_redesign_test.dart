@@ -20,7 +20,6 @@ import 'package:orning_and_evening_remembrances/features/work_orders/presentatio
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/screens/work_order_detail_screen.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/repair/completion_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/repair/repair_progress.dart';
-import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/wo_swipe_gradient_button.dart';
 
 class _FakeAuthRepo implements AuthRepository {
   final UserModel user;
@@ -152,7 +151,8 @@ void main() {
       await tester.pump();
 
       expect(find.byKey(const Key('cwo_hs_complete_btn')), findsOneWidget);
-      expect(find.byType(WoSwipeGradientButton), findsNothing);
+      // The old swipe-to-complete widget was deleted in UX-6; the single
+      // completion control is asserted by the findsOneWidget above.
 
       // Tapping finish with empty fields opens the missing-fields sheet
       await tester.tap(find.byKey(const Key('cwo_hs_complete_btn')));
