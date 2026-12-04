@@ -65,12 +65,11 @@ class WorkOrderListCard extends StatelessWidget {
     final techName = techId == null
         ? null
         : (UserDirectoryHelper.resolveName(techId) ??
-            (techId.length > 8 ? techId.substring(0, 8) : techId));
+              (techId.length > 8 ? techId.substring(0, 8) : techId));
 
-    final metaStyle = AppText.caption(context).copyWith(
-      color: colors.inkMuted,
-      fontWeight: FontWeight.w600,
-    );
+    final metaStyle = AppText.caption(
+      context,
+    ).copyWith(color: colors.inkMuted, fontWeight: FontWeight.w600);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -85,116 +84,112 @@ class WorkOrderListCard extends StatelessWidget {
         footer: Row(
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const ClampingScrollPhysics(),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (isOverdue) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpace.xs + 2,
-                          vertical: 2,
+              // Wrap, not a horizontal scroller: an overdue row with a live
+              // downtime chip used to push the assignee out of sight.
+              child: Wrap(
+                spacing: AppSpace.sm,
+                runSpacing: AppSpace.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (isOverdue) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.xs + 2,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.danger.withValues(alpha: 0.12),
+                        borderRadius: AppRadius.pillAll,
+                        border: Border.all(
+                          color: colors.danger.withValues(alpha: 0.35),
                         ),
-                        decoration: BoxDecoration(
-                          color: colors.danger.withValues(alpha: 0.12),
-                          borderRadius: AppRadius.pillAll,
-                          border: Border.all(
-                            color: colors.danger.withValues(alpha: 0.35),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.schedule_rounded,
+                            size: 12,
+                            color: colors.danger,
                           ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.schedule_rounded,
-                              size: 12,
+                          const SizedBox(width: 3),
+                          Text(
+                            context.tr('my_work_overdue_badge'),
+                            style: AppText.caption(context).copyWith(
                               color: colors.danger,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              context.tr('my_work_overdue_badge'),
-                              style: AppText.caption(context).copyWith(
-                                color: colors.danger,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                    ],
-                    if (showLiveDowntime) ...[
-                      LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
-                      const SizedBox(width: AppSpace.sm),
-                    ],
-                    if (techName != null) ...[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 20,
-                            height: 20,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: colors.brand.withValues(alpha: 0.14),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Text(
-                              _initials(techName),
-                              style: TextStyle(
-                                color: colors.brand,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 110),
-                            child: Text(
-                              techName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textDirection: textDirectionFor(techName),
-                              style: metaStyle,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(width: AppSpace.sm),
-                    ],
-                    if (photoCount > 0) ...[
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.photo_camera_outlined,
-                            size: 14,
-                            color: colors.inkMuted,
-                          ),
-                          const SizedBox(width: 2),
-                          Text('$photoCount', style: metaStyle),
-                        ],
-                      ),
-                      const SizedBox(width: AppSpace.sm),
-                    ],
-                    if (commentCount > 0)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.chat_bubble_outline_rounded,
-                            size: 14,
-                            color: colors.inkMuted,
-                          ),
-                          const SizedBox(width: 2),
-                          Text('$commentCount', style: metaStyle),
-                        ],
-                      ),
+                    ),
                   ],
-                ),
+                  if (showLiveDowntime) ...[
+                    LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
+                  ],
+                  if (techName != null) ...[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 20,
+                          height: 20,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: colors.brand.withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            _initials(techName),
+                            style: TextStyle(
+                              color: colors.brand,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 110),
+                          child: Text(
+                            techName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textDirection: textDirectionFor(techName),
+                            style: metaStyle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (photoCount > 0) ...[
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.photo_camera_outlined,
+                          size: 14,
+                          color: colors.inkMuted,
+                        ),
+                        const SizedBox(width: 2),
+                        Text('$photoCount', style: metaStyle),
+                      ],
+                    ),
+                  ],
+                  if (commentCount > 0)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          size: 14,
+                          color: colors.inkMuted,
+                        ),
+                        const SizedBox(width: 2),
+                        Text('$commentCount', style: metaStyle),
+                      ],
+                    ),
+                ],
               ),
             ),
             const SizedBox(width: AppSpace.sm),

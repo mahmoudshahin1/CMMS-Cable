@@ -68,9 +68,7 @@ class TechnicianNotificationsScreen extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.settings_rounded),
                     onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => const SettingsScreen(),
-                      ),
+                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
                     ),
                   ),
                 ],
@@ -106,18 +104,19 @@ class TechnicianNotificationsScreen extends StatelessWidget {
     }
 
     final mine = all.where((wo) => wo.assignedToTechnicianId == user.id);
-    final newOnes = mine
-        .where((wo) => wo.status == WorkOrderStatus.assigned)
-        .toList()
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final newOnes =
+        mine.where((wo) => wo.status == WorkOrderStatus.assigned).toList()
+          ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final active = mine
         .where((wo) => _activeStatuses.contains(wo.status))
         .toList();
-    final finished = mine
-        .where((wo) => _finishedStatuses.contains(wo.status))
-        .toList()
-      ..sort((a, b) => (b.completedAt ?? b.createdAt)
-          .compareTo(a.completedAt ?? a.createdAt));
+    final finished =
+        mine.where((wo) => _finishedStatuses.contains(wo.status)).toList()
+          ..sort(
+            (a, b) => (b.completedAt ?? b.createdAt).compareTo(
+              a.completedAt ?? a.createdAt,
+            ),
+          );
 
     Future<void> refresh() => context.read<WorkOrderCubit>().loadWorkOrders();
 
@@ -140,12 +139,12 @@ class TechnicianNotificationsScreen extends StatelessWidget {
     }
 
     Widget row(WorkOrderModel wo) => Padding(
-          padding: const EdgeInsets.only(bottom: AppSpace.sm),
-          child: WorkOrderListCard(
-            workOrder: wo,
-            machine: woFindMachine(context, wo.machineId),
-          ),
-        );
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: WorkOrderListCard(
+        workOrder: wo,
+        machine: woFindMachine(context, wo.machineId),
+      ),
+    );
 
     return RefreshIndicator(
       onRefresh: refresh,
@@ -163,6 +162,7 @@ class TechnicianNotificationsScreen extends StatelessWidget {
               title: context.tr('notif_new_title'),
               count: newOnes.length,
             ),
+            const SizedBox(height: AppSpace.sm),
             for (final wo in newOnes) ...[
               row(wo),
               Align(
@@ -185,6 +185,7 @@ class TechnicianNotificationsScreen extends StatelessWidget {
               title: context.tr('notif_active_title'),
               count: active.length,
             ),
+            const SizedBox(height: AppSpace.sm),
             ...active.map(row),
             const SizedBox(height: AppSpace.md),
           ],
@@ -193,6 +194,7 @@ class TechnicianNotificationsScreen extends StatelessWidget {
               title: context.tr('notif_done_title'),
               count: finished.length,
             ),
+            const SizedBox(height: AppSpace.sm),
             ...finished.take(3).map(row),
           ],
         ],
@@ -202,12 +204,17 @@ class TechnicianNotificationsScreen extends StatelessWidget {
 
   /// Same behaviour as before the redesign: start the repair, mark the machine
   /// under repair, open the work order.
-  void _acceptAndStart(BuildContext context, WorkOrderModel wo, UserModel user) {
+  void _acceptAndStart(
+    BuildContext context,
+    WorkOrderModel wo,
+    UserModel user,
+  ) {
     final navigator = Navigator.of(context);
     context.read<WorkOrderCubit>().startRepair(wo.id, caller: user);
-    context
-        .read<MachineCubit>()
-        .updateMachineStatus(wo.machineId, MachineStatus.underRepair);
+    context.read<MachineCubit>().updateMachineStatus(
+      wo.machineId,
+      MachineStatus.underRepair,
+    );
     navigator.push(
       MaterialPageRoute(builder: (_) => WorkOrderDetailScreen(workOrder: wo)),
     );

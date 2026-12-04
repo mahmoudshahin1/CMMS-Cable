@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
 import 'repair_step_item_tile.dart';
-import 'wo_visuals.dart';
 
 /// Interactive UI section for viewing and recording structured repair steps.
 class StructuredRepairStepsSection extends StatefulWidget {
@@ -66,14 +70,29 @@ class _StructuredRepairStepsSectionState
 
   @override
   Widget build(BuildContext context) {
-    return WoSection(
-      title: context.tr('cwo_steps_title'),
-      margin: EdgeInsets.zero,
-      trailing: CStatusPill(
-        label: '${_steps.length} ${context.tr('cwo_steps_unit')}',
-        color: CPalette.sky,
-      ),
+    // Plain titled block: it already sits inside the "Actions" accordion
+    // card, so a second card here would be card-in-card.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                context.tr('cwo_steps_title'),
+                style: AppText.label(context).copyWith(
+                  color: CmmsColors.of(context).ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            CStatusPill(
+              label: '${_steps.length} ${context.tr('cwo_steps_unit')}',
+              color: CPalette.sky,
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpace.sm),
         if (widget.isEditable) _buildStepInputCard(context),
         if (_steps.isEmpty && !widget.isEditable)
           Text(
@@ -116,14 +135,10 @@ class _StructuredRepairStepsSectionState
           const SizedBox(height: 10),
           Align(
             alignment: AlignmentDirectional.centerEnd,
-            child: SizedBox(
-              width: 120,
-              child: CGradientButton(
-                label: context.tr('cwo_add'),
-                icon: Icons.add_rounded,
-                height: 42,
-                onPressed: _addStep,
-              ),
+            child: AppButton.tonal(
+              label: context.tr('cwo_add'),
+              icon: Icons.add_rounded,
+              onPressed: _addStep,
             ),
           ),
         ],

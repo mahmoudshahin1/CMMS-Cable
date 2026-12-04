@@ -157,7 +157,7 @@ class _TourDialogState extends State<_TourDialog> {
           margin: const EdgeInsets.symmetric(horizontal: 22),
           // Height follows the content (header ~144 + text + controls); the body
           // scrolls at large text scales instead of leaving a gap at 1.0.
-          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 410),
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 385),
           decoration: BoxDecoration(
             color: cCardColor(context),
             borderRadius: BorderRadius.circular(28),

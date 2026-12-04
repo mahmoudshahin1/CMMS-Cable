@@ -120,6 +120,10 @@ class CAccentCard extends StatelessWidget {
 }
 
 /// Primary pill button with the sky -> blue gradient.
+/// Legacy name kept for callers; renders the design-system button now
+/// (flat, 48/52 dp, md radius) instead of the old gradient pill.
+/// A [solidColor] (e.g. "done" green, test-run outcome colour) is kept as a
+/// flat filled button in that colour; [gradient] is ignored.
 class CGradientButton extends StatelessWidget {
   final String label;
   final IconData? icon;
@@ -142,67 +146,60 @@ class CGradientButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final color = solidColor;
+    if (color == null) {
+      return AppButton.primary(
+        label: label,
+        icon: icon,
+        onPressed: onPressed,
+        loading: loading,
+        expanded: true,
+        large: height >= 52,
+        fitLabel: true,
+      );
+    }
     final enabled = onPressed != null && !loading;
-    return Opacity(
-      opacity: onPressed == null ? 0.5 : 1,
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(
-          gradient: solidColor == null ? (gradient ?? CPalette.buttonGradient) : null,
-          color: solidColor,
-          borderRadius: BorderRadius.circular(height),
-          boxShadow: [
-            BoxShadow(
-              color: (solidColor ?? CPalette.sky).withValues(alpha: 0.30),
-              blurRadius: 14,
-              offset: const Offset(0, 6),
-            ),
-          ],
+    final fg = color.computeLuminance() > 0.5 ? Colors.black : Colors.white;
+    return SizedBox(
+      width: double.infinity,
+      height: height < 48 ? 48 : height,
+      child: FilledButton(
+        onPressed: enabled ? onPressed : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: fg,
+          disabledBackgroundColor: color.withValues(alpha: 0.45),
+          disabledForegroundColor: fg.withValues(alpha: 0.8),
+          elevation: 0,
+          shape: const RoundedRectangleBorder(borderRadius: AppRadius.mdAll),
         ),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: BorderRadius.circular(height),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: enabled ? onPressed : null,
-            child: Center(
-              child: loading
-                  ? const SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
-                    )
-                  : Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              label,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            if (icon != null) ...[
-                              const SizedBox(width: 8),
-                              Icon(icon, color: Colors.white, size: 18),
-                            ],
-                          ],
-                        ),
+        child: loading
+            ? SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.4, color: fg),
+              )
+            : FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, size: 20),
+                      const SizedBox(width: AppSpace.sm),
+                    ],
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: AppText.label(context).copyWith(
+                        color: fg,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-            ),
-          ),
-        ),
+                  ],
+                ),
+              ),
       ),
     );
   }

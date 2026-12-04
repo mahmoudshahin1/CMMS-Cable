@@ -33,14 +33,20 @@ class WorkOrderPriorityHeaderCard extends StatelessWidget {
     final canPop = Navigator.of(context).canPop();
     final isArabic = context.isArabic;
 
-    final machineLine = machine != null
-        ? '${machine!.code} · ${machine!.name} · ${machine!.department.localizedName(isArabic)}'
-        : context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId});
+    // Two lines so Latin codes and Arabic names never interleave in one
+    // bidi run: identity (WO · machine) first, context (department · type)
+    // second.
+    final idLine = machine != null
+        ? '${woNumber(workOrder.id)} · ${machine!.code} · ${machine!.name}'
+        : '${woNumber(workOrder.id)} · ${context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId})}';
+    final contextLine = [
+      if (machine != null) machine!.department.localizedName(isArabic),
+      workOrder.type.localizedName(isArabic),
+    ].join(' · ');
 
     return ScreenHeader.compact(
       title: workOrder.title,
-      subtitle:
-          '${woNumber(workOrder.id)} · $machineLine · ${workOrder.type.localizedName(isArabic)}',
+      subtitle: '$idLine\n$contextLine',
       leading: canPop
           ? IconButton(
               icon: Icon(Icons.arrow_back_rounded, color: colors.ink),
