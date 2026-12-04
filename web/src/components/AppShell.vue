@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Activity, Boxes, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { motionMode, toggleMotion } from '../lib/motion'
+import { markTourDone, shouldAutoStart, startTour } from '../lib/tour'
 
 const auth = useAuthStore()
 const locale = useLocaleStore()
@@ -41,7 +42,21 @@ function setupSupportBadge() {
   }
 }
 
-onMounted(() => setupSupportBadge())
+// Guided tour: once per user on first login (on the dashboard), and on demand.
+function runTour() {
+  void startTour(auth.role, locale.locale, () => markTourDone(auth.user?.id))
+}
+async function maybeAutoStartTour() {
+  if (route.path !== '/dashboard' || !shouldAutoStart(auth.user?.id)) return
+  // let the dashboard render its anchors (KPI row, reliability card) first
+  await new Promise((resolve) => setTimeout(resolve, 900))
+  if (route.path === '/dashboard') runTour()
+}
+
+onMounted(() => {
+  setupSupportBadge()
+  void maybeAutoStartTour()
+})
 watch(() => auth.isAdmin, () => setupSupportBadge())
 onUnmounted(() => {
   supportBadgeLive.dispose()
@@ -93,6 +108,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
         <nav class="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible" :aria-label="locale.locale === 'ar' ? 'التنقل الرئيسي' : 'Main navigation'">
           <RouterLink
             v-for="link in links" :key="link.to" :to="link.to"
+            :data-tour="`nav-${link.to.slice(1).replace('/', '-')}`"
             class="group relative flex shrink-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm text-white/65 transition duration-200 hover:bg-white/[0.08] hover:text-white lg:w-full"
             active-class="!text-white"
           >
@@ -102,7 +118,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
             <span v-if="link.badge && link.badge > 0" class="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">{{ link.badge }}</span>
             <span v-else-if="route.path === link.to || (link.to !== '/plant-floor' && route.path.startsWith(`${link.to}/`))" class="ms-auto hidden h-1.5 w-1.5 animate-pulse rounded-full bg-white lg:block"></span>
           </RouterLink>
-          <a :href="tvUrl" target="_blank" rel="noopener" class="group relative flex shrink-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm text-white/65 transition duration-200 hover:bg-white/[0.08] hover:text-white lg:w-full" data-tv-link>
+          <a :href="tvUrl" target="_blank" rel="noopener" class="group relative flex shrink-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm text-white/65 transition duration-200 hover:bg-white/[0.08] hover:text-white lg:w-full" data-tv-link data-tour="nav-tv">
             <MonitorPlay :size="18" :stroke-width="1.8" class="shrink-0 transition-transform duration-200 group-hover:scale-110" />
             <span class="whitespace-nowrap font-semibold">{{ locale.t('tv.navLink') }}</span>
           </a>
@@ -124,6 +140,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
         <div class="min-w-0"><div class="flex items-center gap-2 text-xs text-slate-400"><Gauge :size="14" class="text-brand" /><span>{{ t('nav.operations') }}</span><span>/</span><span class="truncate font-semibold text-slate-600">{{ activePage }}</span></div><p class="mt-1 hidden text-[11px] text-slate-400 sm:block">{{ today }}</p></div>
         <div class="flex shrink-0 items-center gap-2.5 md:gap-4">
           <div class="hidden items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 sm:flex"><i class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></i> {{ t('nav.connection') }}</div>
+          <button class="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-brand hover:bg-brand-50 hover:text-brand" data-tour="tour-replay" :title="locale.t('tour.replay')" :aria-label="locale.t('tour.replay')" @click="runTour"><CircleHelp :size="16" /></button>
           <button class="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-brand hover:bg-brand-50" :class="motionMode === 'lite' ? 'text-slate-400' : 'text-accent'" :title="motionMode === 'lite' ? (locale.locale === 'ar' ? 'الحركة مخففة — اضغط لتفعيل الحركة الكاملة' : 'Reduced motion — click for full motion') : (locale.locale === 'ar' ? 'حركة كاملة — اضغط لتخفيف الحركة وتحسين الأداء' : 'Full motion — click to reduce motion and save resources')" :aria-pressed="motionMode === 'lite'" :aria-label="locale.locale === 'ar' ? 'تبديل وضع الحركة' : 'Toggle motion mode'" @click="toggleMotion"><component :is="motionMode === 'lite' ? ZapOff : Sparkles" :size="16" /></button>
           <button class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-bold text-slate-700 transition hover:border-brand hover:bg-brand-50" :aria-label="locale.locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'" @click="locale.setLocale(locale.locale === 'ar' ? 'en' : 'ar')"><Languages :size="15"/><span>{{ locale.locale === 'ar' ? 'EN' : 'عربي' }}</span></button>
           <div class="flex items-center gap-2.5 border-s border-slate-200 ps-2.5 md:ps-4">

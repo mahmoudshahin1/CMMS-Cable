@@ -163,3 +163,14 @@ button.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outl
 .chip:hover { border-color: rgb(12 69 149 / .5); color: #0C4595; }
 .chip.is-on { border-color: #082957; background: #082957; color: #fff; box-shadow: 0 8px 18px -10px rgb(8 41 87 / .8); }
 .chip b { font-variant-numeric: tabular-nums; opacity: .75; }
+
+
+/* Guided tour (driver.js) */
+.driver-popover.cmms-tour { border-radius: 16px; padding: 18px; max-width: 340px; }
+.driver-popover.cmms-tour .driver-popover-title { color: #0b1f4b; font-size: 17px; font-weight: 800; }
+.driver-popover.cmms-tour .driver-popover-description { color: #475569; font-size: 14px; line-height: 1.6; }
+.driver-popover.cmms-tour .driver-popover-next-btn { background: #e8452c; color: #fff; text-shadow: none; border: 0; border-radius: 10px; padding: 6px 14px; font-weight: 700; }
+.driver-popover.cmms-tour .driver-popover-prev-btn { border-radius: 10px; padding: 6px 14px; }
+.driver-popover.cmms-tour-rtl { direction: rtl; text-align: right; font-family: 'Cairo Variable', 'Cairo', sans-serif; }
+.driver-popover.cmms-tour-rtl .driver-popover-close-btn { right: auto; left: 0; }
+.driver-popover.cmms-tour-rtl .driver-popover-footer { flex-direction: row-reverse; }

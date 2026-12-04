@@ -234,13 +234,13 @@ onUnmounted(() => {
 
     <template v-else>
       <!-- 1. 4 KPI cards -->
-      <KpiRow :kpis="kpis" />
+      <KpiRow :kpis="kpis" data-tour="kpis" />
 
       <!-- 2. Repeat-failure alert banner (only renders when >= 1 alert) -->
       <RepeatFailureAlerts :alerts="repeatFailures" />
 
       <!-- 3. Reliability row (MTBF / MTTR per department + best/worst machine) -->
-      <ReliabilityCard :departments="deptReliability" :machines="machineReliability" />
+      <ReliabilityCard :departments="deptReliability" :machines="machineReliability" data-tour="reliability" />
 
       <!-- 4. Machine status strip -->
       <MachineStatusStrip :machines="machines" />
