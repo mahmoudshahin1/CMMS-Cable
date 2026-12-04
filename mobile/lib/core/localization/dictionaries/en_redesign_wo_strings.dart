@@ -150,4 +150,11 @@ const Map<String, String> enRedesignWoStrings = {
   'cwo_assign_snack': 'Dispatched ticket to {name}',
   'cwo_no_techs': 'No technicians available',
   'cwo_show_all_techs': 'Show all technicians',
+  'notif_new_title': 'New tasks for you',
+  'notif_active_title': 'Repairs in progress',
+  'notif_done_title': 'Recently repaired',
+  'notif_accept_start': 'Accept & start',
+  'notif_load_error': 'Could not load your tasks',
+  'notif_empty_title': 'No work orders assigned to you',
+  'notif_empty_sub': 'Work orders appear here as soon as they are assigned to you',
 };

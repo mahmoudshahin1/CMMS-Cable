@@ -147,4 +147,11 @@ const Map<String, String> arRedesignWoStrings = {
   'cwo_assign_snack': 'تم إسناد الأمر إلى {name}',
   'cwo_no_techs': 'لا يوجد فنيون متاحون',
   'cwo_show_all_techs': 'عرض جميع الفنيين',
+  'notif_new_title': 'مهام جديدة لك',
+  'notif_active_title': 'إصلاحات جارية',
+  'notif_done_title': 'تم إصلاحها مؤخرًا',
+  'notif_accept_start': 'قبول وبدء',
+  'notif_load_error': 'تعذر تحميل مهامك',
+  'notif_empty_title': 'لا توجد مهام مسندة لك الآن',
+  'notif_empty_sub': 'ستظهر هنا أوامر الشغل فور إسنادها إليك',
 };
