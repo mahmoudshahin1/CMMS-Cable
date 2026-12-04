@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/chronology/plant_shift.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/status_styles.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/c_palette.dart';
@@ -112,24 +114,8 @@ String homeWoCode(WorkOrderModel wo) {
   return 'WO-${short.toUpperCase()}';
 }
 
-Color homeMachineStatusColor(MachineStatus status) {
-  switch (status) {
-    case MachineStatus.running:
-      return CPalette.done;
-    case MachineStatus.idle:
-      return CPalette.assigned;
-    case MachineStatus.offline:
-      return CPalette.textMuted;
-    case MachineStatus.underRepair:
-      return CPalette.fixing;
-    case MachineStatus.preventiveMaintenance:
-      return CPalette.medium;
-    case MachineStatus.downtimeProcess:
-      return CPalette.high;
-    case MachineStatus.downtimeMaintenance:
-      return CPalette.critical;
-  }
-}
+Color homeMachineStatusColor(MachineStatus status) =>
+    MachineStatusStyle.of(status).fg;
 
 String homeMachineStatusLabel(
   BuildContext context,
@@ -201,7 +187,7 @@ class HomeScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: context.isDarkMode ? AppColors.darkNavy : CPalette.bg,
+      backgroundColor: CmmsColors.of(context).bg,
       body: Column(
         children: [
           header,

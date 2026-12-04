@@ -1,23 +1,22 @@
 import 'package:flutter/material.dart';
 
+import '../design/app_typography.dart';
+import '../design/cmms_colors.dart';
+import '../design/components/components.dart';
+import '../design/tokens.dart';
 import '../theme/app_colors.dart';
 import '../theme/c_palette.dart';
 
-/// Concept C "Modern Sky" shared building blocks.
-/// All blocks are theme-aware: they use the light tokens from [CPalette] in
-/// light mode and fall back to the dark slate palette in dark mode.
+/// Transitional Concept C building blocks bridged to [CmmsColors] and
+/// `core/design/components/`. Removed in UX-6 once all screens migrate.
 
-Color cCardColor(BuildContext context) =>
-    context.isDarkMode ? AppColors.slateCard : Colors.white;
+Color cCardColor(BuildContext context) => CmmsColors.of(context).surface;
 
-Color cFieldColor(BuildContext context) =>
-    context.isDarkMode ? AppColors.darkNavy : const Color(0xFFF1F5FB);
+Color cFieldColor(BuildContext context) => CmmsColors.of(context).surfaceAlt;
 
-Color cTitleColor(BuildContext context) =>
-    context.isDarkMode ? Colors.white : CPalette.navy;
+Color cTitleColor(BuildContext context) => CmmsColors.of(context).ink;
 
-Color cMutedColor(BuildContext context) =>
-    context.isDarkMode ? AppColors.textSecondary : CPalette.textMuted;
+Color cMutedColor(BuildContext context) => CmmsColors.of(context).inkMuted;
 
 /// White rounded card with the soft blue shadow.
 class CCard extends StatelessWidget {
@@ -40,15 +39,23 @@ class CCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
+    if (color == null) {
+      final card = AppCard(
+        padding: padding,
+        borderRadius: radius,
+        onTap: onTap,
+        child: child,
+      );
+      return margin == null ? card : Padding(padding: margin!, child: card);
+    }
+    final colors = CmmsColors.of(context);
     final shape = BorderRadius.circular(radius);
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: color ?? cCardColor(context),
+        color: color,
         borderRadius: shape,
-        boxShadow: dark ? null : CPalette.cardShadow,
-        border: dark ? Border.all(color: AppColors.slateBorder) : null,
+        border: Border.all(color: colors.border),
       ),
       child: Material(
         color: Colors.transparent,
@@ -324,28 +331,31 @@ class CStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (icon != null) {
+      return StatusChip(
+        label: label,
+        fg: color,
+        bg: color.withValues(alpha: 0.12),
+        icon: icon!,
+        compact: true,
+      );
+    }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.sm + 2,
+        vertical: 3,
+      ),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppRadius.pillAll,
+        border: Border.all(color: color.withValues(alpha: 0.24)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
-            const SizedBox(width: 4),
-          ],
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
+      child: Text(
+        label,
+        style: AppText.caption(context).copyWith(
+          color: color,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
@@ -474,21 +484,7 @@ class CSectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: cTitleColor(context),
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        if (trailing != null) trailing!,
-      ],
-    );
+    return SectionHeader(title: text, trailing: trailing);
   }
 }
 
@@ -500,26 +496,30 @@ InputDecoration cInputDecoration(
   IconData? prefixIcon,
   Widget? suffixIcon,
 }) {
+  final colors = CmmsColors.of(context);
   return InputDecoration(
     hintText: hint,
     labelText: label,
     filled: true,
-    fillColor: cFieldColor(context),
+    fillColor: colors.surfaceAlt,
     prefixIcon:
-        prefixIcon == null ? null : Icon(prefixIcon, color: CPalette.sky),
+        prefixIcon == null ? null : Icon(prefixIcon, color: colors.brand),
     suffixIcon: suffixIcon,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+    contentPadding: const EdgeInsets.symmetric(
+      horizontal: AppSpace.md,
+      vertical: 14,
+    ),
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide.none,
+      borderRadius: AppRadius.mdAll,
+      borderSide: BorderSide(color: colors.border),
     ),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: BorderSide.none,
+      borderRadius: AppRadius.mdAll,
+      borderSide: BorderSide(color: colors.border),
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: CPalette.sky, width: 1.6),
+      borderRadius: AppRadius.mdAll,
+      borderSide: BorderSide(color: colors.brand, width: 1.6),
     ),
   );
 }

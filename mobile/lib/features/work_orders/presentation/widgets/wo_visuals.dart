@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/status_styles.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/c_palette.dart';
@@ -15,45 +16,17 @@ import '../../domain/enums/work_order_status.dart';
 /// Shared Concept C helpers for the work orders feature (colors, labels,
 /// header scaffolding). Kept in one place so every WO screen is consistent.
 
-Color woPriorityColor(Priority priority) {
-  switch (priority) {
-    case Priority.critical:
-      return CPalette.critical;
-    case Priority.high:
-      return CPalette.high;
-    case Priority.medium:
-      return CPalette.medium;
-    case Priority.low:
-      return CPalette.done;
-  }
-}
+Color woPriorityColor(Priority priority) => PriorityStyle.of(priority).fg;
 
-Color woStatusColor(WorkOrderStatus status) {
-  switch (status) {
-    case WorkOrderStatus.open:
-      return CPalette.critical;
-    case WorkOrderStatus.assigned:
-      return CPalette.assigned;
-    case WorkOrderStatus.inProgress:
-      return CPalette.fixing;
-    case WorkOrderStatus.pendingParts:
-      return CPalette.high;
-    case WorkOrderStatus.completed:
-      return CPalette.done;
-    case WorkOrderStatus.verified:
-      return CPalette.medium;
-    case WorkOrderStatus.verifiedClosed:
-      return CPalette.textMuted;
-  }
-}
+Color woStatusColor(WorkOrderStatus status) => WoStatusStyle.of(status).fg;
 
 /// Short localized status label (e.g. "قيد الإصلاح").
 String woStatusLabel(BuildContext context, WorkOrderStatus status) =>
-    context.tr('cwo_st_${status.name}');
+    context.tr(WoStatusStyle.of(status).labelKey);
 
 /// Short localized priority label (e.g. "حرجة").
 String woPriorityLabel(BuildContext context, Priority priority) =>
-    context.tr('cwo_pr_${priority.name}');
+    context.tr(PriorityStyle.of(priority).labelKey);
 
 /// Human friendly work order number. Seeded ids already look like `WO-...`;
 /// for generated UUIDs we show a short stable prefix.

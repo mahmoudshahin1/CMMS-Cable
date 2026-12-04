@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../app.dart';
+import '../../../../core/design/gallery_screen.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/onboarding/app_tour.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -142,6 +144,17 @@ class _SettingsRowsCard extends StatelessWidget {
               subtitle: context.tr('tour_replay_sub'),
               onTap: () =>
                   AppTour.show(context, authState.user.role),
+            ),
+          ],
+          if (kDebugMode) ...[
+            const SettingsDivider(),
+            SettingsRow(
+              icon: Icons.palette_outlined,
+              title: 'Design Gallery (Debug)',
+              subtitle: 'Tokens, typography & components',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const DesignGalleryScreen()),
+              ),
             ),
           ],
         ],
