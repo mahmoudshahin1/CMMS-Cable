@@ -174,3 +174,40 @@ button.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outl
 .driver-popover.cmms-tour-rtl { direction: rtl; text-align: right; font-family: 'Cairo Variable', 'Cairo', sans-serif; }
 .driver-popover.cmms-tour-rtl .driver-popover-close-btn { right: auto; left: 0; }
 .driver-popover.cmms-tour-rtl .driver-popover-footer { flex-direction: row-reverse; }
+
+/* UX-8: Full-screen split login layout */
+.login-split { display: flex; flex-direction: column; min-height: 100vh; width: 100%; background: #fff; overflow-x: hidden; }
+.login-hero { position: relative; overflow: hidden; background-color: #082957; color: #fff; }
+.login-hero-bg {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(125deg, rgb(6 29 62 / 0.90) 0%, rgb(8 41 87 / 0.78) 54%, rgb(12 69 149 / 0.56) 100%),
+    url('/login/hero.jpg'),
+    url('/login/hero.svg');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+[dir='rtl'] .login-hero-bg {
+  background-image:
+    linear-gradient(235deg, rgb(6 29 62 / 0.90) 0%, rgb(8 41 87 / 0.78) 54%, rgb(12 69 149 / 0.56) 100%),
+    url('/login/hero.jpg'),
+    url('/login/hero.svg');
+}
+@media (min-width: 1024px) {
+  .login-split { flex-direction: row; }
+  .login-hero {
+    flex: 0 0 56%;
+    width: 56%;
+    min-height: 100vh;
+    clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%);
+  }
+  [dir='rtl'] .login-hero {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 12% 100%);
+  }
+  .login-form-pane {
+    flex: 1 1 44%;
+    min-height: 100vh;
+  }
+}
