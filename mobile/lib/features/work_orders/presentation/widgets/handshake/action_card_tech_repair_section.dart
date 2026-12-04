@@ -12,6 +12,7 @@ class ActionCardTechRepairSection extends StatelessWidget {
   final WorkOrderModel workOrder;
   final UserModel user;
   final bool isProcessing;
+  final bool hideActionButtons;
   final VoidCallback onStartRepair;
   final VoidCallback onCompleteRepair;
 
@@ -20,6 +21,7 @@ class ActionCardTechRepairSection extends StatelessWidget {
     required this.workOrder,
     required this.user,
     required this.isProcessing,
+    this.hideActionButtons = false,
     required this.onStartRepair,
     required this.onCompleteRepair,
   });
@@ -34,15 +36,17 @@ class ActionCardTechRepairSection extends StatelessWidget {
             context.tr('cwo_hs_start_prompt'),
             style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
           ),
-          const SizedBox(height: 12),
-          CGradientButton(
-            label: isProcessing
-                ? context.tr('cwo_hs_starting')
-                : context.tr('cwo_hs_start_btn'),
-            icon: Icons.play_arrow_rounded,
-            loading: isProcessing,
-            onPressed: onStartRepair,
-          ),
+          if (!hideActionButtons) ...[
+            const SizedBox(height: 12),
+            CGradientButton(
+              label: isProcessing
+                  ? context.tr('cwo_hs_starting')
+                  : context.tr('cwo_hs_start_btn'),
+              icon: Icons.play_arrow_rounded,
+              loading: isProcessing,
+              onPressed: onStartRepair,
+            ),
+          ],
         ],
       );
     }

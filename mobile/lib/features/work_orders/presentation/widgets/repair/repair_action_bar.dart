@@ -30,10 +30,14 @@ class RepairActionBar extends StatelessWidget {
           ? null
           : AppButton.outline(
               key: const Key('cwo_pending_parts_btn'),
-              label: secondaryLabel ?? context.tr('repair_pending_parts_btn'),
+              label:
+                  secondaryLabel ?? context.tr('repair_pending_parts_bar_btn'),
+              semanticsLabel:
+                  secondaryLabel ?? context.tr('repair_pending_parts_btn'),
               icon: Icons.hourglass_bottom_rounded,
               large: true,
               expanded: true,
+              fitLabel: true,
               onPressed: loading ? null : onPendingPartsPressed,
             ),
       primary: Opacity(
@@ -45,6 +49,7 @@ class RepairActionBar extends StatelessWidget {
           loading: loading,
           large: true,
           expanded: true,
+          fitLabel: true,
           onPressed: loading ? null : onCompletePressed,
         ),
       ),

@@ -20,6 +20,7 @@ class RecordRow extends StatelessWidget {
   final Widget? footer;
   final VoidCallback? onTap;
   final String? semanticsLabel;
+  final int titleMaxLines;
 
   const RecordRow({
     super.key,
@@ -33,6 +34,7 @@ class RecordRow extends StatelessWidget {
     this.footer,
     this.onTap,
     this.semanticsLabel,
+    this.titleMaxLines = 2,
   });
 
   @override
@@ -83,7 +85,7 @@ class RecordRow extends StatelessWidget {
                   ),
                 Text(
                   title,
-                  maxLines: 2,
+                  maxLines: titleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.heading(context).copyWith(color: colors.ink),
                 ),

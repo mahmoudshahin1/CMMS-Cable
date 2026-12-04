@@ -13,10 +13,12 @@ import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
+import '../../domain/logic/work_order_security_guard.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
+import '../widgets/assign_technician_dialog.dart';
 import '../widgets/comments/wo_comments_section.dart';
 import '../widgets/handshake/action_card_supervisor_review_section.dart';
 import '../widgets/handshake/handshake_action_controller.dart';
@@ -56,6 +58,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   int _elapsedSeconds = 0;
   final TextEditingController _rootCauseController = TextEditingController();
   final TextEditingController _actionsTakenController = TextEditingController();
+  final TextEditingController _testRunNotesController = TextEditingController();
+  String _testRunOutcome = 'fixed';
+  bool _showTestRunValidationError = false;
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
   String? _failureCode;
@@ -101,6 +106,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     _actionsTakenController.removeListener(_onFormChanged);
     _rootCauseController.dispose();
     _actionsTakenController.dispose();
+    _testRunNotesController.dispose();
     super.dispose();
   }
 
@@ -268,6 +274,90 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     }
   }
 
+  bool _canEditRepair(WorkOrderModel wo, UserModel? user) {
+    if (user == null) return false;
+    if (wo.status != WorkOrderStatus.inProgress &&
+        wo.status != WorkOrderStatus.pendingParts) {
+      return false;
+    }
+    try {
+      WorkOrderSecurityGuard.validateComplete(user, wo);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  bool _canStartRepair(WorkOrderModel wo, UserModel? user) {
+    if (user == null || wo.status != WorkOrderStatus.assigned) return false;
+    try {
+      WorkOrderSecurityGuard.validateStartRepair(user, wo);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _onStartRepair(WorkOrderModel wo, UserModel user) async {
+    setState(() => _isSubmitting = true);
+    try {
+      await HandshakeActionController(
+        context: context,
+        workOrder: wo,
+      ).startRepair(user, onStarted: _startTimer);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _onConfirmTestRun(WorkOrderModel wo, UserModel user) async {
+    final notes = _testRunNotesController.text.trim();
+    if (_testRunOutcome != 'fixed' && notes.isEmpty) {
+      setState(() => _showTestRunValidationError = true);
+      return;
+    }
+    setState(() {
+      _showTestRunValidationError = false;
+      _isSubmitting = true;
+    });
+    try {
+      await HandshakeActionController(
+        context: context,
+        workOrder: wo,
+      ).confirmTestRun(
+        user,
+        outcome: _testRunOutcome,
+        comments: notes.isNotEmpty ? notes : null,
+      );
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  String _testRunButtonLabel(BuildContext context) {
+    switch (_testRunOutcome) {
+      case 'needs_followup':
+        return context.tr('cwo_hs_btn_followup');
+      case 'not_fixed':
+        return context.tr('cwo_hs_btn_notfixed');
+      case 'fixed':
+      default:
+        return context.tr('cwo_hs_btn_fixed');
+    }
+  }
+
+  IconData get _testRunButtonIcon {
+    switch (_testRunOutcome) {
+      case 'needs_followup':
+        return Icons.reply_rounded;
+      case 'not_fixed':
+        return Icons.close_rounded;
+      case 'fixed':
+      default:
+        return Icons.fact_check_rounded;
+    }
+  }
+
   bool _canSupervisorReview(WorkOrderModel wo, UserModel? user) {
     if (user == null) return false;
     if (wo.assignedToTechnicianId != null &&
@@ -339,10 +429,16 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         final authCubit = context.read<AuthCubit>();
         final currentUser = authCubit.currentUser;
         final isTech = authCubit.hasRole([UserRole.maintenanceTech]);
-        final isTechActiveRepair =
-            isTech &&
-            (wo.status == WorkOrderStatus.inProgress ||
-                wo.status == WorkOrderStatus.pendingParts);
+        final isTechActiveRepair = _canEditRepair(wo, currentUser);
+        final isSupervisorAssign =
+            wo.status == WorkOrderStatus.open &&
+            currentUser?.role == UserRole.maintenanceSupervisor;
+        final isTechStart = _canStartRepair(wo, currentUser);
+        final isOperatorTestRun =
+            wo.status == WorkOrderStatus.completed &&
+            currentUser != null &&
+            (currentUser.role == UserRole.operator ||
+                currentUser.role == UserRole.productionSupervisor);
         final isSupervisorReview = _canSupervisorReview(wo, currentUser);
         final isPreventive = wo.type == WorkOrderType.preventive;
 
@@ -380,7 +476,38 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         ];
 
         Widget? bottomBar;
-        if (isTechActiveRepair) {
+        if (isSupervisorAssign) {
+          bottomBar = StickyActionBar(
+            primary: AppButton.primary(
+              key: const Key('cwo_hs_assign_btn'),
+              label: context.tr('cwo_hs_assign_btn'),
+              icon: Icons.person_add_alt_1_rounded,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => AssignTechnicianDialog.show(context, wo),
+            ),
+          );
+        } else if (isTechStart && currentUser != null) {
+          bottomBar = StickyActionBar(
+            primary: AppButton.primary(
+              key: const Key('cwo_hs_start_btn'),
+              label: _isSubmitting
+                  ? context.tr('cwo_hs_starting')
+                  : context.tr('cwo_hs_start_btn'),
+              icon: Icons.play_arrow_rounded,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onStartRepair(wo, currentUser),
+            ),
+          );
+        } else if (isTechActiveRepair) {
           bottomBar = RepairActionBar(
             readyToComplete: progress.missingKeys.isEmpty,
             loading: _isSubmitting,
@@ -389,16 +516,35 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             onPendingPartsPressed: () => _onPendingPartsOrResume(wo),
             secondaryLabel: wo.status == WorkOrderStatus.pendingParts
                 ? context.tr('pp_resume_btn')
-                : context.tr('repair_pending_parts_btn'),
+                : context.tr('repair_pending_parts_bar_btn'),
+          );
+        } else if (isOperatorTestRun) {
+          bottomBar = StickyActionBar(
+            primary: AppButton.primary(
+              key: const Key('cwo_hs_test_run_btn'),
+              label: _isSubmitting
+                  ? context.tr('cwo_hs_submitting')
+                  : _testRunButtonLabel(context),
+              icon: _testRunButtonIcon,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onConfirmTestRun(wo, currentUser),
+            ),
           );
         } else if (isSupervisorReview && currentUser != null) {
           bottomBar = StickyActionBar(
             secondary: AppButton.danger(
               key: const Key('review_reject_btn'),
-              label: context.tr('review_reject_btn'),
+              label: context.tr('review_reject_bar_btn'),
+              semanticsLabel: context.tr('review_reject_btn'),
               icon: Icons.undo_rounded,
               large: true,
               expanded: true,
+              fitLabel: true,
               onPressed: _isSubmitting
                   ? null
                   : () => _onSupervisorReject(wo, currentUser),
@@ -410,6 +556,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               loading: _isSubmitting,
               large: true,
               expanded: true,
+              fitLabel: true,
               onPressed: _isSubmitting
                   ? null
                   : () => _onSupervisorApprove(wo, currentUser),
@@ -474,6 +621,14 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             workOrder: wo,
             onRepairStarted: _startTimer,
             hideSupervisorReviewButtons: isSupervisorReview,
+            hideActionButtons: true,
+            testRunOutcome: _testRunOutcome,
+            onTestRunOutcomeChanged: (v) => setState(() {
+              _testRunOutcome = v;
+              _showTestRunValidationError = false;
+            }),
+            testRunNotesController: _testRunNotesController,
+            showTestRunValidationError: _showTestRunValidationError,
           ),
           const SizedBox(height: AppSpace.sm + 4),
         ] else if (rejectionNotes != null &&
@@ -523,6 +678,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           workOrder: wo,
           isCompleted: isCompleted,
           isTech: isTech,
+          canEditOverride: isTechActiveRepair,
           rootCauseController: _rootCauseController,
           actionsTakenController: _actionsTakenController,
           onOpenPartsPicker: () => _openPartsPicker(wo),

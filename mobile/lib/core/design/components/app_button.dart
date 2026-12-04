@@ -34,6 +34,7 @@ class AppButton extends StatelessWidget {
   final bool loading;
   final bool expanded;
   final bool large;
+  final bool fitLabel;
   final String? semanticsLabel;
 
   const AppButton({
@@ -45,6 +46,7 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.expanded = false,
     this.large = false,
+    this.fitLabel = false,
     this.semanticsLabel,
   });
 
@@ -56,6 +58,7 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.expanded = false,
     this.large = false,
+    this.fitLabel = false,
     this.semanticsLabel,
   }) : variant = AppButtonVariant.primary;
 
@@ -67,6 +70,7 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.expanded = false,
     this.large = false,
+    this.fitLabel = false,
     this.semanticsLabel,
   }) : variant = AppButtonVariant.tonal;
 
@@ -78,6 +82,7 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.expanded = false,
     this.large = false,
+    this.fitLabel = false,
     this.semanticsLabel,
   }) : variant = AppButtonVariant.outline;
 
@@ -89,6 +94,7 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.expanded = false,
     this.large = false,
+    this.fitLabel = false,
     this.semanticsLabel,
   }) : variant = AppButtonVariant.danger;
 
@@ -100,6 +106,7 @@ class AppButton extends StatelessWidget {
     this.loading = false,
     this.expanded = false,
     this.large = false,
+    this.fitLabel = false,
     this.semanticsLabel,
   }) : variant = AppButtonVariant.text;
 
@@ -155,6 +162,26 @@ class AppButton extends StatelessWidget {
             child: CircularProgressIndicator(
               strokeWidth: 2.2,
               valueColor: AlwaysStoppedAnimation<Color>(fg),
+            ),
+          )
+        : fitLabel
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: AppIconSize.md),
+                  const SizedBox(width: AppSpace.xs),
+                ],
+                Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  textAlign: TextAlign.center,
+                ),
+              ],
             ),
           )
         : Row(

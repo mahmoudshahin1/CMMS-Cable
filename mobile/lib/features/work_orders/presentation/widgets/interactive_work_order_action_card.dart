@@ -26,6 +26,11 @@ class InteractiveWorkOrderActionCard extends StatefulWidget {
   final VoidCallback? onRepairStarted;
   final VoidCallback? onCompleteRepairRequested;
   final bool hideSupervisorReviewButtons;
+  final bool hideActionButtons;
+  final String? testRunOutcome;
+  final ValueChanged<String>? onTestRunOutcomeChanged;
+  final TextEditingController? testRunNotesController;
+  final bool showTestRunValidationError;
 
   const InteractiveWorkOrderActionCard({
     super.key,
@@ -33,6 +38,11 @@ class InteractiveWorkOrderActionCard extends StatefulWidget {
     this.onRepairStarted,
     this.onCompleteRepairRequested,
     this.hideSupervisorReviewButtons = false,
+    this.hideActionButtons = false,
+    this.testRunOutcome,
+    this.onTestRunOutcomeChanged,
+    this.testRunNotesController,
+    this.showTestRunValidationError = false,
   });
 
   @override
@@ -123,6 +133,7 @@ class _InteractiveWorkOrderActionCardState
       return ActionCardSupervisorAssignSection(
         workOrder: widget.workOrder,
         isProcessing: _isProcessing,
+        hideActionButtons: widget.hideActionButtons,
       );
     }
 
@@ -134,6 +145,7 @@ class _InteractiveWorkOrderActionCardState
         workOrder: widget.workOrder,
         user: user,
         isProcessing: _isProcessing,
+        hideActionButtons: widget.hideActionButtons,
         onStartRepair: () => _handleAction(
           () => controller.startRepair(user, onStarted: widget.onRepairStarted),
         ),
@@ -151,6 +163,11 @@ class _InteractiveWorkOrderActionCardState
         (role == UserRole.operator || role == UserRole.productionSupervisor)) {
       return ActionCardOperatorTestRunSection(
         isProcessing: _isProcessing,
+        hideActionButtons: widget.hideActionButtons,
+        selectedOutcome: widget.testRunOutcome,
+        onOutcomeChanged: widget.onTestRunOutcomeChanged,
+        notesController: widget.testRunNotesController,
+        showValidationError: widget.showTestRunValidationError,
         onConfirmTestRun: (outcome, comments) => _handleAction(
           () => controller.confirmTestRun(
             user,
@@ -174,7 +191,8 @@ class _InteractiveWorkOrderActionCardState
         workOrder: widget.workOrder,
         currentUser: user,
         isProcessing: _isProcessing,
-        hideActionButtons: widget.hideSupervisorReviewButtons,
+        hideActionButtons:
+            widget.hideActionButtons || widget.hideSupervisorReviewButtons,
         onApproveAndClose: () =>
             _handleAction(() => controller.approveAndClose(user)),
         onReject: (reason) =>

@@ -301,7 +301,7 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       child: InkWell(
         onTap: _isUploading ? null : _startRecording,
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -311,12 +311,16 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
                 size: 18,
               ),
               const SizedBox(width: 8),
-              Text(
-                context.tr('cwo_voice_record'),
-                style: TextStyle(
-                  color: context.isDarkMode ? CPalette.sky : CPalette.blue,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
+              Flexible(
+                child: Text(
+                  context.tr('cwo_voice_record'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
             ],

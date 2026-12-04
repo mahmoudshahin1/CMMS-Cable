@@ -7,11 +7,21 @@ import '../../../../../core/widgets/c_kit.dart';
 /// the test run check phase with 3 outcomes: Fixed, Needs Follow-up, or Not Fixed.
 class ActionCardOperatorTestRunSection extends StatefulWidget {
   final bool isProcessing;
+  final bool hideActionButtons;
+  final String? selectedOutcome;
+  final ValueChanged<String>? onOutcomeChanged;
+  final TextEditingController? notesController;
+  final bool showValidationError;
   final void Function(String outcome, String? comments) onConfirmTestRun;
 
   const ActionCardOperatorTestRunSection({
     super.key,
     required this.isProcessing,
+    this.hideActionButtons = false,
+    this.selectedOutcome,
+    this.onOutcomeChanged,
+    this.notesController,
+    this.showValidationError = false,
     required this.onConfirmTestRun,
   });
 
@@ -22,23 +32,29 @@ class ActionCardOperatorTestRunSection extends StatefulWidget {
 
 class _ActionCardOperatorTestRunSectionState
     extends State<ActionCardOperatorTestRunSection> {
-  String _selectedOutcome = 'fixed'; // 'fixed' | 'needs_followup' | 'not_fixed'
-  final _notesController = TextEditingController();
-  bool _showValidationError = false;
+  String _localOutcome = 'fixed';
+  final _localNotesController = TextEditingController();
+  bool _localValidationError = false;
+
+  String get _selectedOutcome => widget.selectedOutcome ?? _localOutcome;
+  TextEditingController get _notesController =>
+      widget.notesController ?? _localNotesController;
+  bool get _showValidationError =>
+      widget.hideActionButtons ? widget.showValidationError : _localValidationError;
 
   @override
   void dispose() {
-    _notesController.dispose();
+    _localNotesController.dispose();
     super.dispose();
   }
 
   void _submit() {
     final notes = _notesController.text.trim();
     if (_selectedOutcome != 'fixed' && notes.isEmpty) {
-      setState(() => _showValidationError = true);
+      setState(() => _localValidationError = true);
       return;
     }
-    setState(() => _showValidationError = false);
+    setState(() => _localValidationError = false);
     widget.onConfirmTestRun(_selectedOutcome, notes.isNotEmpty ? notes : null);
   }
 
@@ -103,16 +119,18 @@ class _ActionCardOperatorTestRunSectionState
                 ),
           ),
         ],
-        const SizedBox(height: 14),
-        CGradientButton(
-          label: widget.isProcessing
-              ? context.tr('cwo_hs_submitting')
-              : _buttonLabel(context),
-          icon: _buttonIcon,
-          solidColor: _selectedOutcome == 'fixed' ? null : _buttonColor,
-          loading: widget.isProcessing,
-          onPressed: _submit,
-        ),
+        if (!widget.hideActionButtons) ...[
+          const SizedBox(height: 14),
+          CGradientButton(
+            label: widget.isProcessing
+                ? context.tr('cwo_hs_submitting')
+                : _buttonLabel(context),
+            icon: _buttonIcon,
+            solidColor: _selectedOutcome == 'fixed' ? null : _buttonColor,
+            loading: widget.isProcessing,
+            onPressed: _submit,
+          ),
+        ],
       ],
     );
   }
@@ -169,10 +187,14 @@ class _ActionCardOperatorTestRunSectionState
           onTap: widget.isProcessing
               ? null
               : () {
-                  setState(() {
-                    _selectedOutcome = outcomeKey;
-                    _showValidationError = false;
-                  });
+                  if (widget.onOutcomeChanged != null) {
+                    widget.onOutcomeChanged!(outcomeKey);
+                  } else {
+                    setState(() {
+                      _localOutcome = outcomeKey;
+                      _localValidationError = false;
+                    });
+                  }
                 },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),

@@ -50,9 +50,9 @@ class StickyActionBar extends StatelessWidget {
                 if (secondary != null)
                   Row(
                     children: [
-                      Expanded(child: secondary!),
+                      Expanded(flex: 2, child: secondary!),
                       const SizedBox(width: AppSpace.sm + 4),
-                      Expanded(flex: 2, child: primary),
+                      Expanded(flex: 3, child: primary),
                     ],
                   )
                 else
