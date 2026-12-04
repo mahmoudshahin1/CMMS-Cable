@@ -147,19 +147,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   Widget _buildMobileLayout(RoleNavConfig config, int safeIndex) {
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Column(
-          children: [
-            const GlobalOpenFormsStrip(),
-            Expanded(
-              child: IndexedStack(
-                index: safeIndex,
-                children: config.screens,
-              ),
-            ),
-          ],
-        ),
+      body: IndexedStack(
+        index: safeIndex,
+        children: config.screens,
       ),
       bottomNavigationBar: AnimatedBottomNavBar(
         tabs: config.tabs,

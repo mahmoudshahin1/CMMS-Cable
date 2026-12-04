@@ -188,4 +188,44 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('جارية (2)'), findsOneWidget);
   });
+
+  testWidgets('compact header pill mode renders inline without full-width bar and opens sheet',
+      (tester) async {
+    const op = UserModel(
+      id: 'op-1',
+      name: 'Op 1',
+      email: 'op@test.local',
+      role: UserRole.operator,
+      department: DepartmentType.drawing,
+    );
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<AuthCubit>(create: (_) => _StubAuthCubit(op)),
+          BlocProvider<MachineCubit>(
+            create: (_) => _StubMachineCubit(const [mDraw, mStrand]),
+          ),
+          BlocProvider<WorkOrderCubit>(create: (_) => _StubWoCubit(sampleOrders)),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.build(Brightness.light, const Locale('ar')),
+          home: const Scaffold(
+            body: GlobalOpenFormsStrip(compact: true, onDarkHeader: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open_forms_pill')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('open_forms_pill')));
+    await tester.pumpAndSettle();
+    expect(find.text('WO wo-1'), findsOneWidget);
+  });
 }

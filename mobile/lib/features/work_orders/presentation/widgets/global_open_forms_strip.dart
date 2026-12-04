@@ -38,8 +38,16 @@ import 'wo_visuals.dart';
 class GlobalOpenFormsStrip extends StatefulWidget {
   final OutboxLocalDataSource? outboxLocal;
   final OutboxSyncEngine? syncEngine;
+  final bool compact;
+  final bool onDarkHeader;
 
-  const GlobalOpenFormsStrip({super.key, this.outboxLocal, this.syncEngine});
+  const GlobalOpenFormsStrip({
+    super.key,
+    this.outboxLocal,
+    this.syncEngine,
+    this.compact = false,
+    this.onDarkHeader = false,
+  });
 
   @override
   State<GlobalOpenFormsStrip> createState() => _GlobalOpenFormsStripState();
@@ -293,6 +301,75 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
             ? 'جارية (${activeOrders.length})'
             : 'Active (${activeOrders.length})';
         final dotColor = _dotColor(colors, _worstSyncStatus(activeOrders));
+        final onDark = widget.onDarkHeader;
+
+        final pill = Semantics(
+          button: true,
+          label: pillLabel,
+          child: Material(
+            key: const Key('open_forms_pill'),
+            color: onDark
+                ? Colors.white.withValues(alpha: 0.16)
+                : colors.surface,
+            borderRadius: AppRadius.pillAll,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () =>
+                  _openActiveSheet(context, activeOrders, machineMap),
+              borderRadius: AppRadius.pillAll,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: widget.compact ? 36 : 40,
+                ),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: widget.compact ? AppSpace.sm + 2 : AppSpace.sm + 4,
+                    vertical: AppSpace.xs + 1,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.pillAll,
+                    border: Border.all(
+                      color: onDark
+                          ? Colors.white.withValues(alpha: 0.28)
+                          : colors.border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: dotColor,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpace.xs + 2),
+                      Text(
+                        pillLabel,
+                        style: AppText.caption(context).copyWith(
+                          color: onDark ? Colors.white : colors.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: AppIconSize.sm,
+                        color: onDark
+                            ? Colors.white.withValues(alpha: 0.85)
+                            : colors.inkMuted,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        if (widget.compact) return pill;
 
         return Container(
           width: double.infinity,
@@ -306,61 +383,7 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
           ),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: Semantics(
-              button: true,
-              label: pillLabel,
-              child: Material(
-                key: const Key('open_forms_pill'),
-                color: colors.surface,
-                borderRadius: AppRadius.pillAll,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () =>
-                      _openActiveSheet(context, activeOrders, machineMap),
-                  borderRadius: AppRadius.pillAll,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpace.sm + 4,
-                        vertical: AppSpace.xs + 2,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: AppRadius.pillAll,
-                        border: Border.all(color: colors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: dotColor,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.xs + 2),
-                          Text(
-                            pillLabel,
-                            style: AppText.label(context).copyWith(
-                              color: colors.ink,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(width: AppSpace.xs),
-                          Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            size: AppIconSize.sm + 2,
-                            color: colors.inkMuted,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            child: pill,
           ),
         );
       },

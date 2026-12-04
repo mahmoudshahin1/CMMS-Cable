@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 
 import '../../../../../core/chronology/plant_shift.dart';
 import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/status_styles.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_brand_header.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
 import '../../../../work_orders/domain/models/work_order_model.dart';
+import '../../../../work_orders/presentation/widgets/global_open_forms_strip.dart';
 import '../../../domain/enums/user_role.dart';
 import '../../../domain/models/user_model.dart';
 import '../../screens/settings_screen.dart';
@@ -207,108 +209,68 @@ class HomeScaffold extends StatelessWidget {
   }
 }
 
-/// Greeting header: "مرحباً أحمد" + shift/role line + translucent role pill
-/// that opens the settings screen.
+/// Unified hero greeting header for all role home dashboards.
+///
+/// Includes the inline role-scoped [GlobalOpenFormsStrip] pill, optional
+/// [extraActions] (e.g. QR scan for Technician), Support button, and Settings.
 class HomeHeader extends StatelessWidget {
   final UserModel? user;
+  final List<Widget> extraActions;
 
-  const HomeHeader({super.key, required this.user});
+  const HomeHeader({
+    super.key,
+    required this.user,
+    this.extraActions = const [],
+  });
 
   @override
   Widget build(BuildContext context) {
     final role = homeRoleLabel(context, user);
-    return CBrandHeader(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.trArgs('home_greeting', {
-                    'name': homeFirstName(context, user),
-                  }),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${homeShiftLabel(context)} · $role',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
+    return ScreenHeader.hero(
+      title: context.trArgs('home_greeting', {
+        'name': homeFirstName(context, user),
+      }),
+      subtitle: '${homeShiftLabel(context)} · $role',
+      actions: [
+        ...extraActions,
+        Semantics(
+          button: true,
+          label: context.tr('support_title'),
+          child: IconButton(
+            key: const Key('home_support_btn'),
+            tooltip: context.tr('support_title'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SupportScreen()),
             ),
-          ),
-          const SizedBox(width: 10),
-          Material(
-            color: Colors.white.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(30),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const Key('home_support_btn'),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SupportScreen()),
-              ),
-              child: const Padding(
-                padding: EdgeInsets.all(9),
-                child: Icon(
-                  Icons.headset_mic_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
+            icon: const Icon(
+              Icons.headset_mic_rounded,
+              color: Colors.white,
+              size: AppIconSize.md,
             ),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           ),
-          const SizedBox(width: 8),
-          Material(
-            color: Colors.white.withValues(alpha: 0.18),
-            borderRadius: BorderRadius.circular(30),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SettingsScreen()),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        role,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    const Icon(
-                      Icons.settings_rounded,
-                      color: Colors.white,
-                      size: 16,
-                    ),
-                  ],
-                ),
-              ),
+        ),
+        Semantics(
+          button: true,
+          label: context.tr('c_settings_title'),
+          child: IconButton(
+            key: const Key('home_settings_btn'),
+            tooltip: context.tr('c_settings_title'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsScreen()),
             ),
+            icon: const Icon(
+              Icons.settings_rounded,
+              color: Colors.white,
+              size: AppIconSize.md,
+            ),
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           ),
-        ],
+        ),
+      ],
+      bottom: const Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: GlobalOpenFormsStrip(compact: true, onDarkHeader: true),
       ),
     );
   }
