@@ -22,7 +22,9 @@ Widget _buildGallery(Brightness brightness, {Locale locale = const Locale('en')}
       GlobalCupertinoLocalizations.delegate,
     ],
     theme: AppTheme.build(brightness, locale),
-    home: Scaffold(
+    home: Directionality(
+      textDirection: isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
       body: Column(
         children: [
           ScreenHeader.hero(
@@ -195,6 +197,7 @@ Widget _buildGallery(Brightness brightness, {Locale locale = const Locale('en')}
           ),
         ],
       ),
+      ),
     ),
   );
 }
@@ -221,6 +224,7 @@ void main() {
   }
 
   testWidgets('components gallery golden (light, ar RTL)', (tester) async {
+    expect(Icons.chevron_right_rounded.matchTextDirection, isTrue);
     tester.view.physicalSize = const Size(412, 1080);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
