@@ -47,7 +47,7 @@ const screenUrl = `${import.meta.env.BASE_URL}login/app-tech-home.webp`
 /* 300 × 600 stage anchored to the end side of the hero */
 .login-showcase { inset-inline-end: 8%; top: 24%; width: 300px; height: 600px; transform-origin: top right; }
 [dir='rtl'] .login-showcase { transform-origin: top left; }
-@media (max-width: 1439px) { .login-showcase { inset-inline-end: 1.5%; transform: scale(.82); } .ls-card-2 { inset-inline-end: 56px; } }
+
 
 .ls-phone {
   position: absolute; top: 26px; inset-inline-end: 16px; width: 214px; height: 356px; padding: 7px;
@@ -86,6 +86,11 @@ const screenUrl = `${import.meta.env.BASE_URL}login/app-tech-home.webp`
 .ls-icon { display: grid; place-items: center; width: 1.85rem; height: 1.85rem; border-radius: .55rem; flex: none; }
 .ls-card-1 { top: 236px; inset-inline-start: 8px; }
 .ls-card-2 { top: -24px; inset-inline-end: -6px; animation-delay: -3s; }
+/* 1280–1439 px: less room between the text and the diagonal edge */
+@media (max-width: 1439px) {
+  .login-showcase { inset-inline-end: 3%; transform: scale(.74); }
+  .ls-card-2 { inset-inline-end: 64px; }
+}
 @keyframes ls-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
 
 @media (prefers-reduced-motion: reduce) {
