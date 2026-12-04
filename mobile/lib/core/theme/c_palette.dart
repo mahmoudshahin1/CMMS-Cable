@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../design/tokens.dart';
 
 /// Transitional alias bridging legacy Concept C tokens to `CmmsColors.light`.
-/// Removed in UX-6 once all screens migrate to `CmmsColors.of(context)` directly.
+/// Still referenced by ~39 files (mostly status colours); kept as a bridge and
+/// listed as remaining debt in docs/mobile-ux/report.md. New code must use
+/// `CmmsColors.of(context)` / `status_styles.dart` instead.
 class CPalette {
   CPalette._();
 

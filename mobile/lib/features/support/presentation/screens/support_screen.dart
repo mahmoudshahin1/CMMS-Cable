@@ -2,10 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_brand_header.dart';
-import '../../../../core/widgets/c_kit.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../data/support_repository.dart';
 import '../cubit/support_cubit.dart';
 import '../widgets/new_ticket_form.dart';
@@ -37,9 +35,9 @@ class _SupportViewState extends State<_SupportView> {
 
   @override
   Widget build(BuildContext context) {
+    // Compact header: Support is a utility screen, not a workflow opener
+    // (UX plan section 9.2). The back button comes from ScreenHeader.
     return Scaffold(
-      backgroundColor: context.isDarkMode ? AppColors.darkNavy : CPalette.bg,
-      appBar: CAppBar(title: context.tr('support_title')),
       body: BlocListener<SupportCubit, SupportState>(
         listenWhen: (prev, curr) =>
             curr.successKey != null && curr.successKey != prev.successKey,
@@ -50,22 +48,28 @@ class _SupportViewState extends State<_SupportView> {
         },
         child: Column(
           children: [
+            ScreenHeader.compact(title: context.tr('support_title')),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: CChip(
-                      label: context.tr('support_tab_new'),
-                      selected: _tabIndex == 0,
-                      onTap: () => setState(() => _tabIndex = 0),
-                    ),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.md,
+                AppSpace.sm,
+              ),
+              child: SegmentedTabs<int>(
+                scrollable: false,
+                selected: _tabIndex,
+                onChanged: (i) => setState(() => _tabIndex = i),
+                items: [
+                  SegmentedTabItem(
+                    key: const Key('support_tab_new'),
+                    value: 0,
+                    label: context.tr('support_tab_new'),
                   ),
-                  const SizedBox(width: 10),
-                  CChip(
+                  SegmentedTabItem(
+                    key: const Key('support_tab_mine'),
+                    value: 1,
                     label: context.tr('support_tab_mine'),
-                    selected: _tabIndex == 1,
-                    onTap: () => setState(() => _tabIndex = 1),
                   ),
                 ],
               ),
@@ -73,7 +77,12 @@ class _SupportViewState extends State<_SupportView> {
             Expanded(
               child: _tabIndex == 0
                   ? ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpace.md,
+                        AppSpace.sm,
+                        AppSpace.md,
+                        AppSpace.xl,
+                      ),
                       children: [
                         NewTicketForm(
                           onSubmitted: () => setState(() => _tabIndex = 1),
@@ -81,58 +90,56 @@ class _SupportViewState extends State<_SupportView> {
                       ],
                     )
                   : BlocBuilder<SupportCubit, SupportState>(
-                      builder: (context, state) {
-                        if (state.loading && state.tickets.isEmpty) {
-                          return const Center(
-                            child: CircularProgressIndicator(),
-                          );
-                        }
-                        return RefreshIndicator(
-                          onRefresh: () => context.read<SupportCubit>().load(),
-                          child: state.tickets.isEmpty
-                              ? ListView(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding: const EdgeInsets.all(24),
-                                  children: [
-                                    const SizedBox(height: 40),
-                                    Center(
-                                      child: Text(
-                                        state.offline
-                                            ? context.tr(
-                                                'support_offline_notice',
-                                              )
-                                            : context.tr('support_empty'),
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: cMutedColor(context),
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                )
-                              : ListView.builder(
-                                  physics:
-                                      const AlwaysScrollableScrollPhysics(),
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    8,
-                                    16,
-                                    28,
-                                  ),
-                                  itemCount: state.tickets.length,
-                                  itemBuilder: (_, i) =>
-                                      TicketCard(ticket: state.tickets[i]),
-                                ),
-                        );
-                      },
+                      builder: (context, state) => _myTickets(context, state),
                     ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _myTickets(BuildContext context, SupportState state) {
+    final cubit = context.read<SupportCubit>();
+    if (state.loading && state.tickets.isEmpty) {
+      return const LoadingView(key: Key('support_loading'));
+    }
+    if (state.tickets.isEmpty && state.errorKey != null) {
+      // Offline and server errors are distinct from "you have no tickets".
+      return ErrorView(
+        key: const Key('support_error'),
+        title: context.tr(
+          state.offline ? 'support_offline_notice' : 'support_err_generic',
+        ),
+        message: '',
+        onRetry: cubit.load,
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: cubit.load,
+      child: state.tickets.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                const SizedBox(height: AppSpace.xl),
+                EmptyView(
+                  key: const Key('support_empty'),
+                  icon: Icons.inbox_outlined,
+                  title: context.tr('support_empty'),
+                ),
+              ],
+            )
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.md,
+                AppSpace.sm,
+                AppSpace.md,
+                AppSpace.xl,
+              ),
+              itemCount: state.tickets.length,
+              itemBuilder: (_, i) => TicketCard(ticket: state.tickets[i]),
+            ),
     );
   }
 }
