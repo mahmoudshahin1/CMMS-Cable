@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../auth/presentation/widgets/role_guard.dart';
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
@@ -13,21 +15,24 @@ import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../assets/presentation/screens/qr_machine_scanner_screen.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../auth/presentation/screens/settings_screen.dart';
-import '../../../auth/presentation/widgets/role_guard.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/logic/my_work_filter.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
-import '../widgets/work_order_empty_state.dart';
+import '../widgets/global_open_forms_strip.dart';
 import '../widgets/work_order_filter_bar.dart';
 import '../widgets/work_order_list_card.dart';
 import '../widgets/work_order_scope_banner.dart';
 import 'create_repair_request_screen.dart';
-import '../widgets/wo_visuals.dart';
 
-/// Screen displaying filtered, scoped industrial Work Orders.
+/// Work Orders list screen.
+///
+/// Uses [ScreenHeader.compact] (list screen per Section 9.2), a content-sized
+/// search + QR + filter row, 4-tab [SegmentedTabs], [showAppSheet] for status &
+/// department filters, and compact [WorkOrderListCard] rows.
 class WorkOrdersListScreen extends StatefulWidget {
   final bool assignedOnly;
   final String? initialMachineCode;
@@ -43,10 +48,11 @@ class WorkOrdersListScreen extends StatefulWidget {
 }
 
 class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
-  WorkOrderStatus? _statusFilter;
-  MyWorkTab _selectedTab = MyWorkTab.all;
-  String? _machineCodeFilter;
   final TextEditingController _searchController = TextEditingController();
+  MyWorkTab _selectedTab = MyWorkTab.all;
+  WorkOrderStatus? _statusFilter;
+  DepartmentType? _departmentFilter;
+  String? _machineCodeFilter;
   String _searchQuery = '';
   late bool _onlyMyTasks;
   Map<String, ({int photos, int comments})> _engagement = const {};
@@ -78,31 +84,83 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     });
   }
 
-  void _openStatusFilterSheet() {
-    showCSheet<void>(
-      context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            ctx.tr('my_work_filter_sheet_title'),
-            style: TextStyle(
-              color: cTitleColor(ctx),
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 12),
-          WorkOrderFilterBar(
-            selectedStatus: _statusFilter,
-            onStatusChanged: (status) {
-              setState(() => _statusFilter = status);
-              Navigator.of(ctx).pop();
-            },
-          ),
-        ],
+  void _openFilterSheet({required bool allowDepartmentFilter}) {
+    WorkOrderStatus? tempStatus = _statusFilter;
+    DepartmentType? tempDept = _departmentFilter;
+
+    showAppSheet<void>(
+      context,
+      title: context.tr('my_work_filter_sheet_title'),
+      body: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final colors = CmmsColors.of(ctx);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                ctx.isArabic ? 'الحالة' : 'Status',
+                style: AppText.label(ctx).copyWith(color: colors.inkMuted),
+              ),
+              const SizedBox(height: AppSpace.sm),
+              WorkOrderFilterBar(
+                selectedStatus: tempStatus,
+                onStatusChanged: (status) =>
+                    setSheetState(() => tempStatus = status),
+              ),
+              if (allowDepartmentFilter) ...[
+                const SizedBox(height: AppSpace.md),
+                Text(
+                  ctx.isArabic ? 'القسم' : 'Department',
+                  style: AppText.label(ctx).copyWith(color: colors.inkMuted),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Wrap(
+                  spacing: AppSpace.xs + 2,
+                  runSpacing: AppSpace.xs + 2,
+                  children: [
+                    ChoiceChip(
+                      label: Text(ctx.tr('all_depts_filter')),
+                      selected: tempDept == null,
+                      showCheckmark: false,
+                      onSelected: (_) => setSheetState(() => tempDept = null),
+                    ),
+                    for (final dept in DepartmentType.values)
+                      ChoiceChip(
+                        label: Text(dept.localizedName(ctx.isArabic)),
+                        selected: tempDept == dept,
+                        showCheckmark: false,
+                        onSelected: (_) => setSheetState(() => tempDept = dept),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          );
+        },
       ),
+      actions: [
+        AppButton.outline(
+          label: context.isArabic ? 'مسح' : 'Clear',
+          onPressed: () {
+            setState(() {
+              _statusFilter = null;
+              _departmentFilter = null;
+            });
+            Navigator.of(context).pop();
+          },
+        ),
+        AppButton.primary(
+          label: context.isArabic ? 'تطبيق' : 'Apply',
+          onPressed: () {
+            setState(() {
+              _statusFilter = tempStatus;
+              _departmentFilter = tempDept;
+            });
+            Navigator.of(context).pop();
+          },
+        ),
+      ],
     );
   }
 
@@ -124,55 +182,56 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
         }
       }
       setState(() => _engagement = map);
-    } catch (_) {}
+    } catch (_) {
+      // Offline or unauthenticated test environment — counts stay hidden.
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final authState = context.watch<AuthCubit>().state;
+    final currentUser = authState is Authenticated ? authState.user : null;
+    final isTech = currentUser?.role == UserRole.maintenanceTech;
+    final isOperator = currentUser?.role == UserRole.operator;
+    final hasDeptScope =
+        isOperator || currentUser?.role == UserRole.productionSupervisor;
+    final userDept = currentUser?.department;
+    final hasActiveFilters = _statusFilter != null || _departmentFilter != null;
+
     return Scaffold(
+      backgroundColor: colors.bg,
       body: BlocBuilder<WorkOrderCubit, WorkOrderState>(
         builder: (context, state) {
-          final currentUser = context.watch<AuthCubit>().currentUser;
-          final isTech = currentUser?.role == UserRole.maintenanceTech;
-          final isPlantManager = currentUser?.role == UserRole.plantManager;
-          final isOperator = currentUser?.role == UserRole.operator;
-          final userDept = currentUser?.department;
-          final hasDeptScope =
-              isOperator || (userDept != null && !isPlantManager);
+          final allOrders = state is WorkOrderLoaded
+              ? state.allWorkOrders
+              : <WorkOrderModel>[];
 
-          // Machine map for department lookups
           final machineState = context.watch<MachineCubit>().state;
-          final Map<String, MachineModel> machineMap = {};
+          final machineMap = <String, MachineModel>{};
           if (machineState is MachineLoaded) {
             for (final m in machineState.allMachines) {
               machineMap[m.id] = m;
             }
           }
 
-          List<WorkOrderModel> allOrders = [];
-          if (state is WorkOrderLoaded) {
-            allOrders = state.allWorkOrders;
-          }
-
           // Strict Scoping: Tech / Dept / Plant Wide
           final List<WorkOrderModel> scopedOrders = (isTech || _onlyMyTasks)
               ? allOrders
-                    .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
-                    .toList()
+                  .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
+                  .toList()
               : (hasDeptScope && userDept != null
-                    ? allOrders
-                          .where(
-                            (wo) =>
-                                machineMap[wo.machineId]?.department ==
-                                userDept,
-                          )
-                          .toList()
-                    : (isOperator ? <WorkOrderModel>[] : allOrders));
+                  ? allOrders
+                      .where(
+                        (wo) => machineMap[wo.machineId]?.department == userDept,
+                      )
+                      .toList()
+                  : (isOperator ? <WorkOrderModel>[] : allOrders));
 
           final pendingAssignments = isTech
               ? scopedOrders
-                    .where((wo) => wo.status == WorkOrderStatus.assigned)
-                    .toList()
+                  .where((wo) => wo.status == WorkOrderStatus.assigned)
+                  .toList()
               : <WorkOrderModel>[];
 
           final isSupervisor =
@@ -211,35 +270,41 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   .toList();
             }
 
+            if (_departmentFilter != null) {
+              filteredList = filteredList
+                  .where(
+                    (wo) =>
+                        machineMap[wo.machineId]?.department ==
+                        _departmentFilter,
+                  )
+                  .toList();
+            }
+
             filteredList.sort((a, b) => b.createdAt.compareTo(a.createdAt));
           }
 
-          int countOf(bool Function(WorkOrderStatus s) test) =>
-              scopedOrders.where((wo) => test(wo.status)).length;
-          final statNew = countOf((s) => s == WorkOrderStatus.open);
-          final statAssigned = countOf((s) => s == WorkOrderStatus.assigned);
-          final statRepair = countOf((s) => s == WorkOrderStatus.inProgress);
-          final statDone = countOf(
-            (s) =>
-                s == WorkOrderStatus.completed ||
-                s == WorkOrderStatus.verified ||
-                s == WorkOrderStatus.verifiedClosed,
-          );
-
           return Column(
             children: [
-              WoHeader(
+              ScreenHeader.compact(
                 title: context.tr('wo_screen_title'),
                 actions: [
+                  const GlobalOpenFormsStrip(
+                    compact: true,
+                    onDarkHeader: false,
+                  ),
                   RoleGuard(
                     allowedRoles: const [
                       UserRole.operator,
                       UserRole.maintenanceSupervisor,
                     ],
-                    child: WoHeaderAction(
-                      icon: Icons.add_rounded,
+                    child: IconButton(
+                      icon: Icon(Icons.add_rounded, color: colors.brand),
                       tooltip: context.tr('new_breakdown_tooltip'),
-                      onTap: () {
+                      constraints: const BoxConstraints(
+                        minWidth: 48,
+                        minHeight: 48,
+                      ),
+                      onPressed: () {
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => const CreateRepairRequestScreen(),
@@ -250,294 +315,149 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   ),
                   _buildMenu(context),
                 ],
-                bottom: CGlassStatRow(
-                  stats: [
-                    (value: '$statNew', label: context.tr('cwo_stat_new')),
-                    (
-                      value: '$statAssigned',
-                      label: context.tr('cwo_st_assigned'),
+              ),
+              // Content-sized search + QR + filter + 4-tab SegmentedTabs
+              Container(
+                color: colors.surface,
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.md,
+                  AppSpace.sm,
+                  AppSpace.md,
+                  AppSpace.sm + 2,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: AppSearchField(
+                            key: const Key('my_work_search_field'),
+                            controller: _searchController,
+                            hintText: context.tr('my_work_search_hint'),
+                            onChanged: (v) => setState(() => _searchQuery = v),
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.xs + 2),
+                        Material(
+                          color: colors.surfaceAlt,
+                          borderRadius: AppRadius.mdAll,
+                          clipBehavior: Clip.antiAlias,
+                          child: IconButton(
+                            key: const Key('my_work_qr_btn'),
+                            tooltip: context.tr('my_work_qr_tooltip'),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: Icon(
+                              Icons.qr_code_scanner_rounded,
+                              color: colors.brand,
+                            ),
+                            onPressed: _scanMachineForFilter,
+                          ),
+                        ),
+                        const SizedBox(width: AppSpace.xs + 2),
+                        Material(
+                          color: hasActiveFilters
+                              ? colors.brand
+                              : colors.surfaceAlt,
+                          borderRadius: AppRadius.mdAll,
+                          clipBehavior: Clip.antiAlias,
+                          child: IconButton(
+                            key: const Key('my_work_status_filter_btn'),
+                            tooltip: context.tr('my_work_filter_tooltip'),
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: Icon(
+                              Icons.tune_rounded,
+                              color: hasActiveFilters
+                                  ? colors.onBrand
+                                  : colors.brand,
+                            ),
+                            onPressed: () => _openFilterSheet(
+                              allowDepartmentFilter: !hasDeptScope && !isTech,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    (
-                      value: '$statRepair',
-                      label: context.tr('cwo_st_inProgress'),
+                    const SizedBox(height: AppSpace.sm),
+                    SegmentedTabs<MyWorkTab>(
+                      selected: _selectedTab,
+                      scrollable: true,
+                      onChanged: (tab) => setState(() => _selectedTab = tab),
+                      items: [
+                        SegmentedTabItem(
+                          key: const Key('my_work_tab_all'),
+                          value: MyWorkTab.all,
+                          label: context.tr('my_work_tab_all'),
+                        ),
+                        SegmentedTabItem(
+                          key: const Key('my_work_tab_requests'),
+                          value: MyWorkTab.requests,
+                          label: context.tr('my_work_tab_requests'),
+                        ),
+                        SegmentedTabItem(
+                          key: const Key('my_work_tab_active'),
+                          value: MyWorkTab.active,
+                          label: context.tr('my_work_tab_active'),
+                        ),
+                        SegmentedTabItem(
+                          key: const Key('my_work_tab_overdue'),
+                          value: MyWorkTab.overdue,
+                          label: context.tr('my_work_tab_overdue'),
+                        ),
+                      ],
                     ),
-                    (value: '$statDone', label: context.tr('cwo_stat_done')),
+                    if (_machineCodeFilter != null &&
+                        _machineCodeFilter!.isNotEmpty) ...[
+                      const SizedBox(height: AppSpace.xs + 2),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: InputChip(
+                          key: const Key('my_work_machine_filter_chip'),
+                          label: Text(
+                            context.trArgs('my_work_machine_chip', {
+                              'code': _machineCodeFilter!,
+                            }),
+                            style: AppText.caption(context).copyWith(
+                              color: colors.onBrand,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          backgroundColor: colors.brand,
+                          deleteIconColor: colors.onBrand,
+                          onDeleted: () =>
+                              setState(() => _machineCodeFilter = null),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
+              Divider(height: 1, color: colors.border),
               Expanded(
                 child: RefreshIndicator(
-                  onRefresh: () async =>
-                      context.read<WorkOrderCubit>().loadWorkOrders(),
-                  child: CustomScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    slivers: [
-                      SliverPersistentHeader(
-                        pinned: true,
-                        delegate: _PinnedSearchAndTabsDelegate(
-                          backgroundColor: Theme.of(
-                            context,
-                          ).scaffoldBackgroundColor,
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: SizedBox(
-                                        height: 46,
-                                        child: TextField(
-                                          key: const Key(
-                                            'my_work_search_field',
-                                          ),
-                                          controller: _searchController,
-                                          onChanged: (v) => setState(
-                                            () => _searchQuery = v,
-                                          ),
-                                          style: TextStyle(
-                                            color: cTitleColor(context),
-                                            fontSize: 13.5,
-                                          ),
-                                          decoration:
-                                              cInputDecoration(
-                                                context,
-                                                hint: context.tr(
-                                                  'my_work_search_hint',
-                                                ),
-                                                prefixIcon:
-                                                    Icons.search_rounded,
-                                              ).copyWith(
-                                                contentPadding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 10,
-                                                    ),
-                                                suffixIcon:
-                                                    _searchQuery.isNotEmpty
-                                                    ? IconButton(
-                                                        icon: const Icon(
-                                                          Icons.close_rounded,
-                                                          size: 18,
-                                                        ),
-                                                        onPressed: () =>
-                                                            setState(() {
-                                                              _searchController
-                                                                  .clear();
-                                                              _searchQuery = '';
-                                                            }),
-                                                      )
-                                                    : null,
-                                              ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    SizedBox(
-                                      width: 46,
-                                      height: 46,
-                                      child: Material(
-                                        color: CPalette.blue.withValues(
-                                          alpha: 0.14,
-                                        ),
-                                        borderRadius: BorderRadius.circular(14),
-                                        child: IconButton(
-                                          key: const Key('my_work_qr_btn'),
-                                          tooltip: context.tr(
-                                            'my_work_qr_tooltip',
-                                          ),
-                                          icon: const Icon(
-                                            Icons.qr_code_scanner_rounded,
-                                            color: CPalette.sky,
-                                          ),
-                                          onPressed: _scanMachineForFilter,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    SizedBox(
-                                      width: 46,
-                                      height: 46,
-                                      child: Material(
-                                        color: _statusFilter != null
-                                            ? CPalette.blue
-                                            : CPalette.sky.withValues(
-                                                alpha: 0.14,
-                                              ),
-                                        borderRadius: BorderRadius.circular(14),
-                                        child: IconButton(
-                                          key: const Key(
-                                            'my_work_status_filter_btn',
-                                          ),
-                                          tooltip: context.tr(
-                                            'my_work_filter_tooltip',
-                                          ),
-                                          icon: Icon(
-                                            Icons.tune_rounded,
-                                            color: _statusFilter != null
-                                                ? Colors.white
-                                                : CPalette.sky,
-                                          ),
-                                          onPressed: _openStatusFilterSheet,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 10),
-                                SizedBox(
-                                  height: 38,
-                                  child: SingleChildScrollView(
-                                    scrollDirection: Axis.horizontal,
-                                    child: Row(
-                                      children: [
-                                        for (final entry in [
-                                          (
-                                            tab: MyWorkTab.all,
-                                            key: 'my_work_tab_all',
-                                            label: context.tr(
-                                              'my_work_tab_all',
-                                            ),
-                                            color: CPalette.blue,
-                                          ),
-                                          (
-                                            tab: MyWorkTab.requests,
-                                            key: 'my_work_tab_requests',
-                                            label: context.tr(
-                                              'my_work_tab_requests',
-                                            ),
-                                            color: CPalette.high,
-                                          ),
-                                          (
-                                            tab: MyWorkTab.active,
-                                            key: 'my_work_tab_active',
-                                            label: context.tr(
-                                              'my_work_tab_active',
-                                            ),
-                                            color: CPalette.fixing,
-                                          ),
-                                          (
-                                            tab: MyWorkTab.overdue,
-                                            key: 'my_work_tab_overdue',
-                                            label: context.tr(
-                                              'my_work_tab_overdue',
-                                            ),
-                                            color: CPalette.critical,
-                                          ),
-                                        ])
-                                          Padding(
-                                            padding:
-                                                const EdgeInsetsDirectional.only(
-                                                  end: 8,
-                                                ),
-                                            child: CChip(
-                                              key: Key(entry.key),
-                                              label: entry.label,
-                                              selected:
-                                                  _selectedTab == entry.tab,
-                                              selectedColor: entry.color,
-                                              onTap: () => setState(
-                                                () => _selectedTab = entry.tab,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (_machineCodeFilter != null &&
-                          _machineCodeFilter!.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: InputChip(
-                                key: const Key('my_work_machine_filter_chip'),
-                                label: Text(
-                                  context.trArgs('my_work_machine_chip', {
-                                    'code': _machineCodeFilter!,
-                                  }),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                                backgroundColor: CPalette.blue,
-                                deleteIconColor: Colors.white,
-                                onDeleted: () =>
-                                    setState(() => _machineCodeFilter = null),
-                              ),
-                            ),
-                          ),
-                        ),
-                      SliverToBoxAdapter(
-                        child: WorkOrderScopeBanner(
-                          currentUser: currentUser,
-                          scopedCount: scopedOrders.length,
-                          allCount: allOrders.length,
-                          pendingAssignmentsCount: pendingAssignments.length,
-                        ),
-                      ),
-                      if (state is WorkOrderLoading)
-                        const SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(child: CircularProgressIndicator()),
-                        )
-                      else if (state is WorkOrderError)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(
-                            child: Text(
-                              'Error: ${state.message}',
-                              style: const TextStyle(
-                                color: AppColors.downMaintenanceRed,
-                              ),
-                            ),
-                          ),
-                        )
-                      else if (state is WorkOrderLoaded) ...[
-                        if (filteredList.isEmpty)
-                          SliverFillRemaining(
-                            hasScrollBody: false,
-                            child: WorkOrderEmptyState(
-                              isTech: isTech,
-                              hasDeptScope: hasDeptScope,
-                              departmentName: userDept?.displayName,
-                            ),
-                          )
-                        else
-                          SliverPadding(
-                            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                            sliver: SliverList(
-                              delegate: SliverChildBuilderDelegate(
-                                (context, index) {
-                                  final wo = filteredList[index];
-                                  final eng = _engagement[wo.id];
-                                  return WorkOrderListCard(
-                                    workOrder: wo,
-                                    machine: machineMap[wo.machineId],
-                                    photoCount: eng?.photos ?? 0,
-                                    commentCount: eng?.comments ?? 0,
-                                  );
-                                },
-                                childCount: filteredList.length,
-                              ),
-                            ),
-                          ),
-                      ] else
-                        const SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: Center(child: Text('Initialize Work Orders')),
-                        ),
-                    ],
+                  onRefresh: () async {
+                    await context.read<WorkOrderCubit>().loadWorkOrders();
+                    await _loadEngagement();
+                  },
+                  child: _buildBody(
+                    context,
+                    state: state,
+                    currentUser: currentUser,
+                    scopedOrders: scopedOrders,
+                    allOrders: allOrders,
+                    pendingAssignments: pendingAssignments,
+                    filteredList: filteredList,
+                    machineMap: machineMap,
+                    isTech: isTech,
+                    hasDeptScope: hasDeptScope,
+                    userDept: userDept,
                   ),
                 ),
               ),
@@ -548,17 +468,117 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     );
   }
 
+  Widget _buildBody(
+    BuildContext context, {
+    required WorkOrderState state,
+    required dynamic currentUser,
+    required List<WorkOrderModel> scopedOrders,
+    required List<WorkOrderModel> allOrders,
+    required List<WorkOrderModel> pendingAssignments,
+    required List<WorkOrderModel> filteredList,
+    required Map<String, MachineModel> machineMap,
+    required bool isTech,
+    required bool hasDeptScope,
+    required DepartmentType? userDept,
+  }) {
+    if (state is WorkOrderLoading) {
+      return const LoadingView(itemCount: 5);
+    }
+
+    if (state is WorkOrderError) {
+      return ErrorView(
+        message: state.message,
+        onRetry: () => context.read<WorkOrderCubit>().loadWorkOrders(),
+      );
+    }
+
+    if (state is! WorkOrderLoaded) {
+      return const LoadingView(itemCount: 4);
+    }
+
+    if (filteredList.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(AppSpace.md),
+        children: [
+          WorkOrderScopeBanner(
+            currentUser: currentUser,
+            scopedCount: scopedOrders.length,
+            allCount: allOrders.length,
+            pendingAssignmentsCount: pendingAssignments.length,
+          ),
+          const SizedBox(height: AppSpace.lg),
+          EmptyView(
+            icon: Icons.assignment_turned_in_outlined,
+            title: context.isArabic
+                ? 'لا توجد أوامر صيانة مطابقة'
+                : 'No matching work orders',
+            subtitle: context.isArabic
+                ? 'جرّب تغيير التبويب أو مسح الفلاتر'
+                : 'Try switching tabs or clearing filters',
+          ),
+        ],
+      );
+    }
+
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.md,
+              AppSpace.sm + 4,
+              AppSpace.md,
+              0,
+            ),
+            child: WorkOrderScopeBanner(
+              currentUser: currentUser,
+              scopedCount: scopedOrders.length,
+              allCount: allOrders.length,
+              pendingAssignmentsCount: pendingAssignments.length,
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.md,
+            AppSpace.xs,
+            AppSpace.md,
+            AppSpace.xl,
+          ),
+          sliver: SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, index) {
+                final wo = filteredList[index];
+                final eng = _engagement[wo.id];
+                return WorkOrderListCard(
+                  workOrder: wo,
+                  machine: machineMap[wo.machineId],
+                  photoCount: eng?.photos ?? 0,
+                  commentCount: eng?.comments ?? 0,
+                );
+              },
+              childCount: filteredList.length,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildMenu(BuildContext context) {
+    final colors = CmmsColors.of(context);
     return PopupMenuButton<String>(
-      icon: const Icon(Icons.more_vert_rounded, color: Colors.white),
+      icon: Icon(Icons.more_vert_rounded, color: colors.ink),
       tooltip: context.tr('more_btn'),
       onSelected: (value) {
         if (value == 'refresh') {
           context.read<WorkOrderCubit>().loadWorkOrders();
         } else if (value == 'settings') {
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
+          Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const SettingsScreen()),
+          );
         }
       },
       itemBuilder: (context) => [
@@ -567,7 +587,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           child: Row(
             children: [
               const Icon(Icons.refresh_rounded, size: 20),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               Text(context.tr('refresh_btn')),
             ],
           ),
@@ -577,7 +597,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           child: Row(
             children: [
               const Icon(Icons.settings_rounded, size: 20),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               Text(context.tr('settings_title')),
             ],
           ),
@@ -585,38 +605,4 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
       ],
     );
   }
-}
-
-class _PinnedSearchAndTabsDelegate extends SliverPersistentHeaderDelegate {
-  static const double _height = 114;
-
-  final Color backgroundColor;
-  final Widget child;
-
-  const _PinnedSearchAndTabsDelegate({
-    required this.backgroundColor,
-    required this.child,
-  });
-
-  @override
-  double get minExtent => _height;
-
-  @override
-  double get maxExtent => _height;
-
-  @override
-  Widget build(
-    BuildContext context,
-    double shrinkOffset,
-    bool overlapsContent,
-  ) {
-    return Material(
-      color: backgroundColor,
-      elevation: overlapsContent ? 2 : 0,
-      child: child,
-    );
-  }
-
-  @override
-  bool shouldRebuild(covariant _PinnedSearchAndTabsDelegate oldDelegate) => true;
 }

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+
 import '../../../../core/auth/user_directory_helper.dart';
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
-import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/logic/my_work_filter.dart';
@@ -12,9 +15,11 @@ import '../screens/work_order_detail_screen.dart';
 import 'live_downtime_counter_widget.dart';
 import 'wo_visuals.dart';
 
-/// Concept C card item for the work orders list screen: accent strip colored
-/// by priority, WO number + status pill, title, machine / department and
-/// priority / age.
+/// Compact scannable work-order row (max 3 lines):
+/// - Line 1: "WO-xxxx · DR01" + StatusChip
+/// - Line 2: Title (single line, ellipsis)
+/// - Line 3: Assignee initials, overdue chip, live downtime, photo/comment counts
+/// Priority colour is shown on the logical-start accent edge.
 class WorkOrderListCard extends StatelessWidget {
   final WorkOrderModel workOrder;
   final MachineModel? machine;
@@ -29,16 +34,24 @@ class WorkOrderListCard extends StatelessWidget {
     this.commentCount = 0,
   });
 
+  static String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return '?';
+    if (parts.length == 1) return parts.first.characters.take(2).toString();
+    return '${parts.first.characters.first}${parts[1].characters.first}';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final priorityColor = woPriorityColor(workOrder.priority);
-    final statusColor = woStatusColor(workOrder.status);
-    final isArabic = context.isArabic;
+    final colors = CmmsColors.of(context);
+    final brightness = Theme.of(context).brightness;
+    final prioStyle = PriorityStyle.of(
+      workOrder.priority,
+      brightness: brightness,
+    );
 
-    final machineLabel = machine != null
-        ? '${machine!.name} · ${machine!.code} · '
-              '${machine!.department.localizedName(isArabic)}'
-        : context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId});
+    final machineCode = machine?.code ?? workOrder.machineId;
+    final codeLine = '${woNumber(workOrder.id)} · $machineCode';
 
     final showLiveDowntime =
         workOrder.status.isActive &&
@@ -51,127 +64,130 @@ class WorkOrderListCard extends StatelessWidget {
     final techName = techId == null
         ? null
         : (UserDirectoryHelper.resolveName(techId) ??
-              (techId.length > 8 ? techId.substring(0, 8) : techId));
+            (techId.length > 8 ? techId.substring(0, 8) : techId));
 
-    return CAccentCard(
-      accent: priorityColor,
-      margin: const EdgeInsets.only(bottom: 12),
-      onTap: () {
-        Navigator.of(context).push(
-          MaterialPageRoute(
-            builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
-          ),
-        );
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  woNumber(workOrder.id),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              CStatusPill(
-                label: woStatusLabel(context, workOrder.status),
-                color: statusColor,
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            workOrder.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: cTitleColor(context),
-              fontSize: 16.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            machineLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: cMutedColor(context),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(
-                  text: woPriorityLabel(context, workOrder.priority),
-                  style: TextStyle(
-                    color: priorityColor,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                TextSpan(text: ' · ${woAgeText(context, workOrder.createdAt)}'),
-              ],
-            ),
-            maxLines: 1,
-            style: TextStyle(
-              color: cMutedColor(context),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (showLiveDowntime ||
-              isOverdue ||
-              techName != null ||
-              photoCount > 0 ||
-              commentCount > 0) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (isOverdue)
-                  WoSoftChip(
-                    label: context.tr('my_work_overdue_badge'),
-                    color: CPalette.critical,
-                    icon: Icons.schedule_rounded,
-                  ),
-                if (showLiveDowntime)
-                  LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
-                if (techName != null)
-                  WoSoftChip(
-                    label: techName,
-                    color: CPalette.fixing,
-                    icon: Icons.handyman_rounded,
-                  ),
-                if (photoCount > 0)
-                  WoSoftChip(
-                    label: '$photoCount',
-                    color: CPalette.sky,
-                    icon: Icons.photo_camera_outlined,
-                  ),
-                if (commentCount > 0)
-                  WoSoftChip(
-                    label: '$commentCount',
-                    color: CPalette.blue,
-                    icon: Icons.chat_bubble_outline_rounded,
-                  ),
-              ],
-            ),
-          ],
+    final metaStyle = AppText.caption(context).copyWith(
+      color: colors.inkMuted,
+      fontWeight: FontWeight.w600,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      child: RecordRow(
+        code: codeLine,
+        title: workOrder.title,
+        accentColor: prioStyle.fg,
+        badges: [
+          StatusChip.workOrder(context, workOrder.status, compact: true),
         ],
+        footer: Wrap(
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (isOverdue)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xs + 2,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: colors.danger.withValues(alpha: 0.12),
+                  borderRadius: AppRadius.pillAll,
+                  border: Border.all(
+                    color: colors.danger.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.schedule_rounded,
+                      size: 12,
+                      color: colors.danger,
+                    ),
+                    const SizedBox(width: 3),
+                    Text(
+                      context.tr('my_work_overdue_badge'),
+                      style: AppText.caption(context).copyWith(
+                        color: colors.danger,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (showLiveDowntime)
+              LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
+            if (techName != null)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 20,
+                    height: 20,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.brand.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Text(
+                      _initials(techName),
+                      style: TextStyle(
+                        color: colors.brand,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 110),
+                    child: Text(
+                      techName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: metaStyle,
+                    ),
+                  ),
+                ],
+              ),
+            Text(woAgeText(context, workOrder.createdAt), style: metaStyle),
+            if (photoCount > 0)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.photo_camera_outlined,
+                    size: 14,
+                    color: colors.inkMuted,
+                  ),
+                  const SizedBox(width: 2),
+                  Text('$photoCount', style: metaStyle),
+                ],
+              ),
+            if (commentCount > 0)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 14,
+                    color: colors.inkMuted,
+                  ),
+                  const SizedBox(width: 2),
+                  Text('$commentCount', style: metaStyle),
+                ],
+              ),
+          ],
+        ),
+        onTap: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
+            ),
+          );
+        },
       ),
     );
   }
