@@ -78,16 +78,8 @@ class CableCmmsApp extends StatelessWidget {
                   GlobalWidgetsLocalizations.delegate,
                   GlobalCupertinoLocalizations.delegate,
                 ],
-                theme: AppTheme.getLightTheme(
-                  locale: locale,
-                  primaryColor: themeState.primaryColor,
-                  secondaryColor: themeState.secondaryColor,
-                ),
-                darkTheme: AppTheme.getDarkTheme(
-                  locale: locale,
-                  primaryColor: themeState.primaryColor,
-                  secondaryColor: themeState.secondaryColor,
-                ),
+                theme: AppTheme.build(Brightness.light, locale),
+                darkTheme: AppTheme.build(Brightness.dark, locale),
                 themeMode: themeState.themeMode,
                 builder: (context, child) {
                   final topPad = MediaQuery.paddingOf(context).top;

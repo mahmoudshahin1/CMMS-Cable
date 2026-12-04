@@ -11,7 +11,6 @@ import '../../../../core/widgets/c_kit.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
-import '../widgets/settings/accent_palette_section.dart';
 import '../widgets/settings/language_selector_section.dart';
 import '../widgets/settings/settings_logout_card.dart';
 import '../widgets/settings/settings_row.dart';
@@ -135,8 +134,6 @@ class _SettingsRowsCard extends StatelessWidget {
           const ThemeAppearanceSection(),
           const SettingsDivider(),
           const LanguageSelectorSection(),
-          const SettingsDivider(),
-          const AccentPaletteSection(),
           if (authState is Authenticated) ...[
             const SettingsDivider(),
             SettingsRow(

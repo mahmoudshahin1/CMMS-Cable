@@ -69,25 +69,25 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    // Initially dark mode: Theme icon should be light_mode_rounded (suggesting switch to light)
-    expect(find.byIcon(Icons.light_mode_rounded), findsOneWidget);
-    expect(find.byIcon(Icons.dark_mode_rounded), findsNothing);
-
-    // Tap the theme toggle button
-    await tester.tap(find.byIcon(Icons.light_mode_rounded));
-    await tester.pumpAndSettle();
-
-    // Now in light mode: Theme icon should be dark_mode_rounded (suggesting switch to dark)
+    // Initially light mode: Theme icon should be dark_mode_rounded (suggesting switch to dark)
     expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
     expect(find.byIcon(Icons.light_mode_rounded), findsNothing);
 
-    // Tap again to switch back
+    // Tap the theme toggle button
     await tester.tap(find.byIcon(Icons.dark_mode_rounded));
     await tester.pumpAndSettle();
 
-    // Back to dark mode
+    // Now in dark mode: Theme icon should be light_mode_rounded (suggesting switch to light)
     expect(find.byIcon(Icons.light_mode_rounded), findsOneWidget);
     expect(find.byIcon(Icons.dark_mode_rounded), findsNothing);
+
+    // Tap again to switch back
+    await tester.tap(find.byIcon(Icons.light_mode_rounded));
+    await tester.pumpAndSettle();
+
+    // Back to light mode
+    expect(find.byIcon(Icons.dark_mode_rounded), findsOneWidget);
+    expect(find.byIcon(Icons.light_mode_rounded), findsNothing);
   });
 
   testWidgets('LoginScreen toggles between Arabic and English dynamically', (tester) async {
