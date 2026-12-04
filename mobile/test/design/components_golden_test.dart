@@ -1,7 +1,5 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orning_and_evening_remembrances/core/design/components/components.dart';
 import 'package:orning_and_evening_remembrances/core/design/tokens.dart';
@@ -10,41 +8,26 @@ import 'package:orning_and_evening_remembrances/features/assets/domain/enums/mac
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/priority.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_status.dart';
 
-Future<void> _loadBundledFonts() async {
-  Future<void> loadFamily(String family, List<String> files) async {
-    final loader = FontLoader(family);
-    for (final path in files) {
-      final bytes = await File(path).readAsBytes();
-      loader.addFont(Future.value(ByteData.view(bytes.buffer)));
-    }
-    await loader.load();
-  }
+import '../helpers/golden_fonts.dart';
 
-  await loadFamily('Inter', [
-    'assets/fonts/Inter-Regular.ttf',
-    'assets/fonts/Inter-Medium.ttf',
-    'assets/fonts/Inter-SemiBold.ttf',
-    'assets/fonts/Inter-Bold.ttf',
-  ]);
-  await loadFamily('Cairo', [
-    'assets/fonts/Cairo-Regular.ttf',
-    'assets/fonts/Cairo-SemiBold.ttf',
-    'assets/fonts/Cairo-Bold.ttf',
-    'assets/fonts/Cairo-ExtraBold.ttf',
-  ]);
-}
-
-Widget _buildGallery(Brightness brightness) {
+Widget _buildGallery(Brightness brightness, {Locale locale = const Locale('en')}) {
+  final isAr = locale.languageCode == 'ar';
   return MaterialApp(
     debugShowCheckedModeBanner: false,
-    locale: const Locale('en'),
-    theme: AppTheme.build(brightness, const Locale('en')),
+    locale: locale,
+    supportedLocales: const [Locale('ar'), Locale('en')],
+    localizationsDelegates: const [
+      GlobalMaterialLocalizations.delegate,
+      GlobalWidgetsLocalizations.delegate,
+      GlobalCupertinoLocalizations.delegate,
+    ],
+    theme: AppTheme.build(brightness, locale),
     home: Scaffold(
       body: Column(
         children: [
-          const ScreenHeader.hero(
-            title: 'CMMS Design System',
-            subtitle: 'Industrial Instrument Panel',
+          ScreenHeader.hero(
+            title: isAr ? 'نظام التصميم' : 'CMMS Design System',
+            subtitle: isAr ? 'لوحة قيادة صناعية' : 'Industrial Instrument Panel',
             showWatermark: false,
             includeTopSafeArea: false,
           ),
@@ -52,15 +35,31 @@ Widget _buildGallery(Brightness brightness) {
             child: ListView(
               padding: const EdgeInsets.all(AppSpace.md),
               children: [
-                const AppSearchField(hintText: 'Search WO or machine...'),
+                AppSearchField(
+                  hintText: isAr
+                      ? 'ابحث بأمر الشغل أو الماكينة...'
+                      : 'Search WO or machine...',
+                ),
                 const SizedBox(height: AppSpace.sm),
                 SegmentedTabs<String>(
                   selected: 'active',
                   onChanged: (_) {},
-                  items: const [
-                    SegmentedTabItem(value: 'all', label: 'All', count: 18),
-                    SegmentedTabItem(value: 'active', label: 'Active', count: 7),
-                    SegmentedTabItem(value: 'overdue', label: 'Overdue', count: 2),
+                  items: [
+                    SegmentedTabItem(
+                      value: 'all',
+                      label: isAr ? 'الكل' : 'All',
+                      count: 18,
+                    ),
+                    SegmentedTabItem(
+                      value: 'active',
+                      label: isAr ? 'جارية' : 'Active',
+                      count: 7,
+                    ),
+                    SegmentedTabItem(
+                      value: 'overdue',
+                      label: isAr ? 'متأخرة' : 'Overdue',
+                      count: 2,
+                    ),
                   ],
                 ),
                 const SizedBox(height: AppSpace.md),
@@ -68,7 +67,7 @@ Widget _buildGallery(Brightness brightness) {
                   children: [
                     Expanded(
                       child: StatTile(
-                        label: 'Open Requests',
+                        label: isAr ? 'بلاغات مفتوحة' : 'Open Requests',
                         value: '7',
                         icon: Icons.assignment_outlined,
                         onTap: () {},
@@ -77,7 +76,7 @@ Widget _buildGallery(Brightness brightness) {
                     const SizedBox(width: AppSpace.sm),
                     Expanded(
                       child: StatTile(
-                        label: 'MTTR Avg',
+                        label: isAr ? 'متوسط الإصلاح' : 'MTTR Avg',
                         value: '42m',
                         icon: Icons.timer_outlined,
                         tone: const Color(0xFF0E7A46),
@@ -88,17 +87,21 @@ Widget _buildGallery(Brightness brightness) {
                 ),
                 const SizedBox(height: AppSpace.md),
                 SectionHeader(
-                  title: 'Priority Queue',
+                  title: isAr ? 'قائمة الأولويات' : 'Priority Queue',
                   count: 2,
-                  actionLabel: 'View all',
+                  actionLabel: isAr ? 'عرض الكل' : 'View all',
                   onAction: () {},
                 ),
                 const SizedBox(height: AppSpace.xs),
                 Builder(
                   builder: (context) => RecordRow(
                     code: 'WO-1042 · DRW-01',
-                    title: 'Main drive belt tension drop',
-                    subtitle: 'Drawing · Assigned to M. Hassan',
+                    title: isAr
+                        ? 'انخفاض شد سير المحرك الرئيسي'
+                        : 'Main drive belt tension drop',
+                    subtitle: isAr
+                        ? 'قسم السحب · مسند إلى م. حسن'
+                        : 'Drawing · Assigned to M. Hassan',
                     accentColor: const Color(0xFFDC2626),
                     badges: [
                       StatusChip.workOrder(
@@ -131,20 +134,20 @@ Widget _buildGallery(Brightness brightness) {
                   ),
                 ),
                 const SizedBox(height: AppSpace.md),
-                const AppCard(
+                AppCard(
                   variant: AppCardVariant.outlined,
                   child: Column(
                     children: [
                       KeyValueRow(
                         icon: Icons.precision_manufacturing_outlined,
-                        label: 'Machine',
+                        label: isAr ? 'الماكينة' : 'Machine',
                         value: 'DRW-01',
                         showDivider: true,
                       ),
                       KeyValueRow(
                         icon: Icons.person_outline_rounded,
-                        label: 'Technician',
-                        value: 'M. Hassan',
+                        label: isAr ? 'الفني' : 'Technician',
+                        value: isAr ? 'م. حسن' : 'M. Hassan',
                       ),
                     ],
                   ),
@@ -154,20 +157,38 @@ Widget _buildGallery(Brightness brightness) {
                   spacing: AppSpace.sm,
                   runSpacing: AppSpace.sm,
                   children: [
-                    AppButton.primary(label: 'Primary', onPressed: () {}),
-                    AppButton.tonal(label: 'Tonal', onPressed: () {}),
-                    AppButton.outline(label: 'Outline', onPressed: () {}),
-                    AppButton.danger(label: 'Danger', onPressed: () {}),
-                    AppButton.text(label: 'Text', onPressed: () {}),
+                    AppButton.primary(
+                      label: isAr ? 'أساسي' : 'Primary',
+                      onPressed: () {},
+                    ),
+                    AppButton.tonal(
+                      label: isAr ? 'ثانوي' : 'Tonal',
+                      onPressed: () {},
+                    ),
+                    AppButton.outline(
+                      label: isAr ? 'محدد' : 'Outline',
+                      onPressed: () {},
+                    ),
+                    AppButton.danger(
+                      label: isAr ? 'حذف' : 'Danger',
+                      onPressed: () {},
+                    ),
+                    AppButton.text(
+                      label: isAr ? 'نصي' : 'Text',
+                      onPressed: () {},
+                    ),
                   ],
                 ),
               ],
             ),
           ),
           StickyActionBar(
-            secondary: AppButton.outline(label: 'Hold', onPressed: () {}),
+            secondary: AppButton.outline(
+              label: isAr ? 'تعليق' : 'Hold',
+              onPressed: () {},
+            ),
             primary: AppButton.primary(
-              label: 'Complete Repair',
+              label: isAr ? 'إنهاء الإصلاح' : 'Complete Repair',
               icon: Icons.check_rounded,
               onPressed: () {},
             ),
@@ -180,7 +201,7 @@ Widget _buildGallery(Brightness brightness) {
 
 void main() {
   setUpAll(() async {
-    await _loadBundledFonts();
+    await loadGoldenFonts();
   });
 
   for (final brightness in Brightness.values) {
@@ -198,4 +219,20 @@ void main() {
       );
     });
   }
+
+  testWidgets('components gallery golden (light, ar RTL)', (tester) async {
+    tester.view.physicalSize = const Size(412, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _buildGallery(Brightness.light, locale: const Locale('ar')),
+    );
+    await tester.pumpAndSettle();
+
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('../goldens/components_light_ar.png'),
+    );
+  });
 }
