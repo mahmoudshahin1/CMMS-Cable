@@ -11,6 +11,7 @@ const router = createRouter({
   routes: [
     { path: '/login', component: LoginView, meta: { public: true } },
     { path: '/no-access', component: NoAccessView, meta: { public: true, noWebAccess: true } },
+    { path: '/tv', component: () => import('../views/TvView.vue'), meta: { tv: true } },
     { path: '/', redirect: HOME_PATH },
     { path: '/', component: AppShell, children: [
       { path: 'dashboard', component: () => import('../views/DashboardView.vue') },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Activity, Boxes, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Activity, Boxes, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -15,6 +15,7 @@ const t = locale.t
 const route = useRoute()
 const router = useRouter()
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
+const tvUrl = `${import.meta.env.BASE_URL}tv`
 const openSupportCount = ref(0)
 
 async function refreshOpenSupport() {
@@ -101,6 +102,10 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
             <span v-if="link.badge && link.badge > 0" class="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">{{ link.badge }}</span>
             <span v-else-if="route.path === link.to || (link.to !== '/plant-floor' && route.path.startsWith(`${link.to}/`))" class="ms-auto hidden h-1.5 w-1.5 animate-pulse rounded-full bg-white lg:block"></span>
           </RouterLink>
+          <a :href="tvUrl" target="_blank" rel="noopener" class="group relative flex shrink-0 items-center gap-3 overflow-hidden rounded-xl px-3 py-2.5 text-sm text-white/65 transition duration-200 hover:bg-white/[0.08] hover:text-white lg:w-full" data-tv-link>
+            <MonitorPlay :size="18" :stroke-width="1.8" class="shrink-0 transition-transform duration-200 group-hover:scale-110" />
+            <span class="whitespace-nowrap font-semibold">{{ locale.t('tv.navLink') }}</span>
+          </a>
         </nav>
       </div>
 
