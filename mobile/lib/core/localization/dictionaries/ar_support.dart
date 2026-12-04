@@ -7,7 +7,7 @@ const Map<String, String> arSupportStrings = {
   'support_copy_email': 'نسخ الإيميل',
   'support_email_copied': 'تم نسخ بريد المدير',
   'support_email_launch_failed': 'تعذّر فتح تطبيق البريد الإلكتروني',
-  'support_tab_new': 'رسالة جديدة / شكوى جديدة',
+  'support_tab_new': 'طلب جديد',
   'support_tab_mine': 'طلباتي',
   'support_kind_label': 'نوع الطلب',
   'support_kind_message': 'رسالة',

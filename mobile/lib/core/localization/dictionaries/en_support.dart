@@ -7,7 +7,7 @@ const Map<String, String> enSupportStrings = {
   'support_copy_email': 'Copy Email',
   'support_email_copied': 'Admin email copied',
   'support_email_launch_failed': 'Could not open email app',
-  'support_tab_new': 'New Message / Complaint',
+  'support_tab_new': 'New Request',
   'support_tab_mine': 'My Requests',
   'support_kind_label': 'Request Type',
   'support_kind_message': 'Message',

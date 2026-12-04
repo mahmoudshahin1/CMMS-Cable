@@ -4,7 +4,6 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
-import 'package:orning_and_evening_remembrances/features/assets/domain/enums/machine_status.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/models/machine_model.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/repositories/machine_repository.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/cubit/machine_cubit.dart';
@@ -23,7 +22,6 @@ import 'package:orning_and_evening_remembrances/features/work_orders/domain/mode
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/repositories/work_order_repository.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_state.dart';
-import 'package:orning_and_evening_remembrances/features/downtime/domain/enums/downtime_category.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/priority.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_status.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_type.dart';
