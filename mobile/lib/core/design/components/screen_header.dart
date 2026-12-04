@@ -75,12 +75,27 @@ class ScreenHeader extends StatelessWidget {
         ? SystemUiOverlayStyle.light
         : (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark);
 
+    final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+    final effectiveLeading = leading ??
+        (canPop
+            ? IconButton(
+                key: const Key('screen_header_back_btn'),
+                icon: Icon(Icons.arrow_back_rounded, color: fg),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                constraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
+                ),
+                onPressed: () => Navigator.of(context).maybePop(),
+              )
+            : null);
+
     final content = SafeArea(
       top: includeTopSafeArea,
       bottom: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          AppSpace.md,
+        padding: EdgeInsetsDirectional.fromSTEB(
+          effectiveLeading != null ? AppSpace.xs : AppSpace.md,
           isHero ? AppSpace.md : AppSpace.sm + 2,
           AppSpace.md,
           isHero ? AppSpace.lg : AppSpace.sm + 4,
@@ -92,8 +107,8 @@ class ScreenHeader extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                if (leading != null) ...[
-                  leading!,
+                if (effectiveLeading != null) ...[
+                  effectiveLeading,
                   const SizedBox(width: AppSpace.xs),
                 ],
                 Expanded(

@@ -287,6 +287,11 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                               isArabic: context.isArabic,
                             ),
                             label: 'MTBF (90d)',
+                            subtitle: _reliability?.mtbfHours == null
+                                ? (context.isArabic
+                                      ? 'لا توجد بيانات كافية'
+                                      : 'Not enough data')
+                                : null,
                             icon: Icons.timeline_rounded,
                             tone: colors.brand,
                           ),
@@ -299,6 +304,11 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                               isArabic: context.isArabic,
                             ),
                             label: 'MTTR (90d)',
+                            subtitle: _reliability?.mttrMinutes == null
+                                ? (context.isArabic
+                                      ? 'لا توجد بيانات كافية'
+                                      : 'Not enough data')
+                                : null,
                             icon: Icons.build_circle_outlined,
                             tone: colors.info,
                           ),

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:orning_and_evening_remembrances/core/design/components/components.dart';
 import 'package:orning_and_evening_remembrances/core/theme/app_theme.dart';
 import 'package:orning_and_evening_remembrances/features/analytics/data/reliability_repository.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
@@ -216,6 +217,96 @@ void main() {
 
       expect(find.byType(MachineDetailScreen), findsOneWidget);
       expect(find.text('Copper Drawing Line 01'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ScreenHeader.compact shows automatic back button on pushed route and omits it on root route',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.build(Brightness.light, const Locale('ar')),
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Column(
+                children: [
+                  const ScreenHeader.compact(title: 'Root Screen'),
+                  TextButton(
+                    onPressed: () {
+                      Navigator.of(ctx).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const Scaffold(
+                            body: ScreenHeader.compact(title: 'Pushed Screen'),
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Go'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Root screen: no automatic back button.
+      expect(find.byKey(const Key('screen_header_back_btn')), findsNothing);
+
+      // Push a route with ScreenHeader.compact.
+      await tester.tap(find.text('Go'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pushed Screen'), findsOneWidget);
+      final backBtn = find.byKey(const Key('screen_header_back_btn'));
+      expect(backBtn, findsOneWidget);
+
+      // Tapping back button pops back to root screen.
+      await tester.tap(backBtn);
+      await tester.pumpAndSettle();
+      expect(find.text('Root Screen'), findsOneWidget);
+      expect(find.byKey(const Key('screen_header_back_btn')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MachineDetailScreen shows not-enough-data caption when MTBF/MTTR are null',
+    (tester) async {
+      final tech = UserModel(
+        id: 'tech-2',
+        name: 'فني كهرباء',
+        email: 'tech@test.local',
+        role: UserRole.maintenanceTechnician,
+      );
+      const emptyRel = MachineReliability(
+        machineId: 'm-dr01',
+        code: 'DR01',
+        failures: 0,
+        downtimeMinutes: 0,
+        mtbfHours: null,
+        mttrMinutes: null,
+      );
+
+      await tester.pumpWidget(
+        _wrapWithUser(
+          tech,
+          const MachineDetailScreen(
+            machineCode: 'DR01',
+            initialReliability: emptyRel,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('لا توجد بيانات كافية'), findsNWidgets(2));
     },
   );
 }
