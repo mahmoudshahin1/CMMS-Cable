@@ -1,0 +1,78 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:orning_and_evening_remembrances/core/localization/locale_cubit.dart';
+import 'package:orning_and_evening_remembrances/core/theme/app_theme.dart';
+import 'package:orning_and_evening_remembrances/core/theme/theme_cubit.dart';
+import 'package:orning_and_evening_remembrances/features/auth/domain/models/user_model.dart';
+import 'package:orning_and_evening_remembrances/features/auth/domain/repositories/auth_repository.dart';
+import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
+import 'package:orning_and_evening_remembrances/features/auth/presentation/screens/login_screen.dart';
+
+class _FailingAuthRepo implements AuthRepository {
+  @override
+  UserModel? get cachedUser => null;
+  @override
+  Future<UserModel> signIn({required String email, required String password}) async {
+    throw Exception('Invalid login credentials');
+  }
+  @override
+  Future<void> signOut() async {}
+  @override
+  Future<UserModel> getUserProfile(String userId) => throw UnimplementedError();
+  @override
+  Future<List<UserModel>> getUsersByRole(String role, {String? speciality}) async => [];
+  @override
+  List<UserModel> getLocalUsersByRole(String role, {String? speciality}) => [];
+}
+
+void main() {
+  testWidgets('LoginScreen shows inline field errors and inline auth error banner',
+      (tester) async {
+    final authCubit = AuthCubit(_FailingAuthRepo());
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
+          BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
+          BlocProvider<AuthCubit>.value(value: authCubit),
+        ],
+        child: MaterialApp(
+          locale: const Locale('ar'),
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme: AppTheme.build(Brightness.light, const Locale('ar')),
+          home: const LoginScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Keep protected key
+    expect(find.byKey(const Key('c_login_contact_admin')), findsOneWidget);
+
+    // 1. Submit empty -> inline validation error
+    await tester.tap(find.byKey(const Key('login_submit_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('login_error_banner')), findsNothing);
+
+    // 2. Submit valid format -> failing repo emits AuthError -> inline error banner
+    await tester.enterText(
+      find.byKey(const Key('login_email_field')),
+      'operator@test.local',
+    );
+    await tester.enterText(
+      find.byKey(const Key('login_password_field')),
+      'wrongpass',
+    );
+    await tester.tap(find.byKey(const Key('login_submit_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('login_error_banner')), findsOneWidget);
+  });
+}

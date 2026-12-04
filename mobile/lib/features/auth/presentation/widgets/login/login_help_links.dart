@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:orning_and_evening_remembrances/core/design/app_typography.dart';
+import 'package:orning_and_evening_remembrances/core/design/cmms_colors.dart';
+import 'package:orning_and_evening_remembrances/core/design/tokens.dart';
 import 'package:orning_and_evening_remembrances/core/localization/app_strings.dart';
-import 'package:orning_and_evening_remembrances/core/theme/app_colors.dart';
-import 'package:orning_and_evening_remembrances/core/theme/c_palette.dart';
-import 'package:orning_and_evening_remembrances/core/widgets/c_kit.dart';
 import 'package:orning_and_evening_remembrances/features/support/presentation/widgets/contact_admin_sheet.dart';
 
 /// "Forgot password?" and "Contact system admin" links under the form card.
-/// Both open a small help sheet (accounts are managed by the administrator).
+/// Keeps `Key('c_login_contact_admin')` and ≥ 48 dp touch targets.
 class LoginHelpLinks extends StatelessWidget {
   const LoginHelpLinks({super.key});
 
@@ -25,39 +25,56 @@ class LoginHelpLinks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final strong = context.isDarkMode ? CPalette.sky : CPalette.blue;
+    final colors = CmmsColors.of(context);
     return Wrap(
       alignment: WrapAlignment.center,
       crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 18,
+      spacing: AppSpace.md,
       children: [
-        InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _showForgotHelp(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(
-              context.tr('c_login_forgot'),
-              style: TextStyle(
-                color: cMutedColor(context),
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
+        Semantics(
+          button: true,
+          label: context.tr('c_login_forgot'),
+          child: InkWell(
+            borderRadius: AppRadius.smAll,
+            onTap: () => _showForgotHelp(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    context.tr('c_login_forgot'),
+                    style: AppText.label(context).copyWith(
+                      color: colors.inkMuted,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ),
-        InkWell(
-          key: const Key('c_login_contact_admin'),
-          borderRadius: BorderRadius.circular(8),
-          onTap: () => _showContactAdmin(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            child: Text(
-              context.tr('c_login_contact_admin'),
-              style: TextStyle(
-                color: strong,
-                fontSize: 13,
-                fontWeight: FontWeight.w900,
+        Semantics(
+          button: true,
+          label: context.tr('c_login_contact_admin'),
+          child: InkWell(
+            key: const Key('c_login_contact_admin'),
+            borderRadius: AppRadius.smAll,
+            onTap: () => _showContactAdmin(context),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm),
+                child: Center(
+                  widthFactor: 1,
+                  child: Text(
+                    context.tr('c_login_contact_admin'),
+                    style: AppText.label(context).copyWith(
+                      color: colors.brand,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -67,49 +84,52 @@ class LoginHelpLinks extends StatelessWidget {
   }
 }
 
-/// Bottom information strip of the login screen.
+/// Bottom offline / plant server status strip of the login screen.
 class LoginInfoStrip extends StatelessWidget {
   const LoginInfoStrip({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+    final colors = CmmsColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: dark ? AppColors.slateCard : const Color(0xFFF1F5FB),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+        color: colors.surface,
+        border: Border(top: BorderSide(color: colors.border)),
       ),
       child: SafeArea(
         top: false,
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                context.tr('c_login_info_strip'),
-                style: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w600,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.sm + 2,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: colors.brand.withValues(alpha: isDark ? 0.20 : 0.10),
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Icon(
+                  Icons.bolt_rounded,
+                  color: colors.brand,
+                  size: AppIconSize.md,
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: CPalette.sky.withValues(alpha: dark ? 0.18 : 0.20),
-                borderRadius: BorderRadius.circular(13),
+              const SizedBox(width: AppSpace.sm + 2),
+              Expanded(
+                child: Text(
+                  context.tr('c_login_info_strip'),
+                  style: AppText.caption(context).copyWith(
+                    color: colors.inkMuted,
+                  ),
+                ),
               ),
-              child: Icon(
-                Icons.bolt_rounded,
-                color: dark ? CPalette.sky : CPalette.blue,
-                size: 22,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

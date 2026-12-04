@@ -136,10 +136,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('OPEN FORMS'), findsNothing);
+      expect(find.byKey(const Key('open_forms_pill')), findsNothing);
     });
 
-    testWidgets('renders strip with active badge count and chips for open forms', (tester) async {
+    testWidgets('renders slim pill with active count and opens sheet listing active forms', (tester) async {
       final repo = _FakeWorkOrderRepository([
         WorkOrderModel(
           id: 'wo-active-1',
@@ -177,18 +177,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('OPEN FORMS'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget); // Badge count
-      expect(find.text('#DW01'), findsOneWidget);
-      expect(find.text('#EX02'), findsOneWidget);
+      expect(find.byKey(const Key('open_forms_pill')), findsOneWidget);
+      expect(find.textContaining('(2)'), findsOneWidget);
 
-      // Tap collapse toggle
-      final collapseBtn = find.byIcon(Icons.keyboard_arrow_up);
-      await tester.tap(collapseBtn);
+      // Tap pill to open sheet listing active forms
+      await tester.tap(find.byKey(const Key('open_forms_pill')));
       await tester.pumpAndSettle();
 
-      expect(find.text('#DW01'), findsNothing);
-      expect(find.byIcon(Icons.keyboard_arrow_down), findsOneWidget);
+      expect(find.text('Capstan vibration'), findsOneWidget);
+      expect(find.text('Zone 3 heater trip'), findsOneWidget);
     });
   });
 }

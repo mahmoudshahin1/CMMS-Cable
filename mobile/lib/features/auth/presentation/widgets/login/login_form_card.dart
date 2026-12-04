@@ -1,20 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import 'package:orning_and_evening_remembrances/core/theme/app_colors.dart';
+import 'package:orning_and_evening_remembrances/core/design/app_typography.dart';
+import 'package:orning_and_evening_remembrances/core/design/cmms_colors.dart';
+import 'package:orning_and_evening_remembrances/core/design/components/components.dart';
+import 'package:orning_and_evening_remembrances/core/design/tokens.dart';
 import 'package:orning_and_evening_remembrances/core/localization/app_strings.dart';
-import 'package:orning_and_evening_remembrances/core/widgets/c_kit.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_state.dart';
-import 'login_form_fields.dart';
 
-/// White form card (soft blue shadow) holding the email / password inputs and
-/// the gradient sign-in button. Overlaps the gradient header above it.
+/// Single [AppCard] holding the inline error banner, email & password fields
+/// with inline validation, and primary sign-in button.
 class LoginFormCard extends StatefulWidget {
   final bool isDark;
   final GlobalKey<FormState> formKey;
   final TextEditingController emailController;
   final TextEditingController passwordController;
+  final bool autovalidate;
   final VoidCallback onSignIn;
 
   const LoginFormCard({
@@ -23,6 +25,7 @@ class LoginFormCard extends StatefulWidget {
     required this.formKey,
     required this.emailController,
     required this.passwordController,
+    this.autovalidate = false,
     required this.onSignIn,
   });
 
@@ -35,72 +38,78 @@ class _LoginFormCardState extends State<LoginFormCard> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = widget.isDark;
-    final textStyle = TextStyle(
-      color: cTitleColor(context),
-      fontSize: 15,
-      fontWeight: FontWeight.w600,
+    final colors = CmmsColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fieldTextStyle = AppText.body(context).copyWith(
+      color: colors.ink,
+      fontWeight: FontWeight.w500,
     );
 
-    return CCard(
-      radius: 24,
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.lg),
       child: Form(
         key: widget.formKey,
+        autovalidateMode: widget.autovalidate
+            ? AutovalidateMode.onUserInteraction
+            : AutovalidateMode.disabled,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Error banner
+            // Inline authentication error banner
             BlocBuilder<AuthCubit, AuthState>(
               builder: (context, state) {
-                if (state is AuthError) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 16),
-                    padding: const EdgeInsets.all(12),
+                if (state is! AuthError) return const SizedBox.shrink();
+                return Semantics(
+                  liveRegion: true,
+                  child: Container(
+                    key: const Key('login_error_banner'),
+                    margin: const EdgeInsets.only(bottom: AppSpace.md),
+                    padding: const EdgeInsets.all(AppSpace.sm + 4),
                     decoration: BoxDecoration(
-                      color:
-                          AppColors.downMaintenanceRed.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(14),
+                      color: colors.danger.withValues(alpha: isDark ? 0.18 : 0.08),
+                      borderRadius: AppRadius.mdAll,
+                      border: Border.all(
+                        color: colors.danger.withValues(alpha: 0.45),
+                      ),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline_rounded,
-                          color: AppColors.downMaintenanceRed,
-                          size: 20,
+                          color: colors.danger,
+                          size: AppIconSize.md,
                         ),
-                        const SizedBox(width: 10),
+                        const SizedBox(width: AppSpace.sm),
                         Expanded(
                           child: Text(
                             state.message,
-                            style: TextStyle(
-                              color: isDark
-                                  ? Colors.white
-                                  : AppColors.downMaintenanceRed,
-                              fontSize: 12,
+                            style: AppText.label(context).copyWith(
+                              color: colors.danger,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  );
-                }
-                return const SizedBox.shrink();
+                  ),
+                );
               },
             ),
 
             // Email field
             TextFormField(
+              key: const Key('login_email_field'),
               controller: widget.emailController,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
-              style: textStyle,
-              decoration: LoginFormInputDecoration.build(
-                context,
-                label: context.tr('login_email_label'),
-                prefixIcon: Icons.person_outline_rounded,
+              style: fieldTextStyle,
+              decoration: InputDecoration(
+                labelText: context.tr('login_email_label'),
+                prefixIcon: Icon(
+                  Icons.person_outline_rounded,
+                  color: colors.inkMuted,
+                ),
               ),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
@@ -113,26 +122,33 @@ class _LoginFormCardState extends State<LoginFormCard> {
                 return null;
               },
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: AppSpace.md),
 
             // Password field
             TextFormField(
+              key: const Key('login_password_field'),
               controller: widget.passwordController,
               obscureText: _obscurePassword,
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => widget.onSignIn(),
-              style: textStyle,
-              decoration: LoginFormInputDecoration.build(
-                context,
-                label: context.tr('login_password_label'),
-                prefixIcon: Icons.shield_outlined,
+              style: fieldTextStyle,
+              decoration: InputDecoration(
+                labelText: context.tr('login_password_label'),
+                prefixIcon: Icon(
+                  Icons.shield_outlined,
+                  color: colors.inkMuted,
+                ),
                 suffixIcon: IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
                   icon: Icon(
                     _obscurePassword
                         ? Icons.visibility_off_outlined
                         : Icons.visibility_outlined,
-                    color: cMutedColor(context),
-                    size: 20,
+                    color: colors.inkMuted,
+                    size: AppIconSize.md,
                   ),
                   onPressed: () =>
                       setState(() => _obscurePassword = !_obscurePassword),
@@ -148,18 +164,21 @@ class _LoginFormCardState extends State<LoginFormCard> {
                 return null;
               },
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: AppSpace.lg),
 
-            // Login button
+            // Primary sign-in CTA
             BlocBuilder<AuthCubit, AuthState>(
               builder: (context, state) {
                 final isLoading = state is AuthLoading;
-                return CGradientButton(
+                return AppButton.primary(
+                  key: const Key('login_submit_btn'),
                   label: context.tr('login_btn'),
                   icon: context.isArabic
                       ? Icons.arrow_back_rounded
                       : Icons.arrow_forward_rounded,
                   loading: isLoading,
+                  expanded: true,
+                  large: true,
                   onPressed: isLoading ? null : widget.onSignIn,
                 );
               },
