@@ -5,7 +5,7 @@ const Map<String, String> arRedesignAssetsStrings = {
   'c_status_running': 'يعمل',
   'c_status_idle': 'خامل',
   'c_status_stopped': 'متوقف',
-  'c_status_repair': 'تحت الإصلاح',
+  'c_status_repair': 'قيد الإصلاح',
   'c_status_offline': 'غير متصل',
 
   // Plant floor

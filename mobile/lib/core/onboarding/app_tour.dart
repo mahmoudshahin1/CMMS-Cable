@@ -7,6 +7,7 @@ import '../localization/app_strings.dart';
 import '../theme/c_palette.dart';
 import '../widgets/c_brand_header.dart';
 import '../widgets/c_kit.dart';
+import '../design/components/components.dart';
 
 /// One page of the guided tour.
 class TourStep {
@@ -154,7 +155,9 @@ class _TourDialogState extends State<_TourDialog> {
         color: Colors.transparent,
         child: Container(
           margin: const EdgeInsets.symmetric(horizontal: 22),
-          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 480),
+          // Height follows the content (header ~144 + text + controls); the body
+          // scrolls at large text scales instead of leaving a gap at 1.0.
+          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 410),
           decoration: BoxDecoration(
             color: cCardColor(context),
             borderRadius: BorderRadius.circular(28),
@@ -200,11 +203,12 @@ class _TourDialogState extends State<_TourDialog> {
                       ),
                     if (!last) const SizedBox(width: 8),
                     Expanded(
-                      child: CGradientButton(
+                      child: AppButton.primary(
+                        key: const Key('tour_next_btn'),
+                        expanded: true,
                         label: last
                             ? context.tr('tour_start')
                             : context.tr('tour_next'),
-                        height: 46,
                         onPressed: () {
                           if (last) {
                             Navigator.of(context).pop();
@@ -251,8 +255,8 @@ class _StepPage extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 22, 24, 8),
             child: Column(
               children: [
                 Text(
