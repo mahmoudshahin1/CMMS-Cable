@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../core/di/service_locator.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/failure_codes_repository.dart';
 
 /// Searchable failure-code selector placed in repair section ① above root cause.
@@ -62,13 +64,9 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.80,
-        child: _FailureCodePickerSheet(
-          codes: _codes,
-          selectedCode: widget.selectedCode,
-        ),
+      builder: (ctx) => _FailureCodePickerSheet(
+        codes: _codes,
+        selectedCode: widget.selectedCode,
       ),
     );
     if (picked != null) {
@@ -78,6 +76,7 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final selected = _current;
     final isAr = context.isArabic;
 
@@ -86,37 +85,42 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
       children: [
         Text(
           context.tr('fc_label'),
-          style: TextStyle(
-            color: cMutedColor(context),
-            fontSize: 12,
+          style: AppText.caption(context).copyWith(
+            color: colors.inkMuted,
             fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: AppSpace.xs + 2),
         Material(
-          color: cFieldColor(context),
-          borderRadius: BorderRadius.circular(16),
+          color: colors.surfaceAlt,
+          borderRadius: AppRadius.mdAll,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             key: const Key('cwo_failure_code_selector'),
             onTap: widget.enabled ? _openPicker : null,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.sm + 4,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: colors.border),
+              ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.troubleshoot_rounded,
-                    color: CPalette.sky,
+                    color: colors.brand,
                     size: 20,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpace.sm + 2),
                   Expanded(
                     child: selected == null
                         ? Text(
                             context.tr('fc_hint'),
-                            style: TextStyle(
-                              color: cMutedColor(context),
-                              fontSize: 13.5,
+                            style: AppText.body(context).copyWith(
+                              color: colors.inkMuted,
                             ),
                           )
                         : Column(
@@ -124,19 +128,16 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
                             children: [
                               Text(
                                 selected.label(isAr),
-                                style: TextStyle(
-                                  color: cTitleColor(context),
+                                style: AppText.label(context).copyWith(
+                                  color: colors.ink,
                                   fontSize: 14,
-                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                               Text(
                                 selected.code,
                                 textDirection: TextDirection.ltr,
-                                style: TextStyle(
-                                  color: cMutedColor(context),
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
+                                style: AppText.caption(context).copyWith(
+                                  color: colors.inkMuted,
                                 ),
                               ),
                             ],
@@ -145,7 +146,7 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
                   if (widget.enabled)
                     Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      color: cMutedColor(context),
+                      color: colors.inkMuted,
                     ),
                 ],
               ),
@@ -176,6 +177,7 @@ class _FailureCodePickerSheetState extends State<_FailureCodePickerSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
     final q = _query.trim().toLowerCase();
     final filtered = q.isEmpty
@@ -186,122 +188,89 @@ class _FailureCodePickerSheetState extends State<_FailureCodePickerSheet> {
                 c.nameEn.toLowerCase().contains(q);
           }).toList();
 
-    return Container(
-      decoration: BoxDecoration(
-        color: cCardColor(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: Column(
+    return AppSheet(
+      title: context.tr('fc_sheet_title'),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 10),
-          Container(
-            width: 44,
-            height: 5,
-            decoration: BoxDecoration(
-              color: const Color(0xFFD5DEEC),
-              borderRadius: BorderRadius.circular(3),
+          TextField(
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: context.tr('fc_search_hint'),
+              prefixIcon: const Icon(Icons.search_rounded),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    context.tr('fc_sheet_title'),
-                    style: TextStyle(
-                      color: cTitleColor(context),
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-            child: TextField(
-              onChanged: (v) => setState(() => _query = v),
-              decoration: cInputDecoration(
-                context,
-                hint: context.tr('fc_search_hint'),
-                prefixIcon: Icons.search_rounded,
-              ),
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-              itemCount: filtered.length,
-              itemBuilder: (_, i) {
-                final item = filtered[i];
-                final isSelected = item.code == widget.selectedCode;
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: isSelected
-                        ? CPalette.sky.withValues(alpha: 0.14)
-                        : cFieldColor(context),
-                    borderRadius: BorderRadius.circular(14),
-                    border: isSelected
-                        ? Border.all(color: CPalette.sky, width: 1.4)
-                        : null,
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(14),
-                    onTap: () => Navigator.of(context).pop(item),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.label(isAr),
-                                  style: TextStyle(
-                                    color: cTitleColor(context),
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  item.code,
-                                  textDirection: TextDirection.ltr,
-                                  style: TextStyle(
-                                    color: cMutedColor(context),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (isSelected)
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              color: CPalette.sky,
-                              size: 20,
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+          const SizedBox(height: AppSpace.md),
+          for (int i = 0; i < filtered.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            _buildCodeRow(context, colors, filtered[i], isAr),
+          ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildCodeRow(
+    BuildContext context,
+    CmmsColors colors,
+    FailureCode item,
+    bool isAr,
+  ) {
+    final isSelected = item.code == widget.selectedCode;
+    return Material(
+      color: isSelected
+          ? colors.brand.withValues(alpha: 0.12)
+          : colors.surfaceAlt,
+      borderRadius: AppRadius.mdAll,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.of(context).pop(item),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm + 6,
+            vertical: AppSpace.sm + 4,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: AppRadius.mdAll,
+            border: Border.all(
+              color: isSelected ? colors.brand : colors.border,
+              width: isSelected ? 1.4 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.label(isAr),
+                      style: AppText.label(context).copyWith(
+                        color: colors.ink,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.code,
+                      textDirection: TextDirection.ltr,
+                      style: AppText.caption(context).copyWith(
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (isSelected)
+                Icon(
+                  Icons.check_circle_rounded,
+                  color: colors.brand,
+                  size: 20,
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

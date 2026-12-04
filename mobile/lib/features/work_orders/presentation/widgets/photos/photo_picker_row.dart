@@ -6,12 +6,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../../core/di/service_locator.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/storage/attachment_service.dart';
 import '../../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../../core/sync/outbox/outbox_sync_engine.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/datasources/work_order_outbox_factory.dart';
 
 enum PhotoUploadState { idle, uploading, uploaded, failed }
@@ -100,52 +102,72 @@ class PhotoPickerRow extends StatelessWidget {
       _pick(context, ImageSource.gallery);
       return;
     }
-    showCSheet<void>(
-      context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            ctx.tr('wo_photos_add'),
-            style: TextStyle(
-              color: cTitleColor(ctx),
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
+    showAppSheet<void>(
+      context,
+      title: context.tr('wo_photos_add'),
+      body: (ctx) {
+        final colors = CmmsColors.of(ctx);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.brand.withValues(alpha: 0.14),
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Icon(
+                  Icons.camera_alt_rounded,
+                  color: colors.brand,
+                  size: 20,
+                ),
+              ),
+              title: Text(
+                ctx.tr('wo_photos_camera'),
+                style: AppText.label(ctx).copyWith(color: colors.ink, fontSize: 14),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pick(context, ImageSource.camera);
+              },
             ),
-          ),
-          const SizedBox(height: 12),
-          ListTile(
-            leading: const CIconTile(
-              icon: Icons.camera_alt_rounded,
-              color: CPalette.blue,
-              size: 40,
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: colors.info.withValues(alpha: 0.14),
+                  borderRadius: AppRadius.smAll,
+                ),
+                child: Icon(
+                  Icons.photo_library_rounded,
+                  color: colors.info,
+                  size: 20,
+                ),
+              ),
+              title: Text(
+                ctx.tr('wo_photos_gallery'),
+                style: AppText.label(ctx).copyWith(color: colors.ink, fontSize: 14),
+              ),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                _pick(context, ImageSource.gallery);
+              },
             ),
-            title: Text(ctx.tr('wo_photos_camera')),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              _pick(context, ImageSource.camera);
-            },
-          ),
-          ListTile(
-            leading: const CIconTile(
-              icon: Icons.photo_library_rounded,
-              color: CPalette.sky,
-              size: 40,
-            ),
-            title: Text(ctx.tr('wo_photos_gallery')),
-            onTap: () {
-              Navigator.of(ctx).pop();
-              _pick(context, ImageSource.gallery);
-            },
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final canAddMore = editable && photos.length < maxPhotos;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,31 +177,26 @@ class PhotoPickerRow extends StatelessWidget {
             Icon(
               Icons.photo_camera_outlined,
               size: 16,
-              color: cMutedColor(context),
+              color: colors.inkMuted,
             ),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 context.tr('wo_photos_title'),
-                style: TextStyle(
-                  color: cTitleColor(context),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                ),
+                style: AppText.label(context).copyWith(color: colors.ink),
               ),
             ),
             Text(
               '${photos.length}/$maxPhotos',
               textDirection: TextDirection.ltr,
-              style: TextStyle(
-                color: cMutedColor(context),
-                fontSize: 12,
+              style: AppText.caption(context).copyWith(
+                color: colors.inkMuted,
                 fontWeight: FontWeight.w700,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: AppSpace.sm),
         SizedBox(
           height: 88,
           child: ListView(
@@ -191,23 +208,23 @@ class PhotoPickerRow extends StatelessWidget {
                   child: InkWell(
                     key: const Key('wo_photo_add_btn'),
                     onTap: () => _showSourcePicker(context),
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: AppRadius.mdAll,
                     child: Container(
                       width: 84,
                       height: 84,
                       decoration: BoxDecoration(
-                        color: CPalette.sky.withValues(alpha: 0.10),
-                        borderRadius: BorderRadius.circular(14),
+                        color: colors.brand.withValues(alpha: 0.10),
+                        borderRadius: AppRadius.mdAll,
                         border: Border.all(
-                          color: CPalette.sky.withValues(alpha: 0.45),
+                          color: colors.brand.withValues(alpha: 0.45),
                         ),
                       ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.add_a_photo_rounded,
-                            color: CPalette.sky,
+                            color: colors.brand,
                             size: 24,
                           ),
                           const SizedBox(height: 4),
@@ -215,10 +232,10 @@ class PhotoPickerRow extends StatelessWidget {
                             context.tr('wo_photos_add'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: CPalette.sky,
+                            style: AppText.caption(context).copyWith(
+                              color: colors.brand,
                               fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
@@ -297,8 +314,11 @@ class _PhotoThumbTile extends StatelessWidget {
                 key: Key('wo_photo_retry_${item.id}'),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.62),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: CPalette.critical, width: 1.5),
+                  borderRadius: AppRadius.mdAll,
+                  border: Border.all(
+                    color: CmmsColors.of(context).danger,
+                    width: 1.5,
+                  ),
                 ),
                 alignment: Alignment.center,
                 child: IconButton(
@@ -357,11 +377,11 @@ class _PhotoThumbTile extends StatelessWidget {
   }
 
   Widget _placeholder(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = CmmsColors.of(context);
     return Container(
-      color: isDark ? const Color(0xFF152238) : const Color(0xFFE2E8F0),
+      color: colors.surfaceAlt,
       alignment: Alignment.center,
-      child: Icon(Icons.image_outlined, color: cMutedColor(context), size: 28),
+      child: Icon(Icons.image_outlined, color: colors.inkMuted, size: 28),
     );
   }
 }

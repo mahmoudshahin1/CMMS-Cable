@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/utils/bidi_text.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/failure_codes_repository.dart';
 import '../../../domain/models/work_order_model.dart';
 
@@ -16,9 +17,12 @@ Future<({int downtimeMinutes})?> showCompletionSheet(
   String? failureCode,
   required int initialDowntimeMinutes,
 }) {
-  return showCSheet<({int downtimeMinutes})>(
+  return showModalBottomSheet<({int downtimeMinutes})>(
     context: context,
-    builder: (ctx) => _CompletionSheetContent(
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _CompletionSheetContent(
       workOrder: workOrder,
       rootCause: rootCause,
       actionsTaken: actionsTaken,
@@ -67,233 +71,141 @@ class _CompletionSheetContentState extends State<_CompletionSheetContent> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final parsed = int.tryParse(_downtimeController.text.trim());
     final validDowntime = parsed != null && parsed >= 0;
+    final fc = FailureCodesRepository.findDefaultByCode(widget.failureCode);
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const CIconTile(
-              icon: Icons.task_alt_rounded,
-              color: CPalette.done,
-              size: 46,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.tr('repair_completion_title'),
-                    style: TextStyle(
-                      color: cTitleColor(context),
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
+    return AppSheet(
+      title: context.tr('repair_completion_title'),
+      subtitle: context.tr('repair_completion_subtitle'),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppCard(
+            variant: AppCardVariant.outlined,
+            padding: const EdgeInsets.all(AppSpace.sm + 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (widget.failureCode != null &&
+                    widget.failureCode!.isNotEmpty)
+                  KeyValueRow(
+                    label: context.tr('fc_label'),
+                    value: fc != null
+                        ? fc.label(context.isArabic)
+                        : widget.failureCode!,
+                    trailing: fc != null
+                        ? Text(
+                            widget.failureCode!,
+                            textDirection: TextDirection.ltr,
+                            style: AppText.caption(context)
+                                .copyWith(color: colors.inkMuted),
+                          )
+                        : null,
+                    showDivider: true,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    context.tr('repair_completion_subtitle'),
-                    style: TextStyle(
-                      color: cMutedColor(context),
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cFieldColor(context),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (widget.failureCode != null &&
-                  widget.failureCode!.isNotEmpty) ...[
-                Builder(
-                  builder: (ctx) {
-                    final fc = FailureCodesRepository.findDefaultByCode(
-                      widget.failureCode,
-                    );
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          ctx.tr('fc_label'),
-                          style: TextStyle(
-                            color: cMutedColor(ctx),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          fc != null
-                              ? fc.label(ctx.isArabic)
-                              : widget.failureCode!,
-                          style: TextStyle(
-                            color: cTitleColor(ctx),
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        Text(
-                          widget.failureCode!,
-                          textDirection: TextDirection.ltr,
-                          style: TextStyle(
-                            color: cMutedColor(ctx),
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                KeyValueRow(
+                  label: context.tr('cwo_root_cause'),
+                  value: widget.rootCause,
+                  showDivider: true,
                 ),
-                const SizedBox(height: 10),
-              ],
-              _SummaryLine(
-                label: context.tr('cwo_root_cause'),
-                value: widget.rootCause,
-              ),
-              const SizedBox(height: 8),
-              _SummaryLine(
-                label: context.tr('cwo_actions_taken'),
-                value: widget.actionsTaken,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                context.tr('cwo_spare_parts'),
-                style: TextStyle(
-                  color: cMutedColor(context),
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
+                KeyValueRow(
+                  label: context.tr('cwo_actions_taken'),
+                  value: widget.actionsTaken,
+                  showDivider: true,
                 ),
-              ),
-              const SizedBox(height: 6),
-              if (widget.workOrder.spareParts.isEmpty)
+                const SizedBox(height: AppSpace.xs),
                 Text(
-                  context.tr('repair_no_parts_selected'),
-                  style: TextStyle(
-                    color: cTitleColor(context),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
+                  context.tr('cwo_spare_parts'),
+                  style: AppText.label(context).copyWith(
+                    color: colors.inkMuted,
                   ),
-                )
-              else
-                Column(
-                  children: [
-                    for (final part in widget.workOrder.spareParts)
-                      Padding(
-                        key: Key('completion_part_row_${part.id}'),
-                        padding: const EdgeInsets.only(bottom: 6),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    part.name,
-                                    style: TextStyle(
-                                      color: cTitleColor(context),
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  if (part.partNumber.isNotEmpty)
+                ),
+                const SizedBox(height: AppSpace.xs + 2),
+                if (widget.workOrder.spareParts.isEmpty)
+                  Text(
+                    context.tr('repair_no_parts_selected'),
+                    style: AppText.body(context).copyWith(
+                      color: colors.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                else
+                  Column(
+                    children: [
+                      for (final part in widget.workOrder.spareParts)
+                        Padding(
+                          key: Key('completion_part_row_${part.id}'),
+                          padding: const EdgeInsets.only(bottom: AppSpace.xs + 2),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      part.partNumber,
-                                      textDirection: TextDirection.ltr,
-                                      style: TextStyle(
-                                        color: cMutedColor(context),
-                                        fontSize: 11.5,
+                                      part.name,
+                                      style: AppText.body(context).copyWith(
+                                        color: colors.ink,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                ],
+                                    if (part.partNumber.isNotEmpty)
+                                      Text(
+                                        part.partNumber,
+                                        textDirection: TextDirection.ltr,
+                                        style: AppText.caption(context)
+                                            .copyWith(color: colors.inkMuted),
+                                      ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: CStatusPill(
-                                label: '× ${part.quantityUsed}',
-                                color: CPalette.sky,
+                              const SizedBox(width: AppSpace.sm),
+                              Directionality(
+                                textDirection: TextDirection.ltr,
+                                child: StatusChip(
+                                  label: '× ${part.quantityUsed}',
+                                  fg: colors.brand,
+                                  bg: colors.brand.withValues(alpha: 0.12),
+                                  icon: Icons.inventory_2_outlined,
+                                  compact: true,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-            ],
+                    ],
+                  ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 14),
-        TextField(
-          controller: _downtimeController,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          onChanged: (_) => setState(() {}),
-          decoration: cInputDecoration(
-            context,
-            label: context.tr('repair_downtime_label'),
-            prefixIcon: Icons.timer_outlined,
+          const SizedBox(height: AppSpace.md),
+          TextField(
+            controller: _downtimeController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: context.tr('repair_downtime_label'),
+              prefixIcon: const Icon(Icons.timer_outlined),
+            ),
           ),
+        ],
+      ),
+      actions: [
+        AppButton.outline(
+          label: context.tr('c_cancel'),
+          onPressed: () => Navigator.of(context).pop(),
         ),
-        const SizedBox(height: 18),
-        CGradientButton(
+        AppButton.primary(
           key: const Key('cwo_confirm_complete_btn'),
           label: context.tr('repair_confirm_complete_btn'),
           icon: Icons.check_rounded,
-          solidColor: CPalette.done,
           onPressed: validDowntime
               ? () => Navigator.of(context).pop((downtimeMinutes: parsed))
               : null,
-        ),
-      ],
-    );
-  }
-}
-
-class _SummaryLine extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _SummaryLine({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: cMutedColor(context),
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          value,
-          textDirection: textDirectionFor(value),
-          style: TextStyle(
-            color: cTitleColor(context),
-            fontSize: 13.5,
-            fontWeight: FontWeight.w800,
-          ),
         ),
       ],
     );

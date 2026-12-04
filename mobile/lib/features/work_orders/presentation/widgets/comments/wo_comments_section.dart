@@ -4,12 +4,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../../core/di/service_locator.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../../core/sync/outbox/outbox_sync_engine.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/utils/bidi_text.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../data/datasources/work_order_outbox_factory.dart';
 
@@ -339,73 +341,42 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (sheetCtx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
-            final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + bottomInset),
-              child: Column(
+            return AppSheet(
+              title: '${ctx.tr('wo_comments_title')} (${_comments.length})',
+              body: Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '${ctx.tr('wo_comments_title')} (${_comments.length})',
-                          style: TextStyle(
-                            color: cTitleColor(ctx),
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => Navigator.of(ctx).pop(),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Expanded(
-                    child: ListView.separated(
-                      controller: _scrollController,
-                      itemCount: _comments.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (itemCtx, i) =>
-                          _buildCommentBubble(itemCtx, _comments[i]),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _buildComposer(ctx, onSent: () => setSheetState(() {})),
+                  for (var i = 0; i < _comments.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpace.sm),
+                    _buildCommentBubble(ctx, _comments[i]),
+                  ],
                 ],
               ),
+              actions: [
+                _buildComposer(ctx, onSent: () => setSheetState(() {})),
+              ],
             );
           },
         );
       },
     );
-    _scrollToBottom();
   }
 
   Widget _buildCommentBubble(BuildContext ctx, WoCommentItem c) {
+    final colors = CmmsColors.of(ctx);
     final isAr = ctx.isArabic;
     final roleLabel = _roleLabel(ctx, c.authorRole);
-    final isDark = Theme.of(ctx).brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(11),
+      padding: const EdgeInsets.all(AppSpace.sm + 4),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF152238) : const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : const Color(0xFFE2E8F0),
-        ),
+        color: colors.surfaceAlt,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: colors.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -420,30 +391,17 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
                   children: [
                     Text(
                       c.authorName,
-                      style: TextStyle(
-                        color: cTitleColor(ctx),
+                      style: AppText.label(ctx).copyWith(
+                        color: colors.ink,
                         fontSize: 13,
-                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     if (roleLabel.isNotEmpty)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: CPalette.sky.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          roleLabel,
-                          style: TextStyle(
-                            color: isDark ? Colors.white : CPalette.blue,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      StatusChip(
+                        label: roleLabel,
+                        bg: colors.brand.withValues(alpha: 0.14),
+                        fg: colors.brand,
+                        icon: Icons.badge_outlined,
                       ),
                   ],
                 ),
@@ -451,10 +409,9 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
               const SizedBox(width: 6),
               Text(
                 formatMobileCommentTime(c.createdAt, isArabic: isAr),
-                style: TextStyle(
-                  color: cMutedColor(ctx),
+                style: AppText.caption(ctx).copyWith(
+                  color: colors.inkMuted,
                   fontSize: 11,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ],
@@ -463,10 +420,9 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
           Text(
             c.body,
             textDirection: textDirectionFor(c.body),
-            style: TextStyle(
-              color: cTitleColor(ctx),
+            style: AppText.body(ctx).copyWith(
+              color: colors.ink,
               fontSize: 13.5,
-              height: 1.4,
             ),
           ),
           if (c.pendingOffline) ...[
@@ -474,16 +430,16 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.cloud_off_rounded,
                   size: 13,
-                  color: CPalette.medium,
+                  color: colors.warning,
                 ),
                 const SizedBox(width: 4),
                 Text(
                   ctx.tr('wo_comments_queued'),
-                  style: const TextStyle(
-                    color: CPalette.medium,
+                  style: AppText.caption(ctx).copyWith(
+                    color: colors.warning,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                   ),
@@ -497,6 +453,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
   }
 
   Widget _buildComposer(BuildContext context, {VoidCallback? onSent}) {
+    final colors = CmmsColors.of(context);
     return Row(
       children: [
         Expanded(
@@ -505,10 +462,12 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
             controller: _controller,
             minLines: 1,
             maxLines: 3,
-            style: TextStyle(color: cTitleColor(context), fontSize: 13.5),
-            decoration: cInputDecoration(
-              context,
-              hint: context.tr('wo_comments_placeholder'),
+            style: AppText.body(context).copyWith(
+              color: colors.ink,
+              fontSize: 13.5,
+            ),
+            decoration: InputDecoration(
+              hintText: context.tr('wo_comments_placeholder'),
             ),
             onSubmitted: (_) async {
               await _send();
@@ -516,16 +475,16 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
             },
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpace.sm),
         SizedBox(
-          height: 46,
-          width: 46,
+          height: 48,
+          width: 48,
           child: Material(
-            color: CPalette.blue,
-            borderRadius: BorderRadius.circular(12),
+            color: colors.brand,
+            borderRadius: AppRadius.mdAll,
             child: InkWell(
               key: const Key('wo_comment_send_btn'),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppRadius.mdAll,
               onTap: _sending
                   ? null
                   : () async {
@@ -533,19 +492,19 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
                       onSent?.call();
                     },
               child: _sending
-                  ? const Center(
+                  ? Center(
                       child: SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: colors.onBrand,
                         ),
                       ),
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.send_rounded,
-                      color: Colors.white,
+                      color: colors.onBrand,
                       size: 20,
                     ),
             ),
@@ -557,6 +516,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final visibleComments = _comments.length <= 3
         ? _comments
         : _comments.sublist(_comments.length - 3);
@@ -579,9 +539,8 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Text(
               context.tr('wo_comments_empty'),
-              style: TextStyle(
-                color: cMutedColor(context),
-                fontSize: 12.5,
+              style: AppText.caption(context).copyWith(
+                color: colors.inkMuted,
                 fontStyle: FontStyle.italic,
               ),
             ),

@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/components/components.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 
 Future<String?> showPendingPartsSheet(BuildContext context) {
-  return showCSheet<String>(
+  return showModalBottomSheet<String>(
     context: context,
-    builder: (ctx) => const _PendingPartsSheetContent(),
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => const _PendingPartsSheetContent(),
   );
 }
 
@@ -31,61 +33,28 @@ class _PendingPartsSheetContentState extends State<_PendingPartsSheetContent> {
   @override
   Widget build(BuildContext context) {
     final canSubmit = _noteController.text.trim().isNotEmpty;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            const CIconTile(
-              icon: Icons.hourglass_bottom_rounded,
-              color: CPalette.medium,
-              size: 46,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.tr('pp_sheet_title'),
-                    style: TextStyle(
-                      color: cTitleColor(context),
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    context.tr('pp_sheet_subtitle'),
-                    style: TextStyle(
-                      color: cMutedColor(context),
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    return AppSheet(
+      title: context.tr('pp_sheet_title'),
+      subtitle: context.tr('pp_sheet_subtitle'),
+      body: TextField(
+        key: const Key('pp_note_field'),
+        controller: _noteController,
+        maxLines: 3,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          labelText: context.tr('pp_note_label'),
+          hintText: context.tr('pp_note_hint'),
         ),
-        const SizedBox(height: 14),
-        TextField(
-          key: const Key('pp_note_field'),
-          controller: _noteController,
-          maxLines: 3,
-          onChanged: (_) => setState(() {}),
-          decoration: cInputDecoration(
-            context,
-            label: context.tr('pp_note_label'),
-            hint: context.tr('pp_note_hint'),
-          ),
+      ),
+      actions: [
+        AppButton.outline(
+          label: context.tr('c_cancel'),
+          onPressed: () => Navigator.of(context).pop(),
         ),
-        const SizedBox(height: 16),
-        CGradientButton(
+        AppButton.primary(
           key: const Key('pp_confirm_btn'),
           label: context.tr('pp_confirm_btn'),
           icon: Icons.hourglass_top_rounded,
-          solidColor: CPalette.medium,
           onPressed: canSubmit
               ? () => Navigator.of(context).pop(_noteController.text.trim())
               : null,

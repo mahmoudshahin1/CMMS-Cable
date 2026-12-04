@@ -8,17 +8,18 @@ import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/domain/repositories/auth_repository.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../../core/auth/user_directory_helper.dart';
 import '../../../auth/data/mock_users.dart';
 import 'wo_visuals.dart';
 
-/// Concept C "assign technician" bottom sheet: work order summary, department
-/// filter chips, selectable technician rows (initial avatar / department /
-/// active tasks) and a gradient "assign & notify" button.
+/// "Assign technician" bottom sheet built on [AppSheet]: work order summary,
+/// speciality filter chips, selectable technician rows (initial avatar /
+/// speciality / active tasks), and a pinned "assign & notify" button.
 ///
 /// Public API is unchanged: use [AssignTechnicianDialog.show].
 class AssignTechnicianDialog extends StatefulWidget {
@@ -32,7 +33,6 @@ class AssignTechnicianDialog extends StatefulWidget {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (context) => AssignTechnicianDialog(workOrder: workOrder),
     );
   }
@@ -110,7 +110,7 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
     }
     final messenger = ScaffoldMessenger.of(context);
     final snack = context.trArgs('cwo_assign_snack', {'name': tech.name});
-    final darkSnack = context.isDarkMode;
+    final colors = CmmsColors.of(context);
     context.read<WorkOrderCubit>().assignTechnician(
       widget.workOrder.id,
       tech.id,
@@ -123,9 +123,7 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
       SnackBar(
         content: Text(snack),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: darkSnack
-            ? AppColors.slateCard
-            : AppColors.energyaDeepNavy,
+        backgroundColor: colors.ink,
       ),
     );
   }
@@ -147,166 +145,109 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
   @override
   Widget build(BuildContext context) {
     final supervisor = context.read<AuthCubit>().currentUser;
-    final maxHeight = MediaQuery.of(context).size.height * 0.88;
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final wo = widget.workOrder;
     UserModel? selected;
     for (final t in _technicians) {
       if (t.id == _selectedTechId) selected = t;
     }
 
-    return Container(
-      constraints: BoxConstraints(maxHeight: maxHeight),
-      decoration: BoxDecoration(
-        color: cCardColor(context),
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+    return AppSheet(
+      title: context.trArgs('cwo_assign_title', {'no': woNumber(wo.id)}),
+      subtitle: context.trArgs('cwo_assign_sub', {
+        'title': wo.title,
+        'p': woPriorityLabel(context, wo.priority),
+      }),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _filterChip(context.tr('cwo_dept_all'), null),
+                const SizedBox(width: AppSpace.sm),
+                _filterChip(context.tr('cwo_spec_electrical'), 'Electrical'),
+                const SizedBox(width: AppSpace.sm),
+                _filterChip(context.tr('cwo_spec_mechanical'), 'Mechanical'),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpace.md),
+          _buildTechnicianList(),
+        ],
       ),
-      padding: EdgeInsets.fromLTRB(20, 10, 20, 16 + bottomInset),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 44,
-                height: 5,
-                decoration: BoxDecoration(
-                  color: context.isDarkMode
-                      ? AppColors.slateBorder
-                      : const Color(0xFFD5DEEC),
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-              context.trArgs('cwo_assign_title', {'no': woNumber(wo.id)}),
-              style: TextStyle(
-                color: cTitleColor(context),
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              context.trArgs('cwo_assign_sub', {
-                'title': wo.title,
-                'p': woPriorityLabel(context, wo.priority),
-              }),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: cMutedColor(context),
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 14),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _filterChip(context.tr('cwo_dept_all'), null),
-                  const SizedBox(width: 8),
-                  _filterChip(context.tr('cwo_spec_electrical'), 'Electrical'),
-                  const SizedBox(width: 8),
-                  _filterChip(context.tr('cwo_spec_mechanical'), 'Mechanical'),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Flexible(child: _buildTechnicianList()),
-            const SizedBox(height: 14),
-            CGradientButton(
-              label: context.tr('cwo_assign_notify'),
-              icon: Icons.send_rounded,
-              onPressed: selected == null
-                  ? null
-                  : () => _assign(selected!, supervisor),
-            ),
-          ],
+      actions: [
+        AppButton.primary(
+          label: context.tr('cwo_assign_notify'),
+          icon: Icons.send_rounded,
+          onPressed: selected == null
+              ? null
+              : () => _assign(selected!, supervisor),
         ),
-      ),
+      ],
     );
   }
 
   Widget _buildTechnicianList() {
     if (_isLoading) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(32),
-          child: CircularProgressIndicator(),
-        ),
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
+        child: Center(child: CircularProgressIndicator()),
       );
     }
 
     if (_technicians.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CIconTile(
-                icon: Icons.people_outline_rounded,
-                color: CPalette.sky,
-                size: 56,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                context.tr('cwo_no_techs'),
-                style: TextStyle(
-                  color: cMutedColor(context),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              if (_selectedSpeciality != null) ...[
-                const SizedBox(height: 12),
-                CSoftButton(
-                  label: context.tr('cwo_show_all_techs'),
-                  icon: Icons.clear_all_rounded,
-                  height: 40,
-                  onPressed: () {
-                    setState(() => _selectedSpeciality = null);
-                    _loadTechnicians();
-                  },
-                ),
-              ],
-            ],
-          ),
-        ),
+      return EmptyView(
+        icon: Icons.people_outline_rounded,
+        title: context.tr('cwo_no_techs'),
+        action: _selectedSpeciality != null
+            ? AppButton.tonal(
+                label: context.tr('cwo_show_all_techs'),
+                icon: Icons.clear_all_rounded,
+                onPressed: () {
+                  setState(() => _selectedSpeciality = null);
+                  _loadTechnicians();
+                },
+              )
+            : null,
       );
     }
 
     final woState = context.watch<WorkOrderCubit>().state;
-    return ListView.separated(
-      shrinkWrap: true,
-      physics: const BouncingScrollPhysics(),
-      itemCount: _technicians.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (context, i) {
-        final tech = _technicians[i];
-        return _TechnicianRow(
-          tech: tech,
-          activeTasks: _activeTasks(woState, tech.id),
-          selected: tech.id == _selectedTechId,
-          onTap: () => setState(() => _selectedTechId = tech.id),
-        );
-      },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < _technicians.length; i++) ...[
+          if (i > 0) const SizedBox(height: AppSpace.sm),
+          _TechnicianRow(
+            tech: _technicians[i],
+            activeTasks: _activeTasks(woState, _technicians[i].id),
+            selected: _technicians[i].id == _selectedTechId,
+            onTap: () => setState(() => _selectedTechId = _technicians[i].id),
+          ),
+        ],
+      ],
     );
   }
 
   Widget _filterChip(String label, String? speciality) {
-    return CChip(
-      label: label,
-      selected: _selectedSpeciality == speciality,
-      selectedColor: CPalette.blue,
-      onTap: () {
+    final colors = CmmsColors.of(context);
+    final selected = _selectedSpeciality == speciality;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) {
         setState(() => _selectedSpeciality = speciality);
         _loadTechnicians();
       },
+      selectedColor: colors.brand.withValues(alpha: 0.14),
+      backgroundColor: colors.surfaceAlt,
+      side: BorderSide(color: selected ? colors.brand : colors.border),
+      labelStyle: AppText.label(context).copyWith(
+        color: selected ? colors.brand : colors.ink,
+      ),
+      showCheckmark: false,
     );
   }
 }
@@ -333,7 +274,7 @@ class _TechnicianRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
+    final colors = CmmsColors.of(context);
     final tasksLabel = activeTasks == 0
         ? context.tr('cwo_tech_available')
         : context.trArgs('cwo_tech_active_tasks', {'n': '$activeTasks'});
@@ -343,41 +284,37 @@ class _TechnicianRow extends StatelessWidget {
 
     return Material(
       color: selected
-          ? (dark
-                ? CPalette.sky.withValues(alpha: 0.14)
-                : const Color(0xFFF0F8FE))
-          : Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
+          ? colors.brand.withValues(alpha: 0.12)
+          : colors.surfaceAlt,
+      borderRadius: AppRadius.mdAll,
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.sm + 4,
+            vertical: AppSpace.sm + 4,
+          ),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: AppRadius.mdAll,
             border: Border.all(
-              color: selected ? CPalette.sky : Colors.transparent,
-              width: 1.5,
+              color: selected ? colors.brand : colors.border,
+              width: selected ? 1.5 : 1,
             ),
           ),
           child: Row(
             children: [
               CircleAvatar(
-                radius: 24,
-                backgroundColor: dark
-                    ? AppColors.darkNavy
-                    : const Color(0xFFE1E8F2),
+                radius: 22,
+                backgroundColor: colors.brand.withValues(alpha: 0.14),
                 child: Text(
                   initial,
-                  style: TextStyle(
-                    color: dark ? CPalette.sky : CPalette.blue,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
+                  style: AppText.title(context).copyWith(
+                    color: colors.brand,
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpace.sm + 4),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,33 +323,30 @@ class _TechnicianRow extends StatelessWidget {
                       tech.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: cTitleColor(context),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
+                      style: AppText.label(context).copyWith(
+                        color: colors.ink,
+                        fontSize: 14.5,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
                       '${_specialityLabel(context)} · $tasksLabel',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: cMutedColor(context),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                      style: AppText.caption(context).copyWith(
+                        color: colors.inkMuted,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: AppSpace.sm),
               Icon(
                 selected
                     ? Icons.check_circle_rounded
                     : Icons.radio_button_unchecked_rounded,
-                color: selected ? CPalette.done : cMutedColor(context),
-                size: 24,
+                color: selected ? colors.success : colors.inkMuted,
+                size: 22,
               ),
             ],
           ),
