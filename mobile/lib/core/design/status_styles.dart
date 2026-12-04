@@ -36,49 +36,49 @@ abstract final class WoStatusStyle {
           fg: c.danger,
           bg: _tonal(c.danger, brightness),
           icon: Icons.fiber_new_rounded,
-          labelKey: 'status_open',
+          labelKey: 'cwo_st_open',
         );
       case WorkOrderStatus.assigned:
         return (
           fg: c.info,
           bg: _tonal(c.info, brightness),
           icon: Icons.assignment_ind_rounded,
-          labelKey: 'status_assigned',
+          labelKey: 'cwo_st_assigned',
         );
       case WorkOrderStatus.inProgress:
         return (
           fg: violet,
           bg: _tonal(violet, brightness),
           icon: Icons.build_circle_rounded,
-          labelKey: 'status_in_progress',
+          labelKey: 'cwo_st_inProgress',
         );
       case WorkOrderStatus.pendingParts:
         return (
           fg: c.warning,
           bg: _tonal(c.warning, brightness),
           icon: Icons.hourglass_top_rounded,
-          labelKey: 'status_pending_parts',
+          labelKey: 'cwo_st_pendingParts',
         );
       case WorkOrderStatus.completed:
         return (
           fg: teal,
           bg: _tonal(teal, brightness),
           icon: Icons.task_alt_rounded,
-          labelKey: 'status_completed',
+          labelKey: 'cwo_st_completed',
         );
       case WorkOrderStatus.verified:
         return (
           fg: c.success,
           bg: _tonal(c.success, brightness),
           icon: Icons.verified_rounded,
-          labelKey: 'status_verified',
+          labelKey: 'cwo_st_verified',
         );
       case WorkOrderStatus.verifiedClosed:
         return (
           fg: c.inkMuted,
           bg: _tonal(c.inkMuted, brightness),
           icon: Icons.lock_outline_rounded,
-          labelKey: 'status_verified_closed',
+          labelKey: 'cwo_st_verifiedClosed',
         );
     }
   }
@@ -97,28 +97,28 @@ abstract final class PriorityStyle {
           fg: c.danger,
           bg: _tonal(c.danger, brightness),
           icon: Icons.priority_high_rounded,
-          labelKey: 'priority_critical',
+          labelKey: 'cwo_pr_critical',
         );
       case Priority.high:
         return (
           fg: c.accent,
           bg: _tonal(c.accent, brightness),
           icon: Icons.keyboard_double_arrow_up_rounded,
-          labelKey: 'priority_high',
+          labelKey: 'cwo_pr_high',
         );
       case Priority.medium:
         return (
           fg: c.warning,
           bg: _tonal(c.warning, brightness),
           icon: Icons.drag_handle_rounded,
-          labelKey: 'priority_medium',
+          labelKey: 'cwo_pr_medium',
         );
       case Priority.low:
         return (
           fg: c.info,
           bg: _tonal(c.info, brightness),
           icon: Icons.keyboard_arrow_down_rounded,
-          labelKey: 'priority_low',
+          labelKey: 'cwo_pr_low',
         );
     }
   }

@@ -1,0 +1,207 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app_typography.dart';
+import '../cmms_colors.dart';
+import '../tokens.dart';
+
+/// Header style for [ScreenHeader].
+enum ScreenHeaderVariant {
+  /// Clean surface header with hairline bottom border (lists, forms, settings).
+  compact,
+
+  /// Brand navy-to-blue header band with the Energya logo watermark
+  /// (homes, work-order detail, machine detail, login).
+  hero,
+}
+
+/// Unified screen header supporting both [ScreenHeaderVariant.compact] and
+/// [ScreenHeaderVariant.hero] layouts.
+class ScreenHeader extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  final ScreenHeaderVariant variant;
+  final Widget? leading;
+  final List<Widget>? actions;
+  final Widget? bottom;
+  final bool showWatermark;
+  final bool includeTopSafeArea;
+
+  const ScreenHeader({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.variant = ScreenHeaderVariant.compact,
+    this.leading,
+    this.actions,
+    this.bottom,
+    this.showWatermark = true,
+    this.includeTopSafeArea = true,
+  });
+
+  const ScreenHeader.compact({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.actions,
+    this.bottom,
+    this.includeTopSafeArea = true,
+  })  : variant = ScreenHeaderVariant.compact,
+        showWatermark = false;
+
+  const ScreenHeader.hero({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.leading,
+    this.actions,
+    this.bottom,
+    this.showWatermark = true,
+    this.includeTopSafeArea = true,
+  }) : variant = ScreenHeaderVariant.hero;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isHero = variant == ScreenHeaderVariant.hero;
+
+    final fg = isHero ? Colors.white : colors.ink;
+    final subFg =
+        isHero ? Colors.white.withValues(alpha: 0.82) : colors.inkMuted;
+
+    final overlayStyle = isHero
+        ? SystemUiOverlayStyle.light
+        : (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark);
+
+    final content = SafeArea(
+      top: includeTopSafeArea,
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          AppSpace.md,
+          isHero ? AppSpace.md : AppSpace.sm + 2,
+          AppSpace.md,
+          isHero ? AppSpace.lg : AppSpace.sm + 4,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: AppSpace.xs),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.title(context).copyWith(color: fg),
+                      ),
+                      if (subtitle != null && subtitle!.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.caption(context).copyWith(color: subFg),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (actions != null && actions!.isNotEmpty) ...[
+                  const SizedBox(width: AppSpace.xs),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: actions!,
+                  ),
+                ],
+              ],
+            ),
+            if (bottom != null) ...[
+              const SizedBox(height: AppSpace.sm + 4),
+              bottom!,
+            ],
+          ],
+        ),
+      ),
+    );
+
+    if (!isHero) {
+      return AnnotatedRegion<SystemUiOverlayStyle>(
+        value: overlayStyle,
+        child: Semantics(
+          header: true,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(bottom: BorderSide(color: colors.border)),
+            ),
+            child: content,
+          ),
+        ),
+      );
+    }
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: Semantics(
+        header: true,
+        child: Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.topStart,
+              end: AlignmentDirectional.bottomEnd,
+              colors: [
+                colors.brandStrong,
+                isDark ? const Color(0xFF0C3166) : colors.brand,
+              ],
+            ),
+            borderRadius: const BorderRadius.only(
+              bottomLeft: Radius.circular(AppRadius.xl),
+              bottomRight: Radius.circular(AppRadius.xl),
+            ),
+          ),
+          child: Stack(
+            children: [
+              if (showWatermark)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Center(
+                      child: ColorFiltered(
+                        colorFilter: const ColorFilter.mode(
+                          Colors.white,
+                          BlendMode.srcIn,
+                        ),
+                        child: Opacity(
+                          opacity: 0.12,
+                          child: Image.asset(
+                            'assets/images/logo.png',
+                            width: 170,
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              content,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
