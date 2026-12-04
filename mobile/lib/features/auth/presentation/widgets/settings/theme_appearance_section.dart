@@ -1,38 +1,70 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/theme/theme_cubit.dart';
 import '../../../../../core/theme/theme_state.dart';
-import 'settings_row.dart';
 
-/// Appearance row: dark / light mode switch.
+/// Appearance section: 3-way segmented selector for System / Light / Dark.
 class ThemeAppearanceSection extends StatelessWidget {
   const ThemeAppearanceSection({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+
     return BlocBuilder<ThemeCubit, ThemeState>(
       builder: (context, themeState) {
-        final isDark = themeState.isDark;
-        return SettingsRow(
-          icon: isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-          title: context.tr('c_settings_appearance'),
-          subtitle: context.tr(isDark ? 'dark_mode' : 'light_mode'),
-          onTap: () => context
-              .read<ThemeCubit>()
-              .setThemeMode(isDark ? ThemeMode.light : ThemeMode.dark),
-          trailing: Switch(
-            value: isDark,
-            activeTrackColor: CPalette.blue,
-            activeThumbColor: Colors.white,
-            inactiveTrackColor: const Color(0xFFD5DEEC),
-            inactiveThumbColor: Colors.white,
-            onChanged: (value) => context
-                .read<ThemeCubit>()
-                .setThemeMode(value ? ThemeMode.dark : ThemeMode.light),
-          ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.brightness_6_outlined,
+                  size: AppIconSize.md,
+                  color: colors.brand,
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Text(
+                  context.tr('c_settings_appearance'),
+                  style: AppText.heading(context).copyWith(color: colors.ink),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm + 4),
+            SegmentedTabs<ThemeMode>(
+              key: const Key('settings_theme_selector'),
+              selected: themeState.themeMode,
+              scrollable: false,
+              onChanged: (mode) => context.read<ThemeCubit>().setThemeMode(mode),
+              items: [
+                SegmentedTabItem(
+                  key: const Key('settings_theme_system'),
+                  value: ThemeMode.system,
+                  label: isAr ? 'النظام' : 'System',
+                  icon: Icons.brightness_auto_rounded,
+                ),
+                SegmentedTabItem(
+                  key: const Key('settings_theme_light'),
+                  value: ThemeMode.light,
+                  label: isAr ? 'فاتح' : 'Light',
+                  icon: Icons.light_mode_rounded,
+                ),
+                SegmentedTabItem(
+                  key: const Key('settings_theme_dark'),
+                  value: ThemeMode.dark,
+                  label: isAr ? 'داكن' : 'Dark',
+                  icon: Icons.dark_mode_rounded,
+                ),
+              ],
+            ),
+          ],
         );
       },
     );

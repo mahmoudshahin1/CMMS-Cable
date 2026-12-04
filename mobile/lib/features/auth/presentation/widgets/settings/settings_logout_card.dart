@@ -2,16 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../app.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../cubit/auth_cubit.dart';
 
-/// Red "sign out" card with a confirmation dialog.
+/// Destructive red outline sign-out button with confirmation dialog.
 class SettingsLogoutCard extends StatelessWidget {
   const SettingsLogoutCard({super.key});
 
   Future<void> _confirmAndSignOut(BuildContext context) async {
+    final colors = CmmsColors.of(context);
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -26,7 +27,7 @@ class SettingsLogoutCard extends StatelessWidget {
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               ctx.tr('c_logout'),
-              style: const TextStyle(color: CPalette.critical),
+              style: TextStyle(color: colors.danger),
             ),
           ),
         ],
@@ -41,25 +42,13 @@ class SettingsLogoutCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CCard(
-      radius: 22,
-      padding: const EdgeInsets.symmetric(vertical: 18),
-      onTap: () => _confirmAndSignOut(context),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.logout_rounded, color: CPalette.critical, size: 20),
-          const SizedBox(width: 8),
-          Text(
-            context.tr('c_logout'),
-            style: const TextStyle(
-              color: CPalette.critical,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ],
-      ),
+    return AppButton.danger(
+      key: const Key('settings_logout_btn'),
+      label: context.tr('c_logout'),
+      icon: Icons.logout_rounded,
+      expanded: true,
+      large: true,
+      onPressed: () => _confirmAndSignOut(context),
     );
   }
 }

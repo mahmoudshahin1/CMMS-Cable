@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/tokens.dart';
 
-/// One row of the settings list card: tinted icon tile, title (+ optional
-/// subtitle) and a trailing control (switch, pills, ...).
+/// Standard settings row with a tinted icon tile, title, optional subtitle,
+/// optional trailing control, and ≥ 48 dp touch target.
 class SettingsRow extends StatelessWidget {
   final IconData icon;
-  final Color? iconColor;
   final String title;
   final String? subtitle;
   final Widget? trailing;
@@ -18,7 +17,6 @@ class SettingsRow extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    this.iconColor,
     this.subtitle,
     this.trailing,
     this.onTap,
@@ -26,66 +24,81 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
+    final colors = CmmsColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    final row = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 52),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 10),
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.sm),
         child: Row(
           children: [
-            CIconTile(
-              icon: icon,
-              color: iconColor ??
-                  (context.isDarkMode ? CPalette.sky : CPalette.blue),
-              size: 44,
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.brand.withValues(alpha: isDark ? 0.20 : 0.10),
+                borderRadius: AppRadius.mdAll,
+              ),
+              child: Icon(icon, size: AppIconSize.md, color: colors.brand),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: AppSpace.sm + 4),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      color: cTitleColor(context),
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                    ),
+                    style: AppText.heading(context).copyWith(color: colors.ink),
                   ),
-                  if (subtitle != null) ...[
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
                       subtitle!,
-                      style: TextStyle(
-                        color: cMutedColor(context),
-                        fontSize: 12,
-                      ),
+                      style: AppText.caption(context)
+                          .copyWith(color: colors.inkMuted),
                     ),
                   ],
                 ],
               ),
             ),
             if (trailing != null) ...[
-              const SizedBox(width: 10),
+              const SizedBox(width: AppSpace.sm),
               trailing!,
+            ] else if (onTap != null) ...[
+              const SizedBox(width: AppSpace.xs),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: AppIconSize.md,
+                color: colors.inkMuted,
+              ),
             ],
           ],
         ),
       ),
     );
+
+    if (onTap == null) return row;
+
+    return Semantics(
+      button: true,
+      label: title,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppRadius.mdAll,
+        child: row,
+      ),
+    );
   }
 }
 
-/// Thin separator between [SettingsRow]s inside one card.
+/// Hairline divider used between rows inside a settings card.
 class SettingsDivider extends StatelessWidget {
   const SettingsDivider({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Divider(
-      height: 1,
-      thickness: 1,
-      color: cMutedColor(context).withValues(alpha: 0.16),
-    );
+    return Divider(height: 1, color: CmmsColors.of(context).border);
   }
 }

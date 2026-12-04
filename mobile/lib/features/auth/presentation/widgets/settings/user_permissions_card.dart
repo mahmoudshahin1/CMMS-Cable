@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/enums/app_permission.dart';
 import '../../../domain/models/user_model.dart';
 import '../../cubit/auth_cubit.dart';
 
-/// Displays the active RBAC capabilities granted to the current user as a
-/// wrap of soft pills inside a white card.
+/// Displays the active RBAC capabilities granted to the current user inside an
+/// [AppCard].
 class UserPermissionsCard extends StatelessWidget {
   final UserModel user;
 
@@ -19,6 +22,7 @@ class UserPermissionsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final permissions = <String>[];
     final authCubit = context.read<AuthCubit>();
 
@@ -50,46 +54,42 @@ class UserPermissionsCard extends StatelessWidget {
       permissions.add(context.tr('perm_view_analytics'));
     }
 
-    return CCard(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            context.tr('c_settings_permissions'),
-            style: TextStyle(
-              color: cMutedColor(context),
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
+          SectionHeader(
+            title: context.tr('c_settings_permissions'),
+            count: permissions.length,
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.sm + 4),
           if (permissions.isEmpty)
             Text(
               context.tr('c_settings_no_perms'),
-              style: TextStyle(color: cMutedColor(context), fontSize: 12),
+              style: AppText.caption(context).copyWith(color: colors.inkMuted),
             )
           else
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
+              spacing: AppSpace.xs + 2,
+              runSpacing: AppSpace.xs + 2,
               children: permissions
                   .map(
                     (p) => Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
+                        horizontal: AppSpace.sm + 4,
+                        vertical: AppSpace.xs + 2,
                       ),
                       decoration: BoxDecoration(
-                        color: cFieldColor(context),
-                        borderRadius: BorderRadius.circular(20),
+                        color: colors.surfaceAlt,
+                        borderRadius: AppRadius.pillAll,
+                        border: Border.all(color: colors.border),
                       ),
                       child: Text(
                         p,
-                        style: TextStyle(
-                          color: cMutedColor(context),
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                        style: AppText.caption(context).copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),

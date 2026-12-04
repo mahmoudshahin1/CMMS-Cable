@@ -1,65 +1,39 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/widgets/c_kit.dart';
 
-/// Version card: app version, offline database state and company line.
+/// About card: app version, offline database status, and company info.
 class SystemInfoCard extends StatelessWidget {
   const SystemInfoCard({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final muted = cMutedColor(context);
-    return CCard(
-      radius: 22,
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+    final colors = CmmsColors.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${context.tr('c_settings_version')} v2.4.0 (Enterprise)',
-                  style: TextStyle(
-                    color: muted,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
+          KeyValueRow(
+            icon: Icons.info_outline_rounded,
+            label: context.tr('c_settings_version'),
+            value: 'v2.4.0 (Enterprise)',
+            showDivider: true,
           ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              const Icon(
-                Icons.offline_pin_rounded,
-                color: AppColors.runningEmerald,
-                size: 15,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  context.tr('hive_db_active'),
-                  style: TextStyle(color: muted, fontSize: 11.5),
-                ),
-              ),
-            ],
+          KeyValueRow(
+            icon: Icons.offline_pin_rounded,
+            label: context.isArabic ? 'التخزين المحلي' : 'Offline Cache',
+            value: context.tr('hive_db_active'),
+            valueColor: colors.success,
+            showDivider: true,
           ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              Icon(Icons.business_rounded, color: muted, size: 15),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  context.tr('company_label'),
-                  style: TextStyle(color: muted, fontSize: 11.5),
-                ),
-              ),
-            ],
+          KeyValueRow(
+            icon: Icons.business_rounded,
+            label: context.isArabic ? 'المنشأة' : 'Plant',
+            value: context.tr('company_label'),
           ),
         ],
       ),

@@ -1,87 +1,55 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/localization/locale_cubit.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
-import 'settings_row.dart';
 
-/// Language row: Arabic / English pill selector.
+/// Language selector using [SegmentedTabs] (Arabic / English).
 class LanguageSelectorSection extends StatelessWidget {
   const LanguageSelectorSection({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+
     return BlocBuilder<LocaleCubit, Locale>(
       builder: (context, locale) {
-        final isArabic = locale.languageCode == 'ar';
-        return SettingsRow(
-          icon: Icons.language_rounded,
-          title: context.tr('c_settings_language'),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _LangPill(
-                label: 'العربية',
-                selected: isArabic,
-                onTap: () =>
-                    context.read<LocaleCubit>().setLocale(const Locale('ar')),
-              ),
-              const SizedBox(width: 6),
-              _LangPill(
-                label: 'English',
-                selected: !isArabic,
-                onTap: () =>
-                    context.read<LocaleCubit>().setLocale(const Locale('en')),
-              ),
-            ],
-          ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.language_rounded,
+                  size: AppIconSize.md,
+                  color: colors.brand,
+                ),
+                const SizedBox(width: AppSpace.sm),
+                Text(
+                  context.tr('c_settings_language'),
+                  style: AppText.heading(context).copyWith(color: colors.ink),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpace.sm + 4),
+            SegmentedTabs<String>(
+              key: const Key('settings_language_selector'),
+              selected: locale.languageCode,
+              scrollable: false,
+              onChanged: (code) =>
+                  context.read<LocaleCubit>().setLocale(Locale(code)),
+              items: const [
+                SegmentedTabItem(value: 'ar', label: 'العربية'),
+                SegmentedTabItem(value: 'en', label: 'English'),
+              ],
+            ),
+          ],
         );
       },
-    );
-  }
-}
-
-class _LangPill extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _LangPill({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    final bg = selected
-        ? (dark ? CPalette.blue : CPalette.navy)
-        : cFieldColor(context);
-    final fg = selected
-        ? Colors.white
-        : (dark ? AppColors.textSecondary : CPalette.textMuted);
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: fg,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
