@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../analytics/presentation/cubit/analytics_cubit.dart';
 import '../../../analytics/presentation/cubit/analytics_state.dart';
 import '../../../analytics/presentation/screens/plant_analytics_screen.dart';
@@ -11,7 +13,7 @@ import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
-import '../../../assets/presentation/screens/plant_overview_screen.dart';
+import '../../../assets/presentation/screens/machine_detail_screen.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
@@ -23,15 +25,17 @@ import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
 import '../widgets/home/repeat_failure_alert_card.dart';
 
-/// Concept C home dashboard for maintenance / production supervisors.
+/// Home dashboard for maintenance engineers and production engineers.
 ///
-/// Real data: stopped / under-repair machines from [MachineCubit], OEE from
-/// [AnalyticsCubit] and the work orders awaiting verification from
-/// [WorkOrderCubit]. Supervisors that belong to a department only see that
-/// department's machines and orders (same scoping as the work orders list).
+/// Layout hierarchy:
+/// 1. Hero greeting header with inline scoped open-forms pill, support, settings.
+/// 2. Three tappable KPI [StatTile]s with chevrons (stopped assets sheet,
+///    under-repair → WO list, OEE → Analytics tab).
+/// 3. Repeat-failure alert card (when applicable).
+/// 4. "Waiting for review" [RecordRow]s each with a real "Review" button.
+/// 5. Shift summary footer (active technicians + average response time).
 class SupervisorHomeScreen extends StatelessWidget {
-  /// Maximum number of pending-verification rows shown.
-  static const int _maxRows = 3;
+  static const int _maxRows = 5;
 
   const SupervisorHomeScreen({super.key});
 
@@ -47,73 +51,64 @@ class SupervisorHomeScreen extends StatelessWidget {
     BuildContext context,
     List<MachineModel> downMachines,
   ) {
-    showCSheet<void>(
-      context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          CSectionTitle(
-            ctx.tr('home_stat_assets_downtime'),
-            trailing: CStatusPill(
-              label: '${downMachines.length}',
-              color: CPalette.critical,
-            ),
-          ),
-          const SizedBox(height: 12),
-          if (downMachines.isEmpty)
-            Text(
-              ctx.tr('home_assets_downtime_empty'),
-              style: TextStyle(color: cMutedColor(ctx), fontSize: 13.5),
-            )
-          else
-            for (final m in downMachines)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: cFieldColor(ctx),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            m.name,
-                            style: TextStyle(
-                              color: cTitleColor(ctx),
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            m.code,
-                            textDirection: TextDirection.ltr,
-                            style: TextStyle(
-                              color: cMutedColor(ctx),
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
+    showAppSheet<void>(
+      context,
+      title:
+          '${context.tr('home_stat_assets_downtime')} (${downMachines.length})',
+      body: (sheetCtx) {
+        final brightness = Theme.of(sheetCtx).brightness;
+        if (downMachines.isEmpty) {
+          return EmptyView(
+            icon: Icons.check_circle_outline_rounded,
+            title: sheetCtx.tr('home_assets_downtime_empty'),
+          );
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < downMachines.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpace.sm),
+              Builder(
+                builder: (_) {
+                  final m = downMachines[i];
+                  final style = MachineStatusStyle.of(
+                    m.status,
+                    brightness: brightness,
+                  );
+                  return RecordRow(
+                    code: m.code,
+                    title: m.name.isNotEmpty ? m.name : m.code,
+                    accentColor: style.fg,
+                    badges: [
+                      StatusChip.fromStyle(
+                        style,
+                        label: homeMachineStatusLabel(sheetCtx, m.status),
+                        compact: true,
                       ),
-                    ),
-                    CStatusPill(
-                      label: homeMachineStatusLabel(ctx, m.status),
-                      color: homeMachineStatusColor(m.status),
-                    ),
-                  ],
-                ),
+                    ],
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              MachineDetailScreen(machineCode: m.code),
+                        ),
+                      );
+                    },
+                  );
+                },
               ),
-        ],
-      ),
+            ],
+          ],
+        );
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final brightness = Theme.of(context).brightness;
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
     final dept = user?.department;
@@ -129,6 +124,7 @@ class SupervisorHomeScreen extends StatelessWidget {
             .toList()
         : const [];
     final machineIds = machines.map((m) => m.id).toSet();
+    final machineById = {for (final m in machines) m.id: m};
 
     final woLoaded = woState is WorkOrderLoaded;
     final List<WorkOrderModel> orders = woState is WorkOrderLoaded
@@ -138,28 +134,29 @@ class SupervisorHomeScreen extends StatelessWidget {
         : const [];
 
     final downMachines = machines
-        .where((m) =>
-            m.status == MachineStatus.downtimeMaintenance ||
-            m.status == MachineStatus.underRepair)
+        .where(
+          (m) =>
+              m.status == MachineStatus.downtimeMaintenance ||
+              m.status == MachineStatus.underRepair,
+        )
         .toList();
     final underRepair =
         machines.where((m) => m.status == MachineStatus.underRepair).length;
 
     String oeeText = '—';
     if (analyticsState is AnalyticsLoaded) {
-      final deptKpi = dept == null
-          ? null
-          : analyticsState.data.departmentKpis[dept];
+      final deptKpi =
+          dept == null ? null : analyticsState.data.departmentKpis[dept];
       final oee = deptKpi?.oee ?? analyticsState.data.overallOee;
       oeeText = '${oee.round()}%';
     }
 
-    // Orders waiting for a supervisor decision: test-run confirmation
-    // (completed) and final approval (verified).
     final pending = orders
-        .where((w) =>
-            w.status == WorkOrderStatus.completed ||
-            w.status == WorkOrderStatus.verified)
+        .where(
+          (w) =>
+              w.status == WorkOrderStatus.completed ||
+              w.status == WorkOrderStatus.verified,
+        )
         .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
@@ -169,7 +166,6 @@ class SupervisorHomeScreen extends StatelessWidget {
         .toSet()
         .length;
 
-    // Average response = time between a report being raised and repair start.
     final responseMinutes = orders
         .where((w) => w.startedAt != null)
         .map((w) {
@@ -187,174 +183,145 @@ class SupervisorHomeScreen extends StatelessWidget {
       header: HomeHeader(user: user),
       onRefresh: () => _refresh(context),
       children: [
+        // 1. All three KPI tiles tappable with chevrons
         Row(
           children: [
             Expanded(
-              child: GestureDetector(
+              child: StatTile(
                 key: const Key('sup_assets_downtime_tile'),
+                value: num(downMachines.length),
+                label: context.tr('home_stat_assets_downtime'),
+                icon: Icons.warning_amber_rounded,
+                tone: colors.danger,
                 onTap: () => _showDownMachinesSheet(context, downMachines),
-                child: CStatTile(
-                  value: num(downMachines.length),
-                  label: context.tr('home_stat_assets_downtime'),
-                  valueColor: CPalette.critical,
+              ),
+            ),
+            const SizedBox(width: AppSpace.sm),
+            Expanded(
+              child: StatTile(
+                key: const Key('sup_under_repair_tile'),
+                value: num(underRepair),
+                label: context.tr('home_stat_under_repair'),
+                icon: Icons.build_circle_outlined,
+                tone: WoStatusStyle.of(
+                  WorkOrderStatus.inProgress,
+                  brightness: brightness,
+                ).fg,
+                onTap: () => homeGoToTab(
+                  context,
+                  2,
+                  () => const WorkOrdersListScreen(),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: AppSpace.sm),
             Expanded(
-              child: CStatTile(
-                value: num(underRepair),
-                label: context.tr('home_stat_under_repair'),
-                valueColor: CPalette.fixing,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: CStatTile(
+              child: StatTile(
+                key: const Key('sup_oee_tile'),
                 value: oeeText,
                 label: context.tr('home_stat_oee'),
-                valueColor: CPalette.blue,
+                icon: Icons.speed_rounded,
+                tone: colors.brand,
+                onTap: () => homeGoToTab(
+                  context,
+                  3,
+                  () => const PlantAnalyticsScreen(),
+                ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpace.md),
+
+        // 2. Repeat-failure alert card (keeps key 'repeat_failure_alert_card')
         const RepeatFailureAlertCard(),
-        CCard(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CSectionTitle(
-                context.tr('home_pending_verification'),
-                trailing: pending.isEmpty
-                    ? null
-                    : CStatusPill(
-                        label: context.trArgs('home_n_requests', {
-                          'n': '${pending.length}',
-                        }),
-                        color: CPalette.assigned,
+
+        // 3. "Waiting for review" section with real Review buttons
+        SectionHeader(
+          title: context.isArabic ? 'بانتظار المراجعة' : 'Waiting for review',
+          count: pending.length,
+          actionLabel: pending.isNotEmpty
+              ? (context.isArabic ? 'عرض الكل' : 'View all')
+              : null,
+          onAction: pending.isNotEmpty
+              ? () => homeGoToTab(
+                    context,
+                    2,
+                    () => const WorkOrdersListScreen(),
+                  )
+              : null,
+        ),
+        const SizedBox(height: AppSpace.xs),
+        if (!woLoaded)
+          const LoadingView(itemCount: 2)
+        else if (pending.isEmpty)
+          AppCard(
+            child: EmptyView(
+              icon: Icons.verified_outlined,
+              title: context.tr('home_no_pending'),
+            ),
+          )
+        else ...[
+          for (var i = 0; i < pending.take(_maxRows).length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpace.sm),
+            Builder(
+              builder: (_) {
+                final wo = pending[i];
+                final m = machineById[wo.machineId];
+                final mCode = m?.code ?? wo.machineId;
+                final prioStyle = PriorityStyle.of(
+                  wo.priority,
+                  brightness: brightness,
+                );
+                return RecordRow(
+                  code: '${homeWoCode(wo)} · $mCode',
+                  title: wo.title,
+                  accentColor: prioStyle.fg,
+                  badges: [
+                    StatusChip.workOrder(context, wo.status, compact: true),
+                  ],
+                  trailing: AppButton.tonal(
+                    label: context.isArabic ? 'مراجعة' : 'Review',
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => WorkOrderDetailScreen(workOrder: wo),
                       ),
+                    ),
+                  ),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WorkOrderDetailScreen(workOrder: wo),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+        const SizedBox(height: AppSpace.md),
+
+        // 4. Compact shift summary metrics
+        AppCard(
+          padding: const EdgeInsets.all(AppSpace.md),
+          child: Column(
+            children: [
+              KeyValueRow(
+                icon: Icons.engineering_outlined,
+                label: context.isArabic ? 'الفنيون النشطون' : 'Active technicians',
+                value: woLoaded ? '$activeTechs' : '—',
+                showDivider: true,
               ),
-              const SizedBox(height: 10),
-              if (!woLoaded)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 18),
-                  child: Center(
-                    child: SizedBox(
-                      width: 22,
-                      height: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.4),
-                    ),
-                  ),
-                )
-              else if (pending.isEmpty)
-                HomeEmptyHint(
-                  icon: Icons.verified_outlined,
-                  text: context.tr('home_no_pending'),
-                )
-              else
-                for (final wo in pending.take(_maxRows))
-                  _PendingRow(workOrder: wo),
-              const SizedBox(height: 6),
-              Divider(color: cMutedColor(context).withValues(alpha: 0.25)),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      context.trArgs('home_active_techs', {
-                        'n': woLoaded ? '$activeTechs' : '—',
-                      }),
-                      style: _footerStyle(context),
-                    ),
-                  ),
-                  Text(
-                    context.trArgs('home_avg_response', {
-                      't': avgResponse == null
-                          ? '—'
-                          : homeFormatMinutes(context, avgResponse),
-                    }),
-                    style: _footerStyle(context),
-                  ),
-                ],
+              KeyValueRow(
+                icon: Icons.timer_outlined,
+                label: context.isArabic ? 'متوسط الاستجابة' : 'Avg response',
+                value: avgResponse == null
+                    ? '—'
+                    : homeFormatMinutes(context, avgResponse),
               ),
             ],
           ),
         ),
-        const SizedBox(height: 14),
-        HomeShortcutRow(
-          items: [
-            HomeShortcut(
-              icon: Icons.factory_rounded,
-              label: context.tr('home_shortcut_factory'),
-              // Supervisor tabs: 0 Home, 1 Factory, 2 Work orders, 3 Analytics.
-              onTap: () =>
-                  homeGoToTab(context, 1, () => const PlantOverviewScreen()),
-            ),
-            HomeShortcut(
-              icon: Icons.build_rounded,
-              label: context.tr('home_shortcut_orders'),
-              onTap: () =>
-                  homeGoToTab(context, 2, () => const WorkOrdersListScreen()),
-            ),
-            HomeShortcut(
-              icon: Icons.bar_chart_rounded,
-              label: context.tr('home_shortcut_analytics'),
-              onTap: () =>
-                  homeGoToTab(context, 3, () => const PlantAnalyticsScreen()),
-            ),
-          ],
-        ),
       ],
-    );
-  }
-
-  static TextStyle _footerStyle(BuildContext context) => TextStyle(
-        color: cMutedColor(context),
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-      );
-}
-
-class _PendingRow extends StatelessWidget {
-  final WorkOrderModel workOrder;
-
-  const _PendingRow({required this.workOrder});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute(
-          builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${homeWoCode(workOrder)} · ${workOrder.title}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: cTitleColor(context),
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            CStatusPill(
-              label: context.tr('home_verify'),
-              color: CPalette.done,
-            ),
-          ],
-        ),
-      ),
     );
   }
 }
