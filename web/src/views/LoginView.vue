@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Activity, ArrowLeft, ArrowRight, BarChart3, Check, Copy, Eye, EyeOff, Headphones, Lock, Mail, ShieldCheck, Smartphone, X, Zap } from 'lucide-vue-next'
-import CableHero from '../components/login/CableHero.vue'
+import LoginShowcase from '../components/login/LoginShowcase.vue'
 import { useAuthStore } from '../stores/auth'
 import { supabaseConfigError } from '../api/supabase'
 import { ADMIN_EMAIL_FALLBACK, fetchAdminEmail } from '../api/support'
@@ -49,7 +49,7 @@ async function submit() {
     <section class="login-hero flex h-[160px] flex-col justify-center px-6 py-5 md:h-auto md:min-h-[220px] md:justify-between md:px-10 md:py-7 lg:py-10 lg:ps-12 lg:pe-24">
       <div class="login-hero-bg pointer-events-none" aria-hidden="true"></div>
 
-      <CableHero />
+      <LoginShowcase />
 
       <!-- Top: Energya logo -->
       <div class="relative flex items-center justify-between gap-4">

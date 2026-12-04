@@ -7,6 +7,8 @@ import { useLocaleStore } from '../../stores/locale'
 // It turns slowly about its axis (helical lay lines travel along it), a light pulse
 // runs from the jacket to the copper face (data moving), and three platform cards
 // float beside it. Pure SVG + CSS; everything stops under reduced motion.
+// Vue casts a missing boolean prop to false, so the default must be explicit.
+const props = withDefaults(defineProps<{ cards?: boolean }>(), { cards: true })
 const locale = useLocaleStore()
 const t = locale.t
 
@@ -125,6 +127,7 @@ const body = (l: { r: number; x0: number; x1: number }) => `M${l.x0} ${-l.r}H${l
     </svg>
 
     <!-- platform cards: the cable's story told by the CMMS -->
+    <template v-if="props.cards">
     <div class="ch-card ch-card-1">
       <span class="ch-icon bg-emerald-400/15 text-emerald-300"><Factory :size="16" /></span>
       <span><b>{{ t('login.cardRunning') }}</b><small>{{ t('login.cardRunningSub') }}</small></span>
@@ -138,6 +141,7 @@ const body = (l: { r: number; x0: number; x1: number }) => `M${l.x0} ${-l.r}H${l
       <span class="ch-icon bg-sky-400/15 text-sky-300"><CheckCircle2 :size="16" /></span>
       <span><b>{{ t('login.cardFixed') }}</b><small>{{ t('login.cardFixedSub') }}</small></span>
     </div>
+    </template>
   </div>
 </template>
 
