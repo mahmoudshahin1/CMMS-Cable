@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../features/assets/domain/enums/department_type.dart';
 import '../../features/assets/domain/enums/machine_status.dart';
 import '../../features/assets/domain/models/machine_model.dart';
@@ -7,32 +8,36 @@ import '../../features/work_orders/domain/models/work_order_model.dart';
 import '../../features/work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../features/work_orders/presentation/cubit/work_order_state.dart';
 import '../../features/work_orders/presentation/widgets/live_downtime_counter_widget.dart';
+import '../design/app_typography.dart';
+import '../design/cmms_colors.dart';
+import '../design/components/components.dart';
+import '../design/status_styles.dart' as design_styles;
+import '../design/tokens.dart';
 import '../localization/app_strings.dart';
-import '../theme/app_colors.dart';
-import 'c_kit.dart';
-import 'machine_status_style.dart';
-import 'status_badge.dart';
+import '../utils/bidi_text.dart';
 
-/// Concept C plant-floor machine card: accent strip colored by machine
-/// status, name, "code · department", status pill and a quick report action.
+/// Plant-floor machine tile built on [AppCard] with natural height (no fixed
+/// 150 px clipping): logical-start status edge, LTR-safe machine name,
+/// code · department, [StatusChip], live downtime if down, and an optional
+/// >= 48 dp report icon button shown ONLY when [onReportDowntime] is provided.
 class MachineCard extends StatelessWidget {
-  /// Fixed card height used by the plant-floor grid.
-  static const double height = 150;
-
   final MachineModel machine;
   final WorkOrderModel? activeWorkOrder;
   final VoidCallback onTap;
-  final VoidCallback onReportDowntime;
+  final VoidCallback? onReportDowntime;
 
   const MachineCard({
     super.key,
     required this.machine,
     this.activeWorkOrder,
     required this.onTap,
-    required this.onReportDowntime,
+    this.onReportDowntime,
   });
 
-  WorkOrderModel? _resolveActiveWorkOrder(BuildContext context, bool isDowntime) {
+  WorkOrderModel? _resolveActiveWorkOrder(
+    BuildContext context,
+    bool isDowntime,
+  ) {
     if (activeWorkOrder != null) return activeWorkOrder;
     if (!isDowntime) return null;
     try {
@@ -51,105 +56,100 @@ class MachineCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     final isDowntime = machine.status.isDowntime;
     final activeWo = _resolveActiveWorkOrder(context, isDowntime);
-    final style = MachineStatusStyle.of(machine.status);
-    final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15);
+    final statusStyle = design_styles.MachineStatusStyle.of(
+      machine.status,
+      brightness: Theme.of(context).brightness,
+    );
 
-    // Strip (5) + vertical padding (14 * 2) + the 1px dark-mode border (2)
-    // are consumed by CAccentCard / CCard.
-    const contentHeight = height - 5 - 28 - 2;
-
-    return MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: scaler),
-      child: CAccentCard(
-        accent: style.color,
-        onTap: onTap,
-        child: SizedBox(
-          height: contentHeight,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    machine.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: cTitleColor(context),
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.w900,
+    return AppCard(
+      key: Key('factory_machine_tile_${machine.code}'),
+      variant: AppCardVariant.accentEdge,
+      accentColor: statusStyle.fg,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpace.md,
+        vertical: AppSpace.sm + 4,
+      ),
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Wrap(
+                  spacing: AppSpace.xs + 2,
+                  runSpacing: AppSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      machine.code,
+                      textDirection: TextDirection.ltr,
+                      style: AppText.caption(context).copyWith(
+                        color: colors.inkMuted,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${machine.code} · ${machine.department.localizedName(context.isArabic)}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: cMutedColor(context),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  if (activeWo != null) ...[
-                    const SizedBox(height: 4),
-                    LiveDowntimeCounterWidget.fromWorkOrder(activeWo),
+                    StatusChip.machine(context, machine.status, compact: true),
                   ],
-                ],
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: StatusBadge(
-                          status: machine.status,
-                          compact: true,
-                        ),
+                ),
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  machine.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: textDirectionFor(machine.name),
+                  style: AppText.heading(context).copyWith(color: colors.ink),
+                ),
+                const SizedBox(height: 2),
+                Wrap(
+                  spacing: AppSpace.sm,
+                  runSpacing: AppSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      machine.department.localizedName(context.isArabic),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.caption(context).copyWith(
+                        color: colors.inkMuted,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 6),
-                  Tooltip(
-                    message: isDowntime
-                        ? context.tr('pf_view_downtime')
-                        : context.tr('pf_report_issue'),
-                    child: InkWell(
-                      onTap: onReportDowntime,
-                      borderRadius: BorderRadius.circular(20),
-                      child: Container(
-                        width: 30,
-                        height: 30,
-                        decoration: BoxDecoration(
-                          color: (isDowntime
-                                  ? AppColors.downMaintenanceRed
-                                  : cMutedColor(context))
-                              .withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          isDowntime
-                              ? Icons.timer_outlined
-                              : Icons.warning_amber_rounded,
-                          size: 16,
-                          color: isDowntime
-                              ? AppColors.downMaintenanceRed
-                              : cMutedColor(context),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                    if (activeWo != null)
+                      LiveDowntimeCounterWidget.fromWorkOrder(activeWo),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
+          if (onReportDowntime != null) ...[
+            const SizedBox(width: AppSpace.xs),
+            IconButton(
+              key: Key('factory_machine_report_${machine.code}'),
+              tooltip: context.tr('pf_report_issue'),
+              onPressed: onReportDowntime,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              style: IconButton.styleFrom(
+                backgroundColor: (isDowntime ? colors.danger : colors.brand)
+                    .withValues(alpha: 0.10),
+                foregroundColor: isDowntime ? colors.danger : colors.brand,
+              ),
+              icon: const Icon(Icons.warning_amber_rounded, size: 20),
+            ),
+          ] else ...[
+            const SizedBox(width: AppSpace.xs),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: AppIconSize.md,
+              color: colors.inkMuted,
+            ),
+          ],
+        ],
       ),
     );
   }

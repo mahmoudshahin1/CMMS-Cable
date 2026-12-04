@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
-import '../../../../../core/utils/responsive_helper.dart';
 import '../../../../../core/widgets/machine_card.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
@@ -12,14 +12,18 @@ import '../../../domain/enums/department_type.dart';
 import '../../../domain/models/machine_model.dart';
 import '../../cubit/machine_cubit.dart';
 import '../../cubit/machine_state.dart';
+import '../../screens/machine_detail_screen.dart';
+import '../scanner/scanned_machine_actions.dart';
 
-/// Responsive sliver grid rendering plant machines with state handling.
+/// Sliver list rendering plant machines with natural height (no fixed 150 px
+/// clipping). Tapping a tile opens [MachineDetailScreen]; the report icon button
+/// appears ONLY for permitted users via [canReportMachineBreakdown].
 class PlantMachineSliverGrid extends StatelessWidget {
-  final void Function(MachineModel machine) onReportDowntime;
+  final void Function(MachineModel machine)? onReportDowntime;
 
   const PlantMachineSliverGrid({
     super.key,
-    required this.onReportDowntime,
+    this.onReportDowntime,
   });
 
   @override
@@ -33,15 +37,15 @@ class PlantMachineSliverGrid extends StatelessWidget {
         final hasDeptScope = isOperator || (userDept != null && !isPlantManager);
 
         if (state is MachineLoading) {
-          return const SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(child: CircularProgressIndicator()),
-          );
+          return const SliverToBoxAdapter(child: LoadingView(itemCount: 4));
         }
         if (state is MachineError) {
           return SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(child: Text('Error: ${state.message}')),
+            child: ErrorView(
+              message: state.message,
+              onRetry: () => context.read<MachineCubit>().loadMachines(),
+            ),
           );
         }
         if (state is MachineLoaded) {
@@ -54,62 +58,61 @@ class PlantMachineSliverGrid extends StatelessWidget {
           if (machines.isEmpty) {
             return SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
-                  child: Text(
-                    hasDeptScope
-                        ? context.trArgs('no_dept_machines', {
-                            'dept': userDept?.localizedName(context.isArabic) ?? '',
-                          })
-                        : context.tr('no_machines_found'),
-                    style: TextStyle(color: cMutedColor(context)),
-                  ),
-                ),
+              child: EmptyView(
+                icon: Icons.precision_manufacturing_outlined,
+                title: hasDeptScope
+                    ? context.trArgs('no_dept_machines', {
+                        'dept': userDept?.localizedName(context.isArabic) ?? '',
+                      })
+                    : context.tr('no_machines_found'),
               ),
             );
           }
 
-          return SliverLayoutBuilder(
-            builder: (context, constraints) {
-              final columns = ResponsiveHelper.gridColumnCount(
-                constraints.crossAxisExtent,
-              );
-              final padding = ResponsiveHelper.horizontalPadding(
-                constraints.crossAxisExtent,
-              ).clamp(16.0, 32.0).toDouble();
-
-              return SliverPadding(
-                padding: EdgeInsets.fromLTRB(padding, 0, padding, 32),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisExtent: MachineCard.height,
-                    crossAxisSpacing: 12,
-                    mainAxisSpacing: 12,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final machine = machines[index];
-                      return MachineCard(
-                        machine: machine,
-                        onTap: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => CreateRepairRequestScreen(
-                                initialMachine: machine,
+          return SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.md,
+              AppSpace.xs,
+              AppSpace.md,
+              AppSpace.xl,
+            ),
+            sliver: SliverList.separated(
+              itemCount: machines.length,
+              separatorBuilder: (_, __) => const SizedBox(height: AppSpace.sm),
+              itemBuilder: (context, index) {
+                final machine = machines[index];
+                final canReport = canReportMachineBreakdown(
+                  currentUser,
+                  machine,
+                );
+                return MachineCard(
+                  machine: machine,
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            MachineDetailScreen(machineCode: machine.code),
+                      ),
+                    );
+                  },
+                  onReportDowntime: canReport
+                      ? () {
+                          if (onReportDowntime != null) {
+                            onReportDowntime!(machine);
+                          } else {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => CreateRepairRequestScreen(
+                                  initialMachine: machine,
+                                ),
                               ),
-                            ),
-                          );
-                        },
-                        onReportDowntime: () => onReportDowntime(machine),
-                      );
-                    },
-                    childCount: machines.length,
-                  ),
-                ),
-              );
-            },
+                            );
+                          }
+                        }
+                      : null,
+                );
+              },
+            ),
           );
         }
         return const SliverToBoxAdapter(child: SizedBox.shrink());

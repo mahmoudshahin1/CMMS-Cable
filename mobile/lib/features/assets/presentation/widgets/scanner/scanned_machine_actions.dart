@@ -5,6 +5,7 @@ import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/enums/user_role.dart';
+import '../../../../auth/domain/models/user_model.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../auth/presentation/cubit/auth_state.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
@@ -12,6 +13,18 @@ import '../../../../work_orders/presentation/screens/work_orders_list_screen.dar
 import '../../../domain/models/machine_model.dart';
 import '../downtime_report_sheet.dart';
 import '../production_update_sheet.dart';
+
+/// Shared permission rule for reporting a breakdown / logging downtime on
+/// [machine]: operators (for their own department only) and maintenance
+/// supervisors. Reused across QR scanner, Factory Overview, and Machine Detail.
+bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
+  final isReporter = user?.role == UserRole.operator ||
+      user?.role == UserRole.maintenanceSupervisor;
+  final isOtherDept = user?.role == UserRole.operator &&
+      user?.department != null &&
+      machine.department != user!.department;
+  return isReporter && !isOtherDept;
+}
 
 /// Action buttons for a scanned machine, shared by the scanned-machine sheet
 /// and the scanner screen's bottom row.
@@ -48,12 +61,10 @@ class ScannedMachineActions extends StatelessWidget {
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, state) {
         final user = state is Authenticated ? state.user : null;
-        final isReporter = user?.role == UserRole.operator ||
-            user?.role == UserRole.maintenanceSupervisor;
         final isOtherDept = user?.role == UserRole.operator &&
             user?.department != null &&
             machine.department != user!.department;
-        final canReport = isReporter && !isOtherDept;
+        final canReport = canReportMachineBreakdown(user, machine);
 
         final maintenanceLog = CSoftButton(
           label: context.tr('qs_maint_log'),

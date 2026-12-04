@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../auth/presentation/cubit/auth_state.dart';
@@ -19,36 +20,36 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
     required IconData icon,
     required Color color,
     required String text,
-    required String trailing,
   }) {
+    final colors = CmmsColors.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: CCard(
-        radius: 16,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      padding: const EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm + 4, AppSpace.md, 0),
+      child: AppCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm + 4,
+          vertical: AppSpace.sm + 2,
+        ),
         child: Row(
           children: [
-            CIconTile(icon: icon, color: color, size: 34),
-            const SizedBox(width: 10),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.14),
+                borderRadius: AppRadius.smAll,
+              ),
+              child: Icon(icon, color: color, size: 18),
+            ),
+            const SizedBox(width: AppSpace.sm + 2),
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(
-                  color: cTitleColor(context),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12.5,
+                style: AppText.caption(context).copyWith(
+                  color: colors.ink,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-            if (trailing.isNotEmpty)
-              Flexible(
-                child: Text(
-                  trailing,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 11),
-                ),
-              ),
           ],
         ),
       ),
@@ -57,6 +58,7 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, authState) {
         final currentUser =
@@ -76,9 +78,8 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
           return _banner(
             context,
             icon: isElec ? Icons.bolt_rounded : Icons.build_circle_rounded,
-            color: isElec ? CPalette.sky : CPalette.blue,
+            color: colors.brand,
             text: context.tr(isElec ? 'tech_banner_elec' : 'tech_banner_mech'),
-            trailing: currentUser?.email ?? '',
           );
         }
 
@@ -89,11 +90,10 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
         return _banner(
           context,
           icon: Icons.shield_outlined,
-          color: context.isDarkMode ? AppColors.cyberCyan : CPalette.blue,
+          color: colors.info,
           text: context.trArgs('dept_machines_scope', {
             'dept': userDept?.localizedName(context.isArabic) ?? '',
           }),
-          trailing: currentUser?.email ?? '',
         );
       },
     );
