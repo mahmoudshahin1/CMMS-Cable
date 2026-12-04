@@ -24,6 +24,7 @@ class VoiceNoteRecorderWidget extends StatefulWidget {
   final ValueChanged<String?> onAudioUrlChanged;
   final Future<String?> Function(Uint8List bytes, String fileName)?
   onUploadAudio;
+  final bool bare;
 
   const VoiceNoteRecorderWidget({
     super.key,
@@ -33,6 +34,7 @@ class VoiceNoteRecorderWidget extends StatefulWidget {
     this.workOrderId,
     required this.onAudioUrlChanged,
     this.onUploadAudio,
+    this.bare = false,
   });
 
   @override
@@ -215,60 +217,69 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const CIconTile(
+              icon: Icons.mic_none_rounded,
+              color: CPalette.sky,
+              size: 30,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                widget.label.toUpperCase(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: cMutedColor(context),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ),
+            if (_isUploading)
+              const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        if (_audioUrl != null)
+          VoiceNotePlayerView(
+            player: _player,
+            position: _position,
+            duration: _duration,
+            isEditable: widget.isEditable && !_isUploading,
+            onTogglePlayback: _togglePlayback,
+            onDeleteAudio: _deleteAudio,
+          )
+        else if (_isRecording)
+          VoiceNoteRecordingView(
+            recordSeconds: _recordDuration.inSeconds,
+            onStopRecording: _stopRecording,
+          )
+        else
+          _buildIdleRecordPrompt(context),
+      ],
+    );
+
+    if (widget.bare) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: content,
+      );
+    }
+
     return CCard(
       radius: 20,
       padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const CIconTile(
-                icon: Icons.mic_none_rounded,
-                color: CPalette.sky,
-                size: 30,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  widget.label.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                  ),
-                ),
-              ),
-              if (_isUploading)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (_audioUrl != null)
-            VoiceNotePlayerView(
-              player: _player,
-              position: _position,
-              duration: _duration,
-              isEditable: widget.isEditable && !_isUploading,
-              onTogglePlayback: _togglePlayback,
-              onDeleteAudio: _deleteAudio,
-            )
-          else if (_isRecording)
-            VoiceNoteRecordingView(
-              recordSeconds: _recordDuration.inSeconds,
-              onStopRecording: _stopRecording,
-            )
-          else
-            _buildIdleRecordPrompt(context),
-        ],
-      ),
+      child: content,
     );
   }
 

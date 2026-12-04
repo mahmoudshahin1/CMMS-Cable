@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
@@ -15,20 +19,20 @@ import 'handshake/action_card_supervisor_review_section.dart';
 import 'handshake/action_card_tech_repair_section.dart';
 import 'handshake/action_card_waiting_notice_section.dart';
 import 'handshake/handshake_action_controller.dart';
-import 'handshake/handshake_status_helper.dart';
-import 'wo_visuals.dart';
 
-/// Card orchestrating the 5-Step Maintenance Handshake interactive controls.
+/// "Current step" panel orchestrating the 5-Step Maintenance Handshake.
 class InteractiveWorkOrderActionCard extends StatefulWidget {
   final WorkOrderModel workOrder;
   final VoidCallback? onRepairStarted;
   final VoidCallback? onCompleteRepairRequested;
+  final bool hideSupervisorReviewButtons;
 
   const InteractiveWorkOrderActionCard({
     super.key,
     required this.workOrder,
     this.onRepairStarted,
     this.onCompleteRepairRequested,
+    this.hideSupervisorReviewButtons = false,
   });
 
   @override
@@ -62,32 +66,38 @@ class _InteractiveWorkOrderActionCardState
 
         final user = authState.user;
         final status = widget.workOrder.status;
-        final statusColor = getHandshakeStatusColor(status);
+        final colors = CmmsColors.of(context);
+        final statusStyle = WoStatusStyle.of(
+          status,
+          brightness: Theme.of(context).brightness,
+        );
 
-        return CCard(
-          padding: const EdgeInsets.all(16),
+        return AppCard(
+          variant: AppCardVariant.accentEdge,
+          accentColor: statusStyle.fg,
+          padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  CIconTile(
-                    icon: Icons.handshake_rounded,
-                    color: statusColor,
-                    size: 34,
+                  Icon(
+                    statusStyle.icon,
+                    size: AppIconSize.md,
+                    color: statusStyle.fg,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: AppSpace.sm),
                   Expanded(
-                    child: CSectionTitle(context.tr('cwo_handshake_title')),
+                    child: Text(
+                      context.isArabic ? 'الخطوة الحالية' : 'Current step',
+                      style: AppText.heading(context).copyWith(color: colors.ink),
+                    ),
                   ),
-                  const SizedBox(width: 8),
-                  CStatusPill(
-                    label: woStatusLabel(context, status),
-                    color: statusColor,
-                  ),
+                  const SizedBox(width: AppSpace.xs),
+                  StatusChip.workOrder(context, status, compact: true),
                 ],
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpace.sm + 4),
               _buildActionContent(context, status, user),
             ],
           ),
@@ -164,6 +174,7 @@ class _InteractiveWorkOrderActionCardState
         workOrder: widget.workOrder,
         currentUser: user,
         isProcessing: _isProcessing,
+        hideActionButtons: widget.hideSupervisorReviewButtons,
         onApproveAndClose: () =>
             _handleAction(() => controller.approveAndClose(user)),
         onReject: (reason) =>

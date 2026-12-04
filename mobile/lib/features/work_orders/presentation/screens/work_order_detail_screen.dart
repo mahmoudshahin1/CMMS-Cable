@@ -1,12 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../../../auth/domain/enums/user_role.dart';
+import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
@@ -14,26 +17,31 @@ import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
+import '../widgets/comments/wo_comments_section.dart';
+import '../widgets/handshake/action_card_supervisor_review_section.dart';
+import '../widgets/handshake/handshake_action_controller.dart';
 import '../widgets/interactive_work_order_action_card.dart';
 import '../widgets/live_downtime_counter_widget.dart';
-import '../widgets/live_mttr_timer_card.dart';
 import '../widgets/parts_picker/spare_parts_picker_sheet.dart';
+import '../widgets/photos/photo_picker_row.dart';
+import '../widgets/pm/pm_checklist_section.dart';
 import '../widgets/repair/completion_sheet.dart';
 import '../widgets/repair/failure_code_dropdown.dart';
 import '../widgets/repair/pending_parts_sheet.dart';
 import '../widgets/repair/repair_action_bar.dart';
 import '../widgets/repair/repair_progress.dart';
-import '../widgets/photos/photo_picker_row.dart';
-import '../widgets/comments/wo_comments_section.dart';
-import '../widgets/pm/pm_checklist_section.dart';
 import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
 import '../widgets/work_order_status_timeline_bar.dart';
 
-/// Screen detailing a specific Work Order with redesigned collapsible sections
-/// and a single sticky bottom action bar for active repairs.
+/// Work Order detail screen:
+/// - Compact summary header (WO#, machine, status, priority, small timer chips)
+/// - Single "Current step" panel with role-contextual info/action
+/// - Numbered accordion sections (without card-in-card nesting)
+/// - History collapsed at the bottom
+/// - Single [StickyActionBar] for the current role + state
 class WorkOrderDetailScreen extends StatefulWidget {
   final WorkOrderModel workOrder;
 
@@ -111,71 +119,51 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     if (!mounted || picked == null || picked.isEmpty) return;
     final currentUser = context.read<AuthCubit>().currentUser;
     await context.read<WorkOrderCubit>().addSpareParts(
-      wo.id,
-      picked,
-      caller: currentUser,
-    );
+          wo.id,
+          picked,
+          caller: currentUser,
+        );
   }
 
   void _showMissingFieldsSheet(List<String> missingKeys) {
-    showCSheet<void>(
-      context: context,
-      builder: (ctx) => Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const CIconTile(
-                icon: Icons.checklist_rtl_rounded,
-                color: CPalette.medium,
-                size: 44,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  ctx.tr('repair_missing_title'),
-                  style: TextStyle(
-                    color: cTitleColor(ctx),
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          for (final key in missingKeys)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.circle,
-                    size: 7,
-                    color: CPalette.critical,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      ctx.tr(key),
-                      style: TextStyle(
-                        color: cTitleColor(ctx),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+    showAppSheet<void>(
+      context,
+      title: context.tr('repair_missing_title'),
+      body: (ctx) {
+        final colors = CmmsColors.of(ctx);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final key in missingKeys)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: Row(
+                  children: [
+                    Icon(Icons.circle, size: 7, color: colors.danger),
+                    const SizedBox(width: AppSpace.sm + 2),
+                    Expanded(
+                      child: Text(
+                        ctx.tr(key),
+                        style: AppText.body(ctx).copyWith(
+                          color: colors.ink,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          const SizedBox(height: 12),
-          CGradientButton(
-            label: ctx.tr('c_ok'),
-            onPressed: () => Navigator.of(ctx).pop(),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
+      actions: [
+        AppButton.primary(
+          label: context.tr('c_ok'),
+          expanded: true,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+      ],
     );
   }
 
@@ -186,9 +174,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       setState(() => _isSubmitting = true);
       try {
         await context.read<WorkOrderCubit>().resumeWorkOrder(
-          wo.id,
-          caller: currentUser,
-        );
+              wo.id,
+              caller: currentUser,
+            );
       } finally {
         if (mounted) setState(() => _isSubmitting = false);
       }
@@ -199,10 +187,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     setState(() => _isSubmitting = true);
     try {
       await context.read<WorkOrderCubit>().setPendingParts(
-        wo.id,
-        note: note,
-        caller: currentUser,
-      );
+            wo.id,
+            note: note,
+            caller: currentUser,
+          );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -236,30 +224,104 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     try {
       final currentUser = context.read<AuthCubit>().currentUser;
       await context.read<WorkOrderCubit>().completeWorkOrder(
-        wo.id,
-        rootCause: _rootCauseController.text.trim(),
-        actionsTaken: _actionsTakenController.text.trim(),
-        repairSteps: _repairSteps,
-        repairVoiceUrl: _repairVoiceUrl,
-        failureCode: _failureCode,
-        downtimeMinutes: confirmed.downtimeMinutes,
-        caller: currentUser,
-      );
+            wo.id,
+            rootCause: _rootCauseController.text.trim(),
+            actionsTaken: _actionsTakenController.text.trim(),
+            repairSteps: _repairSteps,
+            repairVoiceUrl: _repairVoiceUrl,
+            failureCode: _failureCode,
+            downtimeMinutes: confirmed.downtimeMinutes,
+            caller: currentUser,
+          );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.tr('cwo_snack_repair_done')),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.slateCard,
-        ),
+        SnackBar(content: Text(context.tr('cwo_snack_repair_done'))),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
 
+  Future<void> _onSupervisorApprove(WorkOrderModel wo, UserModel user) async {
+    setState(() => _isSubmitting = true);
+    try {
+      await HandshakeActionController(
+        context: context,
+        workOrder: wo,
+      ).approveAndClose(user);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  Future<void> _onSupervisorReject(WorkOrderModel wo, UserModel user) async {
+    final reason = await showSupervisorRejectSheet(context);
+    if (!mounted || reason == null || reason.isEmpty) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await HandshakeActionController(
+        context: context,
+        workOrder: wo,
+      ).rejectCompletion(user, reason);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  bool _canSupervisorReview(WorkOrderModel wo, UserModel? user) {
+    if (user == null) return false;
+    if (wo.assignedToTechnicianId != null &&
+        wo.assignedToTechnicianId == user.id) {
+      return false;
+    }
+    final role = user.role;
+    return (wo.status == WorkOrderStatus.verified &&
+            (role == UserRole.maintenanceSupervisor ||
+                role == UserRole.productionSupervisor ||
+                role == UserRole.plantManager)) ||
+        (wo.status == WorkOrderStatus.completed &&
+            (role == UserRole.maintenanceSupervisor ||
+                role == UserRole.plantManager));
+  }
+
+  Widget _timerPill(
+    BuildContext context, {
+    required IconData icon,
+    required String label,
+    Color? color,
+  }) {
+    final colors = CmmsColors.of(context);
+    final fg = color ?? colors.ink;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.surfaceAlt,
+        borderRadius: AppRadius.pillAll,
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            textDirection: TextDirection.ltr,
+            style: AppText.caption(context).copyWith(
+              color: fg,
+              fontWeight: FontWeight.w700,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+
     return BlocBuilder<WorkOrderCubit, WorkOrderState>(
       builder: (context, state) {
         WorkOrderModel wo = widget.workOrder;
@@ -274,14 +336,16 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             wo.status == WorkOrderStatus.completed ||
             wo.status == WorkOrderStatus.verified ||
             wo.status == WorkOrderStatus.verifiedClosed;
-        final isTech = context.read<AuthCubit>().hasRole([
-          UserRole.maintenanceTech,
-        ]);
+        final authCubit = context.read<AuthCubit>();
+        final currentUser = authCubit.currentUser;
+        final isTech = authCubit.hasRole([UserRole.maintenanceTech]);
         final isTechActiveRepair =
             isTech &&
             (wo.status == WorkOrderStatus.inProgress ||
                 wo.status == WorkOrderStatus.pendingParts);
+        final isSupervisorReview = _canSupervisorReview(wo, currentUser);
         final isPreventive = wo.type == WorkOrderType.preventive;
+
         final progress = repairProgress(
           wo,
           isPreventive: isPreventive,
@@ -297,58 +361,91 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           0,
           (sum, p) => sum + p.quantityUsed,
         );
-        final tiles = <Widget>[
-          if (!isCompleted)
-            LiveDowntimeCounterWidget.fromWorkOrder(
-              wo,
-              style: LiveDowntimeStyle.tile,
-            ),
+
+        final timerChips = <Widget>[
+          if (!isCompleted) LiveDowntimeCounterWidget.fromWorkOrder(wo),
           if (wo.status == WorkOrderStatus.inProgress)
-            LiveMttrTimerCard(formattedTimer: _formattedTimer),
-          WoMetricTile(
-            label: context.tr('cwo_spare_parts_short'),
-            value: '$partsCount',
-            valueColor: cTitleColor(context),
-          ),
+            _timerPill(
+              context,
+              icon: Icons.build_outlined,
+              label: _formattedTimer,
+              color: colors.brand,
+            ),
+          if (partsCount > 0)
+            _timerPill(
+              context,
+              icon: Icons.inventory_2_outlined,
+              label: '$partsCount',
+            ),
         ];
 
+        Widget? bottomBar;
+        if (isTechActiveRepair) {
+          bottomBar = RepairActionBar(
+            readyToComplete: progress.missingKeys.isEmpty,
+            loading: _isSubmitting,
+            onCompletePressed: () =>
+                _onFinishRepairPressed(wo, progress.missingKeys),
+            onPendingPartsPressed: () => _onPendingPartsOrResume(wo),
+            secondaryLabel: wo.status == WorkOrderStatus.pendingParts
+                ? context.tr('pp_resume_btn')
+                : context.tr('repair_pending_parts_btn'),
+          );
+        } else if (isSupervisorReview && currentUser != null) {
+          bottomBar = StickyActionBar(
+            secondary: AppButton.danger(
+              key: const Key('review_reject_btn'),
+              label: context.tr('review_reject_btn'),
+              icon: Icons.undo_rounded,
+              large: true,
+              expanded: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onSupervisorReject(wo, currentUser),
+            ),
+            primary: AppButton.primary(
+              key: const Key('review_approve_btn'),
+              label: context.tr('review_approve_btn'),
+              icon: Icons.verified_rounded,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onSupervisorApprove(wo, currentUser),
+            ),
+          );
+        }
+
         return Scaffold(
-          bottomNavigationBar: isTechActiveRepair
-              ? RepairActionBar(
-                  readyToComplete: progress.missingKeys.isEmpty,
-                  loading: _isSubmitting,
-                  onCompletePressed: () =>
-                      _onFinishRepairPressed(wo, progress.missingKeys),
-                  onPendingPartsPressed: () => _onPendingPartsOrResume(wo),
-                  secondaryLabel: wo.status == WorkOrderStatus.pendingParts
-                      ? context.tr('pp_resume_btn')
-                      : context.tr('repair_pending_parts_btn'),
-                )
-              : null,
-          body: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                WorkOrderPriorityHeaderCard(workOrder: wo, machine: machine),
-                WoOverlap(
-                  overlap: 26,
-                  child: SafeArea(
-                    top: false,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      child: _buildBody(
-                        context,
-                        wo,
-                        isCompleted,
-                        isTech,
-                        isTechActiveRepair,
-                        tiles,
-                      ),
-                    ),
+          backgroundColor: colors.bg,
+          bottomNavigationBar: bottomBar,
+          body: Column(
+            children: [
+              WorkOrderPriorityHeaderCard(
+                workOrder: wo,
+                machine: machine,
+                timerChips: timerChips,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.md,
+                    AppSpace.md,
+                    AppSpace.md,
+                    AppSpace.xl,
+                  ),
+                  child: _buildBody(
+                    context,
+                    wo,
+                    isCompleted,
+                    isTech,
+                    isTechActiveRepair,
+                    isSupervisorReview,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         );
       },
@@ -361,69 +458,59 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     bool isCompleted,
     bool isTech,
     bool isTechActiveRepair,
-    List<Widget> tiles,
+    bool isSupervisorReview,
   ) {
+    final colors = CmmsColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final rejectionNotes = wo.latestRejectionNotes;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         WorkOrderStatusTimelineBar(currentStatus: wo.status),
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < tiles.length; i++) ...[
-              if (i > 0) const SizedBox(width: 10),
-              Expanded(child: tiles[i]),
-            ],
-          ],
-        ),
-        const SizedBox(height: 14),
+        const SizedBox(height: AppSpace.sm + 4),
         if (!isTechActiveRepair) ...[
           InteractiveWorkOrderActionCard(
             workOrder: wo,
             onRepairStarted: _startTimer,
+            hideSupervisorReviewButtons: isSupervisorReview,
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: AppSpace.sm + 4),
         ] else if (rejectionNotes != null &&
             rejectionNotes.trim().isNotEmpty) ...[
           Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(12),
+            margin: const EdgeInsets.only(bottom: AppSpace.sm + 4),
+            padding: const EdgeInsets.all(AppSpace.sm + 4),
             decoration: BoxDecoration(
-              color: AppColors.downMaintenanceRed.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(16),
+              color: colors.danger.withValues(alpha: isDark ? 0.18 : 0.08),
+              borderRadius: AppRadius.mdAll,
+              border: Border.all(color: colors.danger.withValues(alpha: 0.4)),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
-                  color: AppColors.downMaintenanceRed,
-                  size: 22,
+                  color: colors.danger,
+                  size: AppIconSize.md,
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: AppSpace.sm),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         context.tr('cwo_hs_rejected_title'),
-                        style: const TextStyle(
-                          color: AppColors.downMaintenanceRed,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
+                        style: AppText.label(context).copyWith(
+                          color: colors.danger,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2),
                       Text(
                         rejectionNotes,
-                        style: TextStyle(
-                          color: cTitleColor(context),
-                          fontSize: 12.5,
-                          height: 1.35,
-                        ),
+                        style: AppText.caption(context)
+                            .copyWith(color: colors.ink),
                       ),
                     ],
                   ),
@@ -453,8 +540,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               ? PmChecklistSection(
                   workOrderId: wo.id,
                   templateId: wo.pmTemplateId!,
-                  enabled:
-                      isTechActiveRepair &&
+                  enabled: isTechActiveRepair &&
                       wo.status == WorkOrderStatus.inProgress,
                   onCompletionChanged: (complete) {
                     if (_pmChecklistComplete != complete) {
@@ -469,8 +555,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           ),
           commentsSlot: WoCommentsSection(workOrderId: wo.id),
         ),
-        const SizedBox(height: 6),
-        CSoftButton(
+        const SizedBox(height: AppSpace.xs),
+        AppButton.outline(
           key: const Key('cwo_toggle_audit_log_btn'),
           label: _showAuditLog
               ? context.tr('repair_hide_audit_log')
@@ -478,10 +564,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           icon: _showAuditLog
               ? Icons.expand_less_rounded
               : Icons.history_rounded,
+          expanded: true,
           onPressed: () => setState(() => _showAuditLog = !_showAuditLog),
         ),
         if (_showAuditLog) ...[
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.sm + 4),
           WorkOrderActivityTimelineWidget(
             activityLogs: wo.activityLogs,
             workOrder: wo,

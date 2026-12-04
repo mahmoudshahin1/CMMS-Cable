@@ -1,21 +1,70 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/utils/bidi_text.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/models/user_model.dart';
 import '../../../data/failure_codes_repository.dart';
 import '../../../domain/models/work_order_model.dart';
 
+/// Opens the standardized keyboard-safe reject-reason [AppSheet] preserving
+/// `Key('review_reject_reason_field')` and `Key('review_reject_confirm_btn')`.
+Future<String?> showSupervisorRejectSheet(BuildContext context) async {
+  final controller = TextEditingController();
+  final reason = await showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    builder: (sheetCtx) => StatefulBuilder(
+      builder: (ctx, setModalState) {
+        final valid = controller.text.trim().isNotEmpty;
+        return AppSheet(
+          title: ctx.tr('review_reject_title'),
+          body: TextField(
+            key: const Key('review_reject_reason_field'),
+            controller: controller,
+            maxLines: 3,
+            onChanged: (_) => setModalState(() {}),
+            decoration: InputDecoration(
+              hintText: ctx.tr('review_reject_hint'),
+            ),
+          ),
+          actions: [
+            AppButton.outline(
+              label: ctx.tr('c_cancel'),
+              onPressed: () => Navigator.of(ctx).pop(),
+            ),
+            AppButton.danger(
+              key: const Key('review_reject_confirm_btn'),
+              label: ctx.tr('review_reject_confirm'),
+              icon: Icons.undo_rounded,
+              onPressed: valid
+                  ? () => Navigator.of(ctx).pop(controller.text.trim())
+                  : null,
+            ),
+          ],
+        );
+      },
+    ),
+  );
+  controller.dispose();
+  return reason;
+}
+
 /// Supervisor review section shown on completed / verified work orders.
 /// Hidden automatically when the current user is the assigned technician.
+///
+/// When [hideActionButtons] is true (used on [WorkOrderDetailScreen] where the
+/// bottom [StickyActionBar] holds the approve/reject buttons), renders only the
+/// review summary without duplicate buttons.
 class ActionCardSupervisorReviewSection extends StatelessWidget {
   final WorkOrderModel workOrder;
   final UserModel currentUser;
   final bool isProcessing;
   final VoidCallback onApproveAndClose;
   final ValueChanged<String> onReject;
+  final bool hideActionButtons;
 
   const ActionCardSupervisorReviewSection({
     super.key,
@@ -24,66 +73,11 @@ class ActionCardSupervisorReviewSection extends StatelessWidget {
     required this.isProcessing,
     required this.onApproveAndClose,
     required this.onReject,
+    this.hideActionButtons = false,
   });
 
   Future<void> _openRejectSheet(BuildContext context) async {
-    final controller = TextEditingController();
-    final reason = await showCSheet<String>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) {
-          final valid = controller.text.trim().isNotEmpty;
-          return Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const CIconTile(
-                    icon: Icons.undo_rounded,
-                    color: CPalette.critical,
-                    size: 44,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      ctx.tr('review_reject_title'),
-                      style: TextStyle(
-                        color: cTitleColor(ctx),
-                        fontSize: 16.5,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                key: const Key('review_reject_reason_field'),
-                controller: controller,
-                maxLines: 3,
-                onChanged: (_) => setModalState(() {}),
-                decoration: cInputDecoration(
-                  ctx,
-                  hint: ctx.tr('review_reject_hint'),
-                ),
-              ),
-              const SizedBox(height: 16),
-              CGradientButton(
-                key: const Key('review_reject_confirm_btn'),
-                label: ctx.tr('review_reject_confirm'),
-                icon: Icons.undo_rounded,
-                solidColor: CPalette.critical,
-                onPressed: valid
-                    ? () => Navigator.of(ctx).pop(controller.text.trim())
-                    : null,
-              ),
-            ],
-          );
-        },
-      ),
-    );
-    controller.dispose();
+    final reason = await showSupervisorRejectSheet(context);
     if (reason != null && reason.isNotEmpty) {
       onReject(reason);
     }
@@ -103,110 +97,59 @@ class ActionCardSupervisorReviewSection extends StatelessWidget {
       key: const Key('supervisor_review_section'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cFieldColor(context),
-            borderRadius: BorderRadius.circular(16),
+        if (workOrder.failureCode != null &&
+            workOrder.failureCode!.isNotEmpty)
+          KeyValueRow(
+            icon: Icons.category_outlined,
+            label: context.tr('fc_label'),
+            value: fc != null
+                ? fc.label(context.isArabic)
+                : workOrder.failureCode!,
+            trailing: fc != null
+                ? Text(
+                    workOrder.failureCode!,
+                    textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  )
+                : null,
+            showDivider: true,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (workOrder.failureCode != null &&
-                  workOrder.failureCode!.isNotEmpty) ...[
-                Text(
-                  context.tr('fc_label'),
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  fc != null
-                      ? fc.label(context.isArabic)
-                      : workOrder.failureCode!,
-                  style: TextStyle(
-                    color: cTitleColor(context),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  workOrder.failureCode!,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (workOrder.rootCause != null &&
-                  workOrder.rootCause!.trim().isNotEmpty) ...[
-                Text(
-                  context.tr('cwo_root_cause'),
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  workOrder.rootCause!,
-                  textDirection: textDirectionFor(workOrder.rootCause!),
-                  style: TextStyle(
-                    color: cTitleColor(context),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              if (workOrder.downtimeMinutes != null) ...[
-                Text(
-                  context.tr('repair_downtime_label'),
-                  style: TextStyle(
-                    color: cMutedColor(context),
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  context.trArgs('review_downtime_val', {
-                    'm': '${workOrder.downtimeMinutes}',
-                  }),
-                  style: TextStyle(
-                    color: cTitleColor(context),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ],
+        if (workOrder.rootCause != null &&
+            workOrder.rootCause!.trim().isNotEmpty)
+          KeyValueRow(
+            icon: Icons.search_rounded,
+            label: context.tr('cwo_root_cause'),
+            value: workOrder.rootCause!,
+            showDivider: workOrder.downtimeMinutes != null,
           ),
-        ),
-        const SizedBox(height: 14),
-        CGradientButton(
-          key: const Key('review_approve_btn'),
-          label: context.tr('review_approve_btn'),
-          icon: Icons.verified_rounded,
-          solidColor: CPalette.done,
-          loading: isProcessing,
-          onPressed: isProcessing ? null : onApproveAndClose,
-        ),
-        const SizedBox(height: 10),
-        CSoftButton(
-          key: const Key('review_reject_btn'),
-          label: context.tr('review_reject_btn'),
-          icon: Icons.undo_rounded,
-          foreground: CPalette.critical,
-          onPressed: isProcessing ? null : () => _openRejectSheet(context),
-        ),
+        if (workOrder.downtimeMinutes != null)
+          KeyValueRow(
+            icon: Icons.timer_outlined,
+            label: context.tr('repair_downtime_label'),
+            value: context.trArgs('review_downtime_val', {
+              'm': '${workOrder.downtimeMinutes}',
+            }),
+          ),
+        if (!hideActionButtons) ...[
+          const SizedBox(height: AppSpace.md),
+          AppButton.primary(
+            key: const Key('review_approve_btn'),
+            label: context.tr('review_approve_btn'),
+            icon: Icons.verified_rounded,
+            loading: isProcessing,
+            expanded: true,
+            large: true,
+            onPressed: isProcessing ? null : onApproveAndClose,
+          ),
+          const SizedBox(height: AppSpace.sm),
+          AppButton.danger(
+            key: const Key('review_reject_btn'),
+            label: context.tr('review_reject_btn'),
+            icon: Icons.undo_rounded,
+            expanded: true,
+            onPressed: isProcessing ? null : () => _openRejectSheet(context),
+          ),
+        ],
       ],
     );
   }

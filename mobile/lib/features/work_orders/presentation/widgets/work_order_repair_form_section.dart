@@ -259,6 +259,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                   label: context.tr('cwo_voice_fault_label'),
                   initialAudioUrl: workOrder.voiceNoteUrl,
                   isEditable: false,
+                  bare: true,
                   onAudioUrlChanged: (_) {},
                 ),
                 const SizedBox(height: 12),
@@ -268,6 +269,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                 workOrderId: workOrder.id,
                 initialAudioUrl: repairVoiceUrl ?? workOrder.repairVoiceUrl,
                 isEditable: canEdit,
+                bare: true,
                 onAudioUrlChanged: onRepairVoiceUrlChanged,
               ),
               if (photosSlot != null) ...[

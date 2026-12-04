@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
-import '../../../../../core/widgets/c_kit.dart';
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 
-/// Collapsible numbered section card used on the redesigned repair screen.
+/// Collapsible numbered accordion section used on the Work Order Detail screen.
 class RepairSectionCard extends StatefulWidget {
   final int number;
   final String title;
@@ -38,81 +39,89 @@ class _RepairSectionCardState extends State<RepairSectionCard> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
-    final bgColor = widget.isComplete
-        ? CPalette.done.withValues(alpha: dark ? 0.22 : 0.14)
-        : (dark
-              ? CPalette.sky.withValues(alpha: 0.20)
-              : CPalette.blue.withValues(alpha: 0.14));
-    final fgColor = widget.isComplete
-        ? CPalette.done
-        : (dark ? Colors.white : CPalette.blue);
-    return CCard(
-      padding: EdgeInsets.zero,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
-              child: Row(
-                children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: bgColor,
-                      shape: BoxShape.circle,
+    final colors = CmmsColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final badgeBg = widget.isComplete
+        ? colors.success.withValues(alpha: isDark ? 0.22 : 0.14)
+        : colors.brand.withValues(alpha: isDark ? 0.22 : 0.12);
+    final badgeFg = widget.isComplete ? colors.success : colors.brand;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.sm + 2),
+      child: AppCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              label: widget.title,
+              child: InkWell(
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.md,
+                      vertical: AppSpace.sm + 2,
                     ),
-                    alignment: Alignment.center,
-                    child: widget.isComplete
-                        ? const Icon(
-                            Icons.check_rounded,
-                            size: 16,
-                            color: CPalette.done,
-                          )
-                        : Text(
-                            '${widget.number}',
-                            style: TextStyle(
-                              color: fgColor,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                            ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: badgeBg,
+                            shape: BoxShape.circle,
                           ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      widget.title,
-                      style: TextStyle(
-                        color: cTitleColor(context),
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
+                          alignment: Alignment.center,
+                          child: widget.isComplete
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  size: AppIconSize.sm,
+                                  color: colors.success,
+                                )
+                              : Text(
+                                  '${widget.number}',
+                                  style: AppText.caption(context).copyWith(
+                                    color: badgeFg,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                        ),
+                        const SizedBox(width: AppSpace.sm + 2),
+                        Expanded(
+                          child: Text(
+                            widget.title,
+                            style: AppText.heading(context)
+                                .copyWith(color: colors.ink),
+                          ),
+                        ),
+                        if (widget.trailing != null) ...[
+                          widget.trailing!,
+                          const SizedBox(width: AppSpace.xs),
+                        ],
+                        Icon(
+                          _expanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          color: colors.inkMuted,
+                        ),
+                      ],
                     ),
                   ),
-                  if (widget.trailing != null) ...[
-                    widget.trailing!,
-                    const SizedBox(width: 6),
-                  ],
-                  Icon(
-                    _expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    color: cMutedColor(context),
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-          if (_expanded)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: widget.child,
-            ),
-        ],
+            if (_expanded) ...[
+              Divider(height: 1, color: colors.border),
+              Padding(
+                padding: const EdgeInsets.all(AppSpace.md),
+                child: widget.child,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
