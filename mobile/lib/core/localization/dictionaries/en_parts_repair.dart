@@ -52,7 +52,7 @@ const Map<String, String> enPartsRepairStrings = {
   'pp_sheet_subtitle': 'Specify which parts are missing or awaited from store.',
   'pp_note_label': 'Parts Note',
   'pp_note_hint': 'e.g. Waiting for 6205 bearing from store',
-  'pp_confirm_btn': 'Set Waiting for Parts',
+  'pp_confirm_btn': 'Confirm Waiting',
   'pp_resume_btn': 'Resume Repair',
   'review_title': 'Supervisor Review',
   'review_approve_btn': 'Approve & Close',

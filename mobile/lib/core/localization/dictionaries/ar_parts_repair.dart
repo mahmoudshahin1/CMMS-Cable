@@ -52,7 +52,7 @@ const Map<String, String> arPartsRepairStrings = {
   'pp_sheet_subtitle': 'حدد قطع الغيار المطلوبة أو سبب التوقف بانتظار الصرف.',
   'pp_note_label': 'ملاحظة القطع المطلوبة',
   'pp_note_hint': 'مثال: بانتظار صرف رولمان بلي 6205 من المخزن',
-  'pp_confirm_btn': 'تأكيد انتظار قطع غيار',
+  'pp_confirm_btn': 'تأكيد الانتظار',
   'pp_resume_btn': 'استئناف الإصلاح',
   'review_title': 'مراجعة المشرف',
   'review_approve_btn': 'اعتماد وإغلاق',

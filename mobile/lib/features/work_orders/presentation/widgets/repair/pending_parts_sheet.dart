@@ -55,6 +55,7 @@ class _PendingPartsSheetContentState extends State<_PendingPartsSheetContent> {
           key: const Key('pp_confirm_btn'),
           label: context.tr('pp_confirm_btn'),
           icon: Icons.hourglass_top_rounded,
+          fitLabel: true,
           onPressed: canSubmit
               ? () => Navigator.of(context).pop(_noteController.text.trim())
               : null,
