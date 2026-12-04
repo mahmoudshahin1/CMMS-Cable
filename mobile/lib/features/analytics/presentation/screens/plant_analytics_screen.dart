@@ -1,101 +1,132 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/widgets/c_kit.dart';
 import '../cubit/analytics_cubit.dart';
 import '../cubit/analytics_state.dart';
 import '../widgets/downtime_pareto_card.dart';
 import '../widgets/sections/analytics_department_comparison_list.dart';
+import '../widgets/sections/analytics_department_filter_chips.dart';
 import '../widgets/sections/analytics_oee_header.dart';
 import '../widgets/sections/analytics_oee_pillars_section.dart';
 import '../widgets/sections/analytics_production_kpi_ribbon.dart';
 import '../widgets/sections/analytics_reliability_kpi_section.dart';
 
-/// Concept C analytics screen: gradient header with the overall OEE, a card
-/// of the three OEE pillars, MTTR / MTBF / scrap tiles, downtime reasons, a
-/// department comparison and a production summary ribbon.
+/// Plant-manager & supervisor OEE analytics screen.
+///
+/// Uses [AnalyticsOeeHeader] (`ScreenHeader.hero` with Support + Settings +
+/// inline open-forms pill), removes the old negative-translate dead space, and
+/// renders dedicated [LoadingView], [ErrorView], and [EmptyView] states.
 class PlantAnalyticsScreen extends StatelessWidget {
   const PlantAnalyticsScreen({super.key});
 
-  /// How far the first card overlaps the gradient header.
-  static const double _headerOverlap = 34;
-
-  static const EdgeInsets _gutter = EdgeInsets.symmetric(horizontal: 16);
+  Future<void> _reload(BuildContext context) async {
+    final cubit = context.read<AnalyticsCubit>();
+    cubit.computeAnalytics();
+    await cubit.reloadProcessLogs();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+
     return Scaffold(
+      backgroundColor: colors.bg,
       body: BlocBuilder<AnalyticsCubit, AnalyticsState>(
         builder: (context, state) {
           if (state is AnalyticsLoading) {
-            return const Center(child: CircularProgressIndicator());
+            return const Column(
+              children: [
+                AnalyticsOeeHeader(data: null, selectedDept: null),
+                Expanded(child: LoadingView(itemCount: 4)),
+              ],
+            );
           }
 
           if (state is! AnalyticsLoaded) {
-            return Center(child: Text(context.tr('computing_kpis')));
+            return Column(
+              children: [
+                const AnalyticsOeeHeader(data: null, selectedDept: null),
+                Expanded(
+                  child: ErrorView(
+                    message: context.tr('computing_kpis'),
+                    onRetry: () => _reload(context),
+                  ),
+                ),
+              ],
+            );
           }
 
           final data = state.data;
           final selectedDept = state.selectedDepartment;
+          final isEmpty =
+              data.departmentKpis.isEmpty && data.runningMachinesCount == 0;
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              final cubit = context.read<AnalyticsCubit>();
-              cubit.computeAnalytics();
-              await cubit.reloadProcessLogs();
-            },
-            child: SingleChildScrollView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AnalyticsOeeHeader(data: data, selectedDept: selectedDept),
-                  // The body is lifted so the first card overlaps the header.
-                  Transform.translate(
-                    offset: const Offset(0, -_headerOverlap),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Padding(
-                          padding: _gutter,
-                          child: AnalyticsOeePillarsSection(data: data),
-                        ),
-                        const SizedBox(height: 14),
-                        Padding(
-                          padding: _gutter,
-                          child: AnalyticsReliabilityKpiSection(data: data),
-                        ),
-                        const SizedBox(height: 14),
-                        Padding(
-                          padding: _gutter,
-                          child: DowntimeParetoCard(
-                            categoryMinutes: data.downtimeCategoryMinutes,
-                            isBaseline: data.downtimeIsBaseline,
+          return Column(
+            children: [
+              AnalyticsOeeHeader(data: data, selectedDept: selectedDept),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => _reload(context),
+                  child: isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(AppSpace.md),
+                          children: [
+                            AnalyticsDepartmentFilterChips(
+                              selectedDept: selectedDept,
+                            ),
+                            const SizedBox(height: AppSpace.lg),
+                            EmptyView(
+                              icon: Icons.bar_chart_rounded,
+                              title: context.isArabic
+                                  ? 'لا توجد بيانات تحليلات بعد'
+                                  : 'No analytics data yet',
+                              subtitle: context.isArabic
+                                  ? 'اسحب للتحديث أو اختر قسماً آخر'
+                                  : 'Pull to refresh or choose another department',
+                            ),
+                          ],
+                        )
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpace.md,
+                            AppSpace.md,
+                            AppSpace.md,
+                            AppSpace.xl,
                           ),
+                          children: [
+                            AnalyticsDepartmentFilterChips(
+                              selectedDept: selectedDept,
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            AnalyticsOeePillarsSection(data: data),
+                            const SizedBox(height: AppSpace.md),
+                            AnalyticsReliabilityKpiSection(data: data),
+                            const SizedBox(height: AppSpace.md),
+                            DowntimeParetoCard(
+                              categoryMinutes: data.downtimeCategoryMinutes,
+                              isBaseline: data.downtimeIsBaseline,
+                            ),
+                            const SizedBox(height: AppSpace.md),
+                            AnalyticsDepartmentComparisonList(
+                              departmentKpis: data.departmentKpis,
+                            ),
+                            const SizedBox(height: AppSpace.lg),
+                            SectionHeader(
+                              title: context.tr('an_production_summary'),
+                            ),
+                            const SizedBox(height: AppSpace.sm),
+                            AnalyticsProductionKpiRibbon(data: data),
+                          ],
                         ),
-                        const SizedBox(height: 14),
-                        Padding(
-                          padding: _gutter,
-                          child: AnalyticsDepartmentComparisonList(
-                            departmentKpis: data.departmentKpis,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        Padding(
-                          padding: _gutter,
-                          child: CSectionTitle(
-                            context.tr('an_production_summary'),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        AnalyticsProductionKpiRibbon(data: data),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
+            ],
           );
         },
       ),
