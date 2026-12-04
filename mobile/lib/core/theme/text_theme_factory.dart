@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../design/app_typography.dart';
+import '../design/cmms_colors.dart';
 
 class TextThemeFactory {
   static TextTheme buildTextTheme({
@@ -7,17 +8,12 @@ class TextThemeFactory {
     required Locale locale,
     required Color textColor,
   }) {
-    final baseTextTheme = brightness == Brightness.dark
-        ? ThemeData.dark().textTheme
-        : ThemeData.light().textTheme;
-
-    final fontTheme = locale.languageCode == 'ar'
-        ? GoogleFonts.cairoTextTheme(baseTextTheme)
-        : GoogleFonts.interTextTheme(baseTextTheme);
-
-    return fontTheme.apply(
-      bodyColor: textColor,
-      displayColor: textColor,
+    final colors = brightness == Brightness.dark
+        ? CmmsColors.dark
+        : CmmsColors.light;
+    return buildCmmsTextTheme(
+      locale: locale,
+      colors: colors.copyWith(ink: textColor),
     );
   }
 }
