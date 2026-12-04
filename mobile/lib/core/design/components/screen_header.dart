@@ -75,7 +75,10 @@ class ScreenHeader extends StatelessWidget {
         ? SystemUiOverlayStyle.light
         : (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark);
 
-    final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+    // Ask whether THIS screen's route can be dismissed, not whether the
+    // navigator has anything to pop: a dialog or sheet shown over a tab root
+    // (e.g. the onboarding tour) must not give the root a back arrow.
+    final canPop = ModalRoute.of(context)?.impliesAppBarDismissal ?? false;
     final effectiveLeading = leading ??
         (canPop
             ? IconButton(
