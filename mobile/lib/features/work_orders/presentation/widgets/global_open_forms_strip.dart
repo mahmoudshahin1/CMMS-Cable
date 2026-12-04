@@ -1,21 +1,40 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/sync/outbox/outbox_command.dart';
 import '../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../core/sync/outbox/outbox_sync_engine.dart';
-import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
-import '../../../../core/widgets/c_kit.dart';
+import '../../../assets/domain/models/machine_model.dart';
+import '../../../assets/presentation/cubit/machine_cubit.dart';
+import '../../../assets/presentation/cubit/machine_state.dart';
+import '../../../auth/domain/enums/user_role.dart';
+import '../../../auth/domain/models/user_model.dart';
+import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
+import '../screens/work_order_detail_screen.dart';
 import 'open_form_chip.dart';
+import 'wo_visuals.dart';
 
-/// Global persistent status strip displaying all active/open forms with live sync dot indicator.
+/// Slim role-scoped pill ("جارية (N)" / "Active (N)") shown on tab roots when
+/// at least one active work order is in the current user's scope.
+///
+/// Scoping matches `WorkOrdersListScreen`:
+/// - Maintenance technician: own assigned/in-progress orders
+/// - Operator / department-scoped supervisor: own department's orders
+/// - Maintenance supervisor / plant manager: plant-wide orders
 class GlobalOpenFormsStrip extends StatefulWidget {
   final OutboxLocalDataSource? outboxLocal;
   final OutboxSyncEngine? syncEngine;
@@ -27,7 +46,6 @@ class GlobalOpenFormsStrip extends StatefulWidget {
 }
 
 class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
-  bool _isExpanded = true;
   Map<String, FormSyncStatus> _formSyncMap = {};
   StreamSubscription<int>? _outboxSub;
 
@@ -60,7 +78,7 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
 
   Future<void> _refreshSyncStatuses() async {
     final outbox = _outbox;
-    if (outbox == null) return;
+    if (outbox == null || !mounted) return;
 
     final state = context.read<WorkOrderCubit>().state;
     if (state is! WorkOrderLoaded) return;
@@ -96,14 +114,165 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
     if (mounted) setState(() => _formSyncMap = nextMap);
   }
 
-  bool _isActiveStatus(WorkOrderModel wo) {
+  static bool _isActiveStatus(WorkOrderModel wo) {
     return wo.status == WorkOrderStatus.open ||
         wo.status == WorkOrderStatus.assigned ||
         wo.status == WorkOrderStatus.inProgress;
   }
 
+  static List<WorkOrderModel> scopeActiveOrders({
+    required List<WorkOrderModel> allOrders,
+    required UserModel? user,
+    required Map<String, MachineModel> machineMap,
+  }) {
+    final active = allOrders.where(_isActiveStatus).toList();
+    if (user == null) return active;
+
+    final isTech = user.role == UserRole.maintenanceTech;
+    if (isTech) {
+      return active.where((wo) => wo.assignedToTechnicianId == user.id).toList();
+    }
+
+    final isOperator = user.role == UserRole.operator;
+    final hasDeptScope =
+        isOperator || user.role == UserRole.productionSupervisor;
+    final userDept = user.department;
+
+    if (hasDeptScope && userDept != null) {
+      return active
+          .where((wo) => machineMap[wo.machineId]?.department == userDept)
+          .toList();
+    }
+    if (isOperator) {
+      return const [];
+    }
+    return active;
+  }
+
+  FormSyncStatus _worstSyncStatus(List<WorkOrderModel> orders) {
+    var worst = FormSyncStatus.syncedGreen;
+    for (final wo in orders) {
+      final st = _formSyncMap[wo.id] ?? FormSyncStatus.syncedGreen;
+      if (st == FormSyncStatus.errorRed) return FormSyncStatus.errorRed;
+      if (st == FormSyncStatus.dirtyAmber) {
+        worst = FormSyncStatus.dirtyAmber;
+      } else if (st == FormSyncStatus.inFlightBlue &&
+          worst == FormSyncStatus.syncedGreen) {
+        worst = FormSyncStatus.inFlightBlue;
+      }
+    }
+    return worst;
+  }
+
+  Color _dotColor(CmmsColors colors, FormSyncStatus status) {
+    switch (status) {
+      case FormSyncStatus.errorRed:
+        return colors.danger;
+      case FormSyncStatus.dirtyAmber:
+        return colors.warning;
+      case FormSyncStatus.inFlightBlue:
+        return colors.info;
+      case FormSyncStatus.syncedGreen:
+        return colors.success;
+    }
+  }
+
+  void _openActiveSheet(
+    BuildContext context,
+    List<WorkOrderModel> activeOrders,
+    Map<String, MachineModel> machineMap,
+  ) {
+    final isAr = context.isArabic;
+    final title = isAr
+        ? 'النماذج الجارية (${activeOrders.length})'
+        : 'Active work orders (${activeOrders.length})';
+
+    showAppSheet<void>(
+      context,
+      title: title,
+      body: (sheetCtx) {
+        final colors = CmmsColors.of(sheetCtx);
+        final brightness = Theme.of(sheetCtx).brightness;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < activeOrders.length; i++) ...[
+              if (i > 0) const SizedBox(height: AppSpace.sm),
+              Builder(
+                builder: (_) {
+                  final wo = activeOrders[i];
+                  final machine = machineMap[wo.machineId];
+                  final machineCode = machine?.code ?? wo.machineId;
+                  final syncStatus =
+                      _formSyncMap[wo.id] ?? FormSyncStatus.syncedGreen;
+                  final prioStyle = PriorityStyle.of(
+                    wo.priority,
+                    brightness: brightness,
+                  );
+
+                  return RecordRow(
+                    code: '${woNumber(wo.id)} · $machineCode',
+                    title: wo.title,
+                    accentColor: prioStyle.fg,
+                    leading: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: _dotColor(colors, syncStatus),
+                        ),
+                      ),
+                    ),
+                    badges: [
+                      StatusChip.workOrder(sheetCtx, wo.status, compact: true),
+                      PriorityChip(priority: wo.priority, compact: true),
+                    ],
+                    onTap: () {
+                      Navigator.of(sheetCtx).pop();
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => WorkOrderDetailScreen(workOrder: wo),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  UserModel? _readUser(BuildContext context) {
+    try {
+      final authState = context.watch<AuthCubit>().state;
+      return authState is Authenticated ? authState.user : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, MachineModel> _readMachineMap(BuildContext context) {
+    try {
+      final mState = context.watch<MachineCubit>().state;
+      if (mState is MachineLoaded) {
+        return {for (final m in mState.allMachines) m.id: m};
+      }
+    } catch (_) {
+      // MachineCubit not provided in isolated widget tests.
+    }
+    return const {};
+  }
+
   @override
   Widget build(BuildContext context) {
+    final user = _readUser(context);
+    final machineMap = _readMachineMap(context);
+
     return BlocConsumer<WorkOrderCubit, WorkOrderState>(
       listener: (context, state) {
         if (state is WorkOrderLoaded) _refreshSyncStatuses();
@@ -111,93 +280,87 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
       builder: (context, state) {
         if (state is! WorkOrderLoaded) return const SizedBox.shrink();
 
-        final activeOrders = state.allWorkOrders
-            .where(_isActiveStatus)
-            .toList();
+        final activeOrders = scopeActiveOrders(
+          allOrders: state.allWorkOrders,
+          user: user,
+          machineMap: machineMap,
+        );
         if (activeOrders.isEmpty) return const SizedBox.shrink();
 
-        final headerColor = context.isDarkMode
-            ? AppColors.textSecondary
-            : CPalette.textMuted;
-        return CCard(
-          margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          radius: 18,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    Icons.assignment_outlined,
-                    size: 16,
-                    color: CPalette.sky,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    context.tr('cwo_open_forms'),
-                    style: TextStyle(
-                      color: headerColor,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.4,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 1,
-                    ),
-                    decoration: BoxDecoration(
-                      color: CPalette.sky.withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '${activeOrders.length}',
-                      style: TextStyle(
-                        color: context.isDarkMode
-                            ? CPalette.sky
-                            : CPalette.blue,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
+        final colors = CmmsColors.of(context);
+        final isAr = context.isArabic;
+        final pillLabel = isAr
+            ? 'جارية (${activeOrders.length})'
+            : 'Active (${activeOrders.length})';
+        final dotColor = _dotColor(colors, _worstSyncStatus(activeOrders));
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: AppSpace.xs,
+          ),
+          decoration: BoxDecoration(
+            color: colors.bg,
+            border: Border(bottom: BorderSide(color: colors.border)),
+          ),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Semantics(
+              button: true,
+              label: pillLabel,
+              child: Material(
+                key: const Key('open_forms_pill'),
+                color: colors.surface,
+                borderRadius: AppRadius.pillAll,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () =>
+                      _openActiveSheet(context, activeOrders, machineMap),
+                  borderRadius: AppRadius.pillAll,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 40),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm + 4,
+                        vertical: AppSpace.xs + 2,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: AppRadius.pillAll,
+                        border: Border.all(color: colors.border),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: dotColor,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpace.xs + 2),
+                          Text(
+                            pillLabel,
+                            style: AppText.label(context).copyWith(
+                              color: colors.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpace.xs),
+                          Icon(
+                            Icons.keyboard_arrow_down_rounded,
+                            size: AppIconSize.sm + 2,
+                            color: colors.inkMuted,
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                  const Spacer(),
-                  InkWell(
-                    onTap: () => setState(() => _isExpanded = !_isExpanded),
-                    borderRadius: BorderRadius.circular(12),
-                    child: Padding(
-                      padding: const EdgeInsets.all(2.0),
-                      child: Icon(
-                        _isExpanded
-                            ? Icons.keyboard_arrow_up
-                            : Icons.keyboard_arrow_down,
-                        size: 20,
-                        color: headerColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (_isExpanded) ...[
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 34,
-                  child: ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: activeOrders.length,
-                    itemBuilder: (context, index) {
-                      final wo = activeOrders[index];
-                      final status =
-                          _formSyncMap[wo.id] ?? FormSyncStatus.syncedGreen;
-                      return OpenFormChip(workOrder: wo, syncStatus: status);
-                    },
                   ),
                 ),
-              ],
-            ],
+              ),
+            ),
           ),
         );
       },
