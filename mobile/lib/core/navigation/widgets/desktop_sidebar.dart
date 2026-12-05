@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../design/cmms_colors.dart';
 import '../../../features/auth/domain/enums/user_role.dart';
 import '../../../features/auth/domain/models/user_model.dart';
 import 'sidebar_header.dart';
@@ -29,12 +29,12 @@ class DesktopSidebar extends StatelessWidget {
     return Container(
       width: 260,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            AppColors.energyaDeepNavy,
-            AppColors.energyaSecondaryDeepBlue,
+            CmmsColors.of(context).brandStrong,
+            CmmsColors.of(context).brandStrong,
           ],
         ),
         boxShadow: [

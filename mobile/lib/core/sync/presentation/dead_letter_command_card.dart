@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../design/cmms_colors.dart';
 import '../outbox/outbox_command.dart';
 
 /// Card displaying details and retry/dismiss actions for a single dead-letter command.
@@ -89,7 +89,7 @@ class DeadLetterCommandCard extends StatelessWidget {
                 icon: const Icon(Icons.replay_rounded, size: 16),
                 label: const Text('Retry', style: TextStyle(fontSize: 12)),
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.energyaAccentOrange,
+                  backgroundColor: CmmsColors.of(context).accent,
                   foregroundColor: Colors.white,
                 ),
               ),

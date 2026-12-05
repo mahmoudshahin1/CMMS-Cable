@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/oee_calculator.dart';
 import '../analytics_progress_bar.dart';
@@ -60,7 +59,7 @@ class AnalyticsOeePillarsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final designBased = data.performanceBasis != PerformanceBasis.actual;
-    final noteColor = designBased ? CPalette.assigned : CPalette.done;
+    final noteColor = designBased ? CmmsColors.of(context).warning : CmmsColors.of(context).success;
 
     return CCard(
       radius: 24,
@@ -72,19 +71,19 @@ class AnalyticsOeePillarsSection extends StatelessWidget {
             context,
             label: context.tr('availability_title'),
             percentage: data.availability,
-            color: CPalette.done,
+            color: CmmsColors.of(context).success,
           ),
           _row(
             context,
             label: context.tr('performance_title'),
             percentage: data.performance,
-            color: CPalette.sky,
+            color: CmmsColors.of(context).brand,
           ),
           _row(
             context,
             label: context.tr('quality_title'),
             percentage: data.quality,
-            color: context.isDarkMode ? CPalette.medium : CPalette.blue,
+            color: (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).info : CmmsColors.of(context).brand,
           ),
           Padding(
             padding: const EdgeInsets.only(bottom: 10),

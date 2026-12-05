@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../design/cmms_colors.dart';
 import '../../chronology/event_chronology.dart';
 import '../../chronology/plant_shift.dart';
 import '../../localization/app_strings.dart';
-import '../../theme/app_colors.dart';
 
 class ShiftChronologyExpandedCard extends StatelessWidget {
   final EventChronology chronology;
@@ -22,7 +22,7 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppColors.slateCard,
+        color: CmmsColors.of(context).surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: shiftColor.withValues(alpha: 0.35)),
         boxShadow: [
@@ -87,8 +87,8 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
             ),
             Text(
               shift.timeRange,
-              style: const TextStyle(
-                color: AppColors.textMuted,
+              style: TextStyle(
+                color: CmmsColors.of(context).inkMuted,
                 fontSize: 11,
               ),
             ),
@@ -98,7 +98,7 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             decoration: BoxDecoration(
-              color: AppColors.runningEmerald.withValues(alpha: 0.15),
+              color: CmmsColors.of(context).success.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(6),
             ),
             child: Row(
@@ -107,16 +107,16 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
                 Container(
                   width: 6,
                   height: 6,
-                  decoration: const BoxDecoration(
-                    color: AppColors.runningEmerald,
+                  decoration: BoxDecoration(
+                    color: CmmsColors.of(context).success,
                     shape: BoxShape.circle,
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Text(
+                Text(
                   'LIVE',
                   style: TextStyle(
-                    color: AppColors.runningEmerald,
+                    color: CmmsColors.of(context).success,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
@@ -139,14 +139,14 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.access_time_rounded,
-                size: 15, color: AppColors.cyberCyan),
+            Icon(Icons.access_time_rounded,
+                size: 15, color: CmmsColors.of(context).info),
             const SizedBox(width: 6),
             Text(
               context.trArgs('plant_time_label',
                   {'time': chronology.plantTimeFormatted}),
-              style: const TextStyle(
-                color: AppColors.textPrimary,
+              style: TextStyle(
+                color: CmmsColors.of(context).ink,
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 fontFamily: 'monospace',
@@ -157,8 +157,8 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
         Text(
           context.trArgs('prod_date_label',
               {'date': chronology.productionDateFormatted}),
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: CmmsColors.of(context).inkMuted,
             fontSize: 11.5,
             fontWeight: FontWeight.w500,
           ),
@@ -176,13 +176,13 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.public_rounded,
-                size: 12, color: AppColors.textMuted),
+            Icon(Icons.public_rounded,
+                size: 12, color: CmmsColors.light.inkMuted),
             const SizedBox(width: 4),
             Text(
               'UTC: ${chronology.recordedAtUtc.toIso8601String().substring(11, 19)}Z',
-              style: const TextStyle(
-                color: AppColors.textMuted,
+              style: TextStyle(
+                color: CmmsColors.light.inkMuted,
                 fontSize: 10.5,
                 fontFamily: 'monospace',
               ),
@@ -193,13 +193,13 @@ class ShiftChronologyExpandedCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
             decoration: BoxDecoration(
-              color: AppColors.idleAmber.withValues(alpha: 0.2),
+              color: CmmsColors.light.warning.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(4),
             ),
-            child: const Text(
+            child: Text(
               'OFFLINE SYNCED',
               style: TextStyle(
-                color: AppColors.idleAmber,
+                color: CmmsColors.light.warning,
                 fontSize: 9,
                 fontWeight: FontWeight.bold,
               ),

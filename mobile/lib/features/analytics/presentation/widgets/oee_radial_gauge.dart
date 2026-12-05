@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 
 class OeeRadialGauge extends StatelessWidget {
@@ -16,25 +16,25 @@ class OeeRadialGauge extends StatelessWidget {
     Color gaugeColor;
     String statusLabel;
     if (oeePercentage >= 85.0) {
-      gaugeColor = AppColors.runningEmerald;
+      gaugeColor = CmmsColors.of(context).success;
       statusLabel = context.tr('oee_world_class');
     } else if (oeePercentage >= 70.0) {
-      gaugeColor = AppColors.idleAmber;
+      gaugeColor = CmmsColors.of(context).warning;
       statusLabel = context.tr('oee_acceptable');
     } else {
-      gaugeColor = AppColors.downMaintenanceRed;
+      gaugeColor = CmmsColors.of(context).danger;
       statusLabel = context.tr('oee_attention');
     }
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: context.cardBg,
+        color: CmmsColors.of(context).surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: context.borderColor),
+        border: Border.all(color: CmmsColors.of(context).border),
         boxShadow: [
           BoxShadow(
-            color: context.isDarkMode
+            color: (Theme.of(context).brightness == Brightness.dark)
                 ? Colors.black38
                 : Colors.black.withValues(alpha: 0.05),
             blurRadius: 12,
@@ -57,7 +57,7 @@ class OeeRadialGauge extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.textMutedColor,
+                        color: CmmsColors.of(context).inkMuted,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.5,
@@ -69,7 +69,7 @@ class OeeRadialGauge extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.textPrimaryColor,
+                        color: CmmsColors.of(context).ink,
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
@@ -108,9 +108,9 @@ class OeeRadialGauge extends StatelessWidget {
                   size: const Size(160, 160),
                   painter: _GaugePainter(
                     percentage: (oeePercentage / 100.0).clamp(0.0, 1.0),
-                    trackColor: context.isDarkMode
-                        ? AppColors.darkNavy
-                        : AppColors.energyaLightSurface,
+                    trackColor: (Theme.of(context).brightness == Brightness.dark)
+                        ? CmmsColors.of(context).bg
+                        : CmmsColors.of(context).surfaceAlt,
                     progressColor: gaugeColor,
                   ),
                 ),
@@ -120,7 +120,7 @@ class OeeRadialGauge extends StatelessWidget {
                     Text(
                       '${oeePercentage.toStringAsFixed(1)}%',
                       style: TextStyle(
-                        color: context.textPrimaryColor,
+                        color: CmmsColors.of(context).ink,
                         fontSize: 32,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -1,
@@ -129,7 +129,7 @@ class OeeRadialGauge extends StatelessWidget {
                     Text(
                       'Target: ≥ 85%',
                       style: TextStyle(
-                        color: context.textMutedColor,
+                        color: CmmsColors.of(context).inkMuted,
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
                       ),
@@ -143,7 +143,7 @@ class OeeRadialGauge extends StatelessWidget {
           Text(
             context.tr('oee_formula_label'),
             style: TextStyle(
-              color: context.textMutedColor,
+              color: CmmsColors.of(context).inkMuted,
               fontSize: 11,
               fontStyle: FontStyle.italic,
             ),

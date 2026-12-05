@@ -4,8 +4,6 @@ import '../design/app_typography.dart';
 import '../design/cmms_colors.dart';
 import '../design/components/components.dart';
 import '../design/tokens.dart';
-import '../theme/app_colors.dart';
-import '../theme/c_palette.dart';
 
 /// Transitional Concept C building blocks bridged to [CmmsColors] and
 /// `core/design/components/`. Removed in UX-6 once all screens migrate.
@@ -225,7 +223,7 @@ class CSoftButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = foreground ??
-        (context.isDarkMode ? Colors.white : CPalette.blue);
+        ((Theme.of(context).brightness == Brightness.dark) ? Colors.white : CmmsColors.of(context).brand);
     return Material(
       color: cFieldColor(context),
       borderRadius: BorderRadius.circular(height),
@@ -278,13 +276,13 @@ class CChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
+    final dark = (Theme.of(context).brightness == Brightness.dark);
     final bg = selected
-        ? (selectedColor ?? (dark ? CPalette.blue : CPalette.navy))
-        : (dark ? AppColors.slateCard : Colors.white);
+        ? (selectedColor ?? (dark ? CmmsColors.of(context).brand : CmmsColors.of(context).brandStrong))
+        : (dark ? CmmsColors.of(context).surface : Colors.white);
     final fg = selected
         ? Colors.white
-        : (dark ? AppColors.textSecondary : CPalette.navy);
+        : (dark ? CmmsColors.of(context).inkMuted : CmmsColors.of(context).brandStrong);
     return Material(
       color: bg,
       borderRadius: BorderRadius.circular(30),
@@ -296,7 +294,7 @@ class CChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(30),
-            boxShadow: selected || dark ? null : CPalette.cardShadow,
+            boxShadow: selected || dark ? null : const [BoxShadow(color: Color(0x10082957), blurRadius: 12, offset: Offset(0, 4))],
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -570,8 +568,8 @@ class CSheetSurface extends StatelessWidget {
                   width: 44,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: context.isDarkMode
-                        ? AppColors.slateBorder
+                    color: (Theme.of(context).brightness == Brightness.dark)
+                        ? CmmsColors.of(context).border
                         : const Color(0xFFD5DEEC),
                     borderRadius: BorderRadius.circular(3),
                   ),

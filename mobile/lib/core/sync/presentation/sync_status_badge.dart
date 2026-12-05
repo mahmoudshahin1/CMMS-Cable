@@ -1,7 +1,7 @@
 import 'dart:async';
+import '../../design/cmms_colors.dart';
 import 'package:flutter/material.dart';
 import '../../di/service_locator.dart';
-import '../../theme/app_colors.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../outbox/outbox_sync_engine.dart';
 import 'dead_letter_inspector_dialog.dart';
@@ -127,7 +127,7 @@ class _SyncStatusBadgeState extends State<SyncStatusBadge>
           child: const Icon(Icons.sync, size: 14, color: Colors.white),
         ),
         label: _pendingCount > 0 ? 'Syncing ($_pendingCount)' : 'Syncing...',
-        backgroundColor: AppColors.energyaPrimaryBlue,
+        backgroundColor: CmmsColors.of(context).brand,
         textColor: Colors.white,
         tooltip: 'Synchronizing mutations with Supabase Cloud...',
       );

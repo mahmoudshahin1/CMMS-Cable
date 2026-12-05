@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/design/cmms_colors.dart';
 
 class OeeFactorCard extends StatelessWidget {
   final String title;
@@ -26,12 +26,12 @@ class OeeFactorCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: context.cardBg,
+        color: CmmsColors.of(context).surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: context.borderColor),
+        border: Border.all(color: CmmsColors.of(context).border),
         boxShadow: [
           BoxShadow(
-            color: context.isDarkMode
+            color: (Theme.of(context).brightness == Brightness.dark)
                 ? Colors.black26
                 : Colors.black.withValues(alpha: 0.04),
             blurRadius: 8,
@@ -60,7 +60,7 @@ class OeeFactorCard extends StatelessWidget {
                     Text(
                       title.toUpperCase(),
                       style: TextStyle(
-                        color: context.textMutedColor,
+                        color: CmmsColors.of(context).inkMuted,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.5,
@@ -71,7 +71,7 @@ class OeeFactorCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.textPrimaryColor,
+                        color: CmmsColors.of(context).ink,
                         fontSize: 13,
                         fontWeight: FontWeight.bold,
                       ),
@@ -83,7 +83,7 @@ class OeeFactorCard extends StatelessWidget {
               Text(
                 '${percentage.toStringAsFixed(1)}%',
                 style: TextStyle(
-                  color: context.textPrimaryColor,
+                  color: CmmsColors.of(context).ink,
                   fontSize: 18,
                   fontWeight: FontWeight.w800,
                 ),
@@ -97,9 +97,9 @@ class OeeFactorCard extends StatelessWidget {
             child: LinearProgressIndicator(
               value: clampedRatio,
               minHeight: 8,
-              backgroundColor: context.isDarkMode
-                  ? AppColors.darkNavy
-                  : AppColors.energyaLightSurface,
+              backgroundColor: (Theme.of(context).brightness == Brightness.dark)
+                  ? CmmsColors.of(context).bg
+                  : CmmsColors.of(context).surfaceAlt,
               valueColor: AlwaysStoppedAnimation<Color>(accentColor),
             ),
           ),
@@ -112,7 +112,7 @@ class OeeFactorCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.textMutedColor,
+                    color: CmmsColors.of(context).inkMuted,
                     fontSize: 10,
                   ),
                 ),
@@ -121,7 +121,7 @@ class OeeFactorCard extends StatelessWidget {
               Text(
                 'Benchmark: 90%+',
                 style: TextStyle(
-                  color: context.textMutedColor,
+                  color: CmmsColors.of(context).inkMuted,
                   fontSize: 9.5,
                   fontWeight: FontWeight.w600,
                 ),

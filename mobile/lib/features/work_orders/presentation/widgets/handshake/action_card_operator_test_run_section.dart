@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
 import '../../../../../core/widgets/c_kit.dart';
 
 /// Action card section for Line Operator or Production Supervisor to execute
@@ -73,21 +73,21 @@ class _ActionCardOperatorTestRunSectionState
             _buildOutcomeOption(
               label: context.tr('cwo_hs_outcome_fixed'),
               outcomeKey: 'fixed',
-              color: AppColors.runningEmerald,
+              color: CmmsColors.of(context).success,
               icon: Icons.check_circle_outline_rounded,
             ),
             const SizedBox(width: 8),
             _buildOutcomeOption(
               label: context.tr('cwo_hs_outcome_followup'),
               outcomeKey: 'needs_followup',
-              color: AppColors.idleAmber,
+              color: CmmsColors.of(context).warning,
               icon: Icons.sync_problem_rounded,
             ),
             const SizedBox(width: 8),
             _buildOutcomeOption(
               label: context.tr('cwo_hs_outcome_notfixed'),
               outcomeKey: 'not_fixed',
-              color: AppColors.downMaintenanceRed,
+              color: CmmsColors.of(context).danger,
               icon: Icons.cancel_outlined,
             ),
           ],
@@ -112,7 +112,7 @@ class _ActionCardOperatorTestRunSectionState
                       : null,
                   labelStyle: TextStyle(
                     color: _showValidationError
-                        ? AppColors.downMaintenanceRed
+                        ? CmmsColors.of(context).danger
                         : cMutedColor(context),
                     fontSize: 12,
                   ),
@@ -138,12 +138,12 @@ class _ActionCardOperatorTestRunSectionState
   Color get _buttonColor {
     switch (_selectedOutcome) {
       case 'needs_followup':
-        return AppColors.idleAmber;
+        return CmmsColors.of(context).warning;
       case 'not_fixed':
-        return AppColors.downMaintenanceRed;
+        return CmmsColors.of(context).danger;
       case 'fixed':
       default:
-        return AppColors.runningEmerald;
+        return CmmsColors.of(context).success;
     }
   }
 

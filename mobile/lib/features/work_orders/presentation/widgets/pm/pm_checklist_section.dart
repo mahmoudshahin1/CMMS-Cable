@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/pm_repository.dart';
 import 'pm_item_tile.dart';
@@ -150,7 +150,7 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
                   value: ratio,
                   minHeight: 8,
                   backgroundColor: cMutedColor(context).withValues(alpha: 0.20),
-                  color: exceptionCount > 0 ? CPalette.critical : CPalette.done,
+                  color: exceptionCount > 0 ? CmmsColors.of(context).danger : CmmsColors.of(context).success,
                 ),
               ),
             ),

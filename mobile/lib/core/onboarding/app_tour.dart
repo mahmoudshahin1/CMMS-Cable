@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '../design/cmms_colors.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../features/auth/domain/enums/user_role.dart';
 import '../database/hive_boxes.dart';
 import '../localization/app_strings.dart';
-import '../theme/c_palette.dart';
 import '../widgets/c_brand_header.dart';
 import '../widgets/c_kit.dart';
 import '../design/components/components.dart';
@@ -185,7 +185,7 @@ class _TourDialogState extends State<_TourDialog> {
                       height: 7,
                       decoration: BoxDecoration(
                         color: i == _page
-                            ? CPalette.sky
+                            ? CmmsColors.of(context).brand
                             : cMutedColor(context).withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(4),
                       ),

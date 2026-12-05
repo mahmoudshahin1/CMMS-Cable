@@ -1,7 +1,6 @@
 import 'dart:async';
+import '../../../../core/design/cmms_colors.dart';
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
@@ -117,7 +116,7 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
       return WoMetricTile(
         label: context.tr('cwo_downtime'),
         value: _formatClock(),
-        valueColor: CPalette.critical,
+        valueColor: CmmsColors.of(context).danger,
       );
     }
 
@@ -126,7 +125,7 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.downMaintenanceRed.withValues(alpha: 0.10),
+          color: CmmsColors.of(context).danger.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
@@ -134,12 +133,12 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: AppColors.downMaintenanceRed.withValues(alpha: 0.2),
+                color: CmmsColors.of(context).danger.withValues(alpha: 0.2),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.hourglass_bottom_rounded,
-                color: AppColors.downMaintenanceRed,
+                color: CmmsColors.of(context).danger,
                 size: 16,
               ),
             ),
@@ -154,7 +153,7 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
                         ? 'زمن التوقف الكلي للماكينة'
                         : 'Total Machine Downtime Elapsed',
                     style: TextStyle(
-                      color: context.textMutedColor,
+                      color: CmmsColors.of(context).inkMuted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -162,8 +161,8 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
                   const SizedBox(height: 2),
                   Text(
                     label,
-                    style: const TextStyle(
-                      color: AppColors.downMaintenanceRed,
+                    style: TextStyle(
+                      color: CmmsColors.of(context).danger,
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.3,
@@ -181,22 +180,22 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: AppColors.downMaintenanceRed.withValues(alpha: 0.12),
+        color: CmmsColors.of(context).danger.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(
+          Icon(
             Icons.timer_outlined,
             size: 12,
-            color: AppColors.downMaintenanceRed,
+            color: CmmsColors.of(context).danger,
           ),
           const SizedBox(width: 4),
           Text(
             label,
-            style: const TextStyle(
-              color: AppColors.downMaintenanceRed,
+            style: TextStyle(
+              color: CmmsColors.of(context).danger,
               fontSize: 11,
               fontWeight: FontWeight.w800,
               letterSpacing: 0.2,

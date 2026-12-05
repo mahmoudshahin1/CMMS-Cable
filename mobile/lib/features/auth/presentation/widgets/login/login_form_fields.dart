@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:orning_and_evening_remembrances/core/theme/app_colors.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import 'package:orning_and_evening_remembrances/core/widgets/c_kit.dart';
 
 /// Styled input field label for authentication forms.
@@ -43,7 +43,7 @@ class LoginFormInputDecoration {
     OutlineInputBorder errorBorder(double width) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: AppColors.downMaintenanceRed,
+            color: CmmsColors.of(context).danger,
             width: width,
           ),
         );
@@ -51,9 +51,9 @@ class LoginFormInputDecoration {
       labelStyle: TextStyle(color: cMutedColor(context), fontSize: 14),
       errorBorder: errorBorder(1.2),
       focusedErrorBorder: errorBorder(1.6),
-      errorStyle: const TextStyle(
+      errorStyle: TextStyle(
         fontSize: 12,
-        color: AppColors.downMaintenanceRed,
+        color: CmmsColors.of(context).danger,
       ),
     );
   }

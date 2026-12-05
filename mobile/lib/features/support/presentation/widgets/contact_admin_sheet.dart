@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../core/config/support_config.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../data/support_repository.dart';
 
@@ -93,9 +93,9 @@ class _ContactAdminSheetContentState extends State<ContactAdminSheetContent> {
       children: [
         Row(
           children: [
-            const CIconTile(
+            CIconTile(
               icon: Icons.support_agent_rounded,
-              color: CPalette.blue,
+              color: CmmsColors.of(context).brand,
               size: 48,
             ),
             const SizedBox(width: 12),
@@ -129,7 +129,7 @@ class _ContactAdminSheetContentState extends State<ContactAdminSheetContent> {
           ),
           child: Row(
             children: [
-              const Icon(Icons.email_outlined, color: CPalette.blue, size: 20),
+              Icon(Icons.email_outlined, color: CmmsColors.of(context).brand, size: 20),
               const SizedBox(width: 10),
               Expanded(
                 child: SelectableText(

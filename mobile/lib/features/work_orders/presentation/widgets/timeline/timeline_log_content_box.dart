@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/auth/user_directory_helper.dart';
-import '../../../../../core/theme/app_colors.dart';
 import '../../../domain/models/work_order_activity_log.dart';
 import 'timeline_details_table.dart';
 import 'timeline_shift_badge.dart';
@@ -14,7 +14,7 @@ class TimelineLogContentBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
     final stepColor = TimelineStepHelper.getStepColor(log.stepName);
     final effectiveRole =
         (log.performedByRole == 'SYSTEM' || log.performedByRole.isEmpty)
@@ -26,8 +26,8 @@ class TimelineLogContentBox extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: isDark
-            ? AppColors.darkNavy.withValues(alpha: 0.6)
-            : AppColors.lightBg,
+            ? CmmsColors.of(context).bg.withValues(alpha: 0.6)
+            : CmmsColors.of(context).bg,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: stepColor.withValues(alpha: 0.3)),
       ),
@@ -120,7 +120,7 @@ class TimelineLogContentBox extends StatelessWidget {
                   Icon(
                     Icons.person_rounded,
                     size: 13,
-                    color: context.textSecondaryColor,
+                    color: CmmsColors.of(context).inkMuted,
                   ),
                   const SizedBox(width: 4),
                   Flexible(
@@ -129,7 +129,7 @@ class TimelineLogContentBox extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.textPrimaryColor,
+                        color: CmmsColors.of(context).ink,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -142,7 +142,7 @@ class TimelineLogContentBox extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: context.textMutedColor,
+                        color: CmmsColors.of(context).inkMuted,
                         fontSize: 10.5,
                       ),
                     ),
@@ -157,7 +157,7 @@ class TimelineLogContentBox extends StatelessWidget {
           Text(
             UserDirectoryHelper.formatActionSummary(log.actionSummary),
             style: TextStyle(
-              color: context.textPrimaryColor,
+              color: CmmsColors.of(context).ink,
               fontSize: 12.5,
               height: 1.3,
             ),

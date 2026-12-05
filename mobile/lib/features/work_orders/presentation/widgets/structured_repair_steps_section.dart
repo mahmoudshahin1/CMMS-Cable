@@ -5,7 +5,6 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
@@ -88,7 +87,7 @@ class _StructuredRepairStepsSectionState
             ),
             CStatusPill(
               label: '${_steps.length} ${context.tr('cwo_steps_unit')}',
-              color: CPalette.sky,
+              color: CmmsColors.of(context).brand,
             ),
           ],
         ),

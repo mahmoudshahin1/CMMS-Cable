@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
@@ -7,7 +8,6 @@ import '../../../../../core/di/service_locator.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../../core/sync/outbox/outbox_sync_engine.dart';
-import '../../../../../core/theme/app_colors.dart';
 import '../../../data/datasources/work_order_outbox_factory.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
 import '../../../../assets/domain/models/machine_model.dart';
@@ -40,7 +40,7 @@ class CreateRequestController {
     if (allMachines.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.downMaintenanceRed,
+          backgroundColor: CmmsColors.of(context).danger,
           content: Text(context.tr('no_machines_registered')),
         ),
       );
@@ -59,7 +59,7 @@ class CreateRequestController {
       if (userDept != null && selectedMachine.department != userDept) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            backgroundColor: AppColors.downMaintenanceRed,
+            backgroundColor: CmmsColors.of(context).danger,
             duration: const Duration(seconds: 4),
             content: Row(
               children: [
@@ -136,7 +136,7 @@ class CreateRequestController {
 
       messenger.showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.downMaintenanceRed,
+          backgroundColor: CmmsColors.of(context).danger,
           duration: const Duration(seconds: 4),
           content: Row(
             children: [

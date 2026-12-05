@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../auth/domain/enums/user_role.dart';
@@ -36,7 +36,7 @@ class WorkOrderScopeBanner extends StatelessWidget {
         _scopeCard(
           context: context,
           icon: Icons.shield_outlined,
-          color: CPalette.sky,
+          color: CmmsColors.of(context).brand,
           title: context.trArgs('dept_scope_label', {
             'dept': userDept.localizedName(context.isArabic),
           }),
@@ -49,7 +49,7 @@ class WorkOrderScopeBanner extends StatelessWidget {
         _scopeCard(
           context: context,
           icon: Icons.admin_panel_settings_rounded,
-          color: CPalette.done,
+          color: CmmsColors.of(context).success,
           title: context.tr('plant_mgr_scope'),
           badgeText: context.trArgs('ticket_count', {
             'count': allCount.toString(),
@@ -117,7 +117,7 @@ class WorkOrderScopeBanner extends StatelessWidget {
     return _scopeCard(
       context: context,
       icon: isElectrical ? Icons.bolt_rounded : Icons.build_circle_rounded,
-      color: isElectrical ? CPalette.medium : CPalette.sky,
+      color: isElectrical ? CmmsColors.of(context).info : CmmsColors.of(context).brand,
       title: isElectrical
           ? context.tr('tech_scope_electrical')
           : context.tr('tech_scope_mechanical'),
@@ -133,14 +133,14 @@ class WorkOrderScopeBanner extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: CPalette.high.withValues(alpha: 0.12),
+        color: CmmsColors.of(context).accent.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.warning_amber_rounded,
-            color: CPalette.high,
+            color: CmmsColors.of(context).accent,
             size: 22,
           ),
           const SizedBox(width: 10),

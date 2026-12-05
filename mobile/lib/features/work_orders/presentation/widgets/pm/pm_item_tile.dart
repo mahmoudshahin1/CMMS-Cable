@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/utils/bidi_text.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/pm_repository.dart';
@@ -165,9 +165,9 @@ class _PmItemTileState extends State<PmItemTile> {
     final isArabic = Directionality.of(context) == TextDirection.rtl;
     final hasReading = widget.reading != null;
     final borderColor = _isException
-        ? CPalette.critical
+        ? CmmsColors.of(context).danger
         : hasReading
-        ? CPalette.done.withValues(alpha: 0.45)
+        ? CmmsColors.of(context).success.withValues(alpha: 0.45)
         : cMutedColor(context).withValues(alpha: 0.25);
 
     return Container(
@@ -175,7 +175,7 @@ class _PmItemTileState extends State<PmItemTile> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _isException
-            ? CPalette.critical.withValues(alpha: 0.06)
+            ? CmmsColors.of(context).danger.withValues(alpha: 0.06)
             : cFieldColor(context),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
@@ -202,10 +202,10 @@ class _PmItemTileState extends State<PmItemTile> {
                       ),
                     ),
                     if (widget.item.isRequired)
-                      const Text(
+                      Text(
                         ' *',
                         style: TextStyle(
-                          color: CPalette.critical,
+                          color: CmmsColors.of(context).danger,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
@@ -213,12 +213,12 @@ class _PmItemTileState extends State<PmItemTile> {
                 ),
               ),
               if (_isException)
-                const CStatusPill(label: 'استثناء', color: CPalette.critical)
+                CStatusPill(label: 'استثناء', color: CmmsColors.of(context).danger)
               else if (hasReading)
-                const Icon(
+                Icon(
                   Icons.check_circle_rounded,
                   size: 18,
-                  color: CPalette.done,
+                  color: CmmsColors.of(context).success,
                 ),
             ],
           ),
@@ -238,7 +238,7 @@ class _PmItemTileState extends State<PmItemTile> {
                 textAlign: isArabic ? TextAlign.end : TextAlign.start,
                 onChanged: _onNumericChanged,
                 style: TextStyle(
-                  color: _isException ? CPalette.critical : cTitleColor(context),
+                  color: _isException ? CmmsColors.of(context).danger : cTitleColor(context),
                   fontSize: 14,
                   fontWeight: FontWeight.w800,
                 ),
@@ -288,7 +288,7 @@ class _PmItemTileState extends State<PmItemTile> {
                     label: 'سليم',
                     icon: Icons.check_circle_outline_rounded,
                     selected: _localPass == true,
-                    activeColor: CPalette.done,
+                    activeColor: CmmsColors.of(context).success,
                     enabled: widget.enabled,
                     onTap: () => _onPassSelected(true),
                   ),
@@ -300,7 +300,7 @@ class _PmItemTileState extends State<PmItemTile> {
                     label: 'عيب',
                     icon: Icons.warning_amber_rounded,
                     selected: _localPass == false,
-                    activeColor: CPalette.critical,
+                    activeColor: CmmsColors.of(context).danger,
                     enabled: widget.enabled,
                     onTap: () => _onPassSelected(false),
                   ),

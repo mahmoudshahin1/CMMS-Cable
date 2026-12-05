@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../design/cmms_colors.dart';
 
-import '../theme/c_palette.dart';
 
 /// Concept C "Modern Sky" shared header pieces: a sky→blue gradient block
 /// with the real Energya logo as a faint white watermark behind the content.
@@ -18,9 +18,9 @@ class CBrandHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
-        gradient: CPalette.headerGradient,
-        borderRadius: CPalette.headerRadius,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [CmmsColors.of(context).brandStrong, CmmsColors.of(context).brand]),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
       child: Stack(
         children: [
@@ -92,15 +92,15 @@ class CAppBar extends StatelessWidget implements PreferredSizeWidget {
     return AppBar(
       elevation: 0,
       foregroundColor: Colors.white,
-      backgroundColor: CPalette.blue,
+      backgroundColor: CmmsColors.of(context).brand,
       shape: const RoundedRectangleBorder(
-        borderRadius: CPalette.headerRadius,
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
       ),
       flexibleSpace: Container(
         clipBehavior: Clip.antiAlias,
-        decoration: const BoxDecoration(
-          gradient: CPalette.headerGradient,
-          borderRadius: CPalette.headerRadius,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [CmmsColors.of(context).brandStrong, CmmsColors.of(context).brand]),
+          borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24)),
         ),
         child: showWatermark
             ? const Stack(

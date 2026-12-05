@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/work_order_activity_log.dart';
 import '../../domain/models/work_order_model.dart';
@@ -34,7 +33,7 @@ class _WorkOrderActivityTimelineWidgetState
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
     final logs = List<WorkOrderActivityLog>.from(widget.activityLogs);
     if (!_ascending) {
       logs.sort((a, b) => b.recordedAt.compareTo(a.recordedAt));
@@ -47,8 +46,8 @@ class _WorkOrderActivityTimelineWidgetState
       decoration: BoxDecoration(
         color: cCardColor(context),
         borderRadius: BorderRadius.circular(20),
-        boxShadow: isDark ? null : CPalette.cardShadow,
-        border: isDark ? Border.all(color: AppColors.slateBorder) : null,
+        boxShadow: isDark ? null : const [BoxShadow(color: Color(0x10082957), blurRadius: 12, offset: Offset(0, 4))],
+        border: isDark ? Border.all(color: CmmsColors.of(context).border) : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -58,7 +57,7 @@ class _WorkOrderActivityTimelineWidgetState
             ascending: _ascending,
             onToggleSort: () => setState(() => _ascending = !_ascending),
           ),
-          Divider(height: 1, color: context.borderColor),
+          Divider(height: 1, color: CmmsColors.of(context).border),
 
           // Cross-Shift Warning & OEE Breakdown Banner
           CrossShiftBreakdownBanner(
@@ -75,13 +74,13 @@ class _WorkOrderActivityTimelineWidgetState
                     Icon(
                       Icons.history_toggle_off_rounded,
                       size: 40,
-                      color: context.textMutedColor.withValues(alpha: 0.6),
+                      color: CmmsColors.of(context).inkMuted.withValues(alpha: 0.6),
                     ),
                     const SizedBox(height: 8),
                     Text(
                       context.tr('no_events_yet'),
                       style: TextStyle(
-                        color: context.textMutedColor,
+                        color: CmmsColors.of(context).inkMuted,
                         fontSize: 13,
                       ),
                     ),
@@ -100,7 +99,7 @@ class _WorkOrderActivityTimelineWidgetState
                 child: Container(
                   height: 16,
                   width: 2,
-                  color: context.borderColor,
+                  color: CmmsColors.of(context).border,
                 ),
               ),
               itemBuilder: (context, index) {

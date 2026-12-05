@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../design/cmms_colors.dart';
 import '../../widgets/energya_logo.dart';
 
 class SidebarHeader extends StatelessWidget {
@@ -10,7 +10,7 @@ class SidebarHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
       decoration: BoxDecoration(
-        color: AppColors.energyaDeepNavy,
+        color: CmmsColors.of(context).brandStrong,
         border: Border(
           bottom: BorderSide(
             color: Colors.white.withValues(alpha: 0.1),
@@ -34,8 +34,8 @@ class SidebarHeader extends StatelessWidget {
               Container(
                 width: 8,
                 height: 8,
-                decoration: const BoxDecoration(
-                  color: AppColors.energyaAccentOrange,
+                decoration: BoxDecoration(
+                  color: CmmsColors.of(context).accent,
                   shape: BoxShape.circle,
                 ),
               ),

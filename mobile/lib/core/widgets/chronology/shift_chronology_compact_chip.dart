@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../design/cmms_colors.dart';
 import '../../chronology/event_chronology.dart';
 import '../../chronology/plant_shift.dart';
 import '../../localization/app_strings.dart';
-import '../../theme/app_colors.dart';
 
 class ShiftChronologyCompactChip extends StatelessWidget {
   final EventChronology chronology;
@@ -49,8 +49,8 @@ class ShiftChronologyCompactChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             chronology.plantTimeFormatted,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: CmmsColors.of(context).ink,
               fontSize: 11,
               fontFamily: 'monospace',
               fontWeight: FontWeight.w600,

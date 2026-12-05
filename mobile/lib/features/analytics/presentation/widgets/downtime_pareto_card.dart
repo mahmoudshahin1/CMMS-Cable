@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../../downtime/domain/enums/downtime_category.dart';
 import 'analytics_progress_bar.dart';
@@ -23,19 +23,19 @@ class DowntimeParetoCard extends StatelessWidget {
   static Color colorFor(DowntimeCategory category) {
     switch (category) {
       case DowntimeCategory.mechanicalBreakdown:
-        return CPalette.critical;
+        return CmmsColors.light.danger;
       case DowntimeCategory.electricalBreakdown:
-        return CPalette.high;
+        return CmmsColors.light.accent;
       case DowntimeCategory.processSetup:
-        return CPalette.assigned;
+        return CmmsColors.light.warning;
       case DowntimeCategory.processQualityHold:
         return const Color(0xFF06B6D4);
       case DowntimeCategory.processMaterialShortage:
-        return CPalette.medium;
+        return CmmsColors.light.info;
       case DowntimeCategory.utilityFailure:
-        return CPalette.fixing;
+        return const Color(0xFF6D28D9);
       case DowntimeCategory.plannedMaintenance:
-        return CPalette.done;
+        return CmmsColors.light.success;
     }
   }
 

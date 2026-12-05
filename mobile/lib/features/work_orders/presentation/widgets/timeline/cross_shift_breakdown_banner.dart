@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/chronology/event_chronology.dart';
 import '../../../../../core/chronology/plant_shift.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
 import '../../../domain/models/work_order_activity_log.dart';
 import '../../../domain/models/work_order_model.dart';
 
@@ -62,10 +62,10 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.underRepairPurple.withValues(alpha: 0.12),
+        color: const Color(0xFF6D28D9).withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: AppColors.underRepairPurple.withValues(alpha: 0.45),
+          color: const Color(0xFF6D28D9).withValues(alpha: 0.45),
         ),
       ),
       child: Column(
@@ -76,12 +76,12 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: AppColors.underRepairPurple.withValues(alpha: 0.2),
+                  color: const Color(0xFF6D28D9).withValues(alpha: 0.2),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
                   Icons.swap_horiz_rounded,
-                  color: AppColors.underRepairPurple,
+                  color: const Color(0xFF6D28D9),
                   size: 16,
                 ),
               ),
@@ -90,7 +90,7 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
                 child: Text(
                   context.tr('cross_shift_title'),
                   style: const TextStyle(
-                    color: AppColors.underRepairPurple,
+                    color: const Color(0xFF6D28D9),
                     fontWeight: FontWeight.bold,
                     fontSize: 12.5,
                   ),
@@ -105,7 +105,7 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
               'shift': originShift.localizedName(context.isArabic),
             }),
             style: TextStyle(
-              color: context.textPrimaryColor,
+              color: CmmsColors.of(context).ink,
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
@@ -118,7 +118,7 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
               'duration': durationFormatted,
             }),
             style: TextStyle(
-              color: context.textPrimaryColor,
+              color: CmmsColors.of(context).ink,
               fontSize: 11.5,
               fontWeight: FontWeight.w600,
             ),
@@ -126,8 +126,8 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             context.tr('cross_shift_oee_dist'),
-            style: const TextStyle(
-              color: AppColors.textMuted,
+            style: TextStyle(
+              color: CmmsColors.of(context).inkMuted,
               fontSize: 10.5,
               fontWeight: FontWeight.bold,
             ),

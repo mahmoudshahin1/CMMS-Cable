@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/models/catalog_part.dart';
 import 'localized_unit.dart';
@@ -26,9 +26,9 @@ class PartsPickerRow extends StatelessWidget {
   });
 
   Color get _stockColor {
-    if (part.onHand <= 0) return CPalette.critical;
-    if (part.onHand <= part.reorderLevel) return CPalette.medium;
-    return CPalette.done;
+    if (part.onHand <= 0) return CmmsColors.light.danger;
+    if (part.onHand <= part.reorderLevel) return CmmsColors.light.info;
+    return CmmsColors.light.success;
   }
 
   String _formatQty(double v) =>
@@ -43,7 +43,7 @@ class PartsPickerRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: selected
-              ? (overStock ? CPalette.critical : CPalette.blue)
+              ? (overStock ? CmmsColors.light.danger : CmmsColors.light.brand)
               : Colors.black.withValues(alpha: 0.06),
           width: selected ? 1.5 : 1,
         ),
@@ -61,7 +61,7 @@ class PartsPickerRow extends StatelessWidget {
                   Checkbox(
                     value: selected,
                     onChanged: (_) => onToggle(),
-                    activeColor: CPalette.blue,
+                    activeColor: CmmsColors.light.brand,
                   ),
                   Expanded(
                     child: Column(
@@ -108,8 +108,8 @@ class PartsPickerRow extends StatelessWidget {
                           context.trArgs('parts_over_stock_warn', {
                             'qty': _formatQty(part.onHand),
                           }),
-                          style: const TextStyle(
-                            color: CPalette.critical,
+                          style: TextStyle(
+                            color: CmmsColors.light.danger,
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
                           ),

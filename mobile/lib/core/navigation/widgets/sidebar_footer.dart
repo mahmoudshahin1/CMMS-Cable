@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../app.dart';
-import '../../theme/app_colors.dart';
 import '../../localization/app_strings.dart';
 import '../../localization/locale_cubit.dart';
 import '../../theme/theme_cubit.dart';
@@ -25,7 +25,7 @@ class SidebarFooter extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.energyaDeepNavy,
+        color: CmmsColors.of(context).brandStrong,
         border: Border(
           top: BorderSide(
             color: Colors.white.withValues(alpha: 0.1),
@@ -91,7 +91,7 @@ class SidebarFooter extends StatelessWidget {
               ),
               IconButton(
                 icon: Icon(
-                  context.isDarkMode
+                  (Theme.of(context).brightness == Brightness.dark)
                       ? Icons.light_mode_rounded
                       : Icons.dark_mode_rounded,
                   color: Colors.white70,
