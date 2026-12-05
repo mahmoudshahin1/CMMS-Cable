@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/enums/work_order_status.dart';
 
@@ -42,7 +41,7 @@ class WorkOrderStatusTimelineBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = context.isDarkMode;
+    final dark = (Theme.of(context).brightness == Brightness.dark);
     // Parts-wait sits inside the repair step.
     final effective = currentStatus == WorkOrderStatus.pendingParts
         ? WorkOrderStatus.inProgress
@@ -50,8 +49,8 @@ class WorkOrderStatusTimelineBar extends StatelessWidget {
     final currentIdx = _steps.indexOf(effective);
     final allDone = effective == WorkOrderStatus.verifiedClosed;
 
-    final inactiveFill = dark ? AppColors.slateBorder : const Color(0xFFE3EAF5);
-    final inactiveText = dark ? AppColors.textMuted : const Color(0xFF9AA7BD);
+    final inactiveFill = dark ? CmmsColors.of(context).border : const Color(0xFFE3EAF5);
+    final inactiveText = dark ? CmmsColors.of(context).inkMuted : const Color(0xFF9AA7BD);
 
     Widget line(bool filled, {bool hidden = false}) => Expanded(
       child: Container(
@@ -59,7 +58,7 @@ class WorkOrderStatusTimelineBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: hidden
               ? Colors.transparent
-              : (filled ? CPalette.done : inactiveFill),
+              : (filled ? CmmsColors.of(context).success : inactiveFill),
           borderRadius: BorderRadius.circular(2),
         ),
       ),
@@ -87,13 +86,13 @@ class WorkOrderStatusTimelineBar extends StatelessWidget {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: done
-                            ? CPalette.done
-                            : (active ? CPalette.sky : inactiveFill),
+                            ? CmmsColors.of(context).success
+                            : (active ? CmmsColors.of(context).brand : inactiveFill),
                         shape: BoxShape.circle,
                         boxShadow: active
                             ? [
                                 BoxShadow(
-                                  color: CPalette.sky.withValues(alpha: 0.45),
+                                  color: CmmsColors.of(context).brand.withValues(alpha: 0.45),
                                   blurRadius: 10,
                                 ),
                               ]

@@ -8,8 +8,6 @@ import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/status_styles.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
 import '../../../../work_orders/domain/models/work_order_model.dart';
@@ -321,7 +319,7 @@ class HomeShortcutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = context.isDarkMode ? CPalette.sky : CPalette.blue;
+    final iconColor = (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).brand : CmmsColors.of(context).brand;
     return Row(
       children: [
         for (var i = 0; i < items.length; i++) ...[

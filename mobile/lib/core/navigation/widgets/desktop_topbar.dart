@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../design/cmms_colors.dart';
 import '../../localization/app_strings.dart';
 import '../../../features/auth/domain/enums/user_role.dart';
 import '../../../features/auth/presentation/widgets/role_guard.dart';
@@ -22,9 +22,9 @@ class DesktopTopbar extends StatelessWidget {
       height: 60,
       padding: const EdgeInsets.symmetric(horizontal: 20),
       decoration: BoxDecoration(
-        color: context.isDarkMode ? AppColors.darkNavy : Colors.white,
+        color: (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).bg : Colors.white,
         border: Border(
-          bottom: BorderSide(color: context.borderColor),
+          bottom: BorderSide(color: CmmsColors.of(context).border),
         ),
       ),
       child: Row(
@@ -37,7 +37,7 @@ class DesktopTopbar extends StatelessWidget {
                 Text(
                   'Energya Cables  /  ',
                   style: TextStyle(
-                    color: context.textMutedColor,
+                    color: CmmsColors.of(context).inkMuted,
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -48,7 +48,7 @@ class DesktopTopbar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: context.textPrimaryColor,
+                      color: CmmsColors.of(context).ink,
                       fontSize: 13,
                       fontWeight: FontWeight.bold,
                     ),
@@ -74,7 +74,7 @@ class DesktopTopbar extends StatelessWidget {
                 );
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.energyaAccentOrange,
+                backgroundColor: CmmsColors.of(context).accent,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 14,

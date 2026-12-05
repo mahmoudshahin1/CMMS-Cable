@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 
-import '../../../../core/theme/app_colors.dart';
 
 /// Rounded horizontal bar on a soft track. Fills from the reading-start side
 /// (right in Arabic / RTL, left in English).
@@ -18,8 +18,8 @@ class AnalyticsProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final track = context.isDarkMode
-        ? AppColors.slateBorder
+    final track = (Theme.of(context).brightness == Brightness.dark)
+        ? CmmsColors.of(context).border
         : const Color(0xFFE1E8F2);
     return Container(
       height: height,

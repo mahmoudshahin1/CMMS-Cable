@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/auth/user_directory_helper.dart';
-import '../../../../../core/theme/app_colors.dart';
 import 'timeline_step_helper.dart';
 
 /// Table displaying operational key-value details of an audit log entry.
@@ -42,7 +42,7 @@ class TimelineDetailsTable extends StatelessWidget {
 
     if (operationalEntries.isEmpty) return const SizedBox.shrink();
 
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -50,9 +50,9 @@ class TimelineDetailsTable extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: isDark ? AppColors.slateCard : Colors.white,
+          color: isDark ? CmmsColors.of(context).surface : Colors.white,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: context.borderColor),
+          border: Border.all(color: CmmsColors.of(context).border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,7 +76,7 @@ class TimelineDetailsTable extends StatelessWidget {
                   Text(
                     '${TimelineStepHelper.formatDetailKey(context, entry.key)}: ',
                     style: TextStyle(
-                      color: context.textSecondaryColor,
+                      color: CmmsColors.of(context).inkMuted,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -85,7 +85,7 @@ class TimelineDetailsTable extends StatelessWidget {
                     child: Text(
                       displayValue,
                       style: TextStyle(
-                        color: context.textPrimaryColor,
+                        color: CmmsColors.of(context).ink,
                         fontSize: 11,
                       ),
                     ),

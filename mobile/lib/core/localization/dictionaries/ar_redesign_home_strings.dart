@@ -6,6 +6,11 @@ const Map<String, String> arRedesignHomeStrings = {
 
   // Login
   'c_login_headline': 'منصة الصيانة والتشغيل',
+  'c_login_platform_line': 'منصة الصيانة والتشغيل',
+  'c_login_connected_chip': 'متصل بلوحة الويب',
+  'c_login_eyebrow': 'مرحبًا بعودتك',
+  'c_login_form_heading': 'سجّل الدخول إلى حسابك',
+  'c_login_footer_brand': 'إنرجيا للكابلات · نظام إدارة الصيانة والتشغيل',
   'c_login_tagline': 'من أرضية المصنع إلى التحليلات، رؤية واحدة',
   'c_login_forgot': 'نسيت كلمة المرور؟',
   'c_login_contact_admin': 'تواصل مع مدير النظام',

@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_brand_header.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/models/machine_model.dart';
@@ -230,7 +229,7 @@ class WoSoftChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg =
         color ??
-        (context.isDarkMode ? AppColors.textSecondary : CPalette.textMuted);
+        ((Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).inkMuted : CmmsColors.of(context).inkMuted);
     final bg = color != null
         ? color!.withValues(alpha: 0.12)
         : cFieldColor(context);

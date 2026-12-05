@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../analytics/data/reliability_repository.dart';
 import '../../../../assets/presentation/screens/machine_detail_screen.dart';
@@ -68,10 +68,10 @@ class _RepeatFailureAlertCardState extends State<RepeatFailureAlertCard> {
         key: const Key('repeat_failure_alert_card'),
         padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
         decoration: BoxDecoration(
-          color: CPalette.critical.withValues(alpha: 0.10),
+          color: CmmsColors.of(context).danger.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: CPalette.critical.withValues(alpha: 0.45),
+            color: CmmsColors.of(context).danger.withValues(alpha: 0.45),
             width: 1.2,
           ),
         ),
@@ -80,9 +80,9 @@ class _RepeatFailureAlertCardState extends State<RepeatFailureAlertCard> {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
-                  color: CPalette.critical,
+                  color: CmmsColors.of(context).danger,
                   size: 20,
                 ),
                 const SizedBox(width: 8),
@@ -91,8 +91,8 @@ class _RepeatFailureAlertCardState extends State<RepeatFailureAlertCard> {
                     isAr
                         ? 'تنبيه أعطال متكررة (≥ 3 خلال 30 يوماً)'
                         : 'Repeat Failure Alerts (≥ 3 in 30d)',
-                    style: const TextStyle(
-                      color: CPalette.critical,
+                    style: TextStyle(
+                      color: CmmsColors.of(context).danger,
                       fontSize: 13.5,
                       fontWeight: FontWeight.w900,
                     ),
@@ -100,7 +100,7 @@ class _RepeatFailureAlertCardState extends State<RepeatFailureAlertCard> {
                 ),
                 CStatusPill(
                   label: '${_alerts.length}',
-                  color: CPalette.critical,
+                  color: CmmsColors.of(context).danger,
                 ),
               ],
             ),
@@ -134,14 +134,14 @@ class _RepeatFailureAlertCardState extends State<RepeatFailureAlertCard> {
                           vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: CPalette.critical.withValues(alpha: 0.14),
+                          color: CmmsColors.of(context).danger.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(7),
                         ),
                         child: Text(
                           alert.code,
                           textDirection: TextDirection.ltr,
-                          style: const TextStyle(
-                            color: CPalette.critical,
+                          style: TextStyle(
+                            color: CmmsColors.of(context).danger,
                             fontSize: 11.5,
                             fontWeight: FontWeight.w900,
                             fontFamily: 'monospace',
@@ -180,7 +180,7 @@ class _RepeatFailureAlertCardState extends State<RepeatFailureAlertCard> {
                         textDirection: TextDirection.ltr,
                         child: CStatusPill(
                           label: '× ${alert.occurrences}',
-                          color: CPalette.critical,
+                          color: CmmsColors.of(context).danger,
                         ),
                       ),
                     ],

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/enums/work_order_status.dart';
 
@@ -35,22 +35,22 @@ class ActionCardWaitingNoticeSection extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: CPalette.done.withValues(alpha: 0.10),
+          color: CmmsColors.of(context).success.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           children: [
-            const Icon(
+            Icon(
               Icons.check_circle_rounded,
-              color: CPalette.done,
+              color: CmmsColors.of(context).success,
               size: 22,
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 context.tr('cwo_closed_complete'),
-                style: const TextStyle(
-                  color: CPalette.done,
+                style: TextStyle(
+                  color: CmmsColors.of(context).success,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
                 ),
@@ -69,7 +69,7 @@ class ActionCardWaitingNoticeSection extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.lock_clock_rounded, color: CPalette.sky, size: 22),
+          Icon(Icons.lock_clock_rounded, color: CmmsColors.of(context).brand, size: 22),
           const SizedBox(width: 10),
           Expanded(
             child: Text(

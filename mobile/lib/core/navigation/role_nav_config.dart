@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../design/cmms_colors.dart';
 import '../../features/auth/domain/enums/user_role.dart';
 import '../../features/auth/presentation/screens/operator_home_screen.dart';
 import '../../features/auth/presentation/screens/supervisor_home_screen.dart';
@@ -7,7 +8,6 @@ import '../../features/assets/presentation/screens/plant_overview_screen.dart';
 import '../../features/work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../features/work_orders/presentation/screens/technician_notifications_screen.dart';
 import '../../features/analytics/presentation/screens/plant_analytics_screen.dart';
-import '../theme/app_colors.dart';
 import '../localization/app_strings.dart';
 
 /// Atomic model representing a single navigation tab in the app.
@@ -39,7 +39,7 @@ class RoleNavConfig {
         if (tab.badgeCount > 0) {
           iconWidget = Badge(
             label: Text('${tab.badgeCount}'),
-            backgroundColor: AppColors.downMaintenanceRed,
+            backgroundColor: CmmsColors.light.danger,
             child: iconWidget,
           );
         }

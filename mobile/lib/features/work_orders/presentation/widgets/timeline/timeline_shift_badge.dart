@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/chronology/event_chronology.dart';
 import '../../../../../core/chronology/plant_shift.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
 
 /// Shift context badge and dual timestamps (plant time & UTC) for an audit log entry.
 class TimelineShiftBadge extends StatelessWidget {
@@ -12,7 +12,7 @@ class TimelineShiftBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
     final shift = chronology.activeShift;
     final shiftColor = shift.color;
 
@@ -21,7 +21,7 @@ class TimelineShiftBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: isDark
             ? Colors.black.withValues(alpha: 0.25)
-            : AppColors.slateBorder.withValues(alpha: 0.2),
+            : CmmsColors.of(context).border.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: shiftColor.withValues(alpha: 0.3)),
       ),
@@ -68,7 +68,7 @@ class TimelineShiftBadge extends StatelessWidget {
                 context.trArgs('production_date_label', {
                   'date': chronology.productionDateFormatted,
                 }),
-                style: TextStyle(color: context.textMutedColor, fontSize: 10),
+                style: TextStyle(color: CmmsColors.of(context).inkMuted, fontSize: 10),
               ),
               if (chronology.isOfflineGenerated)
                 Container(
@@ -77,13 +77,13 @@ class TimelineShiftBadge extends StatelessWidget {
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.idleAmber.withValues(alpha: 0.2),
+                    color: CmmsColors.of(context).warning.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(4),
                   ),
-                  child: const Text(
+                  child: Text(
                     'OFFLINE',
                     style: TextStyle(
-                      color: AppColors.idleAmber,
+                      color: CmmsColors.of(context).warning,
                       fontSize: 8.5,
                       fontWeight: FontWeight.bold,
                     ),
@@ -103,7 +103,7 @@ class TimelineShiftBadge extends StatelessWidget {
                   Icon(
                     Icons.access_time_rounded,
                     size: 11,
-                    color: context.textSecondaryColor,
+                    color: CmmsColors.of(context).inkMuted,
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -111,7 +111,7 @@ class TimelineShiftBadge extends StatelessWidget {
                       'time': chronology.plantTimeOnlyFormatted,
                     }),
                     style: TextStyle(
-                      color: context.textSecondaryColor,
+                      color: CmmsColors.of(context).inkMuted,
                       fontSize: 10.5,
                       fontFamily: 'monospace',
                       fontWeight: FontWeight.w600,
@@ -125,13 +125,13 @@ class TimelineShiftBadge extends StatelessWidget {
                   Icon(
                     Icons.public_rounded,
                     size: 10,
-                    color: context.textMutedColor,
+                    color: CmmsColors.of(context).inkMuted,
                   ),
                   const SizedBox(width: 3),
                   Text(
                     'UTC: ${chronology.utcTimeOnlyFormatted}',
                     style: TextStyle(
-                      color: context.textMutedColor,
+                      color: CmmsColors.of(context).inkMuted,
                       fontSize: 10,
                       fontFamily: 'monospace',
                     ),

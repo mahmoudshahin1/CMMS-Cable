@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../../../core/chronology/event_chronology.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
 import '../../../../downtime/domain/enums/downtime_category.dart';
 import '../../../../downtime/domain/models/downtime_log_model.dart';
 import '../../../../downtime/presentation/cubit/downtime_cubit.dart';
@@ -101,7 +101,7 @@ class DowntimeSheetController {
 
     messenger.showSnackBar(
       SnackBar(
-        backgroundColor: AppColors.downMaintenanceRed,
+        backgroundColor: CmmsColors.of(context).danger,
         content: Row(
           children: [
             const Icon(Icons.warning_amber_rounded, color: Colors.white),

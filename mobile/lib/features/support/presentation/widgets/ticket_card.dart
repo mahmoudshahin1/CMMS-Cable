@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import 'package:intl/intl.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../data/support_repository.dart';
@@ -15,14 +15,14 @@ class TicketCard extends StatelessWidget {
   Color _statusColor(String status) {
     switch (status) {
       case 'open':
-        return CPalette.sky;
+        return CmmsColors.light.brand;
       case 'in_review':
-        return CPalette.medium;
+        return CmmsColors.light.info;
       case 'resolved':
-        return CPalette.done;
+        return CmmsColors.light.success;
       case 'closed':
       default:
-        return CPalette.textMuted;
+        return CmmsColors.light.inkMuted;
     }
   }
 
@@ -44,7 +44,7 @@ class TicketCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isComplaint = ticket.kind == 'complaint';
-    final kindColor = isComplaint ? CPalette.critical : CPalette.blue;
+    final kindColor = isComplaint ? CmmsColors.light.danger : CmmsColors.light.brand;
     final kindLabel = isComplaint
         ? context.tr('support_kind_complaint')
         : context.tr('support_kind_message');
@@ -107,10 +107,10 @@ class TicketCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: CPalette.done.withValues(alpha: 0.08),
+                color: CmmsColors.light.success.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
-                  color: CPalette.done.withValues(alpha: 0.25),
+                  color: CmmsColors.light.success.withValues(alpha: 0.25),
                 ),
               ),
               child: Column(
@@ -118,16 +118,16 @@ class TicketCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.verified_user_rounded,
                         size: 15,
-                        color: CPalette.done,
+                        color: CmmsColors.light.success,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         context.tr('support_admin_reply'),
-                        style: const TextStyle(
-                          color: CPalette.done,
+                        style: TextStyle(
+                          color: CmmsColors.light.success,
                           fontSize: 12,
                           fontWeight: FontWeight.w800,
                         ),

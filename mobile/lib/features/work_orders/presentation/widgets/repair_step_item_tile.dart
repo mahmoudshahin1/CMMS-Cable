@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/repair_step_model.dart';
 
@@ -22,7 +21,7 @@ class RepairStepItemTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = context.isDarkMode ? CPalette.sky : CPalette.blue;
+    final accent = (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).brand : CmmsColors.of(context).brand;
     final qty = step.quantity != null ? ' (×${step.quantity})' : '';
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -35,7 +34,7 @@ class RepairStepItemTile extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 12,
-            backgroundColor: CPalette.sky.withValues(alpha: 0.2),
+            backgroundColor: CmmsColors.of(context).brand.withValues(alpha: 0.2),
             child: Text(
               '${index + 1}',
               style: TextStyle(
@@ -71,7 +70,7 @@ class RepairStepItemTile extends StatelessWidget {
           if (isEditable && onRemove != null)
             IconButton(
               icon: const Icon(Icons.close_rounded, size: 18),
-              color: AppColors.downMaintenanceRed,
+              color: CmmsColors.of(context).danger,
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
               onPressed: onRemove,

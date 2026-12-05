@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../../core/design/cmms_colors.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
@@ -7,8 +8,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
 import '../../../../core/storage/attachment_service.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import 'voice_note_player_view.dart';
 
@@ -222,9 +221,9 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       children: [
         Row(
           children: [
-            const CIconTile(
+            CIconTile(
               icon: Icons.mic_none_rounded,
-              color: CPalette.sky,
+              color: CmmsColors.of(context).brand,
               size: 30,
             ),
             const SizedBox(width: 8),
@@ -307,7 +306,7 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
             children: [
               Icon(
                 Icons.mic,
-                color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                color: (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).brand : CmmsColors.of(context).brand,
                 size: 18,
               ),
               const SizedBox(width: 8),
@@ -317,7 +316,7 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                    color: (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).brand : CmmsColors.of(context).brand,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),

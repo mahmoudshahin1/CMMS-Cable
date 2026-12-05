@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import 'package:just_audio/just_audio.dart';
-import '../../../../core/theme/app_colors.dart';
 
 /// Playback controls backed by the real audio player's position and duration.
 class VoiceNotePlayerView extends StatelessWidget {
@@ -33,7 +33,7 @@ class VoiceNotePlayerView extends StatelessWidget {
               onPressed: onTogglePlayback,
               icon: Icon(
                 playing ? Icons.pause_circle_filled : Icons.play_circle_filled,
-                color: context.brandPrimary,
+                color: CmmsColors.of(context).brand,
                 size: 32,
               ),
             );
@@ -61,7 +61,7 @@ class VoiceNotePlayerView extends StatelessWidget {
                   max: duration.inMilliseconds > 0
                       ? duration.inMilliseconds.toDouble()
                       : 1,
-                  activeColor: context.brandPrimary,
+                  activeColor: CmmsColors.of(context).brand,
                   onChanged: duration.inMilliseconds == 0
                       ? null
                       : (value) =>
@@ -72,7 +72,7 @@ class VoiceNotePlayerView extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Text(
                   '${_format(position)} / ${_format(duration)}',
-                  style: TextStyle(color: context.textMutedColor, fontSize: 11),
+                  style: TextStyle(color: CmmsColors.of(context).inkMuted, fontSize: 11),
                 ),
               ),
             ],
@@ -81,9 +81,9 @@ class VoiceNotePlayerView extends StatelessWidget {
         if (isEditable)
           IconButton(
             onPressed: onDeleteAudio,
-            icon: const Icon(
+            icon: Icon(
               Icons.delete_outline,
-              color: AppColors.downMaintenanceRed,
+              color: CmmsColors.of(context).danger,
               size: 20,
             ),
           ),
@@ -116,16 +116,16 @@ class VoiceNoteRecordingView extends StatelessWidget {
     final ss = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
     return Row(
       children: [
-        const Icon(
+        Icon(
           Icons.fiber_manual_record,
-          color: AppColors.downMaintenanceRed,
+          color: CmmsColors.of(context).danger,
           size: 18,
         ),
         const SizedBox(width: 8),
         Text(
           'Recording: $mm:$ss',
-          style: const TextStyle(
-            color: AppColors.downMaintenanceRed,
+          style: TextStyle(
+            color: CmmsColors.of(context).danger,
             fontWeight: FontWeight.bold,
             fontSize: 13,
           ),
@@ -134,7 +134,7 @@ class VoiceNoteRecordingView extends StatelessWidget {
         ElevatedButton.icon(
           onPressed: onStopRecording,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.downMaintenanceRed,
+            backgroundColor: CmmsColors.of(context).danger,
             foregroundColor: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           ),

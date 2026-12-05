@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
@@ -37,7 +36,7 @@ class SparePartsConsumptionSection extends StatelessWidget {
       margin: EdgeInsets.zero,
       trailing: CStatusPill(
         label: '${workOrder.spareParts.length}',
-        color: CPalette.sky,
+        color: CmmsColors.of(context).brand,
       ),
       children: [
         if (workOrder.spareParts.isEmpty)
@@ -57,7 +56,7 @@ class SparePartsConsumptionSection extends StatelessWidget {
               return WoSoftChip(
                 label: '${part.name} ×${part.quantityUsed}',
                 icon: Icons.settings_suggest_rounded,
-                color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                color: (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).brand : CmmsColors.of(context).brand,
               );
             }).toList(),
           ),

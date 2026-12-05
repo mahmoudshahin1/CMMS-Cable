@@ -1,8 +1,8 @@
 // ignore_for_file: constant_identifier_names
 
 import 'package:flutter/material.dart';
+import '../design/cmms_colors.dart';
 import 'package:hive/hive.dart';
-import '../theme/app_colors.dart';
 
 @HiveType(typeId: 14)
 enum PlantShift {
@@ -158,11 +158,11 @@ extension PlantShiftExtension on PlantShift {
   Color get color {
     switch (this) {
       case PlantShift.shift1_Morning:
-        return AppColors.electricBlue;
+        return CmmsColors.light.brand;
       case PlantShift.shift2_Evening:
-        return AppColors.downProcessOrange;
+        return CmmsColors.light.accent;
       case PlantShift.shift3_Night:
-        return AppColors.underRepairPurple;
+        return const Color(0xFF6D28D9);
     }
   }
 

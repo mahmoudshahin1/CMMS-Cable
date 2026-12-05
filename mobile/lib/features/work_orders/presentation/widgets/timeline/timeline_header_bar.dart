@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
 
 /// Top header bar of the audit timeline displaying tamper-proof seal and sort controls.
 class TimelineHeaderBar extends StatelessWidget {
@@ -15,7 +15,7 @@ class TimelineHeaderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -24,17 +24,17 @@ class TimelineHeaderBar extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: (isDark ? AppColors.cyberCyan : context.brandPrimary)
+              color: (isDark ? CmmsColors.of(context).info : CmmsColors.of(context).brand)
                   .withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: (isDark ? AppColors.cyberCyan : context.brandPrimary)
+                color: (isDark ? CmmsColors.of(context).info : CmmsColors.of(context).brand)
                     .withValues(alpha: 0.4),
               ),
             ),
             child: Icon(
               Icons.security_rounded,
-              color: isDark ? AppColors.cyberCyan : context.brandPrimary,
+              color: isDark ? CmmsColors.of(context).info : CmmsColors.of(context).brand,
               size: 20,
             ),
           ),
@@ -48,7 +48,7 @@ class TimelineHeaderBar extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: context.textPrimaryColor,
+                    color: CmmsColors.of(context).ink,
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
@@ -60,8 +60,8 @@ class TimelineHeaderBar extends StatelessWidget {
                       Icons.lock_outline_rounded,
                       size: 11,
                       color: isDark
-                          ? AppColors.runningEmerald
-                          : AppColors.electricBlue,
+                          ? CmmsColors.of(context).success
+                          : CmmsColors.of(context).brand,
                     ),
                     const SizedBox(width: 4),
                     Expanded(
@@ -71,8 +71,8 @@ class TimelineHeaderBar extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: isDark
-                              ? AppColors.runningEmerald
-                              : AppColors.electricBlue,
+                              ? CmmsColors.of(context).success
+                              : CmmsColors.of(context).brand,
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                         ),
@@ -92,7 +92,7 @@ class TimelineHeaderBar extends StatelessWidget {
                   ? Icons.arrow_downward_rounded
                   : Icons.arrow_upward_rounded,
               size: 20,
-              color: context.textSecondaryColor,
+              color: CmmsColors.of(context).inkMuted,
             ),
             onPressed: onToggleSort,
           ),

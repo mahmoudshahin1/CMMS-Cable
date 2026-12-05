@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 
 class QuantityStepper extends StatefulWidget {
@@ -137,7 +137,7 @@ class _StepBtn extends StatelessWidget {
         child: SizedBox(
           width: 34,
           height: 34,
-          child: Icon(icon, size: 18, color: CPalette.blue),
+          child: Icon(icon, size: 18, color: CmmsColors.of(context).brand),
         ),
       ),
     );

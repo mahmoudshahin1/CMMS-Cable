@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../assets/domain/enums/department_type.dart';
 import '../../../domain/oee_calculator.dart';
@@ -17,10 +17,10 @@ class AnalyticsDepartmentComparisonList extends StatelessWidget {
   });
 
   static Color colorForOee(double oee) {
-    if (oee >= 85.0) return CPalette.done;
-    if (oee >= 75.0) return CPalette.blue;
-    if (oee >= 65.0) return CPalette.high;
-    return CPalette.critical;
+    if (oee >= 85.0) return CmmsColors.light.success;
+    if (oee >= 75.0) return CmmsColors.light.brand;
+    if (oee >= 65.0) return CmmsColors.light.accent;
+    return CmmsColors.light.danger;
   }
 
   @override

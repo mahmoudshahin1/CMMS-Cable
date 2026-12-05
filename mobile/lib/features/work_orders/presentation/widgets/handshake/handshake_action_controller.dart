@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../../core/theme/app_colors.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
 import '../../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../../auth/domain/models/user_model.dart';
@@ -25,7 +25,7 @@ class HandshakeActionController {
     final messenger = ScaffoldMessenger.of(context);
     final workOrderCubit = context.read<WorkOrderCubit>();
     final machineCubit = context.read<MachineCubit>();
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     await workOrderCubit.startRepair(workOrder.id, caller: user);
     await machineCubit.updateMachineStatus(
@@ -41,8 +41,8 @@ class HandshakeActionController {
         ),
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark
-            ? AppColors.slateCard
-            : AppColors.energyaDeepNavy,
+            ? CmmsColors.of(context).surface
+            : CmmsColors.of(context).brandStrong,
       ),
     );
   }
@@ -58,7 +58,7 @@ class HandshakeActionController {
 
     final messenger = ScaffoldMessenger.of(context);
     final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     await workOrderCubit.completeWorkOrder(
       workOrder.id,
@@ -74,8 +74,8 @@ class HandshakeActionController {
         ),
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark
-            ? AppColors.slateCard
-            : AppColors.energyaDeepNavy,
+            ? CmmsColors.of(context).surface
+            : CmmsColors.of(context).brandStrong,
       ),
     );
   }
@@ -89,7 +89,7 @@ class HandshakeActionController {
     final messenger = ScaffoldMessenger.of(context);
     final workOrderCubit = context.read<WorkOrderCubit>();
     final machineCubit = context.read<MachineCubit>();
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     await workOrderCubit.confirmTestRun(
       workOrder.id,
@@ -129,8 +129,8 @@ class HandshakeActionController {
           ),
           behavior: SnackBarBehavior.floating,
           backgroundColor: isDark
-              ? AppColors.slateCard
-              : AppColors.energyaDeepNavy,
+              ? CmmsColors.of(context).surface
+              : CmmsColors.of(context).brandStrong,
         ),
       );
     } else {
@@ -147,8 +147,8 @@ class HandshakeActionController {
           ),
           behavior: SnackBarBehavior.floating,
           backgroundColor: isDark
-              ? AppColors.slateCard
-              : AppColors.energyaDeepNavy,
+              ? CmmsColors.of(context).surface
+              : CmmsColors.of(context).brandStrong,
         ),
       );
     }
@@ -157,7 +157,7 @@ class HandshakeActionController {
   Future<void> approveAndClose(UserModel user) async {
     final messenger = ScaffoldMessenger.of(context);
     final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     await workOrderCubit.approveAndClose(workOrder.id, caller: user);
 
@@ -168,8 +168,8 @@ class HandshakeActionController {
         ),
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark
-            ? AppColors.slateCard
-            : AppColors.energyaDeepNavy,
+            ? CmmsColors.of(context).surface
+            : CmmsColors.of(context).brandStrong,
       ),
     );
   }
@@ -177,7 +177,7 @@ class HandshakeActionController {
   Future<void> rejectCompletion(UserModel user, String reason) async {
     final messenger = ScaffoldMessenger.of(context);
     final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = context.isDarkMode;
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
 
     await workOrderCubit.rejectCompletion(
       workOrder.id,
@@ -192,8 +192,8 @@ class HandshakeActionController {
         ),
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark
-            ? AppColors.slateCard
-            : AppColors.energyaDeepNavy,
+            ? CmmsColors.of(context).surface
+            : CmmsColors.of(context).brandStrong,
       ),
     );
   }

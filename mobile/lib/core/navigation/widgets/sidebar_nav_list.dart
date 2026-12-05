@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../design/cmms_colors.dart';
 
 class SidebarNavList extends StatelessWidget {
   final List<({IconData icon, String label})> items;
@@ -30,12 +30,12 @@ class SidebarNavList extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: isSelected
-                  ? AppColors.energyaAccentOrange.withValues(alpha: 0.18)
+                  ? CmmsColors.of(context).accent.withValues(alpha: 0.18)
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
               border: isSelected
                   ? Border.all(
-                      color: AppColors.energyaAccentOrange
+                      color: CmmsColors.of(context).accent
                           .withValues(alpha: 0.6),
                     )
                   : null,
@@ -45,7 +45,7 @@ class SidebarNavList extends StatelessWidget {
                 Icon(
                   item.icon,
                   color: isSelected
-                      ? AppColors.energyaAccentOrange
+                      ? CmmsColors.of(context).accent
                       : Colors.white70,
                   size: 20,
                 ),
@@ -65,8 +65,8 @@ class SidebarNavList extends StatelessWidget {
                   Container(
                     width: 6,
                     height: 6,
-                    decoration: const BoxDecoration(
-                      color: AppColors.energyaAccentOrange,
+                    decoration: BoxDecoration(
+                      color: CmmsColors.of(context).accent,
                       shape: BoxShape.circle,
                     ),
                   ),

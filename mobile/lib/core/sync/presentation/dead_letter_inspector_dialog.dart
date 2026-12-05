@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../design/cmms_colors.dart';
 import '../../di/service_locator.dart';
-import '../../theme/app_colors.dart';
 import '../outbox/outbox_command.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../outbox/outbox_sync_engine.dart';
@@ -87,7 +87,7 @@ class _DeadLetterInspectorDialogState extends State<DeadLetterInspectorDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? AppColors.darkNavy : Colors.white;
+    final bg = isDark ? CmmsColors.of(context).bg : Colors.white;
 
     return Dialog(
       backgroundColor: bg,
@@ -206,7 +206,7 @@ class _DeadLetterInspectorDialogState extends State<DeadLetterInspectorDialog> {
           icon: const Icon(Icons.refresh, size: 16),
           label: const Text('Retry All', style: TextStyle(fontSize: 12)),
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.energyaPrimaryBlue,
+            backgroundColor: CmmsColors.of(context).brand,
             foregroundColor: Colors.white,
           ),
         ),

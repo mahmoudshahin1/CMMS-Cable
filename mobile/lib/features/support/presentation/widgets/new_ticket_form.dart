@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../cubit/support_cubit.dart';
 
@@ -65,14 +65,14 @@ class _NewTicketFormState extends State<NewTicketForm> {
                   padding: const EdgeInsets.all(12),
                   margin: const EdgeInsets.only(bottom: 14),
                   decoration: BoxDecoration(
-                    color: CPalette.medium.withValues(alpha: 0.14),
+                    color: CmmsColors.of(context).info.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.wifi_off_rounded,
-                        color: CPalette.medium,
+                        color: CmmsColors.of(context).info,
                         size: 18,
                       ),
                       const SizedBox(width: 8),
@@ -108,7 +108,7 @@ class _NewTicketFormState extends State<NewTicketForm> {
                     label: context.tr('support_kind_complaint'),
                     icon: Icons.report_problem_outlined,
                     selected: _kind == 'complaint',
-                    selectedColor: CPalette.critical,
+                    selectedColor: CmmsColors.of(context).danger,
                     onTap: () => setState(() => _kind = 'complaint'),
                   ),
                 ],
@@ -160,8 +160,8 @@ class _NewTicketFormState extends State<NewTicketForm> {
                 const SizedBox(height: 8),
                 Text(
                   context.tr(state.errorKey!),
-                  style: const TextStyle(
-                    color: CPalette.critical,
+                  style: TextStyle(
+                    color: CmmsColors.of(context).danger,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),

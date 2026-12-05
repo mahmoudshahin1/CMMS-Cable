@@ -1,24 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
-import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/locale_cubit.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../cubit/auth_cubit.dart';
+import '../widgets/login/login_brand_header.dart';
 import '../widgets/login/login_form_card.dart';
-import '../widgets/login/login_header_logo.dart';
 import '../widgets/login/login_help_links.dart';
-import '../widgets/login/login_top_bar.dart';
 
 /// Industrial authentication screen for Cable Ops CMMS.
 ///
-/// Uses a hero brand header (workflow entry point), a single [AppCard] form
-/// with inline field validation + error banner, contact-admin sheet link, and
-/// an offline/plant status footer strip.
+/// Shares the Energya navy/brand identity with the web login: diagonal-cut
+/// brand header + overlapping surface form sheet in portrait, and a 40%/60%
+/// side-by-side split in landscape.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -58,81 +57,160 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Widget _buildFormSheet(
+    BuildContext context, {
+    required CmmsColors colors,
+    required bool isDark,
+    required bool compact,
+    required bool isLandscape,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: isLandscape
+            ? BorderRadius.zero
+            : const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        compact ? AppSpace.md : AppSpace.lg,
+        AppSpace.lg,
+        AppSpace.lg,
+      ),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!compact) ...[
+                Text(
+                  context.tr('c_login_eyebrow'),
+                  style: AppText.caption(context).copyWith(
+                    color: colors.accent,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xxs),
+              ],
+              Text(
+                context.tr('c_login_form_heading'),
+                style: (compact ? AppText.heading(context) : AppText.title(context))
+                    .copyWith(color: colors.ink),
+              ),
+              if (!compact) ...[
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  context.tr('c_login_tagline'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption(context).copyWith(color: colors.inkMuted),
+                ),
+              ],
+              SizedBox(height: compact ? AppSpace.sm : AppSpace.md),
+              LoginFormCard(
+                isDark: isDark,
+                formKey: _formKey,
+                emailController: _emailController,
+                passwordController: _passwordController,
+                autovalidate: _hasAttemptedSubmit,
+                onSignIn: _onSignIn,
+              ),
+              SizedBox(height: compact ? AppSpace.xs : AppSpace.md),
+              const LoginHelpLinks(),
+              if (!compact) ...[
+                const SizedBox(height: AppSpace.md),
+                Text(
+                  context.tr('c_login_footer_brand'),
+                  textAlign: TextAlign.center,
+                  style: AppText.caption(context).copyWith(color: colors.inkMuted),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isArabic = context.isArabic;
-    final keyboardOpen = MediaQuery.of(context).viewInsets.bottom > 0;
-    const maxContentWidth = 480.0;
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+    final isLandscape = size.width > size.height && size.width >= 600;
+    final availableHeight = size.height - mq.viewInsets.bottom;
+    final compact = availableHeight < 460;
 
-    return Scaffold(
-      backgroundColor: colors.bg,
-      body: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        body: isLandscape
+            ? Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ScreenHeader.hero(
-                    title: context.tr('c_login_headline'),
-                    subtitle: context.tr('c_login_tagline'),
-                    bottom: Padding(
-                      padding: const EdgeInsets.only(top: AppSpace.xs),
-                      child: Row(
-                        children: [
-                          LoginHeaderLogo(isDark: isDark),
-                          const Spacer(),
-                          LoginTopBar(
-                            isDark: isDark,
-                            isArabic: isArabic,
-                            onToggleLanguage: () =>
-                                context.read<LocaleCubit>().toggleLanguage(),
-                            onToggleTheme: () =>
-                                context.read<ThemeCubit>().toggleTheme(),
-                          ),
-                        ],
-                      ),
+                  SizedBox(
+                    width: size.width * 0.40,
+                    child: LoginBrandHeader(
+                      isDark: isDark,
+                      isArabic: isArabic,
+                      isLandscape: true,
+                      compact: false,
+                      onToggleLanguage: () =>
+                          context.read<LocaleCubit>().toggleLanguage(),
+                      onToggleTheme: () =>
+                          context.read<ThemeCubit>().toggleTheme(),
                     ),
                   ),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(
-                        maxWidth: maxContentWidth,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppSpace.md),
-                        child: Column(
-                          children: [
-                            LoginFormCard(
-                              isDark: isDark,
-                              formKey: _formKey,
-                              emailController: _emailController,
-                              passwordController: _passwordController,
-                              autovalidate: _hasAttemptedSubmit,
-                              onSignIn: _onSignIn,
-                            ),
-                            const SizedBox(height: AppSpace.md),
-                            const LoginHelpLinks(),
-                            const SizedBox(height: AppSpace.md),
-                            Text(
-                              context.tr('login_footer'),
-                              textAlign: TextAlign.center,
-                              style: AppText.caption(context).copyWith(
-                                color: colors.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      keyboardDismissBehavior:
+                          ScrollViewKeyboardDismissBehavior.onDrag,
+                      child: _buildFormSheet(
+                        context,
+                        colors: colors,
+                        isDark: isDark,
+                        compact: false,
+                        isLandscape: true,
                       ),
                     ),
                   ),
                 ],
+              )
+            : SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    LoginBrandHeader(
+                      isDark: isDark,
+                      isArabic: isArabic,
+                      isLandscape: false,
+                      compact: compact,
+                      onToggleLanguage: () =>
+                          context.read<LocaleCubit>().toggleLanguage(),
+                      onToggleTheme: () =>
+                          context.read<ThemeCubit>().toggleTheme(),
+                    ),
+                    Transform.translate(
+                      offset: Offset(0, compact ? -12 : -24),
+                      child: _buildFormSheet(
+                        context,
+                        colors: colors,
+                        isDark: isDark,
+                        compact: compact,
+                        isLandscape: false,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ),
-          if (!keyboardOpen) const LoginInfoStrip(),
-        ],
       ),
     );
   }

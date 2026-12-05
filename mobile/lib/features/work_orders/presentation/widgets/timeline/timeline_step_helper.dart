@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
 
 /// Helper utilities for timeline step icons, colors, localized titles, and field keys.
 class TimelineStepHelper {
@@ -9,21 +9,21 @@ class TimelineStepHelper {
   static Color getStepColor(String stepName) {
     switch (stepName) {
       case 'REPORTED':
-        return AppColors.downProcessOrange;
+        return CmmsColors.light.accent;
       case 'ASSIGNED':
-        return AppColors.electricBlue;
+        return CmmsColors.light.brand;
       case 'REPAIR_STARTED':
-        return AppColors.underRepairPurple;
+        return const Color(0xFF6D28D9);
       case 'SPARE_PART_ADDED':
-        return AppColors.idleAmber;
+        return CmmsColors.light.warning;
       case 'REPAIR_COMPLETED':
-        return AppColors.runningEmerald;
+        return CmmsColors.light.success;
       case 'TEST_RUN_PASSED':
-        return AppColors.cyberCyan;
+        return CmmsColors.light.info;
       case 'CLOSED':
-        return AppColors.runningEmerald;
+        return CmmsColors.light.success;
       default:
-        return AppColors.slateLight;
+        return CmmsColors.light.inkMuted;
     }
   }
 
@@ -70,11 +70,11 @@ class TimelineStepHelper {
   }
 
   static Color getRoleBadgeColor(String role) {
-    if (role.contains('OPERATOR')) return AppColors.downProcessOrange;
-    if (role.contains('TECH')) return AppColors.electricBlue;
-    if (role.contains('SUPERVISOR')) return AppColors.underRepairPurple;
-    if (role.contains('MANAGER')) return AppColors.runningEmerald;
-    return AppColors.slateLight;
+    if (role.contains('OPERATOR')) return CmmsColors.light.accent;
+    if (role.contains('TECH')) return CmmsColors.light.brand;
+    if (role.contains('SUPERVISOR')) return const Color(0xFF6D28D9);
+    if (role.contains('MANAGER')) return CmmsColors.light.success;
+    return CmmsColors.light.inkMuted;
   }
 
   static String formatDetailKey(BuildContext context, String key) {

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/c_palette.dart';
+import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../domain/models/work_order_model.dart';
 import '../screens/work_order_detail_screen.dart';
@@ -21,13 +20,13 @@ class OpenFormChip extends StatelessWidget {
   Color _getStatusDotColor() {
     switch (syncStatus) {
       case FormSyncStatus.dirtyAmber:
-        return AppColors.idleAmber;
+        return CmmsColors.light.warning;
       case FormSyncStatus.inFlightBlue:
-        return AppColors.electricBlue;
+        return CmmsColors.light.brand;
       case FormSyncStatus.errorRed:
-        return AppColors.downMaintenanceRed;
+        return CmmsColors.light.danger;
       case FormSyncStatus.syncedGreen:
-        return AppColors.runningEmerald;
+        return CmmsColors.light.success;
     }
   }
 
@@ -88,7 +87,7 @@ class OpenFormChip extends StatelessWidget {
               Text(
                 '#${workOrder.machineId}',
                 style: TextStyle(
-                  color: context.isDarkMode ? CPalette.sky : CPalette.blue,
+                  color: (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.light.brand : CmmsColors.light.brand,
                   fontSize: 11.5,
                   fontWeight: FontWeight.w900,
                 ),

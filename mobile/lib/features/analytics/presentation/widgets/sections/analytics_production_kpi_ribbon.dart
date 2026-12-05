@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/kpi_metric_card.dart';
 import '../../../domain/oee_calculator.dart';
 
@@ -27,7 +27,7 @@ class AnalyticsProductionKpiRibbon extends StatelessWidget {
             value: '${data.totalProductionKm.toStringAsFixed(1)}k',
             subtitle: context.tr('prod_output_sub'),
             icon: Icons.straighten_rounded,
-            accentColor: CPalette.blue,
+            accentColor: CmmsColors.of(context).brand,
           ),
           const SizedBox(width: 10),
           KpiMetricCard(
@@ -35,7 +35,7 @@ class AnalyticsProductionKpiRibbon extends StatelessWidget {
             value: '${data.totalDowntimeHours.toStringAsFixed(1)}h',
             subtitle: context.tr('downtime_hours_sub'),
             icon: Icons.timer_outlined,
-            accentColor: CPalette.critical,
+            accentColor: CmmsColors.of(context).danger,
           ),
           const SizedBox(width: 10),
           KpiMetricCard(
@@ -43,7 +43,7 @@ class AnalyticsProductionKpiRibbon extends StatelessWidget {
             value: '${data.totalScrapKm.toStringAsFixed(2)}k',
             subtitle: context.tr('scrap_km_sub'),
             icon: Icons.delete_sweep_rounded,
-            accentColor: CPalette.high,
+            accentColor: CmmsColors.of(context).accent,
           ),
           const SizedBox(width: 10),
           KpiMetricCard(
@@ -51,7 +51,7 @@ class AnalyticsProductionKpiRibbon extends StatelessWidget {
             value: '\$${data.totalMaintenanceCost.toStringAsFixed(0)}',
             subtitle: context.tr('parts_cost_sub'),
             icon: Icons.attach_money_rounded,
-            accentColor: CPalette.done,
+            accentColor: CmmsColors.of(context).success,
           ),
         ],
       ),

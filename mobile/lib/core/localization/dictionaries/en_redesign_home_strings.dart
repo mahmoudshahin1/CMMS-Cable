@@ -6,6 +6,11 @@ const Map<String, String> enRedesignHomeStrings = {
 
   // Login
   'c_login_headline': 'Maintenance & Operations Platform',
+  'c_login_platform_line': 'Maintenance & operations platform',
+  'c_login_connected_chip': 'Connected to the web dashboard',
+  'c_login_eyebrow': 'Welcome back',
+  'c_login_form_heading': 'Sign in to your account',
+  'c_login_footer_brand': 'Energya Cables · Maintenance & Operations CMMS',
   'c_login_tagline': 'From the shop floor to analytics, one view',
   'c_login_forgot': 'Forgot password?',
   'c_login_contact_admin': 'Contact system admin',

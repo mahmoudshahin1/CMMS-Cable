@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/theme/c_palette.dart';
 import '../../../../core/widgets/c_kit.dart';
 
 /// Empty state shown when no work orders match the current filters.
@@ -35,9 +35,9 @@ class WorkOrderEmptyState extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CIconTile(
+            CIconTile(
               icon: Icons.build_circle_outlined,
-              color: CPalette.sky,
+              color: CmmsColors.of(context).brand,
               size: 72,
             ),
             const SizedBox(height: 16),

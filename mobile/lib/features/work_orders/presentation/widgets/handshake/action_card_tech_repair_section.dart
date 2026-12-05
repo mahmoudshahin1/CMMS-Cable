@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/theme/app_colors.dart';
-import '../../../../../core/theme/c_palette.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../auth/domain/models/user_model.dart';
 import '../../../domain/enums/work_order_status.dart';
@@ -62,15 +61,15 @@ class ActionCardTechRepairSection extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 12),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: AppColors.downMaintenanceRed.withValues(alpha: 0.10),
+              color: CmmsColors.of(context).danger.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
+                Icon(
                   Icons.warning_amber_rounded,
-                  color: AppColors.downMaintenanceRed,
+                  color: CmmsColors.of(context).danger,
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -80,8 +79,8 @@ class ActionCardTechRepairSection extends StatelessWidget {
                     children: [
                       Text(
                         context.tr('cwo_hs_rejected_title'),
-                        style: const TextStyle(
-                          color: AppColors.downMaintenanceRed,
+                        style: TextStyle(
+                          color: CmmsColors.of(context).danger,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                         ),
@@ -113,7 +112,7 @@ class ActionCardTechRepairSection extends StatelessWidget {
               : context.tr('cwo_hs_complete_btn'),
           icon: Icons.check_circle_outline_rounded,
           loading: isProcessing,
-          solidColor: CPalette.done,
+          solidColor: CmmsColors.of(context).success,
           onPressed: onCompleteRepair,
         ),
       ],
