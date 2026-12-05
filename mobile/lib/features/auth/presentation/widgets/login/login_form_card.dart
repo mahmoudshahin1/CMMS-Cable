@@ -45,16 +45,14 @@ class _LoginFormCardState extends State<LoginFormCard> {
       fontWeight: FontWeight.w500,
     );
 
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpace.lg),
-      child: Form(
-        key: widget.formKey,
-        autovalidateMode: widget.autovalidate
-            ? AutovalidateMode.onUserInteraction
-            : AutovalidateMode.disabled,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return Form(
+      key: widget.formKey,
+      autovalidateMode: widget.autovalidate
+          ? AutovalidateMode.onUserInteraction
+          : AutovalidateMode.disabled,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
             // Inline authentication error banner
             BlocBuilder<AuthCubit, AuthState>(
               builder: (context, state) {
@@ -185,7 +183,6 @@ class _LoginFormCardState extends State<LoginFormCard> {
             ),
           ],
         ),
-      ),
     );
   }
 }
