@@ -107,6 +107,6 @@ const webUrl = `${base}login/web-dashboard.webp`
   .ls-spark { display: none; }
   .ls-web-toast { animation: none; opacity: 1; }
 }
-:global(html[data-motion='lite']) .ls-phone { animation: none; }
-:global(html[data-motion='lite']) .ls-spark { display: none; }
+:global(html[data-motion='lite'] .ls-phone) { animation: none; }
+:global(html[data-motion='lite'] .ls-spark) { display: none; }
 </style>

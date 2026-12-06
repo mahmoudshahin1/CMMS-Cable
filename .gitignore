@@ -10,6 +10,7 @@
 **/.pub/
 **/ios/Flutter/.last_build_id
 *.apk
+!web/public/downloads/*.apk
 *.aab
 *.ipa
 *.symbols
