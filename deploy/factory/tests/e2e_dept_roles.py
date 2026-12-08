@@ -1,0 +1,359 @@
+"""End-to-end tests for Phase 1 department roles, categories, self-assign, and breakdown report.
+
+Usage (from deploy/):
+  CMMS_ADMIN_EMAIL=... CMMS_ADMIN_PASSWORD=... python factory/tests/e2e_dept_roles.py
+"""
+import datetime
+import sys
+import uuid
+
+from lib_http import (
+    ADMIN_EMAIL,
+    ADMIN_PASSWORD,
+    admin_create_user,
+    check,
+    finish,
+    login,
+    req,
+    rpc,
+    sql,
+)
+
+
+def main():
+    admin_token = login(ADMIN_EMAIL, ADMIN_PASSWORD)
+    check("setup: admin signed in", bool(admin_token))
+    if not admin_token:
+        return finish()
+
+    created_wo_ids = []
+    created_user_ids = []
+
+    try:
+        # 1.2 Department catalog validation on admin-users
+        s, d = req(
+            "POST",
+            "/functions/v1/admin-users",
+            token=admin_token,
+            body={
+                "action": "create",
+                "email": f"e2e-baddept-{uuid.uuid4().hex[:6]}@test.local",
+                "password": "E2e#BadDept123",
+                "full_name": "Bad Dept",
+                "role": "PRODUCTION_ENGINEER",
+                "department": "nonexistent_dept",
+            },
+        )
+        check("dept_integrity: unknown department rejected", s in (400, 422), (s, d))
+
+        s, d = req(
+            "POST",
+            "/functions/v1/admin-users",
+            token=admin_token,
+            body={
+                "action": "create",
+                "email": f"e2e-nodept-{uuid.uuid4().hex[:6]}@test.local",
+                "password": "E2e#NoDept123",
+                "full_name": "No Dept",
+                "role": "PRODUCTION_ENGINEER",
+            },
+        )
+        check("dept_integrity: missing department for PRODUCTION_ENGINEER rejected", s in (400, 422), (s, d))
+
+        # Create test users for both new roles + maintenance supervisor
+        pe_id, pe_email, pe_pw = admin_create_user(admin_token, "PRODUCTION_ENGINEER", "drawing")
+        me_id, me_email, me_pw = admin_create_user(admin_token, "MAINTENANCE_ENGINEER", None)
+        ms_id, ms_email, ms_pw = admin_create_user(admin_token, "MAINTENANCE_SUPERVISOR", None)
+        created_user_ids.extend([pe_id, me_id, ms_id])
+
+        pe_token = login(pe_email, pe_pw)
+        me_token = login(me_email, me_pw)
+        ms_token = login(ms_email, ms_pw)
+        check("setup: new-role users signed in", all([pe_token, me_token, ms_token]))
+        if not all([pe_token, me_token, ms_token]):
+            return finish()
+
+        # Lookup machines in drawing and another department (e.g. ccv or extrusion)
+        s, draw_m = req("GET", "/rest/v1/machines?department=eq.drawing&select=id,department&limit=1", pe_token)
+        s2, other_m = req("GET", "/rest/v1/machines?department=neq.drawing&select=id,department&limit=1", pe_token)
+        check(
+            "rls: PRODUCTION_ENGINEER can SELECT machines of all departments",
+            s == 200 and len(draw_m) == 1 and s2 == 200 and len(other_m) == 1,
+            (s, draw_m, s2, other_m),
+        )
+        if not (draw_m and other_m):
+            return finish()
+
+        draw_machine_id = draw_m[0]["id"]
+        other_machine_id = other_m[0]["id"]
+
+        # 1.4 + 1.5 Production Engineer create rules
+        s, d = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=str(uuid.uuid4()),
+            p_title="PE no categories",
+            p_description="Should fail",
+            p_machine_id=draw_machine_id,
+            p_type="breakdown",
+            p_priority="high",
+        )
+        check("create: PE breakdown without categories rejected", s == 400 and "failure_categories_required" in str(d), (s, d))
+
+        s, d = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=str(uuid.uuid4()),
+            p_title="PE other dept",
+            p_description="Should fail",
+            p_machine_id=other_machine_id,
+            p_type="breakdown",
+            p_priority="high",
+            p_failure_categories=["electrical"],
+        )
+        check("create: PE in other department rejected (403)", s == 403, (s, d))
+
+        wo1_id = str(uuid.uuid4())
+        created_wo_ids.append(wo1_id)
+        t_start = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=2)).isoformat()
+        s, wo1 = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_title="E2E Dept Roles Drawing Breakdown",
+            p_description="Motor + bearing check",
+            p_machine_id=draw_machine_id,
+            p_type="breakdown",
+            p_priority="high",
+            p_failure_categories=["electrical", "mechanical"],
+        )
+        check(
+            "create: PE creates breakdown in own dept with 2 categories",
+            s == 200 and wo1.get("failure_categories") == ["electrical", "mechanical"],
+            (s, wo1),
+        )
+        if s != 200:
+            return finish()
+
+        # 1.3 Production Engineer can SELECT work orders of all departments; Maintenance Engineer too
+        wo2_id = str(uuid.uuid4())
+        created_wo_ids.append(wo2_id)
+        s, wo2 = rpc(
+            "rpc_create_work_order",
+            me_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo2_id,
+            p_title="E2E Dept Roles Other Dept Breakdown",
+            p_description="Created by Maintenance Engineer",
+            p_machine_id=other_machine_id,
+            p_type="breakdown",
+            p_priority="medium",
+            p_failure_categories=["electrical"],
+        )
+        check("create: MAINTENANCE_ENGINEER creates breakdown in any dept", s == 200 and wo2.get("status") == "open", (s, wo2))
+        if s != 200:
+            return finish()
+
+        s, pe_sees_wo2 = req("GET", f"/rest/v1/work_orders?id=eq.{wo2_id}&select=id", pe_token)
+        check("rls: PE can SELECT WO from other department", s == 200 and len(pe_sees_wo2) == 1, (s, pe_sees_wo2))
+
+        # 1.6 Production side cannot assign
+        s, d = rpc(
+            "rpc_assign_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+            p_technician_id=ms_id,
+        )
+        check("assign: production side cannot assign (403)", s == 403, (s, d))
+
+        # 1.6 + 1.7 Maintenance Supervisor self-assigns, starts, adds part, completes with NULL downtime
+        s, wo1 = rpc(
+            "rpc_assign_work_order",
+            ms_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+            p_technician_id=ms_id,
+        )
+        check("assign: MAINTENANCE_SUPERVISOR self-assigns", s == 200 and wo1.get("assigned_to_technician_id") == ms_id, (s, wo1))
+        if s != 200:
+            return finish()
+
+        s, wo1 = rpc(
+            "rpc_start_work_order",
+            ms_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+        )
+        check("start: self-assigned MAINTENANCE_SUPERVISOR starts", s == 200 and wo1.get("status") == "inProgress", (s, wo1))
+        if s != 200:
+            return finish()
+
+        part_id = str(uuid.uuid4())
+        s, part_res = rpc(
+            "rpc_add_work_order_part",
+            ms_token,
+            p_command_id=str(uuid.uuid4()),
+            p_part_id=part_id,
+            p_wo_id=wo1_id,
+            p_part_code="E2E-SEAL-01",
+            p_part_name="E2E Test Seal",
+            p_quantity=3,
+            p_unit_cost=25.0,
+        )
+        check("parts: self-assigned MAINTENANCE_SUPERVISOR adds part", s == 200 and part_res.get("part_name") == "E2E Test Seal", (s, part_res))
+
+        # 1.8 Failure code outside WO's categories rejected (override categories to ['electrical'] and pass MECH-BRG)
+        s, d = rpc(
+            "rpc_complete_work_order",
+            ms_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+            p_root_cause="Mismatch test",
+            p_actions_taken="Testing mismatch",
+            p_failure_code="MECH-BRG",
+            p_failure_categories=["electrical"],
+        )
+        check("complete: failure_code outside categories rejected", s == 400 and "failure_code_category_mismatch" in str(d), (s, d))
+
+        # Complete wo1 with NULL downtime (server-computed) and matching failure code ELEC-MOTOR
+        s, wo1 = rpc(
+            "rpc_complete_work_order",
+            ms_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+            p_root_cause="Motor winding fault",
+            p_actions_taken="Replaced motor drive",
+            p_failure_code="ELEC-MOTOR",
+            p_downtime_minutes=None,
+        )
+        check(
+            "complete: self-assigned MS completes with server-computed downtime",
+            s == 200 and wo1.get("status") == "completed" and isinstance(wo1.get("downtime_minutes"), int) and wo1["downtime_minutes"] >= 0,
+            (s, wo1),
+        )
+        if s != 200:
+            return finish()
+
+        # 1.9 Assignee cannot close own WO
+        s, d = rpc(
+            "rpc_close_work_order",
+            ms_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+            p_comments="Self close attempt",
+        )
+        check("close: assignee closing own WO rejected (403)", s == 403 and "reviewer_must_differ" in str(d), (s, d))
+
+        # 1.9 Production Engineer closes wo1 straight from completed (own dept)
+        s, wo1 = rpc(
+            "rpc_close_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1["version"],
+            p_comments="Closed by PE directly from completed",
+        )
+        check("close: PE closes own dept WO straight from completed", s == 200 and wo1.get("status") == "verifiedClosed", (s, wo1))
+
+        # Complete wo2 (in other dept) via MAINTENANCE_ENGINEER self-assign + start + complete
+        s, wo2 = rpc(
+            "rpc_assign_work_order",
+            me_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo2_id,
+            p_expected_version=wo2["version"],
+            p_technician_id=me_id,
+        )
+        check("assign: MAINTENANCE_ENGINEER self-assigns", s == 200, (s, wo2))
+        s, wo2 = rpc(
+            "rpc_start_work_order",
+            me_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo2_id,
+            p_expected_version=wo2["version"],
+        )
+        s, wo2 = rpc(
+            "rpc_complete_work_order",
+            me_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo2_id,
+            p_expected_version=wo2["version"],
+            p_root_cause="Sensor fault",
+            p_actions_taken="Replaced sensor",
+            p_failure_code="ELEC-SENSOR",
+            p_downtime_minutes=15,
+        )
+        check("complete: MAINTENANCE_ENGINEER completes own assigned WO", s == 200 and wo2.get("status") == "completed", (s, wo2))
+
+        # 1.9 Production Engineer of drawing cannot close WO of other dept
+        s, d = rpc(
+            "rpc_close_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo2_id,
+            p_expected_version=wo2["version"],
+            p_comments="Cross-dept close attempt",
+        )
+        check("close: PE closing other dept WO rejected (403)", s == 403 and "department_mismatch" in str(d), (s, d))
+
+        # 1.10 Breakdown Report RPC
+        t_end = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=5)).isoformat()
+        s, d = rpc("rpc_breakdown_report", pe_token, p_from=t_start, p_to=t_end)
+        check("report: non-admin rejected (403)", s == 403, (s, d))
+
+        s, rep = rpc("rpc_breakdown_report", admin_token, p_from=t_start, p_to=t_end)
+        check(
+            "report: admin gets breakdown report with created counts",
+            s == 200
+            and rep.get("total_breakdowns", 0) >= 2
+            and any(c["category"] == "electrical" and c["count"] >= 2 for c in rep.get("by_category", []))
+            and any(c["category"] == "mechanical" and c["count"] >= 1 for c in rep.get("by_category", []))
+            and any(p["part_name"] == "E2E Test Seal" and float(p["quantity"]) == 3.0 and float(p["cost"]) == 75.0 for p in rep.get("top_spare_parts", []))
+            and any(f["code"] == "ELEC-MOTOR" for f in rep.get("top_failure_codes", []))
+            and rep.get("mttr_minutes") is not None,
+            (s, rep),
+        )
+    finally:
+        if created_wo_ids:
+            wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)
+            sql(
+                f"BEGIN; "
+                f"ALTER TABLE public.work_order_commands DISABLE TRIGGER trg_wo_commands_immutable; "
+                f"ALTER TABLE public.work_order_events DISABLE TRIGGER trg_wo_events_immutable; "
+                f"ALTER TABLE public.work_order_parts DISABLE TRIGGER trg_wo_parts_immutable; "
+                f"DELETE FROM public.work_order_commands WHERE work_order_id IN ({wo_list}); "
+                f"DELETE FROM public.work_order_events WHERE work_order_id IN ({wo_list}); "
+                f"DELETE FROM public.work_order_parts WHERE work_order_id IN ({wo_list}); "
+                f"DELETE FROM public.work_orders WHERE id IN ({wo_list}); "
+                f"ALTER TABLE public.work_order_commands ENABLE TRIGGER trg_wo_commands_immutable; "
+                f"ALTER TABLE public.work_order_events ENABLE TRIGGER trg_wo_events_immutable; "
+                f"ALTER TABLE public.work_order_parts ENABLE TRIGGER trg_wo_parts_immutable; "
+                f"COMMIT;"
+            )
+        if created_user_ids:
+            u_list = ",".join(f"'{uid}'" for uid in created_user_ids)
+            sql(
+                f"BEGIN; "
+                f"ALTER TABLE public.admin_audit_log DISABLE TRIGGER trg_admin_audit_immutable; "
+                f"DELETE FROM public.admin_audit_log WHERE target_user_id IN ({u_list}); "
+                f"DELETE FROM public.user_profiles WHERE id IN ({u_list}); "
+                f"DELETE FROM auth.users WHERE id IN ({u_list}); "
+                f"ALTER TABLE public.admin_audit_log ENABLE TRIGGER trg_admin_audit_immutable; "
+                f"COMMIT;"
+            )
+
+    return finish()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
