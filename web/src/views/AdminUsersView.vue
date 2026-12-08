@@ -6,6 +6,7 @@ import {
   AdminUsersError, createUser, fetchDepartments, fetchRoles, insertRole, listUsers, resetUserPassword, setUserActive, updateRole, updateUser,
   type AdminUser, type FactoryDepartment, type FactoryRole,
 } from '../api/adminUsers'
+import { isDepartmentRequiredRole } from '../lib/roles'
 import { departmentLabel, formatDateTime } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -115,11 +116,14 @@ function passwordProblem(password: string, confirm: string) {
 }
 const optional = (value: string) => value.trim() || null
 
+const deptRequired = computed(() => isDepartmentRequiredRole(form.value.role))
+
 async function submitUser() {
   if (!userDialog.value || busy.value) return
   const value = form.value
   const creating = userDialog.value.mode === 'create'
   if (!value.full_name.trim() || !value.role || (creating && !value.email.trim())) { dialogError.value = t('requiredFields'); return }
+  if (isDepartmentRequiredRole(value.role) && !value.department.trim()) { dialogError.value = t('departmentRequired'); return }
   if (creating && !EMAIL.test(value.email.trim())) { dialogError.value = t('invalidEmail'); return }
   if (creating) { const problem = passwordProblem(value.password, value.confirm); if (problem) { dialogError.value = problem; return } }
   busy.value = true; dialogError.value = ''
@@ -366,7 +370,7 @@ onMounted(() => { void loadAll() })
             <p class="-mt-2 text-[11px] text-slate-400 sm:col-span-2">{{ t('passwordMin') }}</p>
           </template>
           <label class="block text-sm font-medium">{{ t('role') }}<select v-model="form.role" class="form-control mt-1" required><option value="" disabled>{{ t('selectRole') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ roleName(role.code) }} ({{ role.code }})</option></select></label>
-          <label class="block text-sm font-medium">{{ t('department') }}<select v-model="form.department" class="form-control mt-1"><option value="">{{ t('noDepartment') }}</option><option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option></select></label>
+          <label class="block text-sm font-medium">{{ t('department') }} <b v-if="deptRequired" class="text-red-500">*</b><select v-model="form.department" class="form-control mt-1" :required="deptRequired"><option value="">{{ t('noDepartment') }}</option><option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option></select></label>
           <label class="block text-sm font-medium">{{ t('specialty') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.specialty" class="form-control mt-1" maxlength="120" /></label>
           <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" maxlength="40" /></label>
         </div>
