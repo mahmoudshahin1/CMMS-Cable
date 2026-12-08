@@ -376,6 +376,59 @@ def main():
             and any(p["part_name"] == "E2E In-Range Belt" and float(p["quantity"]) == 2.0 and float(p["cost"]) == 100.0 for p in rep2.get("top_spare_parts", [])),
             (s, rep2),
         )
+
+        # Breakdown with empty failure_categories + failure_code falls back to failure_codes.category
+        wo_fc_only_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_fc_only_id)
+        s_fc, _ = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_fc_only_id,
+            p_title="E2E Failure Code Fallback",
+            p_description="No failure_categories, only failure_code",
+            p_machine_id=draw_machine_id,
+            p_type="breakdown",
+            p_priority="medium",
+            p_failure_categories=["mechanical"],
+        )
+        if s_fc == 200:
+            sql(f"UPDATE public.work_orders SET failure_categories = '{{}}'::text[], failure_code = 'HYD-LEAK' WHERE id = '{wo_fc_only_id}';")
+
+        # Breakdown with empty failure_categories and no failure_code falls back to 'uncategorized'
+        wo_uncat_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_uncat_id)
+        s_un, _ = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_uncat_id,
+            p_title="E2E Uncategorized Breakdown",
+            p_description="Neither failure_categories nor failure_code",
+            p_machine_id=draw_machine_id,
+            p_type="breakdown",
+            p_priority="low",
+            p_failure_categories=["mechanical"],
+        )
+        if s_un == 200:
+            sql(f"UPDATE public.work_orders SET failure_categories = '{{}}'::text[], failure_code = NULL WHERE id = '{wo_uncat_id}';")
+
+        t_end3 = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=5)).isoformat()
+        s3, rep3 = rpc("rpc_breakdown_report", admin_token, p_from=t_start, p_to=t_end3)
+        check(
+            "report: empty failure_categories with failure_code counts under failure_codes.category",
+            s3 == 200
+            and any(c["category"] == "hydraulic" and c["count"] >= 1 for c in rep3.get("by_category", []))
+            and any(dc["department"] == "drawing" and dc["category"] == "hydraulic" and dc["count"] >= 1 for dc in rep3.get("by_department_category", [])),
+            (s3, rep3),
+        )
+        check(
+            "report: empty failure_categories without failure_code counts under uncategorized",
+            s3 == 200
+            and any(c["category"] == "uncategorized" and c["count"] >= 1 for c in rep3.get("by_category", []))
+            and any(dc["department"] == "drawing" and dc["category"] == "uncategorized" and dc["count"] >= 1 for dc in rep3.get("by_department_category", [])),
+            (s3, rep3),
+        )
     finally:
         if created_wo_ids:
             wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)
