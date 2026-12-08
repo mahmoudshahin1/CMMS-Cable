@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  countPmThisWeek,
   formatMtbfHours,
   formatMttrMinutes,
   isOrderOverdue,
@@ -88,5 +89,38 @@ describe('MTBF / MTTR formatters', () => {
     expect(formatMttrMinutes(null, 'en')).toBe('—')
     expect(formatMttrMinutes(34.6, 'en')).toBe('35 min')
     expect(formatMttrMinutes(30, 'ar')).toBe('30 دقيقة')
+  })
+})
+
+describe('countPmThisWeek', () => {
+  // Tuesday 2026-12-08 in Africa/Cairo -> current Sat-Fri week is Sat 2026-12-05 00:00+02:00 .. Sat 2026-12-12 00:00+02:00
+  const now = new Date('2026-12-08T10:00:00+02:00')
+
+  it('excludes completed, verified, and verifiedClosed PMs due this week', () => {
+    expect(
+      countPmThisWeek(
+        [
+          { status: 'open', due_at: '2026-12-09T10:00:00+02:00', type: 'preventive' },
+          { status: 'completed', due_at: '2026-12-09T10:00:00+02:00', type: 'preventive' },
+          { status: 'verified', due_at: '2026-12-09T10:00:00+02:00', type: 'preventive' },
+          { status: 'verifiedClosed', due_at: '2026-12-09T10:00:00+02:00', type: 'preventive' },
+        ],
+        now,
+      ),
+    ).toBe(1)
+  })
+
+  it('includes PM due this Friday and excludes PM due next Saturday (Cairo Sat-Fri week)', () => {
+    expect(
+      countPmThisWeek(
+        [
+          { status: 'open', due_at: '2026-12-05T00:00:00+02:00', type: 'preventive' }, // this Saturday start -> included
+          { status: 'assigned', due_at: '2026-12-11T23:59:59+02:00', type: 'preventive' }, // this Friday end -> included
+          { status: 'open', due_at: '2026-12-12T00:00:00+02:00', type: 'preventive' }, // next Saturday -> excluded
+          { status: 'open', due_at: '2026-12-04T23:59:59+02:00', type: 'preventive' }, // last Friday -> excluded
+        ],
+        now,
+      ),
+    ).toBe(2)
   })
 })

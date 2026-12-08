@@ -1,4 +1,5 @@
 import type { Locale } from '../stores/locale'
+import { computePresetRange } from './breakdownReport'
 
 export interface DashboardKpis {
   open_count: number
@@ -133,4 +134,30 @@ export function formatMttrMinutes(minutes: number | null | undefined, locale: Lo
   if (minutes === null || minutes === undefined || Number.isNaN(Number(minutes))) return '—'
   const val = Math.round(Number(minutes))
   return locale === 'ar' ? `${val} دقيقة` : `${val} min`
+}
+
+const PM_DONE_STATUSES = new Set(['completed', 'verified', 'verifiedClosed'])
+
+/**
+ * Counts open preventive work orders due within the current Saturday–Friday
+ * Africa/Cairo week, matching `v_dashboard_kpis.pm_this_week`.
+ */
+export function countPmThisWeek(
+  orders: readonly Pick<OpenWorkOrderRow, 'status' | 'due_at' | 'type'>[],
+  now = new Date(),
+): number {
+  const { from, to } = computePresetRange('weekly', now)
+  const fromMs = from.getTime()
+  const toMs = to.getTime()
+  let count = 0
+  for (const order of orders) {
+    if (order.type && order.type !== 'preventive') continue
+    if (PM_DONE_STATUSES.has(order.status)) continue
+    if (!order.due_at) continue
+    const dueMs = Date.parse(order.due_at)
+    if (!Number.isNaN(dueMs) && dueMs >= fromMs && dueMs < toMs) {
+      count += 1
+    }
+  }
+  return count
 }
