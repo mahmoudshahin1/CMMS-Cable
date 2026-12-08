@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/scope/department_scope_cubit.dart';
 import '../../../../../core/widgets/department_chip_bar.dart';
-import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cubit/machine_cubit.dart';
 import '../../cubit/machine_state.dart';
@@ -15,11 +15,10 @@ class PlantDepartmentFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
+        final scope = context.watch<DepartmentScopeCubit>();
         final currentUser = context.watch<AuthCubit>().currentUser;
         final userDept = currentUser?.department;
-        final isPlantManager = currentUser?.role == UserRole.plantManager;
-        final isOperator = currentUser?.role == UserRole.operator;
-        final hasDeptScope = isOperator || (userDept != null && !isPlantManager);
+        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
 
         final selectedDept = (hasDeptScope && userDept != null)
             ? userDept

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/scope/department_scope_cubit.dart';
 import '../../../../../core/widgets/machine_card.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
@@ -30,11 +31,11 @@ class PlantMachineSliverGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
+        final scope = context.watch<DepartmentScopeCubit>();
         final currentUser = context.watch<AuthCubit>().currentUser;
         final userDept = currentUser?.department;
-        final isPlantManager = currentUser?.role == UserRole.plantManager;
         final isOperator = currentUser?.role == UserRole.operator;
-        final hasDeptScope = isOperator || (userDept != null && !isPlantManager);
+        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
 
         if (state is MachineLoading) {
           return const SliverToBoxAdapter(child: LoadingView(itemCount: 4));

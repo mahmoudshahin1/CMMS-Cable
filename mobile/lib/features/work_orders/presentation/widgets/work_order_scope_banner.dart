@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../auth/domain/enums/user_role.dart';
@@ -24,12 +26,11 @@ class WorkOrderScopeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scope = context.watch<DepartmentScopeCubit>();
     final isTech = currentUser?.role == UserRole.maintenanceTech;
     final isPlantManager = currentUser?.role == UserRole.plantManager;
-    final isOperator = currentUser?.role == UserRole.operator;
     final userDept = currentUser?.department;
-    final hasDeptScope =
-        isOperator || (userDept != null && !isPlantManager && !isTech);
+    final hasDeptScope = scope.isLockedToOwnDept(currentUser);
 
     final children = <Widget>[
       if (hasDeptScope && userDept != null)

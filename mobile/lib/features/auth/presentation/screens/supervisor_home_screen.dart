@@ -6,6 +6,8 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/scope/department_scope_cubit.dart';
+import '../../../../core/scope/department_scope_toggle.dart';
 import '../../../analytics/presentation/cubit/analytics_cubit.dart';
 import '../../../analytics/presentation/cubit/analytics_state.dart';
 import '../../../analytics/presentation/screens/plant_analytics_screen.dart';
@@ -111,7 +113,8 @@ class SupervisorHomeScreen extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
-    final dept = user?.department;
+    final scope = context.watch<DepartmentScopeCubit>();
+    final dept = scope.isLockedToOwnDept(user) ? user?.department : null;
 
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
@@ -183,6 +186,7 @@ class SupervisorHomeScreen extends StatelessWidget {
       header: HomeHeader(user: user),
       onRefresh: () => _refresh(context),
       children: [
+        const DepartmentScopeToggle(),
         // 1. All three KPI tiles tappable with chevrons (equal height)
         IntrinsicHeight(
           child: Row(
@@ -284,6 +288,8 @@ class SupervisorHomeScreen extends StatelessWidget {
                   accentColor: prioStyle.fg,
                   badges: [
                     StatusChip.workOrder(context, wo.status, compact: true),
+                    if (scope.isOtherDept(user, m?.department))
+                      const OtherDeptBadge(),
                   ],
                   trailing: AppButton.tonal(
                     label: context.isArabic ? 'مراجعة' : 'Review',

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/scope/department_scope_toggle.dart';
 import '../../../../core/sync/manager/sync_manager.dart';
 import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../cubit/machine_cubit.dart';
@@ -36,6 +37,11 @@ class PlantOverviewScreen extends StatelessWidget {
           slivers: [
             const SliverToBoxAdapter(child: PlantOverviewHeaderBar()),
             const SliverToBoxAdapter(child: PlantDepartmentScopeBanner()),
+            const SliverToBoxAdapter(
+              child: DepartmentScopeToggle(
+                padding: EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
+              ),
+            ),
             const SliverToBoxAdapter(child: SizedBox(height: AppSpace.sm)),
             const SliverToBoxAdapter(child: PlantDepartmentFilterBar()),
             const SliverToBoxAdapter(child: SizedBox(height: AppSpace.xs)),

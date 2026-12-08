@@ -5,6 +5,10 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/scope/department_scope_cubit.dart';
+import '../../../../core/scope/department_scope_toggle.dart';
+import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../auth/presentation/cubit/auth_state.dart';
 import '../cubit/analytics_cubit.dart';
 import '../cubit/analytics_state.dart';
 import '../widgets/downtime_pareto_card.dart';
@@ -61,7 +65,34 @@ class PlantAnalyticsScreen extends StatelessWidget {
           }
 
           final data = state.data;
-          final selectedDept = state.selectedDepartment;
+          final authState = context.watch<AuthCubit>().state;
+          final currentUser =
+              authState is Authenticated ? authState.user : null;
+          final scope = context.watch<DepartmentScopeCubit>();
+          final lockedToDept = scope.isLockedToOwnDept(currentUser);
+          final effectiveSelectedDept =
+              (lockedToDept && currentUser?.department != null)
+                  ? currentUser!.department
+                  : state.selectedDepartment;
+          if (lockedToDept &&
+              currentUser?.department != null &&
+              state.selectedDepartment != currentUser!.department) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (context.mounted) {
+                context
+                    .read<AnalyticsCubit>()
+                    .selectDepartment(currentUser.department);
+              }
+            });
+          }
+          final selectedDept = effectiveSelectedDept;
+          final visibleDeptKpis = (lockedToDept && currentUser?.department != null)
+              ? {
+                  if (data.departmentKpis.containsKey(currentUser!.department!))
+                    currentUser.department!:
+                        data.departmentKpis[currentUser.department!]!,
+                }
+              : data.departmentKpis;
           final isEmpty =
               data.departmentKpis.isEmpty && data.runningMachinesCount == 0;
 
@@ -76,6 +107,7 @@ class PlantAnalyticsScreen extends StatelessWidget {
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.all(AppSpace.md),
                           children: [
+                            const DepartmentScopeToggle(),
                             AnalyticsDepartmentFilterChips(
                               selectedDept: selectedDept,
                             ),
@@ -100,6 +132,7 @@ class PlantAnalyticsScreen extends StatelessWidget {
                             AppSpace.xl,
                           ),
                           children: [
+                            const DepartmentScopeToggle(),
                             AnalyticsDepartmentFilterChips(
                               selectedDept: selectedDept,
                             ),
@@ -114,7 +147,7 @@ class PlantAnalyticsScreen extends StatelessWidget {
                             ),
                             const SizedBox(height: AppSpace.md),
                             AnalyticsDepartmentComparisonList(
-                              departmentKpis: data.departmentKpis,
+                              departmentKpis: visibleDeptKpis,
                             ),
                             const SizedBox(height: AppSpace.lg),
                             SectionHeader(

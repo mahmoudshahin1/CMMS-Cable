@@ -8,6 +8,8 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/scope/department_scope_cubit.dart';
+import '../../../../core/scope/department_scope_toggle.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
@@ -190,12 +192,12 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
+    final scope = context.watch<DepartmentScopeCubit>();
     final authState = context.watch<AuthCubit>().state;
     final currentUser = authState is Authenticated ? authState.user : null;
     final isTech = currentUser?.role == UserRole.maintenanceTech;
     final isOperator = currentUser?.role == UserRole.operator;
-    final hasDeptScope =
-        isOperator || currentUser?.role == UserRole.productionSupervisor;
+    final hasDeptScope = scope.isLockedToOwnDept(currentUser);
     final userDept = currentUser?.department;
     final hasActiveFilters = _statusFilter != null || _departmentFilter != null;
 
@@ -235,8 +237,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
               : <WorkOrderModel>[];
 
           final isSupervisor =
-              currentUser?.role == UserRole.maintenanceSupervisor ||
-              currentUser?.role == UserRole.productionSupervisor ||
+              (currentUser?.role.isMaintenanceLead ?? false) ||
+              (currentUser?.role.isProductionLead ?? false) ||
               currentUser?.role == UserRole.plantManager;
           final machineLookup = <String, ({String code, String name})>{
             for (final entry in machineMap.entries)
@@ -295,7 +297,10 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   RoleGuard(
                     allowedRoles: const [
                       UserRole.operator,
+                      UserRole.productionSupervisor,
+                      UserRole.productionEngineer,
                       UserRole.maintenanceSupervisor,
+                      UserRole.maintenanceEngineer,
                     ],
                     child: IconButton(
                       icon: Icon(Icons.add_rounded, color: colors.brand),
@@ -501,6 +506,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppSpace.md),
         children: [
+          const DepartmentScopeToggle(),
           WorkOrderScopeBanner(
             currentUser: currentUser,
             scopedCount: scopedOrders.length,
@@ -532,11 +538,17 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
               AppSpace.md,
               0,
             ),
-            child: WorkOrderScopeBanner(
-              currentUser: currentUser,
-              scopedCount: scopedOrders.length,
-              allCount: allOrders.length,
-              pendingAssignmentsCount: pendingAssignments.length,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const DepartmentScopeToggle(),
+                WorkOrderScopeBanner(
+                  currentUser: currentUser,
+                  scopedCount: scopedOrders.length,
+                  allCount: allOrders.length,
+                  pendingAssignmentsCount: pendingAssignments.length,
+                ),
+              ],
             ),
           ),
         ),

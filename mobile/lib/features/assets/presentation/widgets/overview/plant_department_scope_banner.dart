@@ -6,6 +6,7 @@ import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/scope/department_scope_cubit.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../auth/presentation/cubit/auth_state.dart';
@@ -61,17 +62,13 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
     final colors = CmmsColors.of(context);
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, authState) {
+        final scope = context.watch<DepartmentScopeCubit>();
         final currentUser =
             authState is Authenticated ? authState.user : null;
         final userDept = currentUser?.department;
-        final isPlantManager =
-            currentUser?.role == UserRole.plantManager;
         final isTech =
             currentUser?.role == UserRole.maintenanceTech;
-        final isOperator =
-            currentUser?.role == UserRole.operator;
-        final hasDeptScope =
-            (userDept != null && !isPlantManager && !isTech) || isOperator;
+        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
 
         if (isTech) {
           final isElec = currentUser?.speciality == 'Electrical';

@@ -5,8 +5,8 @@ import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/scope/department_scope_cubit.dart';
 import '../../../../../core/widgets/machine_status_style.dart';
-import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cubit/machine_cubit.dart';
 import '../../cubit/machine_state.dart';
@@ -21,11 +21,10 @@ class PlantFactoryKpiBar extends StatelessWidget {
     final colors = CmmsColors.of(context);
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
+        final scope = context.watch<DepartmentScopeCubit>();
         final currentUser = context.watch<AuthCubit>().currentUser;
         final userDept = currentUser?.department;
-        final isPlantManager = currentUser?.role == UserRole.plantManager;
-        final isOperator = currentUser?.role == UserRole.operator;
-        final hasDeptScope = isOperator || (userDept != null && !isPlantManager);
+        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
 
         var counts = const MachineStatusCounts(
           running: 0,

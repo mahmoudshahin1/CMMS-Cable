@@ -7,6 +7,7 @@ import 'core/design/cmms_colors.dart';
 import 'core/di/service_locator.dart';
 import 'core/localization/locale_cubit.dart';
 import 'core/localization/app_strings.dart';
+import 'core/scope/department_scope_cubit.dart';
 import 'core/theme/theme_cubit.dart';
 import 'core/theme/theme_state.dart';
 import 'core/theme/app_theme.dart';
@@ -46,6 +47,7 @@ class CableCmmsApp extends StatelessWidget {
         ),
         BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
         BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
+        BlocProvider<DepartmentScopeCubit>(create: (_) => DepartmentScopeCubit()),
         BlocProvider<MachineCubit>(
           create: (_) => getIt<MachineCubit>()..loadMachines(),
         ),

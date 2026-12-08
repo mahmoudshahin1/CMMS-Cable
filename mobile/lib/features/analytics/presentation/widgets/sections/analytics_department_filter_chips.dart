@@ -5,7 +5,10 @@ import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/scope/department_scope_cubit.dart';
 import '../../../../assets/domain/enums/department_type.dart';
+import '../../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../../auth/presentation/cubit/auth_state.dart';
 import '../../cubit/analytics_cubit.dart';
 
 /// Horizontally scrollable choice-chip row for filtering analytics by factory
@@ -22,6 +25,14 @@ class AnalyticsDepartmentFilterChips extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final authState = context.watch<AuthCubit>().state;
+    final currentUser = authState is Authenticated ? authState.user : null;
+    final scope = context.watch<DepartmentScopeCubit>();
+    final lockedToDept = scope.isLockedToOwnDept(currentUser);
+    final userDept = currentUser?.department;
+    final visibleDepts = (lockedToDept && userDept != null)
+        ? [userDept]
+        : DepartmentType.values;
 
     Widget buildChip({
       required String label,
@@ -64,18 +75,23 @@ class AnalyticsDepartmentFilterChips extends StatelessWidget {
       scrollDirection: Axis.horizontal,
       child: Row(
         children: [
-          buildChip(
-            label: context.tr('all_depts_filter'),
-            selected: selectedDept == null,
-            onTap: () => context.read<AnalyticsCubit>().selectDepartment(null),
-          ),
-          for (final dept in DepartmentType.values) ...[
-            const SizedBox(width: AppSpace.xs + 2),
+          if (!lockedToDept)
+            buildChip(
+              label: context.tr('all_depts_filter'),
+              selected: selectedDept == null,
+              onTap: () => context.read<AnalyticsCubit>().selectDepartment(null),
+            ),
+          for (final dept in visibleDepts) ...[
+            if (!lockedToDept || dept != visibleDepts.first)
+              const SizedBox(width: AppSpace.xs + 2),
             buildChip(
               label: dept.localizedName(context.isArabic),
               selected: selectedDept == dept,
-              onTap: () =>
-                  context.read<AnalyticsCubit>().selectDepartment(dept),
+              onTap: () {
+                if (!lockedToDept) {
+                  context.read<AnalyticsCubit>().selectDepartment(dept);
+                }
+              },
             ),
           ],
         ],

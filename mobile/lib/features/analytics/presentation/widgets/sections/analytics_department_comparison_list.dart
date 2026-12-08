@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/design/cmms_colors.dart';
 
 import '../../../../../core/localization/app_strings.dart';
+import '../../../../../core/scope/department_scope_cubit.dart';
+import '../../../../../core/scope/department_scope_toggle.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../assets/domain/enums/department_type.dart';
+import '../../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../../auth/presentation/cubit/auth_state.dart';
 import '../../../domain/oee_calculator.dart';
 
 /// Department comparison card: department name with its OEE percentage
@@ -25,6 +30,9 @@ class AnalyticsDepartmentComparisonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final authState = context.watch<AuthCubit>().state;
+    final user = authState is Authenticated ? authState.user : null;
+    final scope = context.watch<DepartmentScopeCubit>();
     return CCard(
       radius: 24,
       padding: const EdgeInsets.all(18),
@@ -42,15 +50,25 @@ class AnalyticsDepartmentComparisonList extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          kpi.department.localizedName(context.isArabic),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: cTitleColor(context),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                kpi.department.localizedName(context.isArabic),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: cTitleColor(context),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (scope.isOtherDept(user, kpi.department)) ...[
+                              const SizedBox(width: 6),
+                              const OtherDeptBadge(),
+                            ],
+                          ],
                         ),
                         Text(
                           context.trArgs('dept_machines_info', {
