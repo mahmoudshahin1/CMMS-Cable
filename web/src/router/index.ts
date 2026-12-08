@@ -26,6 +26,7 @@ const router = createRouter({
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue') },
       { path: 'download', component: () => import('../views/DownloadView.vue') },
       { path: 'support', component: () => import('../views/SupportView.vue') },
+      { path: 'admin/reports', component: () => import('../views/AdminReportsView.vue'), meta: { adminOnly: true } },
       { path: 'admin/inbox', component: () => import('../views/AdminInboxView.vue'), meta: { adminOnly: true } },
       { path: 'admin/users', component: () => import('../views/AdminUsersView.vue'), meta: { adminOnly: true } },
     ] },

@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Boxes, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
+import { Boxes, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, FileSpreadsheet, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, Smartphone, Sparkles, Timer, UsersRound, ZapOff, type LucideIcon } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { useAuthStore } from '../stores/auth'
+import { useDeptScopeStore } from '../stores/deptScope'
 import { useLocaleStore } from '../stores/locale'
 import { motionMode, toggleMotion } from '../lib/motion'
 import { markTourDone, shouldAutoStart, startTour } from '../lib/tour'
 
 const auth = useAuthStore()
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = locale.t
 const route = useRoute()
@@ -63,21 +65,36 @@ onUnmounted(() => {
   if (supabase && supportBadgeChannel) void supabase.removeChannel(supportBadgeChannel)
 })
 
-const links = computed((): { to: string; label: string; icon: LucideIcon; badge?: number }[] => [
-  { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
-  { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
-  { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
-  { to: '/pm', label: t('nav.pm'), icon: ClipboardCheck },
-  { to: '/downtime', label: t('nav.downtime'), icon: Timer },
-  { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
-  { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
-  { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
-  { to: '/support', label: t('nav.support'), icon: Headphones },
-  ...(auth.isAdmin ? [
-    { to: '/admin/inbox', label: t('nav.adminInbox'), icon: Inbox, badge: openSupportCount.value },
-    { to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound },
-  ] : []),
-])
+const links = computed((): { to: string; label: string; icon: LucideIcon; badge?: number }[] => {
+  const isProdEng = auth.role.toUpperCase() === 'PRODUCTION_ENGINEER'
+  if (isProdEng) {
+    return [
+      { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
+      { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
+      { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
+      { to: '/downtime', label: t('nav.downtime'), icon: Timer },
+      { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
+      { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
+      { to: '/support', label: t('nav.support'), icon: Headphones },
+    ]
+  }
+  return [
+    { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
+    { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
+    { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
+    { to: '/pm', label: t('nav.pm'), icon: ClipboardCheck },
+    { to: '/downtime', label: t('nav.downtime'), icon: Timer },
+    { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
+    { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
+    { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
+    { to: '/support', label: t('nav.support'), icon: Headphones },
+    ...(auth.isAdmin ? [
+      { to: '/admin/reports', label: t('nav.adminReports'), icon: FileSpreadsheet },
+      { to: '/admin/inbox', label: t('nav.adminInbox'), icon: Inbox, badge: openSupportCount.value },
+      { to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound },
+    ] : []),
+  ]
+})
 const activePage = computed(() => [...links.value].reverse().find((link) => route.path.startsWith(link.to))?.label ?? t('nav.operations'))
 const initials = computed(() => auth.fullName.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('') || 'EC')
 const today = computed(() => new Intl.DateTimeFormat(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(new Date()))
@@ -134,6 +151,19 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
       <header class="print:hidden sticky top-0 z-10 flex min-h-[76px] items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 md:px-8">
         <div class="min-w-0"><div class="flex items-center gap-2 text-xs text-slate-400"><Gauge :size="14" class="text-brand" /><span>{{ t('nav.operations') }}</span><span>/</span><span class="truncate font-semibold text-slate-600">{{ activePage }}</span></div><p class="mt-1 hidden text-[11px] text-slate-400 sm:block">{{ today }}</p></div>
         <div class="flex shrink-0 items-center gap-2.5 md:gap-4">
+          <button
+            v-if="deptScope.isScoped"
+            type="button"
+            role="switch"
+            data-testid="dept-scope-toggle"
+            :aria-checked="deptScope.showOther"
+            class="inline-flex h-9 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition"
+            :class="deptScope.showOther ? 'border-brand bg-brand-50 text-brand-dark' : 'border-slate-200 text-slate-600 hover:border-brand hover:bg-brand-50'"
+            @click="deptScope.toggleShowOther()"
+          >
+            <span class="h-2 w-2 rounded-full" :class="deptScope.showOther ? 'bg-brand' : 'bg-slate-300'"></span>
+            <span>{{ t('deptScope.showOther') }}</span>
+          </button>
           <div class="hidden items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 sm:flex"><i class="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500"></i> {{ t('nav.connection') }}</div>
           <button class="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-brand hover:bg-brand-50 hover:text-brand" data-tour="tour-replay" :title="locale.t('tour.replay')" :aria-label="locale.t('tour.replay')" @click="runTour"><CircleHelp :size="16" /></button>
           <button class="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-brand hover:bg-brand-50" :class="motionMode === 'lite' ? 'text-slate-400' : 'text-accent'" :title="motionMode === 'lite' ? (locale.locale === 'ar' ? 'الحركة مخففة — اضغط لتفعيل الحركة الكاملة' : 'Reduced motion — click for full motion') : (locale.locale === 'ar' ? 'حركة كاملة — اضغط لتخفيف الحركة وتحسين الأداء' : 'Full motion — click to reduce motion and save resources')" :aria-pressed="motionMode === 'lite'" :aria-label="locale.locale === 'ar' ? 'تبديل وضع الحركة' : 'Toggle motion mode'" @click="toggleMotion"><component :is="motionMode === 'lite' ? ZapOff : Sparkles" :size="16" /></button>
