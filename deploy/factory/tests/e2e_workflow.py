@@ -396,7 +396,7 @@ def test_failure_codes_and_review(admin_token):
         (s_nofc, d_nofc),
     )
 
-    # 3. complete_breakdown_without_downtime_rejected
+    # 3. complete_breakdown_negative_downtime_rejected
     s_nodt, d_nodt = rpc(
         "rpc_complete_work_order",
         tech_t,
@@ -406,11 +406,11 @@ def test_failure_codes_and_review(admin_token):
         p_root_cause="Worn bearing",
         p_actions_taken="Replaced bearing",
         p_failure_code="MECH-BRG",
-        p_downtime_minutes=None,
+        p_downtime_minutes=-1,
     )
     check(
-        "complete_breakdown_without_downtime_rejected",
-        s_nodt == 400 and "downtime_required" in str(d_nodt).lower(),
+        "complete_breakdown_negative_downtime_rejected",
+        s_nodt == 400 and "invalid_downtime" in str(d_nodt).lower(),
         (s_nodt, d_nodt),
     )
 
