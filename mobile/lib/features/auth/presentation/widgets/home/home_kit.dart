@@ -94,8 +94,12 @@ String homeRoleLabel(BuildContext context, UserModel? user) {
       return context.tr('home_role_technician');
     case UserRole.maintenanceSupervisor:
       return context.tr('role_maintenance_supervisor');
+    case UserRole.maintenanceEngineer:
+      return context.tr('role_maintenance_engineer');
     case UserRole.productionSupervisor:
       return context.tr('role_production_supervisor');
+    case UserRole.productionEngineer:
+      return context.tr('role_production_engineer');
     case UserRole.plantManager:
       return context.tr('role_plant_manager');
   }

@@ -63,7 +63,10 @@ class DesktopTopbar extends StatelessWidget {
           RoleGuard(
             allowedRoles: const [
               UserRole.operator,
+              UserRole.productionSupervisor,
+              UserRole.productionEngineer,
               UserRole.maintenanceSupervisor,
+              UserRole.maintenanceEngineer,
             ],
             child: ElevatedButton.icon(
               onPressed: () {

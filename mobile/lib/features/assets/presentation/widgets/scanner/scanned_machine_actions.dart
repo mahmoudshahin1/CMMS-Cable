@@ -20,11 +20,12 @@ import '../production_update_sheet.dart';
 /// [machine]: operators (for their own department only) and maintenance
 /// supervisors. Reused across QR scanner, Factory Overview, and Machine Detail.
 bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
-  final isReporter = user?.role == UserRole.operator ||
-      user?.role == UserRole.maintenanceSupervisor;
-  final isOtherDept = user?.role == UserRole.operator &&
-      user?.department != null &&
-      machine.department != user!.department;
+  final isReporter = user != null &&
+      (user.role.isProductionSide || user.role.isMaintenanceLead);
+  final isOtherDept = user != null &&
+      user.role.isProductionSide &&
+      user.department != null &&
+      machine.department != user.department;
   return isReporter && !isOtherDept;
 }
 
@@ -58,9 +59,10 @@ class ScannedMachineActions extends StatelessWidget {
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, state) {
         final user = state is Authenticated ? state.user : null;
-        final isOtherDept = user?.role == UserRole.operator &&
-            user?.department != null &&
-            machine.department != user!.department;
+        final isOtherDept = user != null &&
+            user.role.isProductionSide &&
+            user.department != null &&
+            machine.department != user.department;
         final canReport = canReportMachineBreakdown(user, machine);
 
         final maintenanceLog = AppButton.tonal(

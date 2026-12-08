@@ -23,9 +23,9 @@ bool canRecordProduction(BuildContext context, MachineModel machine) {
   final user = auth.currentUser;
   if (user == null) return false;
   final allowed = auth.can(AppPermission.recordProcessLogs) ||
-      user.role == UserRole.productionSupervisor;
+      user.role.isProductionLead;
   if (!allowed) return false;
-  if (user.role == UserRole.operator &&
+  if (user.role.isProductionSide &&
       user.department != null &&
       user.department != machine.department) {
     return false;

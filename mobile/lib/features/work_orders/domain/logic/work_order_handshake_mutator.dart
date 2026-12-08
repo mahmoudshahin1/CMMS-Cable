@@ -208,7 +208,7 @@ class WorkOrderHandshakeMutator {
     UserModel caller,
   ) {
     final isAssignee = wo.assignedToTechnicianId == caller.id;
-    final isMaintSup = caller.role == UserRole.maintenanceSupervisor ||
+    final isMaintSup = caller.role.isMaintenanceLead ||
         caller.role == UserRole.plantManager;
     if (!isAssignee && !isMaintSup) {
       throw UnauthorizedRoleException(

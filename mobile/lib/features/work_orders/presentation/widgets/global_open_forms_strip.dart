@@ -141,9 +141,7 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
       return active.where((wo) => wo.assignedToTechnicianId == user.id).toList();
     }
 
-    final isOperator = user.role == UserRole.operator;
-    final hasDeptScope =
-        isOperator || user.role == UserRole.productionSupervisor;
+    final hasDeptScope = user.role.isProductionSide;
     final userDept = user.department;
 
     if (hasDeptScope && userDept != null) {
@@ -151,7 +149,7 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
           .where((wo) => machineMap[wo.machineId]?.department == userDept)
           .toList();
     }
-    if (isOperator) {
+    if (hasDeptScope) {
       return const [];
     }
     return active;

@@ -26,8 +26,7 @@ class DowntimeSecurityGuard {
       );
     }
 
-    if (caller.role == UserRole.operator ||
-        caller.role == UserRole.productionSupervisor) {
+    if (caller.role.isProductionSide) {
       if (caller.department != null &&
           caller.department != machine.department) {
         throw UnauthorizedRoleException(
@@ -62,7 +61,7 @@ class DowntimeSecurityGuard {
       );
     }
 
-    if (caller.role == UserRole.productionSupervisor) {
+    if (caller.role.isProductionLead) {
       if (caller.department != null &&
           caller.department != machine.department) {
         throw UnauthorizedRoleException(

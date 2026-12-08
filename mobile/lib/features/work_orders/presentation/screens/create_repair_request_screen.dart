@@ -155,10 +155,8 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
       builder: (context, machineState) {
         final currentUser = context.watch<AuthCubit>().currentUser;
         final userDept = currentUser?.department;
-        final isPlantManager = currentUser?.role == UserRole.plantManager;
-        final isOperator = currentUser?.role == UserRole.operator;
-        final hasDeptScope =
-            isOperator || (userDept != null && !isPlantManager);
+        final isProductionSide = currentUser?.role.isProductionSide ?? false;
+        final hasDeptScope = isProductionSide;
 
         List<MachineModel> allMachines = [];
         if (machineState is MachineLoaded) {
@@ -168,7 +166,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
         final List<MachineModel> selectableMachines =
             (hasDeptScope && userDept != null)
             ? allMachines.where((m) => m.department == userDept).toList()
-            : (isOperator ? <MachineModel>[] : allMachines);
+            : (isProductionSide ? <MachineModel>[] : allMachines);
 
         if ((_selectedMachineId == null ||
                 !selectableMachines.any((m) => m.id == _selectedMachineId)) &&

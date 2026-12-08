@@ -173,8 +173,12 @@ class UserModel extends Equatable {
       // Extended roles from existing system
       case 'MAINTENANCE_SUPERVISOR':
         return UserRole.maintenanceSupervisor;
+      case 'MAINTENANCE_ENGINEER':
+        return UserRole.maintenanceEngineer;
       case 'PRODUCTION_SUPERVISOR':
         return UserRole.productionSupervisor;
+      case 'PRODUCTION_ENGINEER':
+        return UserRole.productionEngineer;
       case 'MAINTENANCE_TECH':
         return UserRole.maintenanceTech;
       case 'PLANT_MANAGER':

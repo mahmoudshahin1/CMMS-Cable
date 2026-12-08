@@ -14,7 +14,11 @@ class UserRoleAdapter extends TypeAdapter<UserRole> {
 
   @override
   UserRole read(BinaryReader reader) {
-    return UserRole.values[reader.readByte()];
+    final index = reader.readByte();
+    if (index >= 0 && index < UserRole.values.length) {
+      return UserRole.values[index];
+    }
+    return UserRole.operator;
   }
 
   @override

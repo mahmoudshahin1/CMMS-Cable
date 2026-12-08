@@ -16,7 +16,13 @@ enum UserRole {
   maintenanceSupervisor,
 
   @HiveField(4)
-  plantManager;
+  plantManager,
+
+  @HiveField(5)
+  productionEngineer,
+
+  @HiveField(6)
+  maintenanceEngineer;
 
   // Backward compatibility aliases
   static const UserRole lineOperator = UserRole.operator;
@@ -24,6 +30,21 @@ enum UserRole {
 }
 
 extension UserRoleExtension on UserRole {
+  bool get isProductionSide =>
+      this == UserRole.operator ||
+      this == UserRole.productionSupervisor ||
+      this == UserRole.productionEngineer;
+
+  bool get isProductionLead =>
+      this == UserRole.productionSupervisor ||
+      this == UserRole.productionEngineer;
+
+  bool get isMaintenanceLead =>
+      this == UserRole.maintenanceSupervisor ||
+      this == UserRole.maintenanceEngineer;
+
+  bool get isDeptScoped => isProductionSide;
+
   String get code {
     switch (this) {
       case UserRole.operator:
@@ -36,6 +57,10 @@ extension UserRoleExtension on UserRole {
         return 'MAINTENANCE_SUPERVISOR';
       case UserRole.plantManager:
         return 'PLANT_MANAGER';
+      case UserRole.productionEngineer:
+        return 'PRODUCTION_ENGINEER';
+      case UserRole.maintenanceEngineer:
+        return 'MAINTENANCE_ENGINEER';
     }
   }
 
@@ -51,6 +76,10 @@ extension UserRoleExtension on UserRole {
         return 'Maintenance Supervisor';
       case UserRole.plantManager:
         return 'Plant Manager';
+      case UserRole.productionEngineer:
+        return 'Production Engineer';
+      case UserRole.maintenanceEngineer:
+        return 'Maintenance Engineer';
     }
   }
 
@@ -66,6 +95,10 @@ extension UserRoleExtension on UserRole {
         return 'MAINT SUP';
       case UserRole.plantManager:
         return 'PLANT MGR';
+      case UserRole.productionEngineer:
+        return 'PROD ENG';
+      case UserRole.maintenanceEngineer:
+        return 'MAINT ENG';
     }
   }
 
@@ -81,6 +114,10 @@ extension UserRoleExtension on UserRole {
         return const Color(0xFF10B981); // Emerald
       case UserRole.plantManager:
         return const Color(0xFF6366F1); // Indigo / Electric
+      case UserRole.productionEngineer:
+        return const Color(0xFF059669); // Deep Emerald
+      case UserRole.maintenanceEngineer:
+        return const Color(0xFF7C3AED); // Deep Violet
     }
   }
 
@@ -96,6 +133,10 @@ extension UserRoleExtension on UserRole {
         return Icons.assignment_ind_rounded;
       case UserRole.plantManager:
         return Icons.military_tech_rounded;
+      case UserRole.productionEngineer:
+        return Icons.assignment_ind_rounded;
+      case UserRole.maintenanceEngineer:
+        return Icons.engineering_rounded;
     }
   }
 }

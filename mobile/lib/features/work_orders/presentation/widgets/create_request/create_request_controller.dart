@@ -54,8 +54,8 @@ class CreateRequestController {
     );
 
     final currentUser = context.read<AuthCubit>().currentUser;
-    if (currentUser?.role == UserRole.operator) {
-      final userDept = currentUser?.department;
+    if (currentUser != null && currentUser.role.isProductionSide) {
+      final userDept = currentUser.department;
       if (userDept != null && selectedMachine.department != userDept) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(

@@ -10,9 +10,8 @@ import '../models/work_order_model.dart';
 class WorkOrderSecurityGuard {
   static void validateCreate(UserModel? caller, [MachineModel? machine]) {
     if (caller != null &&
-        caller.role != UserRole.operator &&
-        caller.role != UserRole.maintenanceSupervisor &&
-        caller.role != UserRole.productionSupervisor) {
+        !caller.role.isProductionSide &&
+        !caller.role.isMaintenanceLead) {
       throw UnauthorizedRoleException(
         requiredRole: 'Operator or Supervisor',
         actualRole: caller.role.name,
@@ -20,37 +19,40 @@ class WorkOrderSecurityGuard {
     }
 
     if (caller != null &&
-        caller.role == UserRole.operator &&
+        caller.role.isProductionSide &&
         caller.department != null &&
         machine != null &&
         machine.department != caller.department) {
       throw UnauthorizedRoleException(
-        requiredRole: 'Operator of ${machine.department.displayName}',
-        actualRole: 'Operator of ${caller.department!.displayName}',
+        requiredRole:
+            '${caller.role.displayName} of ${machine.department.displayName}',
+        actualRole:
+            '${caller.role.displayName} of ${caller.department!.displayName}',
         message:
-            'SECURITY ERROR: Line operators can only create work orders for machines in their own department.',
+            'SECURITY ERROR: Production roles can only create work orders for machines in their own department.',
       );
     }
   }
 
   static void validateAssign(UserModel? caller) {
-    if (caller != null && caller.role != UserRole.maintenanceSupervisor) {
+    if (caller != null && !caller.role.isMaintenanceLead) {
       throw UnauthorizedRoleException(
         requiredRole: 'Maintenance Supervisor',
         actualRole: caller.role.name,
         message:
-            'SECURITY ERROR: Only Maintenance Supervisors can assign technicians.',
+            'SECURITY ERROR: Only Maintenance Supervisors or Engineers can assign technicians.',
       );
     }
   }
 
   static void validateStartRepair(UserModel caller, WorkOrderModel wo) {
-    if (caller.role != UserRole.maintenanceTech) {
+    if (caller.role != UserRole.maintenanceTech &&
+        !caller.role.isMaintenanceLead) {
       throw UnauthorizedRoleException(
-        requiredRole: 'Maintenance Technician',
+        requiredRole: 'Maintenance Technician or Lead',
         actualRole: caller.role.name,
         message:
-            'SECURITY ERROR: Only Maintenance Technicians can start repair work.',
+            'SECURITY ERROR: Only Maintenance Technicians or Leads can start repair work.',
       );
     }
 
@@ -66,12 +68,14 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateAddSparePart(UserModel? caller, WorkOrderModel wo) {
-    if (caller != null && caller.role != UserRole.maintenanceTech) {
+    if (caller != null &&
+        caller.role != UserRole.maintenanceTech &&
+        !caller.role.isMaintenanceLead) {
       throw UnauthorizedRoleException(
-        requiredRole: 'Maintenance Technician',
+        requiredRole: 'Maintenance Technician or Lead',
         actualRole: caller.role.name,
         message:
-            'SECURITY ERROR: Only Maintenance Technicians can record spare parts.',
+            'SECURITY ERROR: Only Maintenance Technicians or Leads can record spare parts.',
       );
     }
 
@@ -86,12 +90,14 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateComplete(UserModel? caller, WorkOrderModel wo) {
-    if (caller != null && caller.role != UserRole.maintenanceTech) {
+    if (caller != null &&
+        caller.role != UserRole.maintenanceTech &&
+        !caller.role.isMaintenanceLead) {
       throw UnauthorizedRoleException(
-        requiredRole: 'Maintenance Technician',
+        requiredRole: 'Maintenance Technician or Lead',
         actualRole: caller.role.name,
         message:
-            'SECURITY ERROR: Only Maintenance Technicians can complete repairs.',
+            'SECURITY ERROR: Only Maintenance Technicians or Leads can complete repairs.',
       );
     }
 
@@ -106,13 +112,12 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateConfirmTestRun(UserModel caller, [MachineModel? machine]) {
-    if (caller.role != UserRole.operator &&
-        caller.role != UserRole.productionSupervisor) {
+    if (!caller.role.isProductionSide) {
       throw UnauthorizedRoleException(
-        requiredRole: 'Operator or Production Supervisor',
+        requiredRole: 'Operator or Production Lead',
         actualRole: caller.role.name,
         message:
-            'SECURITY ERROR: Only Line Operators and Production Supervisors can confirm field test runs.',
+            'SECURITY ERROR: Only Line Operators and Production Leads can confirm field test runs.',
       );
     }
 
@@ -129,13 +134,12 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateApproveAndClose(UserModel caller) {
-    if (caller.role != UserRole.maintenanceSupervisor &&
-        caller.role != UserRole.productionSupervisor) {
+    if (!caller.role.isMaintenanceLead && !caller.role.isProductionLead) {
       throw UnauthorizedRoleException(
         requiredRole: 'Supervisor',
         actualRole: caller.role.name,
         message:
-            'SECURITY ERROR: Only Supervisors can approve and close work orders.',
+            'SECURITY ERROR: Only Supervisors or Engineers can approve and close work orders.',
       );
     }
   }

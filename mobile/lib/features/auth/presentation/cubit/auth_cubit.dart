@@ -132,25 +132,21 @@ class AuthCubit extends Cubit<AuthState> {
 
     switch (permission) {
       case AppPermission.logDowntime:
-        return role == UserRole.operator ||
-            role == UserRole.maintenanceSupervisor;
+        return role.isProductionSide || role.isMaintenanceLead;
       case AppPermission.confirmTestRun:
-        return role == UserRole.operator ||
-            role == UserRole.productionSupervisor;
+        return role.isProductionSide;
       case AppPermission.recordProcessLogs:
         return role == UserRole.operator;
       case AppPermission.assignTechnician:
-        return role == UserRole.maintenanceSupervisor;
+        return role.isMaintenanceLead;
       case AppPermission.startRepair:
       case AppPermission.addSpareParts:
       case AppPermission.completeRepair:
-        return role == UserRole.maintenanceTech;
+        return role == UserRole.maintenanceTech || role.isMaintenanceLead;
       case AppPermission.reclassifyDowntime:
-        return role == UserRole.productionSupervisor ||
-            role == UserRole.maintenanceSupervisor;
+        return role.isProductionLead || role.isMaintenanceLead;
       case AppPermission.approveAndClose:
-        return role == UserRole.maintenanceSupervisor ||
-            role == UserRole.productionSupervisor;
+        return role.isMaintenanceLead || role.isProductionLead;
       case AppPermission.viewAnalytics:
       case AppPermission.exportReports:
         return true;

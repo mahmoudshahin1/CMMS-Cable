@@ -73,7 +73,9 @@ class AppTour {
           done,
         ];
       case UserRole.maintenanceSupervisor:
+      case UserRole.maintenanceEngineer:
       case UserRole.productionSupervisor:
+      case UserRole.productionEngineer:
         return const [
           welcome,
           nav,
