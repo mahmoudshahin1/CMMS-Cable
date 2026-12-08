@@ -77,11 +77,11 @@ admin_id = next(u["id"] for u in d["users"] if u["email"] == ADMIN_EMAIL)
 
 op_email, op_pw = f"e2e-op-{RUN}@test.local", "Op#" + secrets.token_hex(6)
 s, d = fn(admin, {"action": "create", "email": op_email, "password": op_pw,
-                  "full_name": "E2E Operator", "role": "OPERATOR", "department": "Extrusion"})
+                  "full_name": "E2E Operator", "role": "OPERATOR", "department": "extrusion"})
 check("create operator", s == 201 and d["user"]["role"] == "OPERATOR", (s, d))
 op_id = d.get("user", {}).get("id")
 
-s, d = fn(admin, {"action": "create", "email": op_email, "password": op_pw, "full_name": "dup", "role": "OPERATOR"})
+s, d = fn(admin, {"action": "create", "email": op_email, "password": op_pw, "full_name": "dup", "role": "OPERATOR", "department": "extrusion"})
 check("duplicate email -> EMAIL_EXISTS", s == 409 and d.get("code") == "EMAIL_EXISTS", (s, d))
 s, d = fn(admin, {"action": "create", "email": f"e2e-x-{RUN}@test.local", "password": "Abcdefgh1",
                   "full_name": "x", "role": "NOPE_ROLE"})
@@ -98,12 +98,13 @@ check("operator cannot insert factory_roles", s in (401, 403), (s, d))
 s, d = req("PATCH", "/rest/v1/user_profiles?id=eq." + op_id, op, {"role": "ADMIN"})
 check("operator cannot self-promote", s in (401, 403) or d == [] , (s, d))
 
-s, d = fn(admin, {"action": "update", "user_id": op_id, "role": "PRODUCTION_SUPERVISOR", "department": None})
-check("update role + clear department", s == 200 and d["user"]["role"] == "PRODUCTION_SUPERVISOR" and d["user"]["department"] is None, (s, d))
+s, d = fn(admin, {"action": "update", "user_id": op_id, "role": "MAINTENANCE_SUPERVISOR", "department": None})
+check("update role + clear department", s == 200 and d["user"]["role"] == "MAINTENANCE_SUPERVISOR" and d["user"]["department"] is None, (s, d))
+s, d = fn(admin, {"action": "update", "user_id": op_id, "role": "PRODUCTION_SUPERVISOR", "department": "extrusion"})
 
 s, d = fn(admin, {"action": "set_active", "user_id": admin_id, "is_active": False})
 check("admin cannot deactivate self -> SELF_LOCKOUT", s == 409 and d.get("code") == "SELF_LOCKOUT", (s, d))
-s, d = fn(admin, {"action": "update", "user_id": admin_id, "role": "OPERATOR"})
+s, d = fn(admin, {"action": "update", "user_id": admin_id, "role": "OPERATOR", "department": "extrusion"})
 check("last admin cannot be demoted -> SELF_LOCKOUT", s == 409 and d.get("code") == "SELF_LOCKOUT", (s, d))
 
 s, d = req("PATCH", "/rest/v1/factory_roles?code=eq.ADMIN", admin, {"web_access": False}, {"Prefer": "return=representation"})
