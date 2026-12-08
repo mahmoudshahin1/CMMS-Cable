@@ -4,9 +4,10 @@ import { useRoute } from 'vue-router'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
+import { useDeptScopeStore } from '../stores/deptScope'
 import type { Machine } from '../stores/liveMonitoring'
 import { buildChronology, calculateShiftMinutes, downtimeCategories, downtimeCategoryLabel, formatCairoDate } from '../lib/downtime'
-import { SUPERVISOR_ROLES } from '../lib/roles'
+import { isProductionScoped, SUPERVISOR_ROLES } from '../lib/roles'
 import { useLocaleStore } from '../stores/locale'
 import { ClipboardList, Clock3, Factory, FileText, Hourglass, Search, Siren, Wrench } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
@@ -14,6 +15,7 @@ import { createLiveRefresh } from '../lib/liveRefresh'
 
 type Downtime = { id: string; machine_id: string; category: string | null; reason: string; is_maintenance_requested: boolean; comments: string | null; started_at: string; ended_at: string | null; work_order_id: string | null }
 const auth = useAuthStore()
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = locale.t
 const route = useRoute()
@@ -29,12 +31,14 @@ const role = computed(() => auth.role.toUpperCase())
 const canCreate = computed(() => (SUPERVISOR_ROLES as readonly string[]).includes(role.value))
 const canClose = computed(() => (SUPERVISOR_ROLES as readonly string[]).includes(role.value))
 const visibleMachines = computed(() => {
-  if (role.value === 'PRODUCTION_SUPERVISOR' && auth.department) {
+  if (isProductionScoped(role.value) && auth.department) {
     return machines.value.filter((m) => m.department === auth.department)
   }
   return machines.value
 })
-const sortedLogs = computed(() => [...logs.value].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()))
+const machineDept = (machineId: string) => machines.value.find((m) => m.id === machineId)?.department
+const scopedLogs = computed(() => deptScope.filterItems(logs.value, (log) => machineDept(log.machine_id)))
+const sortedLogs = computed(() => [...scopedLogs.value].sort((a, b) => new Date(b.started_at).getTime() - new Date(a.started_at).getTime()))
 
 type HistoryFilter = 'all' | 'active' | 'closed'
 const historyFilter = ref<HistoryFilter>('all')
@@ -45,7 +49,7 @@ const summary = computed(() => {
   const day = new Date(nowMs); day.setHours(0, 0, 0, 0)
   const since = day.getTime()
   let active = 0; let awaiting = 0; let started = 0; let minutes = 0
-  for (const log of logs.value) {
+  for (const log of scopedLogs.value) {
     const start = new Date(log.started_at).getTime()
     const end = log.ended_at ? new Date(log.ended_at).getTime() : nowMs
     if (!log.ended_at) { active += 1; if (log.is_maintenance_requested) awaiting += 1 }
@@ -62,9 +66,9 @@ const tiles = computed(() => [
   { key: 'maintenance', label: t('downtime.tileMaintenance'), value: summary.value.awaiting, tone: 'violet', icon: Wrench, hint: '' },
 ] as const)
 const historyChips = computed(() => [
-  { key: 'all' as const, label: t('downtime.filterAll'), count: logs.value.length },
+  { key: 'all' as const, label: t('downtime.filterAll'), count: scopedLogs.value.length },
   { key: 'active' as const, label: t('downtime.active'), count: summary.value.active },
-  { key: 'closed' as const, label: t('downtime.closed'), count: logs.value.length - summary.value.active },
+  { key: 'closed' as const, label: t('downtime.closed'), count: scopedLogs.value.length - summary.value.active },
 ])
 const visibleLogs = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -75,7 +79,7 @@ const visibleLogs = computed(() => {
 
 function canCloseLog(log: Downtime): boolean {
   if (!canClose.value) return false
-  if (role.value === 'PRODUCTION_SUPERVISOR') {
+  if (isProductionScoped(role.value)) {
     if (!auth.department) return false
     const machine = machines.value.find((m) => m.id === log.machine_id)
     return machine ? machine.department === auth.department : false
@@ -206,6 +210,6 @@ onUnmounted(() => { liveRefresh.dispose(); if (timer) clearInterval(timer); if (
     <div v-if="loading" class="text-slate-500" role="status">{{ locale.locale === 'ar' ? 'جارٍ تحميل سجل التوقفات…' : 'Loading downtime records…' }}</div>
     <div v-else-if="!sortedLogs.length" class="rounded-xl border border-dashed bg-white p-10 text-center text-slate-500">{{ t('downtime.noLogs') }}</div>
     <div v-else-if="!visibleLogs.length" class="rounded-xl border border-dashed bg-white p-10 text-center text-slate-500">{{ t('downtime.noMatch') }}</div>
-<div v-else class="overflow-x-auto panel shadow-sm"><table class="w-full min-w-[850px] text-sm" :class="locale.direction === 'rtl' ? 'text-right' : 'text-left'"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-3">{{ t('downtime.machineDepartment') }}</th><th class="p-3">{{ t('downtime.cause') }}</th><th class="p-3">{{ t('downtime.start') }}</th><th class="p-3">{{ t('downtime.duration') }}</th><th class="p-3">{{ t('downtime.status') }}</th><th class="p-3">{{ t('downtime.action') }}</th></tr></thead><tbody><tr v-for="log in visibleLogs" :key="log.id" class="border-t" :class="log.ended_at ? '' : 'bg-red-50/50'"><td class="p-3 font-semibold">{{ machineInfo(log.machine_id) }}</td><td class="max-w-xs p-3"><p>{{ categoryName(log.category) }}</p><p class="mt-1 text-xs text-slate-500">{{ log.reason || '—' }}</p><p v-if="log.is_maintenance_requested" class="mt-1 text-xs text-amber-700">{{ t('downtime.maintenanceNeeded') }}</p></td><td class="p-3">{{ formatCairoDate(log.started_at, locale.locale) }}</td><td class="p-3 tabular-nums" :class="log.ended_at ? '' : 'font-bold text-red-700'">{{ duration(log.started_at, log.ended_at) }}</td><td class="p-3"><span class="rounded-full px-3 py-1 text-xs font-semibold" :class="log.ended_at ? 'bg-slate-100 text-slate-600' : 'bg-red-100 text-red-800'">{{ log.ended_at ? t('downtime.closed') : t('downtime.active') }}</span></td><td class="p-3"><button v-if="!log.ended_at && canCloseLog(log)" :disabled="saving" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" @click="closeDowntime(log)">{{ t('downtime.close') }}</button><span v-else-if="!log.ended_at" class="text-xs text-slate-400">{{ t('downtime.noPermissionClose') }}</span><span v-else class="text-xs text-slate-400">—</span></td></tr></tbody></table></div>
+<div v-else class="overflow-x-auto panel shadow-sm"><table class="w-full min-w-[850px] text-sm" :class="locale.direction === 'rtl' ? 'text-right' : 'text-left'"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-3">{{ t('downtime.machineDepartment') }}</th><th class="p-3">{{ t('downtime.cause') }}</th><th class="p-3">{{ t('downtime.start') }}</th><th class="p-3">{{ t('downtime.duration') }}</th><th class="p-3">{{ t('downtime.status') }}</th><th class="p-3">{{ t('downtime.action') }}</th></tr></thead><tbody><tr v-for="log in visibleLogs" :key="log.id" class="border-t" :class="log.ended_at ? '' : 'bg-red-50/50'"><td class="p-3 font-semibold">{{ machineInfo(log.machine_id) }} <span v-if="deptScope.isOtherDept(machineDept(log.machine_id))" class="ms-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{{ t('deptScope.otherDeptBadge') }}</span></td><td class="max-w-xs p-3"><p>{{ categoryName(log.category) }}</p><p class="mt-1 text-xs text-slate-500">{{ log.reason || '—' }}</p><p v-if="log.is_maintenance_requested" class="mt-1 text-xs text-amber-700">{{ t('downtime.maintenanceNeeded') }}</p></td><td class="p-3">{{ formatCairoDate(log.started_at, locale.locale) }}</td><td class="p-3 tabular-nums" :class="log.ended_at ? '' : 'font-bold text-red-700'">{{ duration(log.started_at, log.ended_at) }}</td><td class="p-3"><span class="rounded-full px-3 py-1 text-xs font-semibold" :class="log.ended_at ? 'bg-slate-100 text-slate-600' : 'bg-red-100 text-red-800'">{{ log.ended_at ? t('downtime.closed') : t('downtime.active') }}</span></td><td class="p-3"><button v-if="!log.ended_at && canCloseLog(log)" :disabled="saving" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50" @click="closeDowntime(log)">{{ t('downtime.close') }}</button><span v-else-if="!log.ended_at" class="text-xs text-slate-400">{{ t('downtime.noPermissionClose') }}</span><span v-else class="text-xs text-slate-400">—</span></td></tr></tbody></table></div>
   </div>
 </template>

@@ -7,6 +7,7 @@ import WoCard, { type BoardWorkOrder } from '../components/wo/WoCard.vue'
 import WoBoard from '../components/wo/WoBoard.vue'
 import WoCalendar from '../components/wo/WoCalendar.vue'
 import { useAuthStore } from '../stores/auth'
+import { useDeptScopeStore } from '../stores/deptScope'
 import { WORK_ORDER_ASSIGN_ROLES, WORK_ORDER_CLOSE_ROLES } from '../lib/roles'
 import { allowedTargets, boardDropAction, loadWoView, saveWoView, type BoardStatus, type WoView } from '../lib/woBoard'
 import { supabase } from '../api/supabase'
@@ -55,6 +56,7 @@ type WorkOrder = {
 const ROW_LIMIT = 500
 const router = useRouter()
 const auth = useAuthStore()
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = locale.t
 const rows = ref<WorkOrder[]>([])
@@ -95,6 +97,10 @@ const boardRows = computed<BoardWorkOrder[]>(() => filteredRows.value.map((row) 
 
 function boardContext(woId: string) {
   const row = rows.value.find((r) => r.id === woId)
+  const dept = row ? machineOf(row)?.department : undefined
+  if (!deptScope.canActOnDept(dept)) {
+    return { canAssign: false, isSupervisor: false, isAssignee: false }
+  }
   const role = auth.role.toUpperCase()
   return {
     canAssign: (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(role),
@@ -160,14 +166,16 @@ async function confirmPending() {
 const liveRefresh = createLiveRefresh(refresh)
 let channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
 
+const scopedRows = computed(() => deptScope.filterItems(rows.value, (row) => machineOf(row)?.department))
+
 const technicianOptions = computed(() => {
-  const ids = [...new Set(rows.value.map((row) => row.assigned_to_technician_id).filter((id): id is string => Boolean(id)))].sort()
+  const ids = [...new Set(scopedRows.value.map((row) => row.assigned_to_technician_id).filter((id): id is string => Boolean(id)))].sort()
   return ids.map((id) => ({ id, name: people.value[id] || shortId(id) }))
 })
 
 const activeFilterCount = computed(() => [departmentFilter.value, statusFilter.value, priorityFilter.value, typeFilter.value, technicianFilter.value].filter(Boolean).length)
 
-const filteredRows = computed(() => rows.value.filter((row) => {
+const filteredRows = computed(() => scopedRows.value.filter((row) => {
   const machine = machineOf(row)
   return (!departmentFilter.value || machine?.department === departmentFilter.value)
     && (!statusFilter.value || row.status === statusFilter.value)
@@ -185,11 +193,11 @@ const isOpen = (row: WorkOrder) => ['open', 'assigned', 'inProgress', 'pendingPa
 const isCriticalOpen = (row: WorkOrder) => row.priority === 'critical' && !['verified', 'verifiedClosed'].includes(row.status)
 const isClosedToday = (row: WorkOrder, since: Date) => ['completed', 'verified', 'verifiedClosed'].includes(row.status) && new Date(row.updated_at) >= since
 function startOfToday() { const day = new Date(); day.setHours(0, 0, 0, 0); return day }
-const openCount = computed(() => rows.value.filter(isOpen).length)
-const criticalCount = computed(() => rows.value.filter(isCriticalOpen).length)
-const completedTodayCount = computed(() => { const since = startOfToday(); return rows.value.filter((row) => isClosedToday(row, since)).length })
+const openCount = computed(() => scopedRows.value.filter(isOpen).length)
+const criticalCount = computed(() => scopedRows.value.filter(isCriticalOpen).length)
+const completedTodayCount = computed(() => { const since = startOfToday(); return scopedRows.value.filter((row) => isClosedToday(row, since)).length })
 const tiles = computed(() => [
-  { key: 'all', label: t('workOrders.tileAll'), value: rows.value.length, tone: 'brand', icon: Layers },
+  { key: 'all', label: t('workOrders.tileAll'), value: scopedRows.value.length, tone: 'brand', icon: Layers },
   { key: 'open', label: t('workOrders.openOrders'), value: openCount.value, tone: 'amber', icon: ClipboardList },
   { key: 'critical', label: t('workOrders.criticalOpen'), value: criticalCount.value, tone: 'red', icon: Flame },
   { key: 'closedToday', label: t('workOrders.closedToday'), value: completedTodayCount.value, tone: 'emerald', icon: CircleCheck },
@@ -413,7 +421,7 @@ onUnmounted(() => { liveRefresh.dispose();
 
       <p v-if="notice" class="mb-4 rounded-lg bg-sky-50 p-3 text-sm text-sky-800" role="status">{{ notice }}</p>
 
-      <div v-if="!rows.length" class="rounded-xl border border-dashed bg-white p-8 text-center text-slate-500">
+      <div v-if="!scopedRows.length" class="rounded-xl border border-dashed bg-white p-8 text-center text-slate-500">
         {{ t('workOrders.empty') }}
       </div>
       <div v-else-if="!filteredRows.length" class="rounded-xl border border-dashed bg-white p-8 text-center">
@@ -472,7 +480,7 @@ onUnmounted(() => { liveRefresh.dispose();
                 </div>
               </td>
               <td class="p-3">{{ machineOf(row)?.code ?? shortId(row.machine_id) }}</td>
-              <td class="p-3">{{ departmentLabel(machineOf(row)?.department, locale.locale) }}</td>
+              <td class="p-3">{{ departmentLabel(machineOf(row)?.department, locale.locale) }} <span v-if="deptScope.isOtherDept(machineOf(row)?.department)" class="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{{ t('deptScope.otherDeptBadge') }}</span></td>
               <td class="p-3">{{ technicianName(row.assigned_to_technician_id) }}</td>
               <td class="p-3">{{ typeLabel(row.type, locale.locale) }}</td>
               <td class="p-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusClass(row.status)">{{ statusLabel(row.status, locale.locale) }}</span></td>

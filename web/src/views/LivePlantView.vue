@@ -3,9 +3,11 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Radio, Search, TriangleAlert, WifiOff, X } from 'lucide-vue-next'
 import StatusBadge from '../components/StatusBadge.vue'
+import { useDeptScopeStore } from '../stores/deptScope'
 import { useLiveMonitoringStore, type Machine } from '../stores/liveMonitoring'
 import { useLocaleStore } from '../stores/locale'
 
+const deptScope = useDeptScopeStore()
 const live = useLiveMonitoringStore()
 const locale = useLocaleStore()
 const t = locale.t
@@ -21,12 +23,13 @@ const statusGroups: Record<Exclude<StatusFilter, 'all'>, string[]> = {
 const statusFilter = ref<StatusFilter>('all')
 const search = ref('')
 const filtering = computed(() => statusFilter.value !== 'all' || Boolean(search.value.trim()))
+const scopedMachines = computed(() => deptScope.filterItems(live.machines, (m) => m.department))
 const counts = computed(() => ({
-  all: live.machines.length,
-  running: live.machines.filter((m) => statusGroups.running.includes(m.status)).length,
-  idle: live.machines.filter((m) => statusGroups.idle.includes(m.status)).length,
-  down: live.machines.filter((m) => statusGroups.down.includes(m.status)).length,
-  repair: live.machines.filter((m) => statusGroups.repair.includes(m.status)).length,
+  all: scopedMachines.value.length,
+  running: scopedMachines.value.filter((m) => statusGroups.running.includes(m.status)).length,
+  idle: scopedMachines.value.filter((m) => statusGroups.idle.includes(m.status)).length,
+  down: scopedMachines.value.filter((m) => statusGroups.down.includes(m.status)).length,
+  repair: scopedMachines.value.filter((m) => statusGroups.repair.includes(m.status)).length,
 }))
 const filterChips = computed(() => [
   { key: 'all' as const, label: t('plant.filterAll'), dot: 'bg-slate-400' },
@@ -43,9 +46,10 @@ function matches(machine: Machine) {
 const grouped = computed(() => {
   let offset = 0
   return Object.entries(departments.value)
+    .filter(([key]) => !deptScope.isScoped || deptScope.showOther || !deptScope.userDept || key === deptScope.userDept)
     .map(([key, name]) => {
-      const machines = live.machines.filter((m) => m.department === key && matches(m))
-      const group = { key, name, machines, offset, running: machines.filter((m) => m.status === 'running').length }
+      const machines = scopedMachines.value.filter((m) => m.department === key && matches(m))
+      const group = { key, name, isOther: deptScope.isOtherDept(key), machines, offset, running: machines.filter((m) => m.status === 'running').length }
       offset += machines.length
       return group
     })
@@ -53,11 +57,11 @@ const grouped = computed(() => {
 })
 const matchCount = computed(() => grouped.value.reduce((sum, group) => sum + group.machines.length, 0))
 // Machines that need someone's attention right now, longest-down first.
-const attention = computed(() => live.machines
+const attention = computed(() => scopedMachines.value
   .filter((m) => [...statusGroups.down, ...statusGroups.repair].includes(m.status))
   .sort((a, b) => (b.active_downtime_minutes ?? 0) - (a.active_downtime_minutes ?? 0)))
-const totalRunning = computed(() => live.machines.filter((m) => m.status === 'running').length)
-const totalDown = computed(() => live.machines.filter((m) => m.status === 'downtimeProcess' || m.status === 'downtimeMaintenance' || m.status === 'underRepair').length)
+const totalRunning = computed(() => scopedMachines.value.filter((m) => m.status === 'running').length)
+const totalDown = computed(() => scopedMachines.value.filter((m) => m.status === 'downtimeProcess' || m.status === 'downtimeMaintenance' || m.status === 'underRepair').length)
 const isUrgent = (status: string) => status === 'downtimeProcess' || status === 'downtimeMaintenance'
 
 // count-up for the headline number
@@ -128,7 +132,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); 
         </div>
         <div class="flex flex-wrap items-center gap-4 md:gap-6">
           <div class="rounded-2xl border border-white/10 bg-white/[.07] px-5 py-3 text-center">
-            <p class="text-3xl font-extrabold tabular-nums text-emerald-300 md:text-4xl">{{ shownRunning }}<span class="mx-1 text-base font-semibold text-white/40">/ {{ live.machines.length }}</span></p>
+            <p class="text-3xl font-extrabold tabular-nums text-emerald-300 md:text-4xl">{{ shownRunning }}<span class="mx-1 text-base font-semibold text-white/40">/ {{ scopedMachines.length }}</span></p>
             <p class="text-[11px] text-white/50">{{ locale.locale === 'ar' ? 'ماكينة تعمل الآن' : 'machines running now' }}</p>
           </div>
           <div class="rounded-2xl border border-white/10 bg-white/[.07] px-5 py-3 text-center">
@@ -154,7 +158,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); 
     </div>
 
     <!-- filters -->
-    <div v-if="!live.loading && live.machines.length" class="enter mb-6 flex flex-wrap items-center justify-between gap-3" style="--d:120ms">
+    <div v-if="!live.loading && scopedMachines.length" class="enter mb-6 flex flex-wrap items-center justify-between gap-3" style="--d:120ms">
       <div class="flex flex-wrap gap-2" role="group">
         <button v-for="chip in filterChips" :key="chip.key" type="button" class="chip" :class="{ 'is-on': statusFilter === chip.key }" :aria-pressed="statusFilter === chip.key" @click="statusFilter = chip.key">
           <i class="h-2 w-2 rounded-full" :class="chip.dot"></i>{{ chip.label }}<b>{{ counts[chip.key] }}</b>
@@ -178,7 +182,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); 
     <div v-else class="space-y-9">
       <section v-for="group in grouped" :key="group.key" class="dept-section">
         <div class="enter mb-4 flex items-center justify-between gap-3" :style="{ '--d': `${Math.min(group.offset, 24) * 18}ms` }">
-          <h2 class="flex items-center gap-2.5 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ group.name }}</h2>
+          <h2 class="flex items-center gap-2.5 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ group.name }}<span v-if="group.isOther" class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">{{ t('deptScope.otherDeptBadge') }}</span></h2>
           <div class="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
             <span class="text-xs font-bold tabular-nums text-slate-600">{{ group.running }}/{{ group.machines.length }}</span>
             <div class="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">

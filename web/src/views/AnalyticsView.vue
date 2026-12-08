@@ -11,6 +11,7 @@ import { Activity, ArrowDownLeft, ArrowUpLeft, ChartNoAxesCombined, ClipboardLis
 import { supabase } from '../api/supabase'
 import { departmentLabels, statusLabel } from '../lib/workOrders'
 import { downtimeCategoryLabel } from '../lib/downtime'
+import { useDeptScopeStore } from '../stores/deptScope'
 import { useLocaleStore } from '../stores/locale'
 import type { Machine } from '../stores/liveMonitoring'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -26,6 +27,7 @@ type ShiftSplit = { production_date: string; department: string; shift1_morning_
 
 const colors = ['#0C4595', '#F04E37', '#24B47E', '#F3A63B', '#7C6CE7', '#082957', '#5AA6B9']
 const router = useRouter()
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`analytics.${key}`)
 const departmentName = (key: string) => locale.t(`analytics.departments.${key}`) || key
@@ -35,6 +37,7 @@ const pareto = ref<Pareto[]>([])
 const mttr = ref<Mttr[]>([])
 const badActors = ref<BadActor[]>([])
 const funnel = ref<Funnel[]>([])
+const scopedWoRows = ref<{ status: string; machine: { department: string } | { department: string }[] | null }[]>([])
 const shifts = ref<ShiftSplit[]>([])
 const loading = ref(true)
 const refreshing = ref(false)
@@ -45,13 +48,27 @@ const updatedAt = ref<Date | null>(null)
 const liveRefresh = createLiveRefresh(refresh)
 let channel: RealtimeChannel | null = null
 
-const departments = computed(() => Object.keys(departmentLabels).filter((key) => availability.value.some((row) => row.department === key) || machines.value.some((m) => m.department === key)))
-const latestDate = computed(() => availability.value.reduce((latest, row) => row.production_date > latest ? row.production_date : latest, ''))
+const scopedMachines = computed(() => deptScope.filterItems(machines.value, (m) => m.department))
+const scopedAvailability = computed(() => deptScope.filterItems(availability.value, (r) => r.department))
+const scopedPareto = computed(() => deptScope.filterItems(pareto.value, (r) => r.department))
+const scopedMttr = computed(() => deptScope.filterItems(mttr.value, (r) => r.department))
+const scopedBadActors = computed(() => deptScope.filterItems(badActors.value, (r) => r.department))
+const scopedShifts = computed(() => deptScope.filterItems(shifts.value, (r) => r.department))
+const effectiveFunnel = computed<Funnel[]>(() => {
+  if (!deptScope.isScoped) return funnel.value
+  const counts = new Map<string, number>()
+  const filtered = deptScope.filterItems(scopedWoRows.value, (r) => Array.isArray(r.machine) ? r.machine[0]?.department : r.machine?.department)
+  for (const row of filtered) counts.set(row.status, (counts.get(row.status) ?? 0) + 1)
+  return [...counts.entries()].map(([status, count]) => ({ status, count }))
+})
+
+const departments = computed(() => Object.keys(departmentLabels).filter((key) => scopedAvailability.value.some((row) => row.department === key) || scopedMachines.value.some((m) => m.department === key)))
+const latestDate = computed(() => scopedAvailability.value.reduce((latest, row) => row.production_date > latest ? row.production_date : latest, ''))
 const dataLagDays = computed(() => latestDate.value ? Math.max(0, Math.floor((Date.now() - new Date(`${latestDate.value}T12:00:00Z`).getTime()) / 86400000)) : null)
-const latestAvailability = computed(() => availability.value.filter((row) => row.production_date === latestDate.value && (!selectedDepartment.value || row.department === selectedDepartment.value)))
-const visibleAvailability = computed(() => availability.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
-const visiblePareto = computed(() => pareto.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
-const visibleShifts = computed(() => shifts.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
+const latestAvailability = computed(() => scopedAvailability.value.filter((row) => row.production_date === latestDate.value && (!selectedDepartment.value || row.department === selectedDepartment.value)))
+const visibleAvailability = computed(() => scopedAvailability.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
+const visiblePareto = computed(() => scopedPareto.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
+const visibleShifts = computed(() => scopedShifts.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
 const downtimeByCause = computed(() => {
   const groups = new Map<string, { minutes: number; events: number }>()
   for (const row of visiblePareto.value) {
@@ -67,20 +84,20 @@ const availabilityScore = computed(() => {
   if (!totalMachines) return null
   return latestAvailability.value.reduce((sum, row) => sum + Number(row.availability_pct) * Number(row.machine_count), 0) / totalMachines
 })
-const runningCount = computed(() => machines.value.filter((machine) => machine.status === 'running').length)
-const activeStops = computed(() => machines.value.filter((machine) => machine.active_downtime_id))
-const unloggedDowntimeMachines = computed(() => machines.value.filter((machine) => !machine.active_downtime_id && ['downtimeProcess', 'downtimeMaintenance', 'underRepair', 'preventiveMaintenance'].includes(machine.status)))
-const openOrders = computed(() => funnel.value.filter((item) => !['completed', 'verified', 'verifiedClosed'].includes(item.status)).reduce((sum, item) => sum + Number(item.count), 0))
-const closedOrders = computed(() => funnel.value.find((item) => item.status === 'verifiedClosed')?.count ?? 0)
+const runningCount = computed(() => scopedMachines.value.filter((machine) => machine.status === 'running').length)
+const activeStops = computed(() => scopedMachines.value.filter((machine) => machine.active_downtime_id))
+const unloggedDowntimeMachines = computed(() => scopedMachines.value.filter((machine) => !machine.active_downtime_id && ['downtimeProcess', 'downtimeMaintenance', 'underRepair', 'preventiveMaintenance'].includes(machine.status)))
+const openOrders = computed(() => effectiveFunnel.value.filter((item) => !['completed', 'verified', 'verifiedClosed'].includes(item.status)).reduce((sum, item) => sum + Number(item.count), 0))
+const closedOrders = computed(() => effectiveFunnel.value.find((item) => item.status === 'verifiedClosed')?.count ?? 0)
 const averageMttr = computed(() => {
-  const rows = mttr.value.filter((row) => row.mttr_minutes !== null && Number(row.mttr_minutes) > 0 && Number(row.closed_count) > 0)
+  const rows = scopedMttr.value.filter((row) => row.mttr_minutes !== null && Number(row.mttr_minutes) > 0 && Number(row.closed_count) > 0)
   const count = rows.reduce((sum, row) => sum + Number(row.closed_count), 0)
   return count ? rows.reduce((sum, row) => sum + Number(row.mttr_minutes) * Number(row.closed_count), 0) / count : null
 })
 const downtimeMinutesNow = computed(() => activeStops.value.reduce((sum, machine) => sum + Number(machine.active_downtime_minutes ?? 0), 0))
 const departmentAvailability = computed(() => [...latestAvailability.value].sort((a, b) => Number(b.availability_pct) - Number(a.availability_pct)))
-const topActors = computed(() => [...badActors.value].sort((a, b) => Number(b.total_downtime_minutes) - Number(a.total_downtime_minutes)).slice(0, 7))
-const workOrderStatus = computed(() => [...funnel.value].sort((a, b) => Number(b.count) - Number(a.count)))
+const topActors = computed(() => [...scopedBadActors.value].sort((a, b) => Number(b.total_downtime_minutes) - Number(a.total_downtime_minutes)).slice(0, 7))
+const workOrderStatus = computed(() => [...effectiveFunnel.value].sort((a, b) => Number(b.count) - Number(a.count)))
 const shiftsByDate = computed(() => {
   const values = new Map<string, { morning: number; evening: number; night: number }>()
   for (const row of visibleShifts.value) {
@@ -136,7 +153,7 @@ const shiftOption = computed<Record<string, unknown>>(() => ({
 const machineStatusLabel = (status: string) => t(`statuses.${status}`)
 const machineStatusOption = computed<Record<string, unknown>>(() => {
   const statuses = new Map<string, number>()
-  for (const machine of machines.value) statuses.set(machine.status, (statuses.get(machine.status) ?? 0) + 1)
+  for (const machine of scopedMachines.value) statuses.set(machine.status, (statuses.get(machine.status) ?? 0) + 1)
   const statusNames: Record<string, string> = { running: machineStatusLabel('running'), idle: machineStatusLabel('idle'), downtimeProcess: machineStatusLabel('downtimeProcess'), downtimeMaintenance: machineStatusLabel('downtimeMaintenance'), underRepair: machineStatusLabel('underRepair'), preventiveMaintenance: machineStatusLabel('preventiveMaintenance'), offline: machineStatusLabel('offline') }
   const statusColors: Record<string, string> = { running: '#24B47E', idle: '#CBD5E1', downtimeProcess: '#F06464', downtimeMaintenance: '#DC4C64', underRepair: '#F97362', preventiveMaintenance: '#F3A63B', offline: '#475569' }
   return { tooltip: { trigger: 'item', formatter: (params: { name: string; value: number; percent: number }) => `${params.name}<br/><b>${number(params.value)}</b> ${t('machines')} · ${params.percent}%` }, legend: { bottom: 0, left: 'center', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } }, series: [{ type: 'pie', radius: ['54%', '76%'], center: ['50%', '43%'], itemStyle: { borderColor: '#fff', borderWidth: 4 }, label: { show: false }, data: [...statuses.entries()].map(([key, value]) => ({ name: statusNames[key] ?? key, value, itemStyle: { color: statusColors[key] ?? '#94A3B8' } })) }] }
@@ -151,7 +168,9 @@ async function refresh() {
     supabase.from('v_downtime_pareto').select('*').order('total_minutes', { ascending: false }),
     supabase.from('v_mttr_by_department').select('*'),
     supabase.from('v_bad_actors_30d').select('*').order('total_downtime_minutes', { ascending: false }).limit(10),
-    supabase.from('v_work_order_funnel').select('*'),
+    deptScope.isScoped
+      ? supabase.from('work_orders').select('status, machine:machines!work_orders_machine_id_fkey(department)').limit(1000)
+      : supabase.from('v_work_order_funnel').select('*'),
     supabase.from('v_shift_downtime_split').select('*').order('production_date', { ascending: true }),
   ])
   const errors = results.flatMap((result) => result.error ? [result.error.message] : [])
@@ -160,7 +179,12 @@ async function refresh() {
   pareto.value = (results[2].data ?? []) as Pareto[]
   mttr.value = (results[3].data ?? []) as Mttr[]
   badActors.value = (results[4].data ?? []) as BadActor[]
-  funnel.value = (results[5].data ?? []) as Funnel[]
+  if (deptScope.isScoped) {
+    scopedWoRows.value = (results[5].data ?? []) as unknown as typeof scopedWoRows.value
+    funnel.value = []
+  } else {
+    funnel.value = (results[5].data ?? []) as Funnel[]
+  }
   shifts.value = (results[6].data ?? []) as ShiftSplit[]
   error.value = errors.length ? errors.join(' · ') : ''
   updatedAt.value = new Date()
@@ -212,7 +236,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
     <template v-else>
       <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <article class="surface-card rise-in p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('availability') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight" :class="availabilityScore === null ? 'text-slate-400' : availabilityColor(availabilityScore)">{{ availabilityScore === null ? '—' : `${number(availabilityScore, 1)}%` }}</p><p class="mt-1 text-[10px] text-slate-400">{{ t('weightedLastDay') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><Activity :size="19"/></span></div></article>
-        <article class="surface-card rise-in p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('machinesRunning') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ number(runningCount) }}<span class="mx-1 text-sm font-semibold text-slate-400">/ {{ number(machines.length) }}</span></p><p class="mt-1 text-[10px] text-slate-400">{{ t('machinesVisible') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-accent-50 text-brand-dark"><Zap :size="19"/></span></div></article>
+        <article class="surface-card rise-in p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('machinesRunning') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ number(runningCount) }}<span class="mx-1 text-sm font-semibold text-slate-400">/ {{ number(scopedMachines.length) }}</span></p><p class="mt-1 text-[10px] text-slate-400">{{ t('machinesVisible') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-accent-50 text-brand-dark"><Zap :size="19"/></span></div></article>
         <article class="surface-card rise-in p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('activeDowntimes') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-red-600">{{ number(activeStops.length) }}</p><p class="mt-1 text-[10px] text-slate-400">{{ t('accumulatedTime') }} {{ number(downtimeMinutesNow / 60, 1) }} {{ t('hour') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-red-50 text-red-600"><Timer :size="19"/></span></div></article>
         <article class="surface-card rise-in p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('openOrders') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ number(openOrders) }}</p><p class="mt-1 text-[10px] text-slate-400">{{ number(closedOrders) }} {{ t('verifiedClosed') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-600"><ClipboardList :size="19"/></span></div></article>
         <article class="surface-card rise-in p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('mttr') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ averageMttr === null ? '—' : number(averageMttr < 60 ? averageMttr : averageMttr / 60, 1) }}<span v-if="averageMttr !== null" class="mx-1 text-sm font-semibold text-slate-400">{{ averageMttr < 60 ? t('minute') : t('hour') }}</span></p><p class="mt-1 text-[10px] text-slate-400">{{ averageMttr === null ? t('noCompletedRepair') : t('weightedClosed') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-violet-50 text-violet-600"><ArrowDownLeft :size="19"/></span></div></article>
@@ -230,7 +254,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
 
       <div class="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
         <article class="chart-card rise-in"><div><h2 class="font-extrabold text-brand-navy">{{ t('shiftDowntime') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('shiftSubtitle') }}</p></div><VChart v-if="shiftsByDate.length" :option="shiftOption" autoresize class="chart-wrap h-[280px] w-full"/><div v-else class="grid h-[280px] place-items-center text-sm text-slate-400">{{ t('noShiftData') }}</div></article>
-        <article class="chart-card rise-in"><div><h2 class="font-extrabold text-brand-navy">{{ t('machineStatus') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('machineStatusSubtitle') }}</p></div><div class="relative"><VChart v-if="machines.length" :option="machineStatusOption" autoresize class="chart-wrap h-[250px] w-full"/><div v-else class="grid h-[250px] place-items-center text-sm text-slate-400">{{ t('noMachineData') }}</div><div v-if="machines.length" class="pointer-events-none absolute inset-0 grid place-items-center pb-6"><div class="text-center"><p class="text-[10px] text-slate-400">{{ t('total') }}</p><p class="text-2xl font-extrabold text-brand-navy">{{ number(machines.length) }}</p></div></div></div><div class="flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-slate-500"><span v-for="status in [{label:t('running'),key:'running',color:'#24B47E'},{label:t('stoppedOrMaintenance'),key:'downtime',color:'#F06464'},{label:t('other'),key:'idle',color:'#CBD5E1'}]" :key="status.key" class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full" :style="{background:status.color}"/>{{ status.label }}</span></div></article>
+        <article class="chart-card rise-in"><div><h2 class="font-extrabold text-brand-navy">{{ t('machineStatus') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('machineStatusSubtitle') }}</p></div><div class="relative"><VChart v-if="scopedMachines.length" :option="machineStatusOption" autoresize class="chart-wrap h-[250px] w-full"/><div v-else class="grid h-[250px] place-items-center text-sm text-slate-400">{{ t('noMachineData') }}</div><div v-if="scopedMachines.length" class="pointer-events-none absolute inset-0 grid place-items-center pb-6"><div class="text-center"><p class="text-[10px] text-slate-400">{{ t('total') }}</p><p class="text-2xl font-extrabold text-brand-navy">{{ number(scopedMachines.length) }}</p></div></div></div><div class="flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-slate-500"><span v-for="status in [{label:t('running'),key:'running',color:'#24B47E'},{label:t('stoppedOrMaintenance'),key:'downtime',color:'#F06464'},{label:t('other'),key:'idle',color:'#CBD5E1'}]" :key="status.key" class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full" :style="{background:status.color}"/>{{ status.label }}</span></div></article>
       </div>
 
       <article class="chart-card rise-in overflow-hidden p-0"><div class="flex flex-wrap items-end justify-between gap-2 p-5 pb-4"><div><h2 class="font-extrabold text-brand-navy">{{ t('badActors') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('badActorsSubtitle') }}</p></div><span class="rounded-lg bg-red-50 px-2.5 py-1.5 text-[10px] font-bold text-red-600">{{ topActors.length }} {{ t('machines') }}</span></div><div v-if="!topActors.length" class="border-t border-dashed p-8 text-center text-sm text-slate-400">{{ t('noRecentBreakdowns') }}</div><div v-else class="table-scroll overflow-x-auto"><table :class="['w-full min-w-[650px] text-sm', locale.direction === 'rtl' ? 'text-right' : 'text-left']"><thead class="bg-slate-50 text-[11px] text-slate-500"><tr><th class="px-5 py-3 font-bold">{{ t('machine') }}</th><th class="px-4 py-3 font-bold">{{ t('department') }}</th><th class="px-4 py-3 font-bold">{{ t('breakdowns') }}</th><th class="px-4 py-3 font-bold">{{ t('downtime') }}</th><th class="px-5 py-3 font-bold">{{ t('lastImpact') }}</th></tr></thead><tbody><tr v-for="(machine, i) in topActors" :key="machine.id" class="group cursor-pointer border-t border-slate-100 transition hover:bg-sky-50/70" @click="openMachine(machine.code)"><td class="px-5 py-3.5"><div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-lg text-[10px] font-extrabold" :class="i < 3 ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'">0{{ i + 1 }}</span><span><b class="block text-xs text-brand-navy">{{ machine.code }} · {{ machine.name }}</b><small class="mt-0.5 block text-[10px] text-slate-400">{{ t('clickMachine') }}</small></span></div></td><td class="px-4 py-3.5 text-xs text-slate-600">{{ departmentName(machine.department) }}</td><td class="px-4 py-3.5"><span class="rounded-lg bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">{{ number(machine.breakdown_count) }}</span></td><td class="px-4 py-3.5"><div class="min-w-32"><div class="mb-1 flex items-center justify-between text-[10px]"><span class="font-bold text-slate-700">{{ number(Number(machine.total_downtime_minutes) / 60, 1) }} {{ t('hour') }}</span><span class="text-slate-400">{{ t('days30') }}</span></div><div class="h-1.5 overflow-hidden rounded-full bg-slate-100"><span class="block h-full rounded-full bg-gradient-to-l from-red-400 to-orange-300 transition-all duration-700" :style="{width:progressWidth(Number(machine.total_downtime_minutes) / Math.max(...topActors.map((row) => Number(row.total_downtime_minutes)),1) * 100)}"/></div></div></td><td class="px-5 py-3.5"><span class="inline-flex items-center gap-1 text-[10px] font-semibold text-brand-dark group-hover:gap-2">{{ t('viewDetails') }} <ArrowUpLeft :size="13"/></span></td></tr></tbody></table></div></article>

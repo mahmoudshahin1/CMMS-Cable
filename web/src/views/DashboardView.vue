@@ -9,16 +9,11 @@ import ReliabilityCard from '../components/dashboard/ReliabilityCard.vue'
 import RepeatFailureAlerts from '../components/dashboard/RepeatFailureAlerts.vue'
 import UpcomingPmList from '../components/dashboard/UpcomingPmList.vue'
 import { supabase } from '../api/supabase'
-import type {
-  DashboardKpis,
-  DepartmentReliabilityRow,
-  MachineReliabilityRow,
-  OpenWorkOrderRow,
-  RepeatFailureRow,
-} from '../lib/dashboard'
+import { isOrderOverdue, type DashboardKpis, type DepartmentReliabilityRow, type MachineReliabilityRow, type OpenWorkOrderRow, type RepeatFailureRow } from '../lib/dashboard'
 import { downtimeCategoryLabel } from '../lib/downtime'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { departmentLabel } from '../lib/workOrders'
+import { useDeptScopeStore } from '../stores/deptScope'
 import type { Machine } from '../stores/liveMonitoring'
 import { useLocaleStore } from '../stores/locale'
 
@@ -27,6 +22,7 @@ type Mttr = { department: string; closed_count: number; mttr_minutes: number | n
 
 const OPEN_STATUSES = ['open', 'assigned', 'inProgress', 'pendingParts']
 
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`dashboard.${key}`)
 
@@ -37,6 +33,7 @@ const kpis = ref<DashboardKpis>({
   completed_this_month: 0,
   assets_in_downtime: 0,
 })
+const completedMonthRows = ref<{ id: string; machine: { department: string } | { department: string }[] | null }[]>([])
 const machines = ref<Machine[]>([])
 const openOrders = ref<OpenWorkOrderRow[]>([])
 const upcomingPm = ref<OpenWorkOrderRow[]>([])
@@ -72,15 +69,40 @@ const dateLabel = (value: string) =>
 const durationLabel = (minutes: number) =>
   minutes < 60 ? `${number(minutes)} ${t('minute')}` : `${number(minutes / 60, 1)} ${t('hour')}`
 
+const scopedMachines = computed(() => deptScope.filterItems(machines.value, (m) => m.department))
+const scopedOpenOrders = computed(() => deptScope.filterItems(openOrders.value, (o) => o.machine?.department))
+const scopedUpcomingPm = computed(() => deptScope.filterItems(upcomingPm.value, (o) => o.machine?.department))
+const scopedDeptReliability = computed(() => deptScope.filterItems(deptReliability.value, (r) => r.department))
+const scopedMachineReliability = computed(() => deptScope.filterItems(machineReliability.value, (r) => r.department))
+const scopedRepeatFailures = computed(() => deptScope.filterItems(repeatFailures.value, (r) => r.department))
+const scopedPareto = computed(() => deptScope.filterItems(pareto.value, (r) => r.department))
+const scopedMttr = computed(() => deptScope.filterItems(mttr.value, (r) => r.department))
+
+const effectiveKpis = computed<DashboardKpis>(() => {
+  if (!deptScope.isScoped) return kpis.value
+  const nowMs = now.value
+  const weekEndMs = nowMs + 7 * 86_400_000
+  const scopedCompleted = deptScope.filterItems(completedMonthRows.value, (r) =>
+    Array.isArray(r.machine) ? r.machine[0]?.department : r.machine?.department,
+  )
+  return {
+    open_count: scopedOpenOrders.value.length,
+    overdue_count: scopedOpenOrders.value.filter((o) => isOrderOverdue(o, nowMs)).length,
+    pm_this_week: scopedUpcomingPm.value.filter((o) => o.due_at && Date.parse(o.due_at) <= weekEndMs).length,
+    completed_this_month: scopedCompleted.length,
+    assets_in_downtime: scopedMachines.value.filter((m) => ['downtimeMaintenance', 'underRepair', 'down'].includes(m.status)).length,
+  }
+})
+
 const mttrRows = computed(() =>
-  mttr.value
+  scopedMttr.value
     .filter((row) => row.mttr_minutes !== null && Number(row.mttr_minutes) > 0 && Number(row.closed_count) > 0)
     .sort((a, b) => Number(b.mttr_minutes) - Number(a.mttr_minutes)),
 )
 const maxMttr = computed(() => Math.max(1, ...mttrRows.value.map((row) => Number(row.mttr_minutes))))
 const topCauses = computed(() => {
   const groups = new Map<string, { minutes: number; events: number }>()
-  for (const row of pareto.value) {
+  for (const row of scopedPareto.value) {
     const current = groups.get(row.category) ?? { minutes: 0, events: 0 }
     current.minutes += Number(row.total_minutes) || 0
     current.events += Number(row.event_count) || 0
@@ -105,8 +127,13 @@ async function refresh() {
     return
   }
   refreshing.value = !loading.value
+  const monthStart = new Date()
+  monthStart.setDate(1)
+  monthStart.setHours(0, 0, 0, 0)
   const results = await Promise.all([
-    supabase.from('v_dashboard_kpis').select('*').maybeSingle(),
+    deptScope.isScoped
+      ? Promise.resolve({ data: null, error: null })
+      : supabase.from('v_dashboard_kpis').select('*').maybeSingle(),
     supabase.from('v_reliability_department_90d').select('*').order('department'),
     supabase.from('v_reliability_machine_90d').select('*'),
     supabase.from('v_repeat_failures').select('*'),
@@ -123,10 +150,17 @@ async function refresh() {
       .eq('type', 'preventive')
       .neq('status', 'verifiedClosed')
       .order('due_at', { ascending: true, nullsFirst: false })
-      .limit(10),
+      .limit(50),
     supabase.from('v_downtime_pareto').select('*').order('total_minutes', { ascending: false }),
     supabase.from('v_mttr_by_department').select('*'),
     supabase.from('v_line_availability_daily').select('production_date').order('production_date', { ascending: false }).limit(1),
+    deptScope.isScoped
+      ? supabase
+          .from('work_orders')
+          .select('id, machine:machines!work_orders_machine_id_fkey(department)')
+          .in('status', ['completed', 'verified', 'verifiedClosed'])
+          .gte('completed_at', monthStart.toISOString())
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   const errors = results.flatMap((result) => (result.error ? [result.error.message] : []))
@@ -141,6 +175,9 @@ async function refresh() {
   if (!results[8].error) mttr.value = (results[8].data ?? []) as Mttr[]
   if (!results[9].error) {
     latestDate.value = (results[9].data?.[0] as { production_date?: string } | undefined)?.production_date ?? ''
+  }
+  if (!results[10].error) {
+    completedMonthRows.value = (results[10].data ?? []) as unknown as typeof completedMonthRows.value
   }
 
   error.value = [...new Set(errors)].join(' · ')
@@ -234,21 +271,21 @@ onUnmounted(() => {
 
     <template v-else>
       <!-- 1. 4 KPI cards -->
-      <KpiRow :kpis="kpis" data-tour="kpis" />
+      <KpiRow :kpis="effectiveKpis" data-tour="kpis" />
 
       <!-- 2. Repeat-failure alert banner (only renders when >= 1 alert) -->
-      <RepeatFailureAlerts :alerts="repeatFailures" />
+      <RepeatFailureAlerts :alerts="scopedRepeatFailures" />
 
       <!-- 3. Reliability row (MTBF / MTTR per department + best/worst machine) -->
-      <ReliabilityCard :departments="deptReliability" :machines="machineReliability" data-tour="reliability" />
+      <ReliabilityCard :departments="scopedDeptReliability" :machines="scopedMachineReliability" data-tour="reliability" />
 
       <!-- 4. Machine status strip -->
-      <MachineStatusStrip :machines="machines" />
+      <MachineStatusStrip :machines="scopedMachines" />
 
       <!-- 5. Open WOs table + Upcoming PM -->
       <div class="grid gap-4 xl:grid-cols-[1.5fr_1fr]">
-        <OpenWorkOrdersTable :orders="openOrders" :now-ms="now" />
-        <UpcomingPmList :items="upcomingPm" />
+        <OpenWorkOrdersTable :orders="scopedOpenOrders" :now-ms="now" />
+        <UpcomingPmList :items="scopedUpcomingPm.slice(0, 10)" />
       </div>
 
       <!-- 6. Existing Top 5 downtime causes + MTTR by department -->
