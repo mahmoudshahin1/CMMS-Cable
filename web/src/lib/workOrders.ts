@@ -1,5 +1,5 @@
 import { supabase } from '../api/supabase'
-import { TECHNICIAN_ROLES, WORK_ORDER_CLOSE_ROLES } from './roles'
+import { isProductionScoped, MAINTENANCE_LEAD_ROLES, TECHNICIAN_ROLES, WORK_ORDER_CLOSE_ROLES } from './roles'
 import { useLocaleStore } from '../stores/locale'
 
 export type Technician = {
@@ -7,7 +7,24 @@ export type Technician = {
   full_name: string
   specialty: string | null
   department: string | null
+  role?: string | null
 }
+
+export type FailureCodeOption = {
+  code: string
+  name_ar: string
+  name_en: string
+  category: string
+}
+
+export const FAILURE_CATEGORIES = [
+  'mechanical',
+  'electrical',
+  'hydraulic',
+  'pneumatic',
+  'process',
+  'other',
+] as const
 
 type VersionedWorkOrder = { id: string; version: number }
 
@@ -18,17 +35,84 @@ function requireSupabase() {
 
 export async function fetchTechnicians(): Promise<Technician[]> {
   const client = requireSupabase()
-  // Only active technicians can be assigned (deactivated accounts lose access
-  // immediately, see admin_apply_profile), filtered by the technician roles.
+  // Only active technicians & maintenance leads can be assigned.
   const { data, error } = await client
     .from('user_profiles')
-    .select('id, full_name, specialty, department')
-    .in('role', [...TECHNICIAN_ROLES])
+    .select('id, full_name, specialty, department, role')
+    .in('role', [...TECHNICIAN_ROLES, ...MAINTENANCE_LEAD_ROLES])
     .eq('is_active', true)
     .order('full_name')
 
   if (error) throw error
   return (data ?? []) as Technician[]
+}
+
+export async function fetchFailureCodes(): Promise<FailureCodeOption[]> {
+  const client = requireSupabase()
+  const { data, error } = await client
+    .from('failure_codes')
+    .select('code, name_ar, name_en, category')
+    .eq('is_active', true)
+    .order('code')
+  if (error) throw error
+  return (data ?? []) as FailureCodeOption[]
+}
+
+export async function startWorkOrder(order: VersionedWorkOrder) {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_start_work_order', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+  })
+  if (error) throw error
+}
+
+export async function setPendingParts(order: VersionedWorkOrder, note: string) {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_set_pending_parts', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+    p_note: note.trim(),
+  })
+  if (error) throw error
+}
+
+export async function resumeWorkOrder(order: VersionedWorkOrder) {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_resume_work_order', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+  })
+  if (error) throw error
+}
+
+export async function completeWorkOrder(
+  order: VersionedWorkOrder,
+  payload: {
+    rootCause: string
+    actionsTaken: string
+    failureCode: string | null
+    downtimeMinutes: number | null
+    failureCategories: string[]
+  },
+) {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_complete_work_order', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+    p_root_cause: payload.rootCause.trim(),
+    p_actions_taken: payload.actionsTaken.trim(),
+    p_repair_steps: [],
+    p_repair_voice_url: null,
+    p_failure_code: payload.failureCode || null,
+    p_downtime_minutes: payload.downtimeMinutes,
+    p_failure_categories: payload.failureCategories.length ? payload.failureCategories : null,
+  })
+  if (error) throw error
 }
 
 export async function assignWorkOrder(order: VersionedWorkOrder, technicianId: string) {
@@ -70,6 +154,8 @@ export function canReview(
   wo: { status: string; assigned_to_technician_id: string | null } | null | undefined,
   userId: string | null | undefined,
   role?: string,
+  userDepartment?: string | null,
+  woDepartment?: string | null,
 ): boolean {
   if (!wo) return false
   if (!['completed', 'verified'].includes(wo.status)) return false
@@ -77,7 +163,12 @@ export function canReview(
     return false
   }
   if (role !== undefined) {
-    return (WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role.toUpperCase())
+    if (!(WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role.toUpperCase())) {
+      return false
+    }
+    if (isProductionScoped(role) && userDepartment !== undefined && woDepartment !== undefined) {
+      return Boolean(userDepartment && woDepartment && userDepartment === woDepartment)
+    }
   }
   return true
 }

@@ -9,8 +9,22 @@ import WoPmReadings from '../components/wo/WoPmReadings.vue'
 import { supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
-import { WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
-import { assignWorkOrder, canReview, closeWorkOrder, fetchTechnicians, rejectCompletion, type Technician } from '../lib/workOrders'
+import { isMaintenanceLead, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
+import {
+  assignWorkOrder,
+  canReview,
+  closeWorkOrder,
+  completeWorkOrder,
+  FAILURE_CATEGORIES,
+  fetchFailureCodes,
+  fetchTechnicians,
+  rejectCompletion,
+  resumeWorkOrder,
+  setPendingParts,
+  startWorkOrder,
+  type FailureCodeOption,
+  type Technician,
+} from '../lib/workOrders'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import {
   departmentLabel,
@@ -42,6 +56,7 @@ type WorkOrder = {
   root_cause: string | null
   actions_taken: string | null
   failure_code: string | null
+  failure_categories: string[] | null
   downtime_minutes: number | null
   review_note: string | null
   pm_template_id: string | null
@@ -103,7 +118,24 @@ let detailChannel: RealtimeChannel | null = null
 const canAssign = computed(() => Boolean(order.value)
   && (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(auth.role.toUpperCase())
   && ['open', 'assigned'].includes(order.value!.status))
-const canClose = computed(() => canReview(order.value, auth.user?.id, auth.role))
+const canClose = computed(() => canReview(order.value, auth.user?.id, auth.role, auth.department, machine.value?.department ?? null))
+const isLead = computed(() => isMaintenanceLead(auth.role))
+const isAssignee = computed(() => Boolean(auth.user?.id && order.value?.assigned_to_technician_id === auth.user.id))
+const canExecuteRepair = computed(() => isAssignee.value && Boolean(order.value) && ['assigned', 'inProgress', 'pendingParts'].includes(order.value!.status))
+
+const failureCodes = ref<FailureCodeOption[]>([])
+const repairCategories = ref<string[]>([])
+const repairFailureCode = ref('')
+const repairRootCause = ref('')
+const repairActions = ref('')
+const repairDowntime = ref('')
+const pendingPartsNote = ref('')
+const pendingPartsOpen = ref(false)
+const filteredFailureCodes = computed(() =>
+  repairCategories.value.length
+    ? failureCodes.value.filter((fc) => repairCategories.value.includes(fc.category))
+    : failureCodes.value,
+)
 
 const failureCodeDisplay = computed(() => {
   const code = order.value?.failure_code
@@ -208,7 +240,7 @@ async function load(silent = false) {
   try {
     const { data, error: orderError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, downtime_minutes, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
+      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
       .eq('id', id)
       .maybeSingle()
 
@@ -233,6 +265,14 @@ async function load(silent = false) {
     order.value = workOrder
     events.value = workOrderEvents
     parts.value = workOrderParts
+    repairCategories.value = [...(workOrder.failure_categories ?? [])]
+    repairFailureCode.value = workOrder.failure_code ?? ''
+    repairRootCause.value = workOrder.root_cause ?? ''
+    repairActions.value = workOrder.actions_taken ?? ''
+    repairDowntime.value = workOrder.downtime_minutes !== null && workOrder.downtime_minutes !== undefined ? String(workOrder.downtime_minutes) : ''
+    if (!failureCodes.value.length) {
+      void fetchFailureCodes().then((list) => { failureCodes.value = list }).catch(() => {})
+    }
 
     const profileIds = [...new Set([
       workOrder.reported_by,
@@ -304,6 +344,80 @@ async function submitAssignment() {
   } finally {
     actionLoading.value = false
   }
+}
+
+async function assignToMe() {
+  if (!order.value || !auth.user?.id || !canAssign.value) return
+  selectedTechnician.value = auth.user.id
+  await submitAssignment()
+}
+
+function toggleRepairCategory(cat: string) {
+  if (repairCategories.value.includes(cat)) {
+    repairCategories.value = repairCategories.value.filter((c) => c !== cat)
+  } else {
+    repairCategories.value = [...repairCategories.value, cat]
+  }
+  if (repairFailureCode.value && repairCategories.value.length) {
+    const valid = filteredFailureCodes.value.some((fc) => fc.code === repairFailureCode.value)
+    if (!valid) repairFailureCode.value = ''
+  }
+}
+
+async function handleStartRepair() {
+  if (!order.value) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await startWorkOrder(order.value)
+    notice.value = t('workOrders.repairStartedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handlePendingParts() {
+  if (!order.value || !pendingPartsNote.value.trim()) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await setPendingParts(order.value, pendingPartsNote.value)
+    pendingPartsOpen.value = false; pendingPartsNote.value = ''
+    notice.value = t('workOrders.pendingPartsSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handleResumeRepair() {
+  if (!order.value) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await resumeWorkOrder(order.value)
+    notice.value = t('workOrders.resumedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handleCompleteRepair() {
+  if (!order.value) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    const dt = repairDowntime.value.trim() === '' ? null : Number(repairDowntime.value)
+    await completeWorkOrder(order.value, {
+      rootCause: repairRootCause.value,
+      actionsTaken: repairActions.value,
+      failureCode: repairFailureCode.value || null,
+      downtimeMinutes: dt,
+      failureCategories: repairCategories.value,
+    })
+    notice.value = t('workOrders.repairCompletedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
 }
 
 async function submitClose() {
@@ -395,6 +509,7 @@ onUnmounted(() => { liveRefresh.dispose();
 <span class="rounded-full px-3 py-1.5 text-sm font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
 <span class="rounded-full px-3 py-1.5 text-sm font-semibold" :class="priorityInfo(order.priority, locale.locale).className">{{ priorityInfo(order.priority, locale.locale).label }}</span>
 <button v-if="canAssign" class="btn-shine rounded-xl bg-gradient-to-r from-accent to-accent-dark px-4 py-2 text-sm font-bold text-white shadow-accent transition hover:-translate-y-0.5" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
+<button v-if="canAssign && isLead && !isAssignee" :disabled="actionLoading" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
 <button v-if="canClose" class="rounded-xl border border-emerald-300/40 bg-emerald-400/15 px-4 py-2 text-sm font-bold text-emerald-100 transition hover:bg-emerald-400/25" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
 <button v-if="canClose" class="rounded-xl border border-red-300/40 bg-red-400/15 px-4 py-2 text-sm font-bold text-red-100 transition hover:bg-red-400/25" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
 </div>
@@ -436,11 +551,67 @@ onUnmounted(() => { liveRefresh.dispose();
               </div>
               <div><dt class="text-xs text-slate-500">{{ t('workOrders.downtimeMinutes') }}</dt><dd class="mt-1 font-semibold">{{ order.downtime_minutes !== null && order.downtime_minutes !== undefined ? `${order.downtime_minutes} ${t('dashboard.minute')}` : '—' }}</dd></div>
               <div><dt class="text-xs text-slate-500">{{ t('workOrders.version') }}</dt><dd class="mt-1 font-semibold">{{ order.version }}</dd></div>
+              <div v-if="order.failure_categories?.length" class="sm:col-span-2">
+                <dt class="text-xs text-slate-500">{{ t('workOrders.failureCategories') }}</dt>
+                <dd class="mt-1.5 flex flex-wrap gap-1.5">
+                  <span v-for="cat in order.failure_categories" :key="cat" class="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-bold text-brand-dark">{{ t(`workOrders.categories.${cat}`) }}</span>
+                </dd>
+              </div>
             </dl>
             <div v-if="order.review_note" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
               <p class="text-xs font-bold uppercase tracking-wide text-amber-700">{{ t('workOrders.reviewNote') }}</p>
               <p dir="auto" class="mt-1 whitespace-pre-wrap leading-6">{{ order.review_note }}</p>
             </div>
+          </section>
+
+          <section v-if="canExecuteRepair" class="panel p-5">
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.repairFormTitle') }}</h2>
+            <div v-if="order.status === 'assigned'" class="flex flex-wrap items-center gap-3">
+              <button type="button" :disabled="actionLoading" class="rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-brand disabled:opacity-50" @click="handleStartRepair">{{ actionLoading ? t('workOrders.starting') : t('workOrders.startRepair') }}</button>
+            </div>
+            <form v-else class="space-y-4" @submit.prevent="handleCompleteRepair">
+              <div>
+                <p class="mb-1.5 text-xs font-bold text-slate-600">{{ t('workOrders.failureCategories') }}</p>
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    v-for="cat in FAILURE_CATEGORIES"
+                    :key="cat"
+                    type="button"
+                    class="rounded-full border px-3 py-1 text-xs font-bold transition"
+                    :class="repairCategories.includes(cat) ? 'border-brand bg-brand text-white' : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-brand'"
+                    @click="toggleRepairCategory(cat)"
+                  >{{ t(`workOrders.categories.${cat}`) }}</button>
+                </div>
+              </div>
+              <div class="grid gap-4 sm:grid-cols-2">
+                <label class="block text-sm font-medium">{{ t('workOrders.failureCode') }}
+                  <select v-model="repairFailureCode" class="form-control mt-1.5" :required="['breakdown', 'corrective'].includes(order.type)">
+                    <option value="">{{ t('workOrders.selectFailureCode') }}</option>
+                    <option v-for="fc in filteredFailureCodes" :key="fc.code" :value="fc.code">{{ fc.code }} — {{ locale.locale === 'ar' ? fc.name_ar : fc.name_en }}</option>
+                  </select>
+                </label>
+                <label class="block text-sm font-medium">{{ t('workOrders.downtimeMinutes') }}
+                  <input v-model="repairDowntime" type="number" min="0" class="form-control mt-1.5" :placeholder="t('workOrders.downtimeOptionalHint')" />
+                </label>
+              </div>
+              <div class="grid gap-4 md:grid-cols-2">
+                <label class="block text-sm font-medium">{{ t('workOrders.root') }}
+                  <textarea v-model="repairRootCause" rows="3" maxlength="2000" class="form-control mt-1.5" :required="!['preventive', 'inspection'].includes(order.type)" />
+                </label>
+                <label class="block text-sm font-medium">{{ t('workOrders.actions') }}
+                  <textarea v-model="repairActions" rows="3" maxlength="2000" class="form-control mt-1.5" required />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <button type="submit" :disabled="actionLoading" class="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{{ actionLoading ? t('workOrders.completing') : t('workOrders.completeRepair') }}</button>
+                <button v-if="order.status === 'inProgress'" type="button" :disabled="actionLoading" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900" @click="pendingPartsOpen = !pendingPartsOpen">{{ t('workOrders.pendingPartsAction') }}</button>
+                <button v-else-if="order.status === 'pendingParts'" type="button" :disabled="actionLoading" class="rounded-xl border border-brand bg-brand-50 px-4 py-2.5 text-sm font-bold text-brand-dark" @click="handleResumeRepair">{{ t('workOrders.resumeRepair') }}</button>
+              </div>
+              <div v-if="pendingPartsOpen && order.status === 'inProgress'" class="flex flex-wrap items-end gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                <label class="min-w-56 flex-1 text-xs font-bold text-amber-900">{{ t('workOrders.pendingPartsNote') }}<input v-model="pendingPartsNote" class="form-control mt-1" /></label>
+                <button type="button" :disabled="actionLoading || !pendingPartsNote.trim()" class="rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50" @click="handlePendingParts">{{ t('workOrders.pendingPartsAction') }}</button>
+              </div>
+            </form>
           </section>
 
           <section class="panel p-5">
