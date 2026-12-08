@@ -334,6 +334,20 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     }
   }
 
+  Future<void> _onSelfAssignAndStart(WorkOrderModel wo, UserModel user) async {
+    if (_isSubmitting) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await context.read<WorkOrderCubit>().selfAssignAndStart(
+            wo.id,
+            caller: user,
+          );
+      if (mounted) _startTimer();
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
   String _testRunButtonLabel(BuildContext context) {
     switch (_testRunOutcome) {
       case 'needs_followup':
@@ -432,7 +446,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         final isTechActiveRepair = _canEditRepair(wo, currentUser);
         final isSupervisorAssign =
             wo.status == WorkOrderStatus.open &&
-            currentUser?.role == UserRole.maintenanceSupervisor;
+            (currentUser?.role.isMaintenanceLead ?? false);
         final isTechStart = _canStartRepair(wo, currentUser);
         final isOperatorTestRun =
             wo.status == WorkOrderStatus.completed &&
@@ -476,8 +490,22 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         ];
 
         Widget? bottomBar;
-        if (isSupervisorAssign) {
+        if (isSupervisorAssign && currentUser != null) {
           bottomBar = StickyActionBar(
+            secondary: AppButton.tonal(
+              key: const Key('cwo_hs_self_assign_btn'),
+              label: context.isArabic
+                  ? 'استلام الإصلاح بنفسي'
+                  : 'Take & Start Repair',
+              icon: Icons.handyman_rounded,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onSelfAssignAndStart(wo, currentUser),
+            ),
             primary: AppButton.primary(
               key: const Key('cwo_hs_assign_btn'),
               label: context.tr('cwo_hs_assign_btn'),

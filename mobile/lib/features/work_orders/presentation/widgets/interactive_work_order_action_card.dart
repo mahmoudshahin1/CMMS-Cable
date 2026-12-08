@@ -127,20 +127,22 @@ class _InteractiveWorkOrderActionCardState
       workOrder: widget.workOrder,
     );
 
-    // Step 2: Supervisor Assigns
-    if (status == WorkOrderStatus.open &&
-        role == UserRole.maintenanceSupervisor) {
+    // Step 2: Maintenance Lead Assigns or Self-Assigns
+    if (status == WorkOrderStatus.open && role.isMaintenanceLead) {
       return ActionCardSupervisorAssignSection(
         workOrder: widget.workOrder,
+        currentUser: user,
         isProcessing: _isProcessing,
         hideActionButtons: widget.hideActionButtons,
       );
     }
 
-    // Step 3: Tech Starts or Completes Repair
+    // Step 3: Tech (or self-assigned Maintenance Lead) Starts or Completes Repair
     if ((status == WorkOrderStatus.assigned ||
             status == WorkOrderStatus.inProgress) &&
-        role == UserRole.maintenanceTech) {
+        (role == UserRole.maintenanceTech ||
+            (role.isMaintenanceLead &&
+                widget.workOrder.assignedToTechnicianId == user.id))) {
       return ActionCardTechRepairSection(
         workOrder: widget.workOrder,
         user: user,

@@ -183,6 +183,34 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
     }
   }
 
+  /// Self-assigns a maintenance lead and starts repair in one tap (two
+  /// sequential outbox commands: assign_work_order then start_work_order).
+  Future<void> selfAssignAndStart(
+    String workOrderId, {
+    required UserModel caller,
+  }) async {
+    try {
+      await repository.assignTechnician(
+        workOrderId,
+        caller.id,
+        caller.id,
+        caller: caller,
+        technicianName: caller.name,
+      );
+      await repository.startRepair(workOrderId, caller: caller);
+      await loadWorkOrders(silent: true);
+    } on SecurityException catch (e) {
+      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+    } catch (e) {
+      emit(
+        WorkOrderError(
+          'Failed to self-assign and start: ${e.toString()}',
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+    }
+  }
+
   Future<void> addSparePart(
     String workOrderId,
     SparePartModel sparePart, {
