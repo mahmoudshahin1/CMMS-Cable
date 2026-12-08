@@ -3,12 +3,14 @@ import { RouterLink } from 'vue-router'
 import { AlertOctagon, ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import type { RepeatFailureRow } from '../../lib/dashboard'
 import { departmentLabel } from '../../lib/workOrders'
+import { useDeptScopeStore } from '../../stores/deptScope'
 import { useLocaleStore } from '../../stores/locale'
 
 defineProps<{
   alerts: RepeatFailureRow[]
 }>()
 
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`dashboard.${key}`)
 </script>
@@ -37,6 +39,12 @@ const t = (key: string) => locale.t(`dashboard.${key}`)
           </span>
           <span class="font-bold text-slate-900">{{ row.name }}</span>
           <span class="text-slate-500">({{ departmentLabel(row.department, locale.locale) }})</span>
+          <span
+            v-if="deptScope.isOtherDept(row.department)"
+            class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+          >
+            {{ locale.t('deptScope.otherDeptBadge') }}
+          </span>
           <span class="font-semibold text-red-700" dir="auto">
             {{ row.failure_name_ar }} · <span dir="ltr" class="font-mono">{{ row.failure_code }}</span>
           </span>

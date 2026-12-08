@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { ClipboardList } from 'lucide-vue-next'
 import { isOrderOverdue, sortOpenWorkOrders, type OpenWorkOrderRow } from '../../lib/dashboard'
 import { formatDateTime, priorityInfo, statusClass, statusLabel } from '../../lib/workOrders'
+import { useDeptScopeStore } from '../../stores/deptScope'
 import { useLocaleStore } from '../../stores/locale'
 
 const props = defineProps<{
@@ -11,6 +12,7 @@ const props = defineProps<{
   nowMs?: number
 }>()
 
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`dashboard.${key}`)
 
@@ -67,6 +69,13 @@ const sorted = computed(() => sortOpenWorkOrders(props.orders, props.nowMs ?? Da
             </td>
             <td class="px-3 py-2.5 font-mono font-semibold text-slate-600" dir="ltr">
               {{ wo.machine?.code || '—' }}
+              <span
+                v-if="deptScope.isOtherDept(wo.machine?.department)"
+                class="ms-1.5 rounded-full bg-amber-100 px-2 py-0.5 font-sans text-[10px] font-bold text-amber-800"
+                dir="auto"
+              >
+                {{ locale.t('deptScope.otherDeptBadge') }}
+              </span>
             </td>
             <td class="px-3 py-2.5">
               <span

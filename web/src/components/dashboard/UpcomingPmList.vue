@@ -3,12 +3,14 @@ import { RouterLink } from 'vue-router'
 import { CalendarClock } from 'lucide-vue-next'
 import type { OpenWorkOrderRow } from '../../lib/dashboard'
 import { formatDateTime, statusClass, statusLabel } from '../../lib/workOrders'
+import { useDeptScopeStore } from '../../stores/deptScope'
 import { useLocaleStore } from '../../stores/locale'
 
 defineProps<{
   items: OpenWorkOrderRow[]
 }>()
 
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`dashboard.${key}`)
 </script>
@@ -42,6 +44,12 @@ const t = (key: string) => locale.t(`dashboard.${key}`)
             <p class="truncate text-sm font-bold text-brand-navy" dir="auto">{{ pm.title }}</p>
             <p class="mt-0.5 truncate text-[11px] text-slate-500">
               <span dir="ltr" class="font-mono font-semibold">{{ pm.machine?.code || '—' }}</span>
+              <span
+                v-if="deptScope.isOtherDept(pm.machine?.department)"
+                class="ms-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+              >
+                {{ locale.t('deptScope.otherDeptBadge') }}
+              </span>
               · {{ pm.due_at ? formatDateTime(pm.due_at, locale.locale) : '—' }}
             </p>
           </div>

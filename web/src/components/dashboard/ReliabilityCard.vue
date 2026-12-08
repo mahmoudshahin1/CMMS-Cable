@@ -9,6 +9,7 @@ import {
   type MachineReliabilityRow,
 } from '../../lib/dashboard'
 import { departmentLabel } from '../../lib/workOrders'
+import { useDeptScopeStore } from '../../stores/deptScope'
 import { useLocaleStore } from '../../stores/locale'
 
 const props = defineProps<{
@@ -16,6 +17,7 @@ const props = defineProps<{
   machines: MachineReliabilityRow[]
 }>()
 
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`dashboard.${key}`)
 
@@ -65,6 +67,12 @@ const worstMachine = computed(() => {
             <tr v-for="dept in departments" :key="dept.department">
               <td class="px-2.5 py-2 font-semibold text-slate-700">
                 {{ departmentLabel(dept.department, locale.locale) }}
+                <span
+                  v-if="deptScope.isOtherDept(dept.department)"
+                  class="ms-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+                >
+                  {{ locale.t('deptScope.otherDeptBadge') }}
+                </span>
               </td>
               <td class="px-2.5 py-2 text-end tabular-nums text-slate-600">
                 {{ dept.failures }}
@@ -89,9 +97,15 @@ const worstMachine = computed(() => {
           <template v-if="bestMachine">
             <RouterLink
               :to="`/machines/${encodeURIComponent(bestMachine.code || bestMachine.machine_id)}`"
-              class="mt-1.5 block truncate text-sm font-extrabold text-brand-navy hover:underline"
+              class="mt-1.5 flex items-center gap-1.5 truncate text-sm font-extrabold text-brand-navy hover:underline"
             >
-              {{ bestMachine.code }} — {{ bestMachine.name }}
+              <span class="truncate">{{ bestMachine.code }} — {{ bestMachine.name }}</span>
+              <span
+                v-if="deptScope.isOtherDept(bestMachine.department)"
+                class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+              >
+                {{ locale.t('deptScope.otherDeptBadge') }}
+              </span>
             </RouterLink>
             <p class="mt-1 text-xs font-semibold text-emerald-800" dir="ltr">
               MTBF: {{ formatMtbfHours(bestMachine.mtbf_hours, locale.locale) }} · MTTR: {{ formatMttrMinutes(bestMachine.mttr_minutes, locale.locale) }}
@@ -108,9 +122,15 @@ const worstMachine = computed(() => {
           <template v-if="worstMachine">
             <RouterLink
               :to="`/machines/${encodeURIComponent(worstMachine.code || worstMachine.machine_id)}`"
-              class="mt-1.5 block truncate text-sm font-extrabold text-brand-navy hover:underline"
+              class="mt-1.5 flex items-center gap-1.5 truncate text-sm font-extrabold text-brand-navy hover:underline"
             >
-              {{ worstMachine.code }} — {{ worstMachine.name }}
+              <span class="truncate">{{ worstMachine.code }} — {{ worstMachine.name }}</span>
+              <span
+                v-if="deptScope.isOtherDept(worstMachine.department)"
+                class="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+              >
+                {{ locale.t('deptScope.otherDeptBadge') }}
+              </span>
             </RouterLink>
             <p class="mt-1 text-xs font-semibold text-red-800" dir="ltr">
               MTBF: {{ formatMtbfHours(worstMachine.mtbf_hours, locale.locale) }} · MTTR: {{ formatMttrMinutes(worstMachine.mttr_minutes, locale.locale) }}

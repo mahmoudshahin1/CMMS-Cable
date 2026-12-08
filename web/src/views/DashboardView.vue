@@ -9,7 +9,7 @@ import ReliabilityCard from '../components/dashboard/ReliabilityCard.vue'
 import RepeatFailureAlerts from '../components/dashboard/RepeatFailureAlerts.vue'
 import UpcomingPmList from '../components/dashboard/UpcomingPmList.vue'
 import { supabase } from '../api/supabase'
-import { isOrderOverdue, type DashboardKpis, type DepartmentReliabilityRow, type MachineReliabilityRow, type OpenWorkOrderRow, type RepeatFailureRow } from '../lib/dashboard'
+import { countPmThisWeek, isOrderOverdue, type DashboardKpis, type DepartmentReliabilityRow, type MachineReliabilityRow, type OpenWorkOrderRow, type RepeatFailureRow } from '../lib/dashboard'
 import { downtimeCategoryLabel } from '../lib/downtime'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { departmentLabel } from '../lib/workOrders'
@@ -81,14 +81,13 @@ const scopedMttr = computed(() => deptScope.filterItems(mttr.value, (r) => r.dep
 const effectiveKpis = computed<DashboardKpis>(() => {
   if (!deptScope.isScoped) return kpis.value
   const nowMs = now.value
-  const weekEndMs = nowMs + 7 * 86_400_000
   const scopedCompleted = deptScope.filterItems(completedMonthRows.value, (r) =>
     Array.isArray(r.machine) ? r.machine[0]?.department : r.machine?.department,
   )
   return {
     open_count: scopedOpenOrders.value.length,
     overdue_count: scopedOpenOrders.value.filter((o) => isOrderOverdue(o, nowMs)).length,
-    pm_this_week: scopedUpcomingPm.value.filter((o) => o.due_at && Date.parse(o.due_at) <= weekEndMs).length,
+    pm_this_week: countPmThisWeek(scopedUpcomingPm.value, new Date(nowMs)),
     completed_this_month: scopedCompleted.length,
     assets_in_downtime: scopedMachines.value.filter((m) => ['downtimeMaintenance', 'underRepair', 'down'].includes(m.status)).length,
   }
@@ -148,9 +147,9 @@ async function refresh() {
       .from('work_orders')
       .select('id, title, status, priority, due_at, created_at, type, machine:machines!work_orders_machine_id_fkey(code, name, department)')
       .eq('type', 'preventive')
-      .neq('status', 'verifiedClosed')
+      .not('status', 'in', '(completed,verified,verifiedClosed)')
       .order('due_at', { ascending: true, nullsFirst: false })
-      .limit(50),
+      .limit(200),
     supabase.from('v_downtime_pareto').select('*').order('total_minutes', { ascending: false }),
     supabase.from('v_mttr_by_department').select('*'),
     supabase.from('v_line_availability_daily').select('production_date').order('production_date', { ascending: false }).limit(1),
@@ -319,7 +318,15 @@ onUnmounted(() => {
           <ul v-else class="mt-4 space-y-3.5">
             <li v-for="row in mttrRows" :key="row.department">
               <div class="mb-1 flex items-center justify-between gap-3 text-xs">
-                <span class="truncate font-semibold text-slate-700">{{ departmentLabel(row.department, locale.locale) }}</span>
+                <span class="truncate font-semibold text-slate-700">
+                  {{ departmentLabel(row.department, locale.locale) }}
+                  <span
+                    v-if="deptScope.isOtherDept(row.department)"
+                    class="ms-1.5 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+                  >
+                    {{ locale.t('deptScope.otherDeptBadge') }}
+                  </span>
+                </span>
                 <span class="shrink-0 tabular-nums text-slate-500">
                   <b class="text-slate-800">{{ durationLabel(Number(row.mttr_minutes)) }}</b> · {{ number(row.closed_count) }} {{ t('closedCount') }}
                 </span>
