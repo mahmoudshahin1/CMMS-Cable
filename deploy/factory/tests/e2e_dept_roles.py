@@ -323,6 +323,59 @@ def main():
             and rep.get("mttr_minutes") is not None,
             (s, rep),
         )
+
+        # Part added inside [p_from, p_to) to a breakdown WO created BEFORE p_from is counted
+        wo_old_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_old_id)
+        old_created = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=10)).isoformat()
+        s, wo_old = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_old_id,
+            p_title="E2E Old WO Part In Range",
+            p_description="WO created before range",
+            p_machine_id=draw_machine_id,
+            p_type="breakdown",
+            p_priority="medium",
+            p_failure_categories=["mechanical"],
+        )
+        if s == 200:
+            sql(f"UPDATE public.work_orders SET created_at = '{old_created}' WHERE id = '{wo_old_id}';")
+            _, wo_old = rpc(
+                "rpc_assign_work_order",
+                ms_token,
+                p_command_id=str(uuid.uuid4()),
+                p_wo_id=wo_old_id,
+                p_expected_version=wo_old["version"],
+                p_technician_id=ms_id,
+            )
+            _, wo_old = rpc(
+                "rpc_start_work_order",
+                ms_token,
+                p_command_id=str(uuid.uuid4()),
+                p_wo_id=wo_old_id,
+                p_expected_version=wo_old["version"],
+            )
+            rpc(
+                "rpc_add_work_order_part",
+                ms_token,
+                p_command_id=str(uuid.uuid4()),
+                p_part_id=str(uuid.uuid4()),
+                p_wo_id=wo_old_id,
+                p_part_code="E2E-BELT-OLD",
+                p_part_name="E2E In-Range Belt",
+                p_quantity=2,
+                p_unit_cost=50.0,
+            )
+        t_end2 = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=5)).isoformat()
+        s, rep2 = rpc("rpc_breakdown_report", admin_token, p_from=t_start, p_to=t_end2)
+        check(
+            "report: part added inside range to older WO is counted",
+            s == 200
+            and any(p["part_name"] == "E2E In-Range Belt" and float(p["quantity"]) == 2.0 and float(p["cost"]) == 100.0 for p in rep2.get("top_spare_parts", [])),
+            (s, rep2),
+        )
     finally:
         if created_wo_ids:
             wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)

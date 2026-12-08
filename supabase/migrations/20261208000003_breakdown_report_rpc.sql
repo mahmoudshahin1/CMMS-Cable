@@ -175,15 +175,6 @@ BEGIN
     LIMIT 10
   ) q;
 
-  WITH scoped AS (
-    SELECT w.id
-    FROM public.work_orders w
-    JOIN public.machines m ON m.id = w.machine_id
-    WHERE w.type = 'breakdown'
-      AND w.created_at >= p_from
-      AND w.created_at < p_to
-      AND (v_dept IS NULL OR m.department = v_dept)
-  )
   SELECT COALESCE(
     jsonb_agg(
       jsonb_build_object(
@@ -202,7 +193,12 @@ BEGIN
            ROUND(COALESCE(sum(wop.quantity), 0)::numeric, 2) AS qty,
            ROUND(COALESCE(sum(wop.quantity * COALESCE(wop.unit_cost, 0)), 0)::numeric, 2) AS total_cost
     FROM public.work_order_parts wop
-    JOIN scoped s ON s.id = wop.work_order_id
+    JOIN public.work_orders w ON w.id = wop.work_order_id
+    JOIN public.machines m ON m.id = w.machine_id
+    WHERE w.type = 'breakdown'
+      AND wop.occurred_at >= p_from
+      AND wop.occurred_at < p_to
+      AND (v_dept IS NULL OR m.department = v_dept)
     GROUP BY COALESCE(nullif(trim(wop.part_code), ''), ''), wop.part_name
     ORDER BY qty DESC, wop.part_name ASC
     LIMIT 10
