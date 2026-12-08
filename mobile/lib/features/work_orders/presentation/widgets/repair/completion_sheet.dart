@@ -9,7 +9,7 @@ import '../../../../../core/localization/app_strings.dart';
 import '../../../data/failure_codes_repository.dart';
 import '../../../domain/models/work_order_model.dart';
 
-Future<({int downtimeMinutes})?> showCompletionSheet(
+Future<({int? downtimeMinutes})?> showCompletionSheet(
   BuildContext context, {
   required WorkOrderModel workOrder,
   required String rootCause,
@@ -17,7 +17,7 @@ Future<({int downtimeMinutes})?> showCompletionSheet(
   String? failureCode,
   required int initialDowntimeMinutes,
 }) {
-  return showModalBottomSheet<({int downtimeMinutes})>(
+  return showModalBottomSheet<({int? downtimeMinutes})>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -54,6 +54,7 @@ class _CompletionSheetContent extends StatefulWidget {
 
 class _CompletionSheetContentState extends State<_CompletionSheetContent> {
   late final TextEditingController _downtimeController;
+  bool _isEditingDowntime = false;
 
   @override
   void initState() {
@@ -182,16 +183,63 @@ class _CompletionSheetContentState extends State<_CompletionSheetContent> {
             ),
           ),
           const SizedBox(height: AppSpace.md),
-          TextField(
-            controller: _downtimeController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: context.tr('repair_downtime_label'),
-              prefixIcon: const Icon(Icons.timer_outlined),
+          if (!_isEditingDowntime)
+            Container(
+              key: const Key('completion_downtime_readonly'),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpace.md,
+                vertical: AppSpace.sm + 2,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surfaceAlt,
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: colors.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.timer_outlined, size: 20, color: colors.brand),
+                  const SizedBox(width: AppSpace.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          context.tr('repair_downtime_label'),
+                          style: AppText.caption(context)
+                              .copyWith(color: colors.inkMuted),
+                        ),
+                        Text(
+                          context.isArabic
+                              ? '${widget.initialDowntimeMinutes} دقيقة (محسوب من وقت البلاغ)'
+                              : '${widget.initialDowntimeMinutes} min (auto from report)',
+                          style: AppText.body(context).copyWith(
+                            color: colors.ink,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('completion_downtime_edit_btn'),
+                    onPressed: () => setState(() => _isEditingDowntime = true),
+                    child: Text(context.isArabic ? 'تعديل' : 'Edit'),
+                  ),
+                ],
+              ),
+            )
+          else
+            TextField(
+              key: const Key('completion_downtime_field'),
+              controller: _downtimeController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                labelText: context.tr('repair_downtime_label'),
+                prefixIcon: const Icon(Icons.timer_outlined),
+              ),
             ),
-          ),
         ],
       ),
       actions: [
@@ -203,9 +251,11 @@ class _CompletionSheetContentState extends State<_CompletionSheetContent> {
           key: const Key('cwo_confirm_complete_btn'),
           label: context.tr('repair_confirm_complete_btn'),
           icon: Icons.check_rounded,
-          onPressed: validDowntime
-              ? () => Navigator.of(context).pop((downtimeMinutes: parsed))
-              : null,
+          onPressed: !_isEditingDowntime
+              ? () => Navigator.of(context).pop((downtimeMinutes: null))
+              : (validDowntime
+                    ? () => Navigator.of(context).pop((downtimeMinutes: parsed))
+                    : null),
         ),
       ],
     );

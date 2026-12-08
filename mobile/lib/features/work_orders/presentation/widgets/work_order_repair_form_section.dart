@@ -8,6 +8,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../data/failure_codes_repository.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
+import '../../domain/models/failure_category.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
 import 'repair/repair_section_card.dart';
@@ -38,6 +39,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
   final Widget? checklistSlot;
   final Widget? photosSlot;
   final Widget? commentsSlot;
+  final List<String> failureCategories;
 
   const WorkOrderRepairFormSection({
     super.key,
@@ -56,7 +58,20 @@ class WorkOrderRepairFormSection extends StatelessWidget {
     this.checklistSlot,
     this.photosSlot,
     this.commentsSlot,
+    this.failureCategories = const [],
   });
+
+  void _applyQuickPick(TextEditingController controller, String phrase) {
+    final current = controller.text.trim();
+    if (current.isEmpty) {
+      controller.text = phrase;
+    } else if (!current.contains(phrase)) {
+      controller.text = '$current؛ $phrase';
+    }
+    controller.selection = TextSelection.collapsed(
+      offset: controller.text.length,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -114,6 +129,31 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                     labelText: context.tr('cwo_root_cause'),
                     hintText: context.tr('root_cause_hint'),
                   ),
+                ),
+                const SizedBox(height: AppSpace.xs + 2),
+                Wrap(
+                  spacing: AppSpace.xs,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    for (final phrase in quickPicksForCategories(
+                      kRootCauseQuickPicks,
+                      failureCategories.isNotEmpty
+                          ? failureCategories
+                          : workOrder.failureCategories,
+                      isAr,
+                    ))
+                      ActionChip(
+                        label: Text(
+                          phrase,
+                          style: AppText.caption(context)
+                              .copyWith(color: colors.ink),
+                        ),
+                        onPressed: () =>
+                            _applyQuickPick(rootCauseController, phrase),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                  ],
                 ),
               ],
             ),
@@ -176,6 +216,31 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                     labelText: context.tr('cwo_actions_taken'),
                     hintText: context.tr('actions_taken_hint'),
                   ),
+                ),
+                const SizedBox(height: AppSpace.xs + 2),
+                Wrap(
+                  spacing: AppSpace.xs,
+                  runSpacing: AppSpace.xs,
+                  children: [
+                    for (final phrase in quickPicksForCategories(
+                      kActionsTakenQuickPicks,
+                      failureCategories.isNotEmpty
+                          ? failureCategories
+                          : workOrder.failureCategories,
+                      isAr,
+                    ))
+                      ActionChip(
+                        label: Text(
+                          phrase,
+                          style: AppText.caption(context)
+                              .copyWith(color: colors.ink),
+                        ),
+                        onPressed: () =>
+                            _applyQuickPick(actionsTakenController, phrase),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpace.sm + 4),
                 StructuredRepairStepsSection(

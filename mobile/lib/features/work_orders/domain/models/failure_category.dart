@@ -77,3 +77,89 @@ String? validateFailureCategories({
   }
   return null;
 }
+
+class QuickPickPhrase {
+  final String ar;
+  final String en;
+  const QuickPickPhrase(this.ar, this.en);
+  String label(bool isArabic) => isArabic ? ar : en;
+}
+
+const Map<String, List<QuickPickPhrase>> kRootCauseQuickPicks = {
+  'mechanical': [
+    QuickPickPhrase('تلف رولمان بلي', 'Bearing failure'),
+    QuickPickPhrase('تآكل أو ارتخاء سير', 'Belt worn or loose'),
+    QuickPickPhrase('عدم استقامة أو اهتزاز', 'Misalignment or vibration'),
+  ],
+  'electrical': [
+    QuickPickPhrase('أوفرلود أو فصل قاطع', 'Overload / breaker tripped'),
+    QuickPickPhrase('عطل حساس أو نهاية شوط', 'Sensor / limit switch fault'),
+    QuickPickPhrase('تلف كابل أو توصيلة', 'Loose or damaged wiring'),
+  ],
+  'hydraulic': [
+    QuickPickPhrase('تسريب زيت هيدروليك', 'Hydraulic oil leak'),
+    QuickPickPhrase('انخفاض ضغط الطلمبة', 'Low pump pressure'),
+  ],
+  'pneumatic': [
+    QuickPickPhrase('تسريب هواء أو خرطوم', 'Air leak / damaged hose'),
+    QuickPickPhrase('انخفاض ضغط الهواء', 'Low air pressure'),
+  ],
+  'process': [
+    QuickPickPhrase('قطع سلك أثناء التشغيل', 'Wire break during run'),
+    QuickPickPhrase('انحراف درجة الحرارة', 'Temperature out of range'),
+  ],
+  'other': [
+    QuickPickPhrase('تآكل طبيعي بالتشغيل', 'Normal wear and tear'),
+    QuickPickPhrase('عطل طارئ بالماكينة', 'Unexpected machine fault'),
+  ],
+};
+
+const Map<String, List<QuickPickPhrase>> kActionsTakenQuickPicks = {
+  'mechanical': [
+    QuickPickPhrase('تغيير رولمان البلي', 'Replaced bearing'),
+    QuickPickPhrase('شد أو تغيير السير', 'Tensioned / replaced belt'),
+    QuickPickPhrase('ضبط الاستقامة والتشحيم', 'Aligned and lubricated'),
+  ],
+  'electrical': [
+    QuickPickPhrase('إعادة ضبط الأوفرلود وفحص الأمبير', 'Reset overload & checked current'),
+    QuickPickPhrase('تغيير الحساس ومعايرته', 'Replaced & calibrated sensor'),
+    QuickPickPhrase('إصلاح التوصيلات الكهربائية', 'Repaired electrical connections'),
+  ],
+  'hydraulic': [
+    QuickPickPhrase('تغيير أويل سيل / خرطوم', 'Replaced seal / hose'),
+    QuickPickPhrase('تزويد زيت وضبط الضغط', 'Topped up oil & set pressure'),
+  ],
+  'pneumatic': [
+    QuickPickPhrase('تغيير وصلة / خرطوم الهواء', 'Replaced air fitting / hose'),
+    QuickPickPhrase('ضبط منظم ضغط الهواء', 'Adjusted air regulator'),
+  ],
+  'process': [
+    QuickPickPhrase('إعادة لضم السلك وضبط الشد', 'Re-strung wire & set tension'),
+    QuickPickPhrase('ضبط السخانات ومراقبة الحرارة', 'Adjusted heaters & temperature'),
+  ],
+  'other': [
+    QuickPickPhrase('تنظيف وفحص وتشغيل تجريبي', 'Cleaned, inspected & test-ran'),
+    QuickPickPhrase('إصلاح واستبدال الجزء التالف', 'Repaired & replaced faulty part'),
+  ],
+};
+
+List<String> quickPicksForCategories(
+  Map<String, List<QuickPickPhrase>> source,
+  List<String> categories,
+  bool isArabic,
+) {
+  final keys = categories.isNotEmpty
+      ? categories
+      : const ['mechanical', 'electrical', 'process'];
+  final seen = <String>{};
+  final result = <String>[];
+  for (final k in keys) {
+    final list = source[k];
+    if (list == null) continue;
+    for (final p in list) {
+      final text = p.label(isArabic);
+      if (seen.add(text)) result.add(text);
+    }
+  }
+  return result;
+}

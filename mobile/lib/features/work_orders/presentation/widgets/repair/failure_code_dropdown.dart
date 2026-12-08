@@ -8,6 +8,16 @@ import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../data/failure_codes_repository.dart';
 
+/// Filters [codes] to those matching any category in [categories].
+/// Returns all [codes] unchanged when [categories] is empty.
+List<FailureCode> filterFailureCodesByCategories(
+  List<FailureCode> codes,
+  List<String> categories,
+) {
+  if (categories.isEmpty) return codes;
+  return codes.where((c) => categories.contains(c.category)).toList();
+}
+
 /// Searchable failure-code selector placed in repair section ① above root cause.
 /// Displays Arabic/English name with the code in LTR direction.
 class FailureCodeDropdown extends StatefulWidget {
@@ -15,6 +25,7 @@ class FailureCodeDropdown extends StatefulWidget {
   final bool enabled;
   final ValueChanged<FailureCode> onSelected;
   final FailureCodesRepository? repository;
+  final List<String> categoryFilter;
 
   const FailureCodeDropdown({
     super.key,
@@ -22,6 +33,7 @@ class FailureCodeDropdown extends StatefulWidget {
     required this.enabled,
     required this.onSelected,
     this.repository,
+    this.categoryFilter = const [],
   });
 
   @override
@@ -59,13 +71,17 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
 
   Future<void> _openPicker() async {
     if (!widget.enabled) return;
+    final visibleCodes = filterFailureCodesByCategories(
+      _codes,
+      widget.categoryFilter,
+    );
     final picked = await showModalBottomSheet<FailureCode>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _FailureCodePickerSheet(
-        codes: _codes,
+        codes: visibleCodes,
         selectedCode: widget.selectedCode,
       ),
     );

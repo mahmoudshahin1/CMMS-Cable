@@ -11,6 +11,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../data/failure_codes_repository.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/logic/work_order_security_guard.dart';
@@ -19,6 +20,7 @@ import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
 import '../widgets/assign_technician_dialog.dart';
+import '../widgets/failure_category_selector.dart';
 import '../widgets/comments/wo_comments_section.dart';
 import '../widgets/handshake/action_card_supervisor_review_section.dart';
 import '../widgets/handshake/handshake_action_controller.dart';
@@ -64,6 +66,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
   String? _failureCode;
+  List<String> _repairCategories = const [];
   bool _showAuditLog = false;
   bool _isSubmitting = false;
   bool _pmChecklistComplete = false;
@@ -78,6 +81,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     _repairSteps = widget.workOrder.repairSteps;
     _repairVoiceUrl = widget.workOrder.repairVoiceUrl;
     _failureCode = widget.workOrder.failureCode;
+    _repairCategories = List<String>.from(widget.workOrder.failureCategories);
 
     if (widget.workOrder.status == WorkOrderStatus.inProgress &&
         widget.workOrder.startedAt != null) {
@@ -715,10 +719,36 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           repairVoiceUrl: _repairVoiceUrl,
           onRepairVoiceUrlChanged: (url) =>
               setState(() => _repairVoiceUrl = url),
-          diagnosisHeaderSlot: FailureCodeDropdown(
-            selectedCode: _failureCode ?? wo.failureCode,
-            enabled: isTechActiveRepair,
-            onSelected: (fc) => setState(() => _failureCode = fc.code),
+          failureCategories: _repairCategories,
+          diagnosisHeaderSlot: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (wo.type == WorkOrderType.breakdown) ...[
+                FailureCategorySelector(
+                  selected: _repairCategories,
+                  onChanged: (cats) {
+                    setState(() {
+                      _repairCategories = cats;
+                      if (_failureCode != null && cats.isNotEmpty) {
+                        final fc = FailureCodesRepository.findDefaultByCode(
+                          _failureCode,
+                        );
+                        if (fc != null && !cats.contains(fc.category)) {
+                          _failureCode = null;
+                        }
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(height: AppSpace.sm + 4),
+              ],
+              FailureCodeDropdown(
+                selectedCode: _failureCode ?? wo.failureCode,
+                enabled: isTechActiveRepair,
+                categoryFilter: _repairCategories,
+                onSelected: (fc) => setState(() => _failureCode = fc.code),
+              ),
+            ],
           ),
           checklistSlot: wo.pmTemplateId != null
               ? PmChecklistSection(
