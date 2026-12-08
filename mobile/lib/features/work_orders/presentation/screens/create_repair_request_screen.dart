@@ -14,11 +14,13 @@ import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/priority.dart';
 import '../../domain/enums/work_order_type.dart';
+import '../../domain/models/failure_category.dart';
 import '../widgets/create_request/create_request_controller.dart';
 import '../widgets/create_request/create_request_details_fields.dart';
 import '../widgets/create_request/create_request_machine_selector.dart';
 import '../widgets/create_request/create_request_quick_presets_section.dart';
 import '../widgets/create_request/create_request_type_priority_section.dart';
+import '../widgets/failure_category_selector.dart';
 import '../widgets/photos/photo_picker_row.dart';
 import '../widgets/voice_note_recorder_widget.dart';
 
@@ -38,6 +40,8 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   String? _selectedMachineId;
   Priority _selectedPriority = Priority.high;
   WorkOrderType _selectedType = WorkOrderType.breakdown;
+  List<String> _selectedCategories = [];
+  String? _categoriesError;
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
@@ -120,7 +124,22 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
 
   Future<void> _submitRequest(List<MachineModel> allMachines) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    final currentUser = context.read<AuthCubit>().currentUser;
+    final catErr = validateFailureCategories(
+      categories: _selectedCategories,
+      required:
+          _selectedType == WorkOrderType.breakdown &&
+          (currentUser?.role.isProductionSide ?? false),
+      isArabic: context.isArabic,
+    );
+    if (catErr != null) {
+      setState(() => _categoriesError = catErr);
+      return;
+    }
+    setState(() {
+      _categoriesError = null;
+      _isSubmitting = true;
+    });
     try {
       await CreateRequestController.submitRequest(
         context: context,
@@ -131,6 +150,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
         descriptionController: _descriptionController,
         selectedType: _selectedType,
         selectedPriority: _selectedPriority,
+        selectedCategories: _selectedCategories,
         voiceNoteUrl: _voiceNoteUrl,
         voiceNoteLocalPath: _voiceNoteLocalPath,
         photoLocalPaths: _photos
@@ -263,6 +283,18 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                                 onPriorityChanged: (p) =>
                                     setState(() => _selectedPriority = p),
                               ),
+                              if (_selectedType == WorkOrderType.breakdown) ...[
+                                const SizedBox(height: AppSpace.md),
+                                FailureCategorySelector(
+                                  selected: _selectedCategories,
+                                  required: isProductionSide,
+                                  errorText: _categoriesError,
+                                  onChanged: (cats) => setState(() {
+                                    _selectedCategories = cats;
+                                    _categoriesError = null;
+                                  }),
+                                ),
+                              ],
                               const SizedBox(height: AppSpace.md),
                               CreateRequestQuickPresetsSection(
                                 quickFaults: quickFaults,

@@ -36,6 +36,8 @@ class WorkOrderOutboxFactory {
         'machine_id': wo.machineId,
         'type': wo.type.name,
         'priority': wo.priority.name,
+        if (wo.failureCategories.isNotEmpty)
+          'failure_categories': wo.failureCategories,
         if (wo.voiceNoteLocalPath != null)
           'voice_note_local_path': wo.voiceNoteLocalPath,
         if (wo.voiceNoteLocalPath != null) 'voice_note_command_id': _uuid.v4(),

@@ -332,6 +332,8 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
           'p_machine_id': p['machine_id'],
           'p_type': p['type'] ?? 'breakdown',
           'p_priority': p['priority'] ?? 'medium',
+          if (p['failure_categories'] != null)
+            'p_failure_categories': p['failure_categories'],
           'p_voice_note_url': p['p_voice_note_url'] ?? p['voice_note_url'],
           'p_occurred_at': occurredIso,
         };

@@ -32,6 +32,7 @@ class CreateRequestController {
     required TextEditingController descriptionController,
     required WorkOrderType selectedType,
     required Priority selectedPriority,
+    List<String> selectedCategories = const [],
     String? voiceNoteUrl,
     String? voiceNoteLocalPath,
     List<String> photoLocalPaths = const [],
@@ -92,6 +93,9 @@ class CreateRequestController {
         type: selectedType,
         status: WorkOrderStatus.open,
         priority: selectedPriority,
+        failureCategories: selectedType == WorkOrderType.breakdown
+            ? selectedCategories
+            : const [],
         createdAt: chrono.recordedAtUtc,
         chronology: chrono,
         spareParts: const [],

@@ -78,6 +78,11 @@ class WorkOrderRemoteMapper {
           ? DateTime.tryParse(row['due_at'] as String)
           : null,
       pmTemplateId: row['pm_template_id'] as String?,
+      failureCategories:
+          (row['failure_categories'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          const [],
     );
   }
 

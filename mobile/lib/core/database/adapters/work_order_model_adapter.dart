@@ -68,13 +68,16 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       reviewNote: fields[26] as String?,
       dueAt: fields[27] as DateTime?,
       pmTemplateId: fields[28] as String?,
+      failureCategories: fields[29] != null
+          ? (fields[29] as List).map((e) => e.toString()).toList()
+          : const <String>[],
     );
   }
 
   @override
   void write(BinaryWriter writer, WorkOrderModel obj) {
     writer
-      ..writeByte(29)
+      ..writeByte(30)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -132,6 +135,8 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       ..writeByte(27)
       ..write(obj.dueAt)
       ..writeByte(28)
-      ..write(obj.pmTemplateId);
+      ..write(obj.pmTemplateId)
+      ..writeByte(29)
+      ..write(obj.failureCategories);
   }
 }
