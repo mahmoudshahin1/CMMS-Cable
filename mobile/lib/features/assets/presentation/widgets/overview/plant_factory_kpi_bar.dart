@@ -21,10 +21,13 @@ class PlantFactoryKpiBar extends StatelessWidget {
     final colors = CmmsColors.of(context);
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
-        final scope = context.watch<DepartmentScopeCubit>();
+        final scope = DepartmentScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
         final userDept = currentUser?.department;
-        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
+        final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
+          currentUser,
+          showOther: scope?.state ?? false,
+        );
 
         var counts = const MachineStatusCounts(
           running: 0,

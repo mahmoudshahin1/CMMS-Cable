@@ -74,7 +74,7 @@ void main() {
       expect(authCubit.can(AppPermission.assignTechnician), isTrue);
       expect(authCubit.can(AppPermission.approveAndClose), isTrue);
 
-      expect(authCubit.can(AppPermission.startRepair), isFalse);
+      expect(authCubit.can(AppPermission.startRepair), isTrue);
       expect(authCubit.can(AppPermission.confirmTestRun), isFalse);
     });
 

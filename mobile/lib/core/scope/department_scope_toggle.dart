@@ -23,12 +23,11 @@ class DepartmentScopeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
-    final showOther = context.watch<DepartmentScopeCubit>().state;
-    final cubit = context.read<DepartmentScopeCubit>();
-
-    if (!cubit.hasToggle(user)) {
+    final cubit = DepartmentScopeCubit.maybeOf(context);
+    if (cubit == null || !cubit.hasToggle(user)) {
       return const SizedBox.shrink();
     }
+    final showOther = cubit.state;
 
     final colors = CmmsColors.of(context);
     final label = context.isArabic

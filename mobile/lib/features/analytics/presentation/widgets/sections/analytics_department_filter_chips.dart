@@ -27,8 +27,11 @@ class AnalyticsDepartmentFilterChips extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final authState = context.watch<AuthCubit>().state;
     final currentUser = authState is Authenticated ? authState.user : null;
-    final scope = context.watch<DepartmentScopeCubit>();
-    final lockedToDept = scope.isLockedToOwnDept(currentUser);
+    final scope = DepartmentScopeCubit.maybeOf(context);
+    final lockedToDept = DepartmentScopeCubit.evalLockedToOwnDept(
+      currentUser,
+      showOther: scope?.state ?? false,
+    );
     final userDept = currentUser?.department;
     final visibleDepts = (lockedToDept && userDept != null)
         ? [userDept]

@@ -32,7 +32,7 @@ class AnalyticsDepartmentComparisonList extends StatelessWidget {
   Widget build(BuildContext context) {
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
-    final scope = context.watch<DepartmentScopeCubit>();
+    final scope = DepartmentScopeCubit.maybeOf(context);
     return CCard(
       radius: 24,
       padding: const EdgeInsets.all(18),
@@ -64,7 +64,11 @@ class AnalyticsDepartmentComparisonList extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (scope.isOtherDept(user, kpi.department)) ...[
+                            if (DepartmentScopeCubit.evalOtherDept(
+                              user,
+                              kpi.department,
+                              showOther: scope?.state ?? false,
+                            )) ...[
                               const SizedBox(width: 6),
                               const OtherDeptBadge(),
                             ],

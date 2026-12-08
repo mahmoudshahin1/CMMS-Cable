@@ -15,10 +15,13 @@ class PlantDepartmentFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
-        final scope = context.watch<DepartmentScopeCubit>();
+        final scope = DepartmentScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
         final userDept = currentUser?.department;
-        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
+        final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
+          currentUser,
+          showOther: scope?.state ?? false,
+        );
 
         final selectedDept = (hasDeptScope && userDept != null)
             ? userDept

@@ -113,8 +113,14 @@ class SupervisorHomeScreen extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
-    final scope = context.watch<DepartmentScopeCubit>();
-    final dept = scope.isLockedToOwnDept(user) ? user?.department : null;
+    final scope = DepartmentScopeCubit.maybeOf(context);
+    final dept =
+        DepartmentScopeCubit.evalLockedToOwnDept(
+          user,
+          showOther: scope?.state ?? false,
+        )
+        ? user?.department
+        : null;
 
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
@@ -288,7 +294,11 @@ class SupervisorHomeScreen extends StatelessWidget {
                   accentColor: prioStyle.fg,
                   badges: [
                     StatusChip.workOrder(context, wo.status, compact: true),
-                    if (scope.isOtherDept(user, m?.department))
+                    if (DepartmentScopeCubit.evalOtherDept(
+                      user,
+                      m?.department,
+                      showOther: scope?.state ?? false,
+                    ))
                       const OtherDeptBadge(),
                   ],
                   trailing: AppButton.tonal(

@@ -26,11 +26,14 @@ class WorkOrderScopeBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scope = context.watch<DepartmentScopeCubit>();
+    final scope = DepartmentScopeCubit.maybeOf(context);
     final isTech = currentUser?.role == UserRole.maintenanceTech;
     final isPlantManager = currentUser?.role == UserRole.plantManager;
     final userDept = currentUser?.department;
-    final hasDeptScope = scope.isLockedToOwnDept(currentUser);
+    final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
+      currentUser,
+      showOther: scope?.state ?? false,
+    );
 
     final children = <Widget>[
       if (hasDeptScope && userDept != null)

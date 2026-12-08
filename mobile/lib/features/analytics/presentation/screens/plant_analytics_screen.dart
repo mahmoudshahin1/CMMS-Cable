@@ -68,8 +68,11 @@ class PlantAnalyticsScreen extends StatelessWidget {
           final authState = context.watch<AuthCubit>().state;
           final currentUser =
               authState is Authenticated ? authState.user : null;
-          final scope = context.watch<DepartmentScopeCubit>();
-          final lockedToDept = scope.isLockedToOwnDept(currentUser);
+          final scope = DepartmentScopeCubit.maybeOf(context);
+          final lockedToDept = DepartmentScopeCubit.evalLockedToOwnDept(
+            currentUser,
+            showOther: scope?.state ?? false,
+          );
           final effectiveSelectedDept =
               (lockedToDept && currentUser?.department != null)
                   ? currentUser!.department

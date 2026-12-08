@@ -192,12 +192,15 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
-    final scope = context.watch<DepartmentScopeCubit>();
+    final scope = DepartmentScopeCubit.maybeOf(context);
     final authState = context.watch<AuthCubit>().state;
     final currentUser = authState is Authenticated ? authState.user : null;
     final isTech = currentUser?.role == UserRole.maintenanceTech;
     final isOperator = currentUser?.role == UserRole.operator;
-    final hasDeptScope = scope.isLockedToOwnDept(currentUser);
+    final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
+      currentUser,
+      showOther: scope?.state ?? false,
+    );
     final userDept = currentUser?.department;
     final hasActiveFilters = _statusFilter != null || _departmentFilter != null;
 

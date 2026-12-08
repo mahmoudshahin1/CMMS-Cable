@@ -62,13 +62,16 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
     final colors = CmmsColors.of(context);
     return BlocBuilder<AuthCubit, AuthState>(
       builder: (context, authState) {
-        final scope = context.watch<DepartmentScopeCubit>();
+        final scope = DepartmentScopeCubit.maybeOf(context);
         final currentUser =
             authState is Authenticated ? authState.user : null;
         final userDept = currentUser?.department;
         final isTech =
             currentUser?.role == UserRole.maintenanceTech;
-        final hasDeptScope = scope.isLockedToOwnDept(currentUser);
+        final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
+          currentUser,
+          showOther: scope?.state ?? false,
+        );
 
         if (isTech) {
           final isElec = currentUser?.speciality == 'Electrical';
