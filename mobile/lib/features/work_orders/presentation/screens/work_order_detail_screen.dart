@@ -8,6 +8,7 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../assets/domain/models/machine_model.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
@@ -376,20 +377,26 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     }
   }
 
-  bool _canSupervisorReview(WorkOrderModel wo, UserModel? user) {
+  bool _canSupervisorReview(
+    WorkOrderModel wo,
+    UserModel? user,
+    MachineModel? machine,
+  ) {
     if (user == null) return false;
     if (wo.assignedToTechnicianId != null &&
         wo.assignedToTechnicianId == user.id) {
       return false;
     }
     final role = user.role;
-    return (wo.status == WorkOrderStatus.verified &&
-            (role == UserRole.maintenanceSupervisor ||
-                role == UserRole.productionSupervisor ||
-                role == UserRole.plantManager)) ||
-        (wo.status == WorkOrderStatus.completed &&
-            (role == UserRole.maintenanceSupervisor ||
-                role == UserRole.plantManager));
+    final isOwnDept =
+        user.department != null && machine?.department == user.department;
+    final canLeadClose =
+        role.isMaintenanceLead ||
+        role == UserRole.plantManager ||
+        (role.isProductionLead && isOwnDept);
+    return (wo.status == WorkOrderStatus.verified ||
+            wo.status == WorkOrderStatus.completed) &&
+        canLeadClose;
   }
 
   Widget _timerPill(
@@ -452,12 +459,18 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             wo.status == WorkOrderStatus.open &&
             (currentUser?.role.isMaintenanceLead ?? false);
         final isTechStart = _canStartRepair(wo, currentUser);
+        final machine = woFindMachine(context, wo.machineId);
         final isOperatorTestRun =
             wo.status == WorkOrderStatus.completed &&
             currentUser != null &&
-            (currentUser.role == UserRole.operator ||
-                currentUser.role == UserRole.productionSupervisor);
-        final isSupervisorReview = _canSupervisorReview(wo, currentUser);
+            currentUser.role == UserRole.operator &&
+            (currentUser.department == null ||
+                machine?.department == currentUser.department);
+        final isSupervisorReview = _canSupervisorReview(
+          wo,
+          currentUser,
+          machine,
+        );
         final isPreventive = wo.type == WorkOrderType.preventive;
 
         final progress = repairProgress(
@@ -470,7 +483,6 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               !isPreventive || wo.pmTemplateId == null || _pmChecklistComplete,
         );
 
-        final machine = woFindMachine(context, wo.machineId);
         final partsCount = wo.spareParts.fold<int>(
           0,
           (sum, p) => sum + p.quantityUsed,

@@ -19,6 +19,7 @@ import 'handshake/action_card_supervisor_review_section.dart';
 import 'handshake/action_card_tech_repair_section.dart';
 import 'handshake/action_card_waiting_notice_section.dart';
 import 'handshake/handshake_action_controller.dart';
+import 'wo_visuals.dart';
 
 /// "Current step" panel orchestrating the 5-Step Maintenance Handshake.
 class InteractiveWorkOrderActionCard extends StatefulWidget {
@@ -160,9 +161,8 @@ class _InteractiveWorkOrderActionCardState
       );
     }
 
-    // Step 4: Operator or Production Supervisor Confirms Test Run
-    if (status == WorkOrderStatus.completed &&
-        (role == UserRole.operator || role == UserRole.productionSupervisor)) {
+    // Step 4: Operator Confirms Test Run
+    if (status == WorkOrderStatus.completed && role == UserRole.operator) {
       return ActionCardOperatorTestRunSection(
         isProcessing: _isProcessing,
         hideActionButtons: widget.hideActionButtons,
@@ -180,14 +180,20 @@ class _InteractiveWorkOrderActionCardState
       );
     }
 
-    // Step 5: Supervisor Reviews (Approve & Close or Reject back to tech)
-    final canReview = (status == WorkOrderStatus.verified &&
-            (role == UserRole.maintenanceSupervisor ||
-                role == UserRole.productionSupervisor ||
-                role == UserRole.plantManager)) ||
-        (status == WorkOrderStatus.completed &&
-            (role == UserRole.maintenanceSupervisor ||
-                role == UserRole.plantManager));
+    // Step 5: Lead Reviews (Approve & Close or Reject back to tech)
+    final machine = woFindMachine(context, widget.workOrder.machineId);
+    final isOwnDept =
+        user.department != null && machine?.department == user.department;
+    final notSelfAssigned =
+        widget.workOrder.assignedToTechnicianId == null ||
+        widget.workOrder.assignedToTechnicianId != user.id;
+    final canReview =
+        notSelfAssigned &&
+        (status == WorkOrderStatus.verified ||
+            status == WorkOrderStatus.completed) &&
+        (role.isMaintenanceLead ||
+            role == UserRole.plantManager ||
+            (role.isProductionLead && isOwnDept));
     if (canReview) {
       return ActionCardSupervisorReviewSection(
         workOrder: widget.workOrder,
