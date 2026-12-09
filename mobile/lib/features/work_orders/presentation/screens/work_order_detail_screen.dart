@@ -279,6 +279,78 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     }
   }
 
+  Future<String?> _showReopenSheet(BuildContext context) async {
+    final controller = TextEditingController();
+    final isAr = context.isArabic;
+    final reason = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final valid = controller.text.trim().isNotEmpty;
+          return AppSheet(
+            title: isAr ? 'إعادة فتح البلاغ' : 'Reopen Work Order',
+            body: TextField(
+              key: const Key('reopen_reason_field'),
+              controller: controller,
+              maxLines: 3,
+              onChanged: (_) => setModalState(() {}),
+              decoration: InputDecoration(
+                hintText: isAr
+                    ? 'اكتب سبب إعادة فتح البلاغ...'
+                    : 'Reason for reopening...',
+              ),
+            ),
+            actions: [
+              AppButton.outline(
+                label: ctx.tr('c_cancel'),
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+              AppButton.primary(
+                key: const Key('reopen_confirm_btn'),
+                label: isAr ? 'تأكيد إعادة الفتح' : 'Confirm Reopen',
+                icon: Icons.replay_rounded,
+                onPressed: valid
+                    ? () => Navigator.of(ctx).pop(controller.text.trim())
+                    : null,
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    controller.dispose();
+    return reason;
+  }
+
+  Future<void> _onReopenWorkOrder(WorkOrderModel wo, UserModel user) async {
+    final reason = await _showReopenSheet(context);
+    if (!mounted || reason == null || reason.isEmpty) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await HandshakeActionController(
+        context: context,
+        workOrder: wo,
+      ).reopenWorkOrder(user, reason);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  bool _canReopen(WorkOrderModel wo, UserModel? user, MachineModel? machine) {
+    if (user == null || wo.status != WorkOrderStatus.verifiedClosed) {
+      return false;
+    }
+    try {
+      WorkOrderSecurityGuard.validateReopen(user, machine);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   bool _canEditRepair(WorkOrderModel wo, UserModel? user) {
     if (user == null) return false;
     if (wo.status != WorkOrderStatus.inProgress &&
@@ -389,7 +461,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     }
     final role = user.role;
     final isOwnDept =
-        user.department != null && machine?.department == user.department;
+        user.allDepartments.isNotEmpty &&
+        machine != null &&
+        user.ownsDepartment(machine.department);
     final canLeadClose =
         role.isMaintenanceLead ||
         role == UserRole.plantManager ||
@@ -464,13 +538,15 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             wo.status == WorkOrderStatus.completed &&
             currentUser != null &&
             currentUser.role == UserRole.operator &&
-            (currentUser.department == null ||
-                machine?.department == currentUser.department);
+            (currentUser.allDepartments.isEmpty ||
+                (machine != null &&
+                    currentUser.ownsDepartment(machine.department)));
         final isSupervisorReview = _canSupervisorReview(
           wo,
           currentUser,
           machine,
         );
+        final canReopenWo = _canReopen(wo, currentUser, machine);
         final isPreventive = wo.type == WorkOrderType.preventive;
 
         final progress = repairProgress(
@@ -604,6 +680,21 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               onPressed: _isSubmitting
                   ? null
                   : () => _onSupervisorApprove(wo, currentUser),
+            ),
+          );
+        } else if (canReopenWo && currentUser != null) {
+          bottomBar = StickyActionBar(
+            primary: AppButton.outline(
+              key: const Key('wo_reopen_btn'),
+              label: context.isArabic ? 'إعادة فتح البلاغ' : 'Reopen Work Order',
+              icon: Icons.replay_rounded,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onReopenWorkOrder(wo, currentUser),
             ),
           );
         }

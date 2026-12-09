@@ -23,6 +23,7 @@ class WorkOrderOutboxFactory {
     'record_pm_reading',
     'confirm_test_run',
     'close_work_order',
+    'reopen_work_order',
   };
 
   static OutboxCommand create(WorkOrderModel wo, {String? voiceNoteUrl}) {
@@ -172,6 +173,21 @@ class WorkOrderOutboxFactory {
     return OutboxCommand(
       commandId: _uuid.v4(),
       commandType: 'reject_completion',
+      aggregateId: wo.id,
+      payload: {'reason': reason.trim()},
+      occurredAt: DateTime.now(),
+      expectedVersion: expectedVersion ?? wo.version,
+    );
+  }
+
+  static OutboxCommand reopen(
+    WorkOrderModel wo, {
+    required String reason,
+    int? expectedVersion,
+  }) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'reopen_work_order',
       aggregateId: wo.id,
       payload: {'reason': reason.trim()},
       occurredAt: DateTime.now(),

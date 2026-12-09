@@ -183,7 +183,9 @@ class _InteractiveWorkOrderActionCardState
     // Step 5: Lead Reviews (Approve & Close or Reject back to tech)
     final machine = woFindMachine(context, widget.workOrder.machineId);
     final isOwnDept =
-        user.department != null && machine?.department == user.department;
+        user.allDepartments.isNotEmpty &&
+        machine != null &&
+        user.ownsDepartment(machine.department);
     final notSelfAssigned =
         widget.workOrder.assignedToTechnicianId == null ||
         widget.workOrder.assignedToTechnicianId != user.id;

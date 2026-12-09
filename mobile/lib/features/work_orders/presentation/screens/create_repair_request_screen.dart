@@ -184,8 +184,12 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
         }
 
         final List<MachineModel> selectableMachines =
-            (hasDeptScope && userDept != null)
-            ? allMachines.where((m) => m.department == userDept).toList()
+            (hasDeptScope &&
+                currentUser != null &&
+                currentUser.allDepartments.isNotEmpty)
+            ? allMachines
+                  .where((m) => currentUser.ownsDepartment(m.department))
+                  .toList()
             : (isProductionSide ? <MachineModel>[] : allMachines);
 
         if ((_selectedMachineId == null ||

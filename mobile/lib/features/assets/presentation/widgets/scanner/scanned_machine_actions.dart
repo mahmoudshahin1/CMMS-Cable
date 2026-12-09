@@ -24,8 +24,8 @@ bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
       (user.role.isProductionSide || user.role.isMaintenanceLead);
   final isOtherDept = user != null &&
       user.role.isProductionSide &&
-      user.department != null &&
-      machine.department != user.department;
+      user.allDepartments.isNotEmpty &&
+      !user.ownsDepartment(machine.department);
   return isReporter && !isOtherDept;
 }
 
@@ -61,8 +61,8 @@ class ScannedMachineActions extends StatelessWidget {
         final user = state is Authenticated ? state.user : null;
         final isOtherDept = user != null &&
             user.role.isProductionSide &&
-            user.department != null &&
-            machine.department != user.department;
+            user.allDepartments.isNotEmpty &&
+            !user.ownsDepartment(machine.department);
         final canReport = canReportMachineBreakdown(user, machine);
 
         final maintenanceLog = AppButton.tonal(

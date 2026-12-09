@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/localization/app_strings.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../assets/domain/enums/machine_status.dart';
@@ -189,6 +190,32 @@ class HandshakeActionController {
       SnackBar(
         content: const Text(
           'Work order returned to technician for revision.',
+        ),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isDark
+            ? CmmsColors.of(context).surface
+            : CmmsColors.of(context).brandStrong,
+      ),
+    );
+  }
+
+  Future<void> reopenWorkOrder(UserModel user, String reason) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final workOrderCubit = context.read<WorkOrderCubit>();
+    final isDark = (Theme.of(context).brightness == Brightness.dark);
+
+    await workOrderCubit.reopenWorkOrder(
+      workOrder.id,
+      reason: reason,
+      caller: user,
+    );
+
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          context.isArabic
+              ? 'تمت إعادة فتح البلاغ وإضافته للسجل.'
+              : 'Work order reopened and appended to history.',
         ),
         behavior: SnackBarBehavior.floating,
         backgroundColor: isDark

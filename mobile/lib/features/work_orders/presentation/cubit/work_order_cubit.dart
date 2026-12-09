@@ -373,6 +373,30 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
     }
   }
 
+  Future<void> reopenWorkOrder(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  }) async {
+    try {
+      await repository.reopenWorkOrder(
+        workOrderId,
+        reason: reason,
+        caller: caller,
+      );
+      await loadWorkOrders(silent: true);
+    } on SecurityException catch (e) {
+      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+    } catch (e) {
+      emit(
+        WorkOrderError(
+          'Failed to reopen work order: ${e.toString()}',
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+    }
+  }
+
   Future<void> confirmTestRun(
     String workOrderId, {
     required UserModel caller,

@@ -27,8 +27,8 @@ class DowntimeSecurityGuard {
     }
 
     if (caller.role.isProductionSide) {
-      if (caller.department != null &&
-          caller.department != machine.department) {
+      if (caller.allDepartments.isNotEmpty &&
+          !caller.ownsDepartment(machine.department)) {
         throw UnauthorizedRoleException(
           requiredRole:
               '${caller.role.name} of ${machine.department.displayName}',
@@ -62,8 +62,8 @@ class DowntimeSecurityGuard {
     }
 
     if (caller.role.isProductionLead) {
-      if (caller.department != null &&
-          caller.department != machine.department) {
+      if (caller.allDepartments.isNotEmpty &&
+          !caller.ownsDepartment(machine.department)) {
         throw UnauthorizedRoleException(
           requiredRole:
               'Production Supervisor of ${machine.department.displayName}',

@@ -114,13 +114,11 @@ class SupervisorHomeScreen extends StatelessWidget {
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
     final scope = DepartmentScopeCubit.maybeOf(context);
-    final dept =
-        DepartmentScopeCubit.evalLockedToOwnDept(
-          user,
-          showOther: scope?.state ?? false,
-        )
-        ? user?.department
-        : null;
+    final lockToOwn = DepartmentScopeCubit.evalLockedToOwnDept(
+      user,
+      showOther: scope?.state ?? false,
+    );
+    final dept = lockToOwn ? user?.department : null;
 
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
@@ -129,7 +127,7 @@ class SupervisorHomeScreen extends StatelessWidget {
     final machinesLoaded = machineState is MachineLoaded;
     final List<MachineModel> machines = machineState is MachineLoaded
         ? machineState.allMachines
-            .where((m) => dept == null || m.department == dept)
+            .where((m) => !lockToOwn || (user != null && user.ownsDepartment(m.department)))
             .toList()
         : const [];
     final machineIds = machines.map((m) => m.id).toSet();
@@ -138,7 +136,7 @@ class SupervisorHomeScreen extends StatelessWidget {
     final woLoaded = woState is WorkOrderLoaded;
     final List<WorkOrderModel> orders = woState is WorkOrderLoaded
         ? woState.allWorkOrders
-            .where((w) => dept == null || machineIds.contains(w.machineId))
+            .where((w) => !lockToOwn || machineIds.contains(w.machineId))
             .toList()
         : const [];
 

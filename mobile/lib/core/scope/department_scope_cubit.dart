@@ -47,7 +47,7 @@ class DepartmentScopeCubit extends Cubit<bool> {
     bool showOther = false,
   }) {
     if (!evalHasToggle(user) || !showOther || itemDept == null) return false;
-    return itemDept != user!.department;
+    return !user!.ownsDepartment(itemDept);
   }
 
   static bool _readInitial() {
@@ -75,7 +75,7 @@ class DepartmentScopeCubit extends Cubit<bool> {
   bool isVisible(UserModel? user, DepartmentType? itemDept) {
     if (!isLockedToOwnDept(user)) return true;
     if (user?.department == null) return false;
-    return itemDept == user!.department;
+    return user!.ownsDepartment(itemDept);
   }
 
   /// Whether an item belonging to [itemDept] is from another department while

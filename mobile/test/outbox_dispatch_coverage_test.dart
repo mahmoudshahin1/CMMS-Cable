@@ -79,6 +79,7 @@ void main() {
         ),
         WorkOrderOutboxFactory.confirmTestRun(wo),
         WorkOrderOutboxFactory.close(wo),
+        WorkOrderOutboxFactory.reopen(wo, reason: 'Fault recurred'),
       ];
 
       final allDtCmds = <OutboxCommand>[

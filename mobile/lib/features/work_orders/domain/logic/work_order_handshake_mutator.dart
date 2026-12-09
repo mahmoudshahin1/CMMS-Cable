@@ -271,6 +271,39 @@ class WorkOrderHandshakeMutator {
     );
   }
 
+  static WorkOrderModel applyReopen(
+    WorkOrderModel wo,
+    String reason,
+    UserModel caller, {
+    MachineModel? machine,
+  }) {
+    WorkOrderSecurityGuard.validateReopen(caller, machine);
+    if (reason.trim().isEmpty) {
+      throw ArgumentError('reason_required');
+    }
+    if (wo.status != WorkOrderStatus.verifiedClosed) {
+      throw IllegalStateTransitionException(
+        fromStatus: wo.status.name,
+        toStatus: WorkOrderStatus.open.name,
+      );
+    }
+
+    final trimmed = reason.trim();
+    final log = WorkOrderActivityLogger.createLog(
+      stepName: 'REOPENED',
+      caller: caller,
+      actionSummary: 'Work order reopened: $trimmed',
+      details: {'reason': trimmed},
+    );
+
+    return wo.copyWith(
+      status: WorkOrderStatus.open,
+      reviewNote: trimmed,
+      version: wo.version + 1,
+      activityLogs: [...wo.activityLogs, log],
+    );
+  }
+
   static WorkOrderModel applyConfirmTestRun(
     WorkOrderModel wo,
     UserModel caller, {

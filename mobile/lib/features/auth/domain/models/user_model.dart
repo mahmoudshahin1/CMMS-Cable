@@ -26,6 +26,9 @@ class UserModel extends Equatable {
   @HiveField(6)
   final String? employeeCode;
 
+  @HiveField(7)
+  final List<DepartmentType> extraDepartments;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -34,6 +37,7 @@ class UserModel extends Equatable {
     DepartmentType? department,
     this.speciality,
     this.employeeCode,
+    this.extraDepartments = const [],
   }) : _department = department;
 
   /// Effective department — automatically resolved for line operators if omitted or null.
@@ -50,6 +54,20 @@ class UserModel extends Equatable {
     return null;
   }
 
+  /// All departments owned by this user (primary + extra_departments).
+  List<DepartmentType> get allDepartments {
+    final primary = department;
+    final list = <DepartmentType>[if (primary != null) primary];
+    for (final d in extraDepartments) {
+      if (!list.contains(d)) list.add(d);
+    }
+    return list;
+  }
+
+  /// True when [dept] is the user's primary department or in [extraDepartments].
+  bool ownsDepartment(DepartmentType? dept) =>
+      dept != null && allDepartments.contains(dept);
+
   /// Alias for [name]
   String get fullName => name;
 
@@ -61,6 +79,7 @@ class UserModel extends Equatable {
     DepartmentType? department,
     String? speciality,
     String? employeeCode,
+    List<DepartmentType>? extraDepartments,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -70,6 +89,7 @@ class UserModel extends Equatable {
       department: department ?? this.department,
       speciality: speciality ?? this.speciality,
       employeeCode: employeeCode ?? this.employeeCode,
+      extraDepartments: extraDepartments ?? this.extraDepartments,
     );
   }
 
@@ -82,6 +102,7 @@ class UserModel extends Equatable {
       'department': department?.name,
       'speciality': speciality,
       'employee_code': employeeCode,
+      'extra_departments': extraDepartments.map((d) => d.name).toList(),
     };
   }
 
@@ -108,6 +129,11 @@ class UserModel extends Equatable {
       department: department,
       speciality: json['speciality'] as String?,
       employeeCode: json['employee_code'] as String?,
+      extraDepartments: (json['extra_departments'] as List<dynamic>?)
+              ?.map((e) => DepartmentTypeExtension.fromString(e?.toString()))
+              .whereType<DepartmentType>()
+              .toList() ??
+          const [],
     );
   }
 
@@ -148,6 +174,12 @@ class UserModel extends Equatable {
         ? email
         : (profile['email'] as String? ?? '');
 
+    final rawExtra = (profile['extra_departments'] as List<dynamic>?)
+            ?.map((e) => DepartmentTypeExtension.fromString(e?.toString()))
+            .whereType<DepartmentType>()
+            .toList() ??
+        const <DepartmentType>[];
+
     return UserModel(
       id: id,
       name: effectiveName,
@@ -156,6 +188,7 @@ class UserModel extends Equatable {
       department: department,
       speciality: specialtyStr.isNotEmpty ? specialtyStr : null,
       employeeCode: profile['employee_code'] as String?,
+      extraDepartments: rawExtra,
     );
   }
 
@@ -189,7 +222,15 @@ class UserModel extends Equatable {
   }
 
   @override
-  List<Object?> get props =>
-      [id, name, email, role, department, speciality, employeeCode];
+  List<Object?> get props => [
+    id,
+    name,
+    email,
+    role,
+    department,
+    speciality,
+    employeeCode,
+    extraDepartments,
+  ];
 }
 

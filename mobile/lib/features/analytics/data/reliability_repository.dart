@@ -188,4 +188,116 @@ class ReliabilityRepository {
       return getCachedMachineReliability(machineId);
     }
   }
+
+  Future<MachinePeriodReport?> fetchMachinePeriodReport(
+    String machineId, {
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    try {
+      final raw = await Supabase.instance.client.rpc(
+        'rpc_machine_period_report',
+        params: {
+          'p_machine_id': machineId,
+          'p_from': from.toUtc().toIso8601String(),
+          'p_to': to.toUtc().toIso8601String(),
+        },
+      );
+      if (raw == null) return null;
+      final map = raw is List
+          ? (raw.isNotEmpty
+                ? Map<String, dynamic>.from(raw.first as Map)
+                : null)
+          : Map<String, dynamic>.from(raw as Map);
+      if (map == null) return null;
+      return MachinePeriodReport.fromJson(map);
+    } catch (e) {
+      debugPrint('⚠️ Machine period report fetch failed: $e');
+      return null;
+    }
+  }
+}
+
+class MachinePeriodWorkOrder {
+  final String id;
+  final String title;
+  final String status;
+  final String priority;
+  final DateTime? createdAt;
+  final DateTime? closedAt;
+  final int? downtimeMinutes;
+  final String? rootCause;
+  final String? actionsTaken;
+
+  const MachinePeriodWorkOrder({
+    required this.id,
+    required this.title,
+    required this.status,
+    required this.priority,
+    this.createdAt,
+    this.closedAt,
+    this.downtimeMinutes,
+    this.rootCause,
+    this.actionsTaken,
+  });
+
+  factory MachinePeriodWorkOrder.fromJson(Map<String, dynamic> json) {
+    return MachinePeriodWorkOrder(
+      id: (json['id'] ?? '').toString(),
+      title: (json['title'] ?? '').toString(),
+      status: (json['status'] ?? '').toString(),
+      priority: (json['priority'] ?? '').toString(),
+      createdAt: json['created_at'] != null
+          ? DateTime.tryParse(json['created_at'].toString())
+          : null,
+      closedAt: json['closed_at'] != null
+          ? DateTime.tryParse(json['closed_at'].toString())
+          : null,
+      downtimeMinutes: (json['downtime_minutes'] as num?)?.toInt(),
+      rootCause: json['root_cause']?.toString(),
+      actionsTaken: json['actions_taken']?.toString(),
+    );
+  }
+}
+
+class MachinePeriodReport {
+  final int totalWorkOrders;
+  final int closedWorkOrders;
+  final int breakdownCount;
+  final int totalDowntimeMinutes;
+  final double? mtbfHours;
+  final double? mttrMinutes;
+  final List<MachinePeriodWorkOrder> workOrders;
+
+  const MachinePeriodReport({
+    required this.totalWorkOrders,
+    required this.closedWorkOrders,
+    required this.breakdownCount,
+    required this.totalDowntimeMinutes,
+    required this.mtbfHours,
+    required this.mttrMinutes,
+    required this.workOrders,
+  });
+
+  factory MachinePeriodReport.fromJson(Map<String, dynamic> json) {
+    final summary = json['summary'] is Map
+        ? Map<String, dynamic>.from(json['summary'] as Map)
+        : json;
+    final rawWos = json['work_orders'] is List
+        ? (json['work_orders'] as List)
+        : const [];
+    return MachinePeriodReport(
+      totalWorkOrders: (summary['total_work_orders'] as num?)?.toInt() ?? 0,
+      closedWorkOrders: (summary['closed_work_orders'] as num?)?.toInt() ?? 0,
+      breakdownCount: (summary['breakdown_count'] as num?)?.toInt() ?? 0,
+      totalDowntimeMinutes:
+          (summary['total_downtime_minutes'] as num?)?.toInt() ?? 0,
+      mtbfHours: (summary['mtbf_hours'] as num?)?.toDouble(),
+      mttrMinutes: (summary['mttr_minutes'] as num?)?.toDouble(),
+      workOrders: rawWos
+          .whereType<Map>()
+          .map((e) => MachinePeriodWorkOrder.fromJson(Map<String, dynamic>.from(e)))
+          .toList(),
+    );
+  }
 }

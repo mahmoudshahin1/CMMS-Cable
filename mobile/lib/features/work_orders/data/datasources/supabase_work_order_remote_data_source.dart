@@ -305,6 +305,8 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         return 'rpc_confirm_test_run';
       case 'close_work_order':
         return 'rpc_close_work_order';
+      case 'reopen_work_order':
+        return 'rpc_reopen_work_order';
       case 'set_pending_parts':
         return 'rpc_set_pending_parts';
       case 'resume_work_order':
@@ -399,6 +401,15 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
           'p_occurred_at': occurredIso,
         };
       case 'reject_completion':
+        return {
+          'p_command_id': cmd.commandId,
+          'p_wo_id': cmd.aggregateId,
+          'p_expected_version':
+              cmd.expectedVersion ?? p['expected_version'] ?? 1,
+          'p_reason': p['reason'] ?? '',
+          'p_occurred_at': occurredIso,
+        };
+      case 'reopen_work_order':
         return {
           'p_command_id': cmd.commandId,
           'p_wo_id': cmd.aggregateId,

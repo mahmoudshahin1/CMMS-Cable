@@ -23,7 +23,6 @@ class PlantFactoryKpiBar extends StatelessWidget {
       builder: (context, state) {
         final scope = DepartmentScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
-        final userDept = currentUser?.department;
         final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
           currentUser,
           showOther: scope?.state ?? false,
@@ -37,8 +36,11 @@ class PlantFactoryKpiBar extends StatelessWidget {
         );
 
         if (state is MachineLoaded) {
-          final scoped = (hasDeptScope && userDept != null)
-              ? state.allMachines.where((m) => m.department == userDept)
+          final scoped = (hasDeptScope &&
+                  currentUser != null &&
+                  currentUser.allDepartments.isNotEmpty)
+              ? state.allMachines
+                  .where((m) => currentUser.ownsDepartment(m.department))
               : state.allMachines;
           counts = MachineStatusCounts.fromMachines(scoped);
         }

@@ -225,10 +225,14 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
               ? allOrders
                   .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
                   .toList()
-              : (hasDeptScope && userDept != null
+              : (hasDeptScope &&
+                      currentUser != null &&
+                      currentUser.allDepartments.isNotEmpty
                   ? allOrders
                       .where(
-                        (wo) => machineMap[wo.machineId]?.department == userDept,
+                        (wo) => currentUser.ownsDepartment(
+                          machineMap[wo.machineId]?.department,
+                        ),
                       )
                       .toList()
                   : (isOperator ? <WorkOrderModel>[] : allOrders));

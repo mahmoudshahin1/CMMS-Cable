@@ -23,16 +23,20 @@ class PlantDepartmentFilterBar extends StatelessWidget {
           showOther: scope?.state ?? false,
         );
 
-        final selectedDept = (hasDeptScope && userDept != null)
+        final ownedDepts = currentUser?.allDepartments ?? const [];
+        final isLockedSingle = hasDeptScope && ownedDepts.length <= 1;
+        final selectedDept = (isLockedSingle && userDept != null)
             ? userDept
             : ((state is MachineLoaded) ? state.selectedDepartment : null);
 
         return DepartmentChipBar(
           selectedDepartment: selectedDept,
-          availableDepartments: (hasDeptScope && userDept != null) ? [userDept] : null,
-          showAllOption: !hasDeptScope,
+          availableDepartments: (hasDeptScope && ownedDepts.isNotEmpty)
+              ? ownedDepts
+              : null,
+          showAllOption: !isLockedSingle,
           onDepartmentSelected: (dept) {
-            if (!hasDeptScope) {
+            if (!isLockedSingle) {
               context.read<MachineCubit>().filterByDepartment(dept);
             }
           },

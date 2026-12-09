@@ -268,6 +268,28 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
   }
 
   @override
+  Future<void> reopenWorkOrder(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  }) async {
+    final wo = await _localDataSource.getWorkOrderById(workOrderId);
+    if (wo == null) return;
+
+    final machine = WorkOrderRepositorySyncHelper.findMachine(wo.machineId);
+    final updated = WorkOrderHandshakeMutator.applyReopen(
+      wo,
+      reason,
+      caller,
+      machine: machine,
+    );
+    await _save(
+      updated,
+      WorkOrderOutboxFactory.reopen(updated, reason: reason),
+    );
+  }
+
+  @override
   Future<void> confirmTestRun(
     String workOrderId, {
     required UserModel caller,

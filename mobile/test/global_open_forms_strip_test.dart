@@ -58,6 +58,8 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
   @override
   Future<void> rejectCompletion(String id, {required String reason, required dynamic caller}) async {}
   @override
+  Future<void> reopenWorkOrder(String id, {required String reason, required dynamic caller}) async {}
+  @override
   Future<void> confirmTestRun(
     String id, {
     required dynamic caller,

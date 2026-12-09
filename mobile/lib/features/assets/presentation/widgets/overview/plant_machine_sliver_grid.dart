@@ -53,9 +53,11 @@ class PlantMachineSliverGrid extends StatelessWidget {
           );
         }
         if (state is MachineLoaded) {
-          final machines = (hasDeptScope && userDept != null)
+          final machines = (hasDeptScope &&
+                  currentUser != null &&
+                  currentUser.allDepartments.isNotEmpty)
               ? state.allMachines
-                  .where((m) => m.department == userDept)
+                  .where((m) => currentUser.ownsDepartment(m.department))
                   .toList()
               : (isOperator ? <MachineModel>[] : state.filteredMachines);
 

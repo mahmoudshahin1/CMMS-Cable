@@ -47,7 +47,7 @@ class WorkOrderStateMachine {
         return next == WorkOrderStatus.verifiedClosed ||
             next == WorkOrderStatus.inProgress;
       case WorkOrderStatus.verifiedClosed:
-        return false; // Terminal state
+        return next == WorkOrderStatus.open; // Reopen transition
     }
   }
 

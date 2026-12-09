@@ -50,6 +50,11 @@ abstract class WorkOrderRepository {
     required String reason,
     required UserModel caller,
   });
+  Future<void> reopenWorkOrder(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  });
   Future<void> confirmTestRun(
     String workOrderId, {
     required UserModel caller,

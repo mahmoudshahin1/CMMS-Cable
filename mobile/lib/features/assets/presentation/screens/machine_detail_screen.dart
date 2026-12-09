@@ -54,23 +54,47 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
   final ReliabilityRepository _reliabilityRepo = ReliabilityRepository();
   MachineReliability? _reliability;
   String? _loadedReliabilityMachineId;
+  late DateTime _selectedMonth;
+  MachinePeriodReport? _periodReport;
+  bool _periodLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     _reliability = widget.initialReliability;
+    final now = DateTime.now();
+    _selectedMonth = DateTime(now.year, now.month);
   }
 
   Future<void> _ensureReliabilityLoaded(String machineId) async {
-    if (widget.initialReliability != null) return;
-    final cached = await _reliabilityRepo.getCachedMachineReliability(machineId);
-    if (mounted && cached != null) {
-      setState(() => _reliability = cached);
+    if (widget.initialReliability == null) {
+      final cached = await _reliabilityRepo.getCachedMachineReliability(machineId);
+      if (mounted && cached != null) {
+        setState(() => _reliability = cached);
+      }
+      final fresh = await _reliabilityRepo.fetchMachineReliability(machineId);
+      if (mounted && fresh != null) {
+        setState(() => _reliability = fresh);
+      }
     }
-    final fresh = await _reliabilityRepo.fetchMachineReliability(machineId);
-    if (mounted && fresh != null) {
-      setState(() => _reliability = fresh);
+    await _loadPeriodReport(machineId);
+  }
+
+  Future<void> _loadPeriodReport(String machineId) async {
+    if (mounted) setState(() => _periodLoading = true);
+    final from = DateTime(_selectedMonth.year, _selectedMonth.month, 1);
+    final to = DateTime(_selectedMonth.year, _selectedMonth.month + 1, 1);
+    final report = await _reliabilityRepo.fetchMachinePeriodReport(
+      machineId,
+      from: from,
+      to: to,
+    );
+    if (mounted) {
+      setState(() {
+        _periodReport = report;
+        _periodLoading = false;
+      });
     }
   }
 
@@ -371,6 +395,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                     text:
                         '${context.tr('machine_detail_tab_wos')} (${machineWos.length})',
                   ),
+                  Tab(
+                    text: context.isArabic ? 'التقرير الشهري' : 'Monthly',
+                  ),
                 ],
               ),
             ),
@@ -381,6 +408,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
           children: [
             _buildHistoryTab(context, history),
             _buildWorkOrdersTab(context, machineWos, machine),
+            _buildPeriodReportTab(context, machine),
           ],
         ),
             ),
@@ -565,6 +593,206 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
       itemCount: orders.length,
       itemBuilder: (ctx, i) =>
           WorkOrderListCard(workOrder: orders[i], machine: machine),
+    );
+  }
+
+  Widget _buildPeriodReportTab(BuildContext context, MachineModel machine) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    final report = _periodReport;
+    final monthLabel =
+        '${_selectedMonth.year}-${_selectedMonth.month.toString().padLeft(2, '0')}';
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.md,
+        AppSpace.sm + 4,
+        AppSpace.md,
+        AppSpace.xl,
+      ),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(AppSpace.sm),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: () {
+                  setState(() {
+                    _selectedMonth = DateTime(
+                      _selectedMonth.year,
+                      _selectedMonth.month - 1,
+                    );
+                  });
+                  _loadPeriodReport(machine.id);
+                },
+              ),
+              Expanded(
+                child: Text(
+                  isAr ? 'الفترة: $monthLabel' : 'Period: $monthLabel',
+                  textAlign: TextAlign.center,
+                  style: AppText.title(context).copyWith(fontSize: 15),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chevron_right_rounded),
+                onPressed: () {
+                  setState(() {
+                    _selectedMonth = DateTime(
+                      _selectedMonth.year,
+                      _selectedMonth.month + 1,
+                    );
+                  });
+                  _loadPeriodReport(machine.id);
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        if (_periodLoading)
+          const Padding(
+            padding: EdgeInsets.all(AppSpace.lg),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (report == null)
+          EmptyView(
+            icon: Icons.bar_chart_rounded,
+            title: isAr
+                ? 'لا تتوفر بيانات للفترة المحددة'
+                : 'No period report available',
+          )
+        else ...[
+          Row(
+            children: [
+              Expanded(
+                child: _periodKpiTile(
+                  context,
+                  label: 'MTBF',
+                  value: report.mtbfHours != null
+                      ? '${report.mtbfHours!.toStringAsFixed(1)}h'
+                      : '—',
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: _periodKpiTile(
+                  context,
+                  label: 'MTTR',
+                  value: report.mttrMinutes != null
+                      ? '${report.mttrMinutes!.toStringAsFixed(0)}m'
+                      : '—',
+                ),
+              ),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: _periodKpiTile(
+                  context,
+                  label: isAr ? 'الأعطال' : 'Breakdowns',
+                  value: '${report.breakdownCount}',
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.md),
+          if (report.workOrders.isEmpty)
+            EmptyView(
+              icon: Icons.assignment_turned_in_outlined,
+              title: isAr ? 'لا توجد بلاغات في هذا الشهر' : 'No work orders this month',
+            )
+          else
+            for (final wo in report.workOrders)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.sm),
+                child: AppCard(
+                  padding: EdgeInsets.zero,
+                  child: ExpansionTile(
+                    title: Text(
+                      wo.title,
+                      style: AppText.body(context).copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${wo.status} • ${wo.priority}'
+                      '${wo.closedAt != null ? ' • ${_formatDate(wo.closedAt!)}' : ''}',
+                      style: AppText.caption(context).copyWith(
+                        color: colors.inkMuted,
+                      ),
+                    ),
+                    childrenPadding: const EdgeInsets.fromLTRB(
+                      AppSpace.md,
+                      0,
+                      AppSpace.md,
+                      AppSpace.md,
+                    ),
+                    children: [
+                      if (wo.rootCause != null && wo.rootCause!.isNotEmpty)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            '${isAr ? 'السبب الجذري' : 'Root cause'}: ${wo.rootCause}',
+                            style: AppText.body(context),
+                          ),
+                        ),
+                      if (wo.actionsTaken != null && wo.actionsTaken!.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.xs),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              '${isAr ? 'الإجراءات' : 'Actions'}: ${wo.actionsTaken}',
+                              style: AppText.body(context),
+                            ),
+                          ),
+                        ),
+                      if (wo.downtimeMinutes != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpace.xs),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Text(
+                              '${isAr ? 'التوقف' : 'Downtime'}: ${wo.downtimeMinutes}m',
+                              style: AppText.caption(context).copyWith(
+                                color: colors.inkMuted,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+        ],
+      ],
+    );
+  }
+
+  Widget _periodKpiTile(
+    BuildContext context, {
+    required String label,
+    required String value,
+  }) {
+    final colors = CmmsColors.of(context);
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.sm),
+      child: Column(
+        children: [
+          Text(
+            value,
+            textDirection: TextDirection.ltr,
+            style: AppText.title(context).copyWith(
+              fontWeight: FontWeight.w800,
+              color: colors.brand,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: AppText.caption(context).copyWith(color: colors.inkMuted),
+          ),
+        ],
+      ),
     );
   }
 

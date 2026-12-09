@@ -287,6 +287,13 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
   }) async {}
 
   @override
+  Future<void> reopenWorkOrder(
+    String workOrderId, {
+    required String reason,
+    required UserModel caller,
+  }) async {}
+
+  @override
   Future<void> approveAndClose(String workOrderId,
       {required UserModel caller}) async {
     if (caller.role != UserRole.maintenanceSupervisor &&

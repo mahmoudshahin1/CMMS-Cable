@@ -20,9 +20,9 @@ class WorkOrderSecurityGuard {
 
     if (caller != null &&
         caller.role.isProductionSide &&
-        caller.department != null &&
+        caller.allDepartments.isNotEmpty &&
         machine != null &&
-        machine.department != caller.department) {
+        !caller.ownsDepartment(machine.department)) {
       throw UnauthorizedRoleException(
         requiredRole:
             '${caller.role.displayName} of ${machine.department.displayName}',
@@ -121,9 +121,9 @@ class WorkOrderSecurityGuard {
       );
     }
 
-    if (caller.department != null &&
+    if (caller.allDepartments.isNotEmpty &&
         machine != null &&
-        machine.department != caller.department) {
+        !caller.ownsDepartment(machine.department)) {
       throw UnauthorizedRoleException(
         requiredRole: '${caller.role.displayName} of ${machine.department.displayName}',
         actualRole: '${caller.role.displayName} of ${caller.department!.displayName}',
@@ -140,6 +140,32 @@ class WorkOrderSecurityGuard {
         actualRole: caller.role.name,
         message:
             'SECURITY ERROR: Only Supervisors or Engineers can approve and close work orders.',
+      );
+    }
+  }
+
+  static void validateReopen(UserModel caller, [MachineModel? machine]) {
+    if (!caller.role.isMaintenanceLead &&
+        !caller.role.isProductionLead &&
+        caller.role != UserRole.plantManager) {
+      throw UnauthorizedRoleException(
+        requiredRole: 'Supervisor or Engineer',
+        actualRole: caller.role.name,
+        message:
+            'SECURITY ERROR: Only Supervisors or Engineers can reopen closed work orders.',
+      );
+    }
+    if (caller.role.isProductionSide &&
+        caller.allDepartments.isNotEmpty &&
+        machine != null &&
+        !caller.ownsDepartment(machine.department)) {
+      throw UnauthorizedRoleException(
+        requiredRole:
+            '${caller.role.displayName} of ${machine.department.displayName}',
+        actualRole:
+            '${caller.role.displayName} of ${caller.department?.displayName ?? ''}',
+        message:
+            'SECURITY ERROR: Production roles can only reopen work orders for machines in their own department.',
       );
     }
   }
