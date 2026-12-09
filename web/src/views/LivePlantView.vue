@@ -46,7 +46,8 @@ function matches(machine: Machine) {
 const grouped = computed(() => {
   let offset = 0
   return Object.entries(departments.value)
-    .filter(([key]) => !deptScope.isScoped || deptScope.showOther || !deptScope.userDept || key === deptScope.userDept)
+    .filter(([key]) => !deptScope.isScoped || deptScope.showOther || !deptScope.userDepts.length || deptScope.userDepts.includes(key))
+    .sort(([a], [b]) => Number(deptScope.isOtherDept(a)) - Number(deptScope.isOtherDept(b)))
     .map(([key, name]) => {
       const machines = scopedMachines.value.filter((m) => m.department === key && matches(m))
       const group = { key, name, isOther: deptScope.isOtherDept(key), machines, offset, running: machines.filter((m) => m.status === 'running').length }

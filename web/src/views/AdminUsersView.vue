@@ -7,7 +7,7 @@ import {
   type AdminUser, type FactoryDepartment, type FactoryRole,
 } from '../api/adminUsers'
 import { isDepartmentRequiredRole } from '../lib/roles'
-import { departmentLabel, formatDateTime } from '../lib/workOrders'
+import { departmentLabel, fetchDelegations, formatDateTime, grantDepartmentDelegation, revokeDepartmentDelegation, type DepartmentDelegation } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 
@@ -24,6 +24,14 @@ const tab = ref<'users' | 'roles'>('users')
 const users = ref<AdminUser[]>([])
 const roles = ref<FactoryRole[]>([])
 const departments = ref<FactoryDepartment[]>([])
+const delegations = ref<DepartmentDelegation[]>([])
+const delegationBusy = ref(false)
+const delegationError = ref('')
+const delUserId = ref('')
+const delDepartment = ref('')
+const delStartsAt = ref('')
+const delEndsAt = ref('')
+const delReason = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
@@ -59,11 +67,12 @@ const isSelf = (user: AdminUser) => user.id === auth.user?.id
 async function loadAll() {
   if (!supabase) { error.value = t('supabaseError'); loading.value = false; return }
   refreshing.value = !loading.value
-  const [usersResult, rolesResult, departmentsResult] = await Promise.allSettled([listUsers(), fetchRoles(), fetchDepartments()])
+  const [usersResult, rolesResult, departmentsResult, delegationsResult] = await Promise.allSettled([listUsers(), fetchRoles(), fetchDepartments(), fetchDelegations()])
   const problems: string[] = []
   if (usersResult.status === 'fulfilled') users.value = usersResult.value; else problems.push(errorMessage(usersResult.reason))
   if (rolesResult.status === 'fulfilled') { roles.value = rolesResult.value; resetDrafts() } else problems.push(errorMessage(rolesResult.reason))
   if (departmentsResult.status === 'fulfilled') departments.value = departmentsResult.value; else problems.push(errorMessage(departmentsResult.reason))
+  if (delegationsResult.status === 'fulfilled') delegations.value = delegationsResult.value
   error.value = [...new Set(problems)].join(' · ')
   loading.value = false
   refreshing.value = false
@@ -96,8 +105,8 @@ function replaceUser(user: AdminUser) {
 }
 
 // ---------- create / edit dialog ----------
-type UserForm = { email: string; password: string; confirm: string; full_name: string; role: string; department: string; specialty: string; employee_code: string }
-const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', specialty: '', employee_code: '' })
+type UserForm = { email: string; password: string; confirm: string; full_name: string; role: string; department: string; extra_departments: string[]; specialty: string; employee_code: string }
+const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', extra_departments: [], specialty: '', employee_code: '' })
 const userDialog = ref<{ mode: 'create' | 'edit'; user: AdminUser | null } | null>(null)
 const form = ref<UserForm>(blankForm())
 const dialogError = ref('')
@@ -105,9 +114,14 @@ const busy = ref(false)
 
 function openCreate() { form.value = blankForm(); dialogError.value = ''; userDialog.value = { mode: 'create', user: null } }
 function openEdit(user: AdminUser) {
-  form.value = { ...blankForm(), email: user.email, full_name: user.full_name ?? '', role: user.role?.toUpperCase() ?? '', department: user.department ?? '', specialty: user.specialty ?? '', employee_code: user.employee_code ?? '' }
+  form.value = { ...blankForm(), email: user.email, full_name: user.full_name ?? '', role: user.role?.toUpperCase() ?? '', department: user.department ?? '', extra_departments: [...(user.extra_departments ?? [])], specialty: user.specialty ?? '', employee_code: user.employee_code ?? '' }
   dialogError.value = ''
   userDialog.value = { mode: 'edit', user }
+}
+function toggleExtraDept(code: string) {
+  form.value.extra_departments = form.value.extra_departments.includes(code)
+    ? form.value.extra_departments.filter((c) => c !== code)
+    : [...form.value.extra_departments, code]
 }
 function passwordProblem(password: string, confirm: string) {
   if (password.length < MIN_PASSWORD) return t('passwordMin')
@@ -128,7 +142,7 @@ async function submitUser() {
   if (creating) { const problem = passwordProblem(value.password, value.confirm); if (problem) { dialogError.value = problem; return } }
   busy.value = true; dialogError.value = ''
   try {
-    const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(value.department), specialty: optional(value.specialty), employee_code: optional(value.employee_code) }
+    const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(value.department), extra_departments: value.extra_departments.filter((d) => d !== value.department), specialty: optional(value.specialty), employee_code: optional(value.employee_code) }
     const saved = creating
       ? await createUser({ email: value.email.trim(), password: value.password, ...fields })
       : await updateUser({ user_id: userDialog.value.user!.id, ...fields })
@@ -184,6 +198,43 @@ async function submitPassword() {
     busy.value = false
   }
 }
+
+async function submitDelegation() {
+  if (!delUserId.value || !delDepartment.value || !delStartsAt.value || !delEndsAt.value) return
+  delegationBusy.value = true; delegationError.value = ''
+  try {
+    const row = await grantDepartmentDelegation({
+      delegateUserId: delUserId.value,
+      department: delDepartment.value,
+      startsAt: new Date(delStartsAt.value).toISOString(),
+      endsAt: new Date(delEndsAt.value).toISOString(),
+      reason: delReason.value,
+    })
+    delegations.value.unshift(row)
+    delReason.value = ''
+    flash(t('delegationGranted'))
+  } catch (cause) {
+    delegationError.value = errorMessage(cause)
+  } finally {
+    delegationBusy.value = false
+  }
+}
+
+async function handleRevokeDelegation(id: string) {
+  delegationBusy.value = true; delegationError.value = ''
+  try {
+    await revokeDepartmentDelegation(id)
+    const target = delegations.value.find((d) => d.id === id)
+    if (target) target.revoked_at = new Date().toISOString()
+    flash(t('delegationRevoked'))
+  } catch (cause) {
+    delegationError.value = errorMessage(cause)
+  } finally {
+    delegationBusy.value = false
+  }
+}
+
+const userNameById = (id: string) => users.value.find((u) => u.id === id)?.full_name ?? id
 
 // ---------- roles tab ----------
 type RoleDraft = { name_en: string; name_ar: string; web_access: boolean }
@@ -313,6 +364,46 @@ onMounted(() => { void loadAll() })
           </table>
         </div>
       </div>
+
+      <div class="surface-card p-5">
+        <h2 class="mb-3 font-extrabold text-brand-navy">{{ t('delegationsTitle') }}</h2>
+        <form class="grid gap-3 md:grid-cols-5 md:items-end" @submit.prevent="submitDelegation">
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('name') }}
+            <select v-model="delUserId" required class="form-control !min-h-10 !py-2 !text-xs">
+              <option value="" disabled>—</option>
+              <option v-for="u in users.filter((x) => x.is_active)" :key="u.id" :value="u.id">{{ u.full_name }}</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('delegateDept') }}
+            <select v-model="delDepartment" required class="form-control !min-h-10 !py-2 !text-xs">
+              <option value="" disabled>—</option>
+              <option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('startsAt') }}
+            <input v-model="delStartsAt" type="datetime-local" required class="form-control !min-h-10 !py-2 !text-xs" />
+          </label>
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('endsAt') }}
+            <input v-model="delEndsAt" type="datetime-local" required class="form-control !min-h-10 !py-2 !text-xs" />
+          </label>
+          <button type="submit" :disabled="delegationBusy" class="rounded-xl bg-brand px-3 py-2.5 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-50">{{ t('grantDelegation') }}</button>
+        </form>
+        <p v-if="delegationError" class="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-700" role="alert">{{ delegationError }}</p>
+        <div v-if="delegations.length" class="mt-4 space-y-2">
+          <div v-for="d in delegations" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            <span>
+              <b>{{ userNameById(d.delegate_user_id) }}</b> → <b>{{ departmentName(d.department) }}</b>
+              <span class="ms-2 text-slate-500">{{ formatDateTime(d.starts_at, locale.locale) }} — {{ formatDateTime(d.ends_at, locale.locale) }}</span>
+            </span>
+            <span v-if="d.revoked_at" class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">{{ t('revoked') }}</span>
+            <button v-else type="button" :disabled="delegationBusy" class="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-50" @click="handleRevokeDelegation(d.id)">{{ t('revoke') }}</button>
+          </div>
+        </div>
+      </div>
     </template>
 
     <!-- ROLES -->
@@ -355,6 +446,46 @@ onMounted(() => { void loadAll() })
           </table>
         </div>
       </div>
+
+      <div class="surface-card p-5">
+        <h2 class="mb-3 font-extrabold text-brand-navy">{{ t('delegationsTitle') }}</h2>
+        <form class="grid gap-3 md:grid-cols-5 md:items-end" @submit.prevent="submitDelegation">
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('name') }}
+            <select v-model="delUserId" required class="form-control !min-h-10 !py-2 !text-xs">
+              <option value="" disabled>—</option>
+              <option v-for="u in users.filter((x) => x.is_active)" :key="u.id" :value="u.id">{{ u.full_name }}</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('delegateDept') }}
+            <select v-model="delDepartment" required class="form-control !min-h-10 !py-2 !text-xs">
+              <option value="" disabled>—</option>
+              <option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('startsAt') }}
+            <input v-model="delStartsAt" type="datetime-local" required class="form-control !min-h-10 !py-2 !text-xs" />
+          </label>
+          <label class="grid gap-1 text-xs font-bold text-slate-600">
+            {{ t('endsAt') }}
+            <input v-model="delEndsAt" type="datetime-local" required class="form-control !min-h-10 !py-2 !text-xs" />
+          </label>
+          <button type="submit" :disabled="delegationBusy" class="rounded-xl bg-brand px-3 py-2.5 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-50">{{ t('grantDelegation') }}</button>
+        </form>
+        <p v-if="delegationError" class="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-700" role="alert">{{ delegationError }}</p>
+        <div v-if="delegations.length" class="mt-4 space-y-2">
+          <div v-for="d in delegations" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
+            <span>
+              <b>{{ userNameById(d.delegate_user_id) }}</b> → <b>{{ departmentName(d.department) }}</b>
+              <span class="ms-2 text-slate-500">{{ formatDateTime(d.starts_at, locale.locale) }} — {{ formatDateTime(d.ends_at, locale.locale) }}</span>
+            </span>
+            <span v-if="d.revoked_at" class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">{{ t('revoked') }}</span>
+            <button v-else type="button" :disabled="delegationBusy" class="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-50" @click="handleRevokeDelegation(d.id)">{{ t('revoke') }}</button>
+          </div>
+        </div>
+      </div>
     </template>
 
     <!-- create / edit dialog -->
@@ -371,6 +502,19 @@ onMounted(() => { void loadAll() })
           </template>
           <label class="block text-sm font-medium">{{ t('role') }}<select v-model="form.role" class="form-control mt-1" required><option value="" disabled>{{ t('selectRole') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ roleName(role.code) }} ({{ role.code }})</option></select></label>
           <label class="block text-sm font-medium">{{ t('department') }} <b v-if="deptRequired" class="text-red-500">*</b><select v-model="form.department" class="form-control mt-1" :required="deptRequired"><option value="">{{ t('noDepartment') }}</option><option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option></select></label>
+          <div v-if="deptRequired" class="grid gap-1.5 text-sm font-medium">
+            <span>{{ t('extraDepartments') }} <small class="text-slate-400">({{ t('optional') }})</small></span>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="d in departments.filter((x) => x.code !== form.department)"
+                :key="d.code"
+                type="button"
+                class="rounded-full border px-2.5 py-1 text-xs font-semibold transition"
+                :class="form.extra_departments.includes(d.code) ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'"
+                @click="toggleExtraDept(d.code)"
+              >{{ departmentName(d.code) }}</button>
+            </div>
+          </div>
           <label class="block text-sm font-medium">{{ t('specialty') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.specialty" class="form-control mt-1" maxlength="120" /></label>
           <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" maxlength="40" /></label>
         </div>

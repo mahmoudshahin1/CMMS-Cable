@@ -10,6 +10,7 @@ export type AdminUser = {
   full_name: string
   role: string
   department: string | null
+  extra_departments?: string[]
   specialty: string | null
   employee_code: string | null
   is_active: boolean
@@ -32,6 +33,7 @@ export type CreateUserInput = {
   full_name: string
   role: string
   department?: string | null
+  extra_departments?: string[]
   specialty?: string | null
   employee_code?: string | null
 }
@@ -41,6 +43,7 @@ export type UpdateUserInput = {
   full_name?: string
   role?: string
   department?: string | null
+  extra_departments?: string[]
   specialty?: string | null
   employee_code?: string | null
 }
