@@ -429,6 +429,102 @@ def main():
             and any(dc["department"] == "drawing" and dc["category"] == "uncategorized" and dc["count"] >= 1 for dc in rep3.get("by_department_category", [])),
             (s3, rep3),
         )
+
+        # Phase 1 additions: multi-dept single account, delegation + is_cover, shift, reopen, machine period report
+        strand_machine_id = sql("SELECT id FROM public.machines WHERE department = 'stranding' LIMIT 1;").strip()
+        ccv_machine_id = sql("SELECT id FROM public.machines WHERE department = 'ccv' LIMIT 1;").strip()
+
+        # Grant extra_departments=['stranding'] to pe_id via private.admin_apply_profile
+        admin_id = sql("SELECT id FROM public.user_profiles WHERE upper(role) = 'ADMIN' AND is_active LIMIT 1;").strip()
+        extra_res = sql(
+            f"SELECT array_to_string((private.admin_apply_profile("
+            f"'{admin_id}'::uuid, '{pe_id}'::uuid, NULL, NULL, NULL, NULL, NULL, NULL, NULL, 'user.update', ARRAY['stranding']::text[]"
+            f")).extra_departments, ',');"
+        ).strip()
+        check("multi_dept: admin_apply_profile sets extra_departments=['stranding']", extra_res == "stranding", extra_res)
+
+        wo_strand_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_strand_id)
+        s_st, wo_st = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_strand_id,
+            p_title="E2E Multi-Dept Stranding",
+            p_description="PE covers stranding via same email",
+            p_machine_id=strand_machine_id,
+            p_type="breakdown",
+            p_priority="medium",
+            p_failure_categories=["mechanical"],
+        )
+        check("multi_dept: PE creates WO in extra_departments ('stranding')", s_st == 200 and wo_st.get("status") == "open", (s_st, wo_st))
+
+        # Temporary delegation for CCV
+        del_start = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=5)).isoformat()
+        del_end = (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)).isoformat()
+        s_del, del_row = rpc(
+            "rpc_grant_department_delegation",
+            admin_token,
+            p_delegate_user_id=pe_id,
+            p_department="ccv",
+            p_starts_at=del_start,
+            p_ends_at=del_end,
+            p_reason="E2E cover shift",
+        )
+        check("delegation: admin grants temporary delegation for ccv", s_del == 200 and del_row.get("department") == "ccv", (s_del, del_row))
+
+        wo_cov_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_cov_id)
+        s_cov, _ = rpc(
+            "rpc_create_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo_cov_id,
+            p_title="E2E Cover Delegation",
+            p_description="Created under temporary delegation",
+            p_machine_id=ccv_machine_id,
+            p_type="breakdown",
+            p_priority="high",
+            p_failure_categories=["electrical"],
+        )
+        cov_evt = sql(f"SELECT shift || '|' || is_cover::text FROM public.work_order_events WHERE work_order_id = '{wo_cov_id}' AND event_type = 'REPORTED' LIMIT 1;").strip()
+        check("delegation+shift: WO created under cover records is_cover=true and shift", s_cov == 200 and cov_evt.endswith("|true") and cov_evt.startswith("shift"), (s_cov, cov_evt))
+
+        if s_del == 200 and del_row.get("id"):
+            s_rev, _ = rpc("rpc_revoke_department_delegation", admin_token, p_delegation_id=del_row["id"])
+            check("delegation: admin revokes delegation", s_rev == 200, s_rev)
+
+        # Reopen closed WO (wo1_id was closed earlier) preserves original CLOSED event & appends REOPENED
+        wo1_ver = int(sql(f"SELECT version FROM public.work_orders WHERE id = '{wo1_id}';").strip())
+        s_reopen, wo1_reopened = rpc(
+            "rpc_reopen_work_order",
+            pe_token,
+            p_command_id=str(uuid.uuid4()),
+            p_wo_id=wo1_id,
+            p_expected_version=wo1_ver,
+            p_reason="Issue recurred during test run",
+        )
+        closed_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo1_id}' AND event_type = 'CLOSED';").strip())
+        reopen_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo1_id}' AND event_type = 'REOPENED';").strip())
+        check("reopen: verifiedClosed WO reopened with REOPENED event and preserved CLOSED history", s_reopen == 200 and wo1_reopened.get("status") == "open" and wo1_reopened.get("closed_at") is not None and closed_cnt == 1 and reopen_cnt == 1, (s_reopen, wo1_reopened, closed_cnt, reopen_cnt))
+
+        # Per-machine period report RPC
+        s_mrep, mrep = rpc(
+            "rpc_machine_period_report",
+            pe_token,
+            p_machine_id=draw_machine_id,
+            p_from=t_start,
+            p_to=t_end3,
+        )
+        check(
+            "machine_report: returns period MTBF, MTTR, breakdown_count, and WO events",
+            s_mrep == 200
+            and mrep.get("breakdown_count", 0) >= 1
+            and "mtbf_hours" in mrep
+            and "mttr_minutes" in mrep
+            and any(len(w.get("events", [])) >= 1 for w in mrep.get("work_orders", [])),
+            (s_mrep, mrep),
+        )
     finally:
         if created_wo_ids:
             wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)
