@@ -9,7 +9,8 @@ import WoPmReadings from '../components/wo/WoPmReadings.vue'
 import { supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
-import { isMaintenanceLead, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
+import { isMaintenanceLead, isProductionScoped, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
+import { useDeptScopeStore } from '../stores/deptScope'
 import {
   assignWorkOrder,
   canReview,
@@ -19,6 +20,7 @@ import {
   fetchFailureCodes,
   fetchTechnicians,
   rejectCompletion,
+  reopenWorkOrder,
   resumeWorkOrder,
   setPendingParts,
   startWorkOrder,
@@ -89,6 +91,7 @@ type WorkOrderPart = {
 
 const route = useRoute()
 const auth = useAuthStore()
+const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = locale.t
 const order = ref<WorkOrder | null>(null)
@@ -103,12 +106,14 @@ const actionError = ref('')
 const assignDialogOpen = ref(false)
 const closeDialogOpen = ref(false)
 const rejectDialogOpen = ref(false)
+const reopenDialogOpen = ref(false)
 const technicians = ref<Technician[]>([])
 const techniciansLoading = ref(false)
 const actionLoading = ref(false)
 const selectedTechnician = ref('')
 const closeComments = ref('')
 const rejectReason = ref('')
+const reopenReason = ref('')
 const failureCodeInfo = ref<{ code: string; name_ar: string; name_en: string } | null>(null)
 const realtimeConnected = ref(false)
 let currentRequest = 0
@@ -118,7 +123,17 @@ let detailChannel: RealtimeChannel | null = null
 const canAssign = computed(() => Boolean(order.value)
   && (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(auth.role.toUpperCase())
   && ['open', 'assigned'].includes(order.value!.status))
-const canClose = computed(() => canReview(order.value, auth.user?.id, auth.role, auth.department, machine.value?.department ?? null))
+const canClose = computed(() => canReview(order.value, auth.user?.id, auth.role, deptScope.userDepts, machine.value?.department ?? null))
+const canReopen = computed(() => {
+  if (!order.value || order.value.status !== 'verifiedClosed') return false
+  const r = auth.role.toUpperCase()
+  if (isMaintenanceLead(r) || r === 'ADMIN' || r === 'PLANT_MANAGER') return true
+  if (isProductionScoped(r)) return deptScope.canActOnDept(machine.value?.department ?? null)
+  return false
+})
+const isOtherDeptReadOnly = computed(() =>
+  Boolean(machine.value?.department && isProductionScoped(auth.role) && !deptScope.canActOnDept(machine.value.department)),
+)
 const isLead = computed(() => isMaintenanceLead(auth.role))
 const isAssignee = computed(() => Boolean(auth.user?.id && order.value?.assigned_to_technician_id === auth.user.id))
 const canExecuteRepair = computed(() => isAssignee.value && Boolean(order.value) && ['assigned', 'inProgress', 'pendingParts'].includes(order.value!.status))
@@ -462,6 +477,27 @@ async function submitReject() {
   }
 }
 
+async function submitReopen() {
+  if (!order.value || !canReopen.value || !reopenReason.value.trim()) return
+  actionLoading.value = true
+  actionError.value = ''
+  notice.value = ''
+  try {
+    await reopenWorkOrder(order.value, reopenReason.value)
+    reopenDialogOpen.value = false
+    reopenReason.value = ''
+    notice.value = t('workOrders.reopenedSuccess')
+    await load(true)
+  } catch (cause) {
+    if (isVersionConflict(cause)) {
+      await load(true)
+      notice.value = t('workOrders.conflict')
+    } else actionError.value = cause instanceof Error ? cause.message : t('workOrders.reopenError')
+  } finally {
+    actionLoading.value = false
+  }
+}
+
 watch(() => route.params.id, async () => {
   if (supabase && detailChannel) {
     await supabase.removeChannel(detailChannel)
@@ -508,10 +544,12 @@ onUnmounted(() => { liveRefresh.dispose();
 <div class="flex flex-wrap items-center gap-2">
 <span class="rounded-full px-3 py-1.5 text-sm font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
 <span class="rounded-full px-3 py-1.5 text-sm font-semibold" :class="priorityInfo(order.priority, locale.locale).className">{{ priorityInfo(order.priority, locale.locale).label }}</span>
+<span v-if="isOtherDeptReadOnly" class="rounded-full bg-amber-400/20 px-3 py-1.5 text-xs font-bold text-amber-100">{{ t('workOrders.otherDeptReadOnly') }}</span>
 <button v-if="canAssign" class="btn-shine rounded-xl bg-gradient-to-r from-accent to-accent-dark px-4 py-2 text-sm font-bold text-white shadow-accent transition hover:-translate-y-0.5" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
 <button v-if="canAssign && isLead && !isAssignee" :disabled="actionLoading" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
 <button v-if="canClose" class="rounded-xl border border-emerald-300/40 bg-emerald-400/15 px-4 py-2 text-sm font-bold text-emerald-100 transition hover:bg-emerald-400/25" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
 <button v-if="canClose" class="rounded-xl border border-red-300/40 bg-red-400/15 px-4 py-2 text-sm font-bold text-red-100 transition hover:bg-red-400/25" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
+<button v-if="canReopen" class="rounded-xl border border-amber-300/40 bg-amber-400/15 px-4 py-2 text-sm font-bold text-amber-100 transition hover:bg-amber-400/25" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
 </div>
 </div>
 <ol class="mt-6 flex w-full items-center gap-1 overflow-x-auto pb-1" :aria-label="t('workOrders.lifecycle')">
@@ -642,7 +680,11 @@ onUnmounted(() => { liveRefresh.dispose();
                 </div>
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-start justify-between gap-2">
-                    <h3 class="font-semibold">{{ eventTypeLabel(event.event_type, locale.locale) }}</h3>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <h3 class="font-semibold">{{ eventTypeLabel(event.event_type, locale.locale) }}</h3>
+                      <span v-if="(event as any).shift" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{{ t(`workOrders.shifts.${(event as any).shift}`) }}</span>
+                      <span v-if="(event as any).is_cover" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">{{ t('workOrders.coverBadge') }}</span>
+                    </div>
                     <time class="text-xs text-slate-500">{{ formatDateTime(event.occurred_at || event.received_at, locale.locale) }}</time>
                   </div>
                   <p class="mt-1 text-sm leading-6 text-slate-600">{{ eventSummary(event) }}</p>
@@ -718,6 +760,15 @@ onUnmounted(() => { liveRefresh.dispose();
         <label class="block text-sm font-medium">{{ t('workOrders.reviewNote') }}<textarea v-model="rejectReason" rows="3" maxlength="2000" class="mt-2 block w-full rounded-lg border-slate-300" :placeholder="t('workOrders.rejectPlaceholder')" /></label>
         <p v-if="actionError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>
         <div class="mt-6 flex justify-end gap-2"><button class="rounded-lg border px-4 py-2 text-sm" @click="rejectDialogOpen = false">{{ t('workOrders.cancel') }}</button><button :disabled="actionLoading || !rejectReason.trim()" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="submitReject">{{ actionLoading ? t('workOrders.rejecting') : t('workOrders.confirmReject') }}</button></div>
+      </section>
+    </div>
+
+    <div v-if="reopenDialogOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="reopenDialogOpen = false">
+      <section role="dialog" aria-modal="true" aria-labelledby="reopen-title" class="enter w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+        <div class="mb-5 flex items-center justify-between gap-3"><h2 id="reopen-title" class="text-xl font-bold">{{ t('workOrders.reopenTitle') }}</h2><button class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="reopenDialogOpen = false">×</button></div>
+        <label class="block text-sm font-medium">{{ t('workOrders.reopenReason') }}<textarea v-model="reopenReason" rows="3" maxlength="2000" class="mt-2 block w-full rounded-lg border-slate-300" :placeholder="t('workOrders.reopenPlaceholder')" /></label>
+        <p v-if="actionError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>
+        <div class="mt-6 flex justify-end gap-2"><button class="rounded-lg border px-4 py-2 text-sm" @click="reopenDialogOpen = false">{{ t('workOrders.cancel') }}</button><button :disabled="actionLoading || !reopenReason.trim()" class="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="submitReopen">{{ actionLoading ? t('workOrders.reopening') : t('workOrders.confirmReopen') }}</button></div>
       </section>
     </div>
   </section>

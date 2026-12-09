@@ -150,11 +150,157 @@ export async function rejectCompletion(order: VersionedWorkOrder, reason: string
   if (error) throw error
 }
 
+export async function createWorkOrder(payload: {
+  title: string
+  description: string
+  machineId: string
+  type: string
+  priority: string
+  failureCategories: string[]
+}): Promise<string> {
+  const client = requireSupabase()
+  const woId = crypto.randomUUID()
+  const { error } = await client.rpc('rpc_create_work_order', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: woId,
+    p_title: payload.title.trim(),
+    p_description: payload.description.trim(),
+    p_machine_id: payload.machineId,
+    p_type: payload.type,
+    p_priority: payload.priority,
+    p_failure_categories: payload.failureCategories.length ? payload.failureCategories : null,
+  })
+  if (error) throw error
+  return woId
+}
+
+export async function reopenWorkOrder(order: VersionedWorkOrder, reason: string): Promise<void> {
+  const trimmed = reason.trim()
+  if (!trimmed) throw new Error('reason_required')
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_reopen_work_order', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+    p_reason: trimmed,
+  })
+  if (error) throw error
+}
+
+export type DepartmentDelegation = {
+  id: string
+  delegate_user_id: string
+  department: string
+  starts_at: string
+  ends_at: string
+  reason: string | null
+  created_at: string
+  revoked_at: string | null
+}
+
+export async function fetchDelegations(): Promise<DepartmentDelegation[]> {
+  const client = requireSupabase()
+  const { data, error } = await client
+    .from('department_delegations')
+    .select('id, delegate_user_id, department, starts_at, ends_at, reason, created_at, revoked_at')
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []) as DepartmentDelegation[]
+}
+
+export async function grantDepartmentDelegation(payload: {
+  delegateUserId: string
+  department: string
+  startsAt: string
+  endsAt: string
+  reason?: string
+}): Promise<DepartmentDelegation> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('rpc_grant_department_delegation', {
+    p_delegate_user_id: payload.delegateUserId,
+    p_department: payload.department,
+    p_starts_at: payload.startsAt,
+    p_ends_at: payload.endsAt,
+    p_reason: payload.reason?.trim() || null,
+  })
+  if (error) throw error
+  return data as DepartmentDelegation
+}
+
+export async function revokeDepartmentDelegation(delegationId: string): Promise<void> {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_revoke_department_delegation', {
+    p_delegation_id: delegationId,
+  })
+  if (error) throw error
+}
+
+export type MachinePeriodEvent = {
+  event_type: string
+  actor_name: string | null
+  shift: string | null
+  is_cover: boolean
+  occurred_at: string
+  old_status: string | null
+  new_status: string | null
+  payload: Record<string, unknown> | null
+}
+
+export type MachinePeriodWorkOrder = {
+  id: string
+  title: string
+  description: string | null
+  type: string
+  status: string
+  priority: string
+  failure_categories: string[]
+  failure_code: string | null
+  root_cause: string | null
+  actions_taken: string | null
+  downtime_minutes: number | null
+  created_at: string
+  started_at: string | null
+  completed_at: string | null
+  closed_at: string | null
+  reported_by_name: string | null
+  assigned_to_name: string | null
+  closed_by_name: string | null
+  events: MachinePeriodEvent[]
+}
+
+export type MachinePeriodReport = {
+  machine: { id: string; code: string; name: string; department: string; status: string }
+  period_from: string
+  period_to: string
+  total_work_orders: number
+  breakdown_count: number
+  closed_count: number
+  total_downtime_minutes: number
+  mtbf_hours: number | null
+  mttr_minutes: number | null
+  work_orders: MachinePeriodWorkOrder[]
+}
+
+export async function fetchMachinePeriodReport(
+  machineId: string,
+  from: Date,
+  to: Date,
+): Promise<MachinePeriodReport> {
+  const client = requireSupabase()
+  const { data, error } = await client.rpc('rpc_machine_period_report', {
+    p_machine_id: machineId,
+    p_from: from.toISOString(),
+    p_to: to.toISOString(),
+  })
+  if (error) throw error
+  return data as MachinePeriodReport
+}
+
 export function canReview(
   wo: { status: string; assigned_to_technician_id: string | null } | null | undefined,
   userId: string | null | undefined,
   role?: string,
-  userDepartment?: string | null,
+  userDepartment?: string | readonly string[] | null,
   woDepartment?: string | null,
 ): boolean {
   if (!wo) return false
@@ -167,7 +313,11 @@ export function canReview(
       return false
     }
     if (isProductionScoped(role) && userDepartment !== undefined && woDepartment !== undefined) {
-      return Boolean(userDepartment && woDepartment && userDepartment === woDepartment)
+      if (!woDepartment) return false
+      if (Array.isArray(userDepartment)) {
+        return userDepartment.includes(woDepartment)
+      }
+      return Boolean(userDepartment && userDepartment === woDepartment)
     }
   }
   return true
