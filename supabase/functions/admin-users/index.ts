@@ -48,6 +48,7 @@ interface Profile {
   full_name: string
   role: string
   department: string | null
+  extra_departments?: string[]
   specialty: string | null
   employee_code: string | null
   is_active: boolean
@@ -143,12 +144,18 @@ function toAdminUser(p: Profile, a?: AuthUser) {
     full_name: p.full_name,
     role: p.role,
     department: p.department,
+    extra_departments: p.extra_departments ?? [],
     specialty: p.specialty,
     employee_code: p.employee_code,
     is_active: p.is_active,
     last_sign_in_at: a?.last_sign_in_at ?? null,
     created_at: p.created_at ?? a?.created_at ?? null,
   }
+}
+
+function strArray(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null
+  return v.filter((x): x is string => typeof x === 'string')
 }
 
 function str(v: unknown): string | null {
@@ -231,6 +238,7 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
           p_full_name: fullName,
           p_role: body.role,
           p_department: str(body.department),
+          p_extra_departments: strArray(body.extra_departments),
           p_specialty: str(body.specialty),
           p_employee_code: str(body.employee_code),
           p_is_active: true,
@@ -254,6 +262,7 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
         p_full_name: str(body.full_name),
         p_role: str(body.role),
         p_department: clearable(body, 'department'),
+        p_extra_departments: 'extra_departments' in body ? (strArray(body.extra_departments) ?? []) : null,
         p_specialty: clearable(body, 'specialty'),
         p_employee_code: clearable(body, 'employee_code'),
         p_is_active: null,
