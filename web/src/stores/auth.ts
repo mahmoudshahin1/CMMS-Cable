@@ -16,6 +16,17 @@ export const useAuthStore = defineStore('auth', () => {
   const roleLabel = computed(() => (useLocaleStore().locale === 'ar' ? roleNameAr.value : roleNameEn.value))
   const pick = (en: string, ar: string) => (useLocaleStore().locale === 'ar' ? ar : en)
   const department = ref<string | null>(null)
+  const extraDepartments = ref<string[]>([])
+  const delegatedDepartments = ref<string[]>([])
+  const allDepartments = computed(() =>
+    Array.from(
+      new Set([
+        ...(department.value ? [department.value] : []),
+        ...extraDepartments.value,
+        ...delegatedDepartments.value,
+      ]),
+    ),
+  )
   const loading = ref(false)
   const error = ref('')
   const isAuthenticated = computed(() => Boolean(user.value))
@@ -31,6 +42,8 @@ export const useAuthStore = defineStore('auth', () => {
     roleNameAr.value = ''
     roleNameEn.value = ''
     department.value = null
+    extraDepartments.value = []
+    delegatedDepartments.value = []
   }
 
   // Auth events (INITIAL_SESSION, TOKEN_REFRESHED, ...) re-run this for the
@@ -47,7 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const { data, error: profileError } = await supabase
       .from('user_profiles')
-      .select('full_name, role, department')
+      .select('full_name, role, department, extra_departments')
       .eq('id', nextUser.id)
       .maybeSingle()
     if (request !== profileRequest) return
@@ -59,11 +72,21 @@ export const useAuthStore = defineStore('auth', () => {
       return
     }
 
-    const { data: factoryRole, error: factoryRoleError } = await supabase
-      .from('factory_roles')
-      .select('web_access, name_ar, name_en')
-      .eq('code', nextRole.toUpperCase())
-      .maybeSingle()
+    const nowIso = new Date().toISOString()
+    const [{ data: factoryRole, error: factoryRoleError }, { data: delRows }] = await Promise.all([
+      supabase
+        .from('factory_roles')
+        .select('web_access, name_ar, name_en')
+        .eq('code', nextRole.toUpperCase())
+        .maybeSingle(),
+      supabase
+        .from('department_delegations')
+        .select('department')
+        .eq('delegate_user_id', nextUser.id)
+        .is('revoked_at', null)
+        .lte('starts_at', nowIso)
+        .gt('ends_at', nowIso),
+    ])
     if (request !== profileRequest) return
 
     const normalizedRole = nextRole.toUpperCase()
@@ -71,9 +94,17 @@ export const useAuthStore = defineStore('auth', () => {
     fullName.value = data?.full_name ?? nextUser.email ?? ''
     role.value = nextRole
     department.value = data?.department ?? null
+    extraDepartments.value = Array.isArray(data?.extra_departments) ? data.extra_departments : []
+    delegatedDepartments.value = (delRows ?? []).map((r: { department: string }) => r.department)
     roleNameAr.value = factoryRole?.name_ar || WEB_ROLE_LABELS[normalizedRole] || nextRole
     roleNameEn.value = factoryRole?.name_en || WEB_ROLE_LABELS_EN[normalizedRole] || nextRole
     webAccess.value = explicitlyAllowed || (!factoryRoleError && factoryRole?.web_access === true)
+  }
+
+  function isCoverDept(dept: string | null | undefined): boolean {
+    if (!dept) return false
+    const native = new Set([...(department.value ? [department.value] : []), ...extraDepartments.value])
+    return !native.has(dept) && delegatedDepartments.value.includes(dept)
   }
 
   async function initialize() {
@@ -126,5 +157,23 @@ export const useAuthStore = defineStore('auth', () => {
     await loadProfile(null)
   }
 
-  return { user, fullName, role, isAdmin, webAccess, roleLabel, department, loading, error, isAuthenticated, initialize, signIn, signOut }
+  return {
+    user,
+    fullName,
+    role,
+    isAdmin,
+    webAccess,
+    roleLabel,
+    department,
+    extraDepartments,
+    delegatedDepartments,
+    allDepartments,
+    isCoverDept,
+    loading,
+    error,
+    isAuthenticated,
+    initialize,
+    signIn,
+    signOut,
+  }
 })

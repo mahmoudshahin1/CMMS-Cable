@@ -14,6 +14,7 @@ export const useDeptScopeStore = defineStore('deptScope', () => {
   const auth = useAuthStore()
   const isScoped = computed(() => isProductionScoped(auth.role))
   const userDept = computed(() => auth.department)
+  const userDepts = computed(() => auth.allDepartments)
   const showOther = ref(loadShowOtherDepts(auth.user?.id))
 
   watch(
@@ -39,31 +40,39 @@ export const useDeptScopeStore = defineStore('deptScope', () => {
     return filterByDeptScope(items, getDept, {
       isScoped: isScoped.value,
       userDept: userDept.value,
+      userDepts: userDepts.value,
       showOther: showOther.value,
     })
   }
 
   function isOtherDept(itemDept: string | null | undefined): boolean {
     if (!isScoped.value) return false
-    return isOtherDepartment(itemDept, userDept.value)
+    return isOtherDepartment(itemDept, userDept.value, userDepts.value)
   }
 
   function canActOnDept(targetDept: string | null | undefined): boolean {
     return canActInDepartment({
       isScoped: isScoped.value,
       userDept: userDept.value,
+      userDepts: userDepts.value,
       targetDept,
     })
+  }
+
+  function isCoverDept(targetDept: string | null | undefined): boolean {
+    return auth.isCoverDept(targetDept)
   }
 
   return {
     isScoped,
     userDept,
+    userDepts,
     showOther,
     setShowOther,
     toggleShowOther,
     filterItems,
     isOtherDept,
     canActOnDept,
+    isCoverDept,
   }
 })
