@@ -34,10 +34,9 @@ bash factory/apply-migrations.sh                  # يطبّق فقط الجدي
 ```
 > لا تدفع (push) الـ migrations على أي قاعدة سحابية؛ تاريخ الـ migrations هناك مختلف.
 
-## 3) دالة إدارة المستخدمين (Edge Function) — خطوة مهمة
-الدالة `admin-users` تم تعديلها ولا تُنسخ تلقائياً (المجلد ignored في git):
+## 3) دالة إدارة المستخدمين (Edge Function)
+عند استخدام `docker-compose.factory.yml` (المُفعّل تلقائياً عبر `setup-env.sh`)، الدالة `supabase/functions/admin-users` تُربط تلقائياً داخل الحاوية؛ أما لو حدثت تعديلاً لاحقاً أو لم تستخدم ملف الـ factory فأعد تشغيل الحاوية فقط:
 ```bash
-cp -r /opt/cmms/supabase/functions/admin-users /opt/cmms/deploy/volumes/functions/
 docker compose restart functions
 ```
 
