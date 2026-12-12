@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { CalendarDays, Camera, CircleCheck, ClipboardList, Columns3, Download, Flame, LayoutList, Layers, MessageSquare, Plus, Search, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
 import WoCard, { type BoardWorkOrder } from '../components/wo/WoCard.vue'
@@ -12,10 +12,8 @@ import { WORK_ORDER_ASSIGN_ROLES, WORK_ORDER_CLOSE_ROLES } from '../lib/roles'
 import { allowedTargets, boardDropAction, loadWoView, saveWoView, type BoardStatus, type WoView } from '../lib/woBoard'
 import { supabase } from '../api/supabase'
 import {
-  FAILURE_CATEGORIES,
   assignWorkOrder,
   closeWorkOrder,
-  createWorkOrder,
   fetchTechnicians,
   rejectCompletion,
   type Technician,
@@ -309,75 +307,11 @@ function exportCsv() {
   URL.revokeObjectURL(url)
 }
 
-const showCreateModal = ref(false)
-const createTitle = ref('')
-const createDescription = ref('')
-const createMachineId = ref('')
-const createType = ref('breakdown')
-const createPriority = ref('high')
-const createCategories = ref<string[]>([])
-const createError = ref('')
-const createSubmitting = ref(false)
-const allMachines = ref<{ id: string; code: string; name: string; department: string }[]>([])
-
 const canCreateWorkOrder = computed(() =>
   ['OPERATOR', 'PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER', 'SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'MAINTENANCE_ENGINEER', 'PLANT_MANAGER', 'ADMIN'].includes(
     auth.role.toUpperCase(),
   ),
 )
-
-const creatableMachines = computed(() =>
-  allMachines.value.filter((m) => deptScope.canActOnDept(m.department)),
-)
-
-async function openCreateModal() {
-  createError.value = ''
-  createTitle.value = ''
-  createDescription.value = ''
-  createType.value = 'breakdown'
-  createPriority.value = 'high'
-  createCategories.value = []
-  if (!allMachines.value.length && supabase) {
-    const { data } = await supabase.from('machines').select('id, code, name, department').order('code')
-    allMachines.value = (data ?? []) as { id: string; code: string; name: string; department: string }[]
-  }
-  createMachineId.value = creatableMachines.value[0]?.id ?? ''
-  showCreateModal.value = true
-}
-
-function toggleCreateCategory(cat: string) {
-  createCategories.value = createCategories.value.includes(cat)
-    ? createCategories.value.filter((c) => c !== cat)
-    : [...createCategories.value, cat]
-}
-
-async function submitCreateWorkOrder() {
-  createError.value = ''
-  if (!createMachineId.value) { createError.value = t('workOrders.machineRequired'); return }
-  if (!createTitle.value.trim()) { createError.value = t('workOrders.titleRequired'); return }
-  if (createType.value === 'breakdown' && deptScope.isScoped && !createCategories.value.length) {
-    createError.value = t('workOrders.categoriesRequired')
-    return
-  }
-  createSubmitting.value = true
-  try {
-    const newId = await createWorkOrder({
-      title: createTitle.value,
-      description: createDescription.value,
-      machineId: createMachineId.value,
-      type: createType.value,
-      priority: createPriority.value,
-      failureCategories: createType.value === 'breakdown' ? createCategories.value : [],
-    })
-    showCreateModal.value = false
-    await refresh()
-    await router.push(`/work-orders/${newId}`)
-  } catch (e) {
-    createError.value = e instanceof Error ? e.message : String(e)
-  } finally {
-    createSubmitting.value = false
-  }
-}
 
 function clearFilters() {
   quick.value = 'all'
@@ -413,16 +347,15 @@ onUnmounted(() => { liveRefresh.dispose();
       </div>
       <div class="flex items-center gap-3">
         <p v-if="refreshing" class="flex items-center gap-1.5 text-xs text-slate-500" role="status"><i class="h-1.5 w-1.5 animate-pulse rounded-full bg-brand"></i>{{ t('workOrders.refresh') }}</p>
-        <button
+        <RouterLink
           v-if="canCreateWorkOrder"
-          type="button"
+          to="/work-orders/new"
           data-testid="wo-create-btn"
           class="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-brand-dark"
-          @click="openCreateModal"
         >
           <Plus :size="15" />
           {{ t('workOrders.createBtn') }}
-        </button>
+        </RouterLink>
       </div>
     </div>
 
@@ -604,64 +537,6 @@ onUnmounted(() => { liveRefresh.dispose();
           >{{ pending.action === 'assign' ? t('workOrders.confirmAssign') : pending.action === 'close' ? t('workOrders.approveAndClose') : t('workOrders.confirmReject') }}</button>
         </div>
       </section>
-    </div>
-
-    <div v-if="showCreateModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="showCreateModal = false">
-      <form role="dialog" aria-modal="true" class="enter max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" @submit.prevent="submitCreateWorkOrder">
-        <h2 class="mb-4 text-lg font-bold text-brand-navy">{{ t('workOrders.createTitle') }}</h2>
-        <div class="grid gap-3">
-          <label class="grid gap-1 text-sm font-semibold text-slate-700">
-            {{ t('workOrders.machine') }}
-            <select v-model="createMachineId" required class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
-              <option v-for="m in creatableMachines" :key="m.id" :value="m.id">{{ m.code }} — {{ m.name }} ({{ departmentLabel(m.department, locale.locale) }})</option>
-            </select>
-          </label>
-          <div class="grid grid-cols-2 gap-3">
-            <label class="grid gap-1 text-sm font-semibold text-slate-700">
-              {{ t('workOrders.type') }}
-              <select v-model="createType" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
-                <option v-for="tp in workOrderTypes" :key="tp.value" :value="tp.value">{{ typeLabel(tp.value, locale.locale) }}</option>
-              </select>
-            </label>
-            <label class="grid gap-1 text-sm font-semibold text-slate-700">
-              {{ t('workOrders.priority') }}
-              <select v-model="createPriority" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
-                <option v-for="pr in workOrderPriorities" :key="pr.value" :value="pr.value">{{ priorityInfo(pr.value, locale.locale).label }}</option>
-              </select>
-            </label>
-          </div>
-          <div v-if="createType === 'breakdown'" class="grid gap-1.5 text-sm font-semibold text-slate-700">
-            <span>{{ t('workOrders.failureCategories') }} <span v-if="deptScope.isScoped" class="text-red-600">*</span></span>
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="cat in FAILURE_CATEGORIES"
-                :key="cat"
-                type="button"
-                class="rounded-full border px-3 py-1 text-xs font-bold transition"
-                :class="createCategories.includes(cat) ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-                @click="toggleCreateCategory(cat)"
-              >
-                {{ t(`workOrders.categories.${cat}`) }}
-              </button>
-            </div>
-          </div>
-          <label class="grid gap-1 text-sm font-semibold text-slate-700">
-            {{ t('workOrders.heading') }}
-            <input v-model="createTitle" required maxlength="160" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" :placeholder="t('workOrders.titlePlaceholder')" />
-          </label>
-          <label class="grid gap-1 text-sm font-semibold text-slate-700">
-            {{ t('workOrders.descriptionLabel') }}
-            <textarea v-model="createDescription" rows="3" maxlength="2000" class="rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" :placeholder="t('workOrders.descriptionPlaceholder')" />
-          </label>
-        </div>
-        <p v-if="createError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ createError }}</p>
-        <div class="mt-5 flex justify-end gap-2">
-          <button type="button" class="rounded-lg border px-4 py-2 text-sm" @click="showCreateModal = false">{{ t('workOrders.cancel') }}</button>
-          <button type="submit" :disabled="createSubmitting" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-            {{ createSubmitting ? t('workOrders.creating') : t('workOrders.submitCreate') }}
-          </button>
-        </div>
-      </form>
     </div>
   </section>
 </template>

@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env bash
+#!/usr/bin/env bash
 # Creates one PRODUCTION_SUPERVISOR per department (from factory_departments)
 # on the factory server. Passwords are generated randomly and printed ONCE to
 # the terminal (never written to disk); hand them to each supervisor, who

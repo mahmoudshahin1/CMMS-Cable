@@ -60,6 +60,7 @@ type WorkOrder = {
   failure_code: string | null
   failure_categories: string[] | null
   downtime_minutes: number | null
+  voice_note_url: string | null
   review_note: string | null
   pm_template_id: string | null
   chronology: Record<string, unknown> | null
@@ -103,6 +104,7 @@ const error = ref('')
 const notFound = ref(false)
 const notice = ref('')
 const actionError = ref('')
+const voiceNoteSignedUrl = ref<string | null>(null)
 const assignDialogOpen = ref(false)
 const closeDialogOpen = ref(false)
 const rejectDialogOpen = ref(false)
@@ -237,6 +239,7 @@ async function load(silent = false) {
     events.value = []
     parts.value = []
     people.value = {}
+    voiceNoteSignedUrl.value = null
     notFound.value = false
     loading.value = true
   }
@@ -255,7 +258,7 @@ async function load(silent = false) {
   try {
     const { data, error: orderError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
+      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
       .eq('id', id)
       .maybeSingle()
 
@@ -285,6 +288,14 @@ async function load(silent = false) {
     repairRootCause.value = workOrder.root_cause ?? ''
     repairActions.value = workOrder.actions_taken ?? ''
     repairDowntime.value = workOrder.downtime_minutes !== null && workOrder.downtime_minutes !== undefined ? String(workOrder.downtime_minutes) : ''
+    if (workOrder.voice_note_url) {
+      const { data: signed } = await supabase.storage
+        .from('work-order-attachments')
+        .createSignedUrl(workOrder.voice_note_url, 3600)
+      if (request === currentRequest) voiceNoteSignedUrl.value = signed?.signedUrl ?? null
+    } else {
+      voiceNoteSignedUrl.value = null
+    }
     if (!failureCodes.value.length) {
       void fetchFailureCodes().then((list) => { failureCodes.value = list }).catch(() => {})
     }
@@ -661,6 +672,11 @@ onUnmounted(() => { liveRefresh.dispose();
           </section>
 
           <WoPmReadings v-if="order.pm_template_id" :work-order-id="order.id" :pm-template-id="order.pm_template_id" />
+
+          <section v-if="voiceNoteSignedUrl" class="panel p-5">
+            <h2 class="mb-3 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.voiceNote') }}</h2>
+            <audio :src="voiceNoteSignedUrl" controls class="w-full" />
+          </section>
 
           <WoPhotos :work-order-id="order.id" />
 

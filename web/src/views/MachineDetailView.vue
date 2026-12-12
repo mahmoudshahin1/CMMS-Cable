@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
 import { useLocaleStore } from '../stores/locale'
+import { useDeptScopeStore } from '../stores/deptScope'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../api/supabase'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -17,6 +18,7 @@ type Downtime = { id: string; category: string | null; reason: string; started_a
 type BomItem = { id: string; quantity_per_machine: number; part: { id: string; part_code: string; name: string; unit: string; quantity_on_hand: number; reorder_level: number } | null }
 const route = useRoute()
 const locale = useLocaleStore()
+const deptScope = useDeptScopeStore()
 const t = locale.t
 const machine = ref<Machine | null>(null)
 const downtime = ref<Downtime[]>([])
@@ -108,7 +110,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
     <p v-if="loading" class="mt-5 text-slate-500">{{ t('machineDetail.loading') }}</p>
     <div v-else-if="error" class="mt-5 rounded-xl bg-red-50 p-4 text-red-700">{{ error }}</div>
     <template v-else-if="machine">
-      <div class="page-hero enter mt-5 !items-start"><div><p class="text-sm font-semibold text-accent-light">{{ departmentLabel(machine.department, locale.locale) }}</p><h1 class="mt-1 text-3xl font-extrabold">{{ machine.code }} · {{ machine.name }}</h1><p class="mt-1 text-white/60">{{ machine.sub_category || t('machineDetail.noSub') }}</p></div><div class="flex flex-wrap items-center gap-2"><StatusBadge :status="machine.status" /><RouterLink :to="`/machines/qr-print?codes=${encodeURIComponent(machine.code)}`" class="rounded-xl border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/20">{{ t('qrPrint.printSingleBtn') }}</RouterLink></div></div>
+      <div class="page-hero enter mt-5 !items-start"><div><p class="text-sm font-semibold text-accent-light">{{ departmentLabel(machine.department, locale.locale) }}</p><h1 class="mt-1 text-3xl font-extrabold">{{ machine.code }} · {{ machine.name }}</h1><p class="mt-1 text-white/60">{{ machine.sub_category || t('machineDetail.noSub') }}</p></div><div class="flex flex-wrap items-center gap-2"><StatusBadge :status="machine.status" /><RouterLink v-if="deptScope.canActOnDept(machine.department)" :to="`/work-orders/new?machine=${encodeURIComponent(machine.id)}`" class="rounded-xl bg-accent px-3.5 py-1.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-accent-dark">{{ t('workOrders.createBtn') }}</RouterLink><RouterLink :to="`/machines/qr-print?codes=${encodeURIComponent(machine.code)}`" class="rounded-xl border border-white/25 bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-white/20">{{ t('qrPrint.printSingleBtn') }}</RouterLink></div></div>
       <section class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" :data-status="machine.status"><div class="stat-tile enter" style="--d:0ms"><p class="text-sm text-slate-500">{{ t('machineDetail.speed') }}</p><p class="mt-2 text-2xl font-bold">{{ machine.current_speed_mpm ?? 0 }} <span class="text-sm font-normal">{{ t('machineDetail.unitSpeed') }}</span></p></div><div class="stat-tile enter" style="--d:70ms"><p class="text-sm text-slate-500">{{ t('machineDetail.produced') }}</p><p class="mt-2 text-2xl font-bold">{{ Number(machine.total_meters_produced ?? 0).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US') }} <span class="text-sm font-normal">{{ t('machineDetail.unitMeters') }}</span></p></div><div class="stat-tile enter" style="--d:140ms"><p class="text-sm text-slate-500">{{ t('machineDetail.lastMaintenance') }}</p><p class="mt-2 font-semibold">{{ formatDateTime(machine.last_maintenance_at, locale.locale) }}</p></div><div class="stat-tile enter" style="--d:210ms"><p class="text-sm text-slate-500">{{ t('machineDetail.activeCause') }}</p><p class="mt-2 font-semibold">{{ machine.active_downtime_id ? `${downtimeCategoryLabel(machine.active_downtime_category, locale.locale)} · ${machine.active_downtime_reason || t('machineDetail.noDetails')}` : t('machineDetail.noActive') }}</p></div></section>
       <section class="mt-8 panel p-5">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">

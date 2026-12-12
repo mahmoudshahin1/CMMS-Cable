@@ -26,6 +26,18 @@ export const FAILURE_CATEGORIES = [
   'other',
 ] as const
 
+export const QUICK_FAULT_PRESETS = [
+  { key: 'wire_break', ar: 'قطع سلك في الكابستان', en: 'Wire Break on Capstan' },
+  { key: 'motor_overload', ar: 'حمل زائد على المحرك', en: 'Motor Overload Inverter Trip' },
+  { key: 'belt_slip', ar: 'انزلاق سير الجر', en: 'Capstan Puller Belt Slip' },
+  { key: 'heater_high', ar: 'ارتفاع حرارة سخان المنطقة 3', en: 'Zone 3 Barrel Heater Temp High' },
+  { key: 'spark_arc', ar: 'قوس كهربي في جهاز اختبار الشرر', en: 'Spark Tester Insulation Arc' },
+  { key: 'pressure_drop', ar: 'انخفاض ضغط رأس البثق', en: 'Extruder Head Pressure Drop' },
+  { key: 'dancer_limit', ar: 'وصول ذراع الشد للحد الأقصى', en: 'Tension Dancer Limit Reached' },
+  { key: 'traverse_jam', ar: 'انحشار ميكانيزم التوزيع', en: 'Take-up Traverse Mechanism Jam' },
+  { key: 'pump_trip', ar: 'فصل طلمبة مياه حوض التبريد', en: 'Cooling Trough Water Pump Trip' },
+] as const
+
 type VersionedWorkOrder = { id: string; version: number }
 
 function requireSupabase() {
@@ -157,6 +169,7 @@ export async function createWorkOrder(payload: {
   type: string
   priority: string
   failureCategories: string[]
+  voiceNoteUrl?: string | null
 }): Promise<string> {
   const client = requireSupabase()
   const woId = crypto.randomUUID()
@@ -168,10 +181,49 @@ export async function createWorkOrder(payload: {
     p_machine_id: payload.machineId,
     p_type: payload.type,
     p_priority: payload.priority,
+    p_voice_note_url: payload.voiceNoteUrl ?? null,
     p_failure_categories: payload.failureCategories.length ? payload.failureCategories : null,
   })
   if (error) throw error
   return woId
+}
+
+export async function uploadWorkOrderPhoto(woId: string, file: File): Promise<string> {
+  const client = requireSupabase()
+  const rawExt = file.name.split('.').pop()?.toLowerCase() ?? 'jpg'
+  const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt) ? rawExt : 'jpg'
+  const storagePath = `${woId}/${crypto.randomUUID()}.${ext}`
+  const { error: uploadError } = await client.storage
+    .from('work-order-attachments')
+    .upload(storagePath, file, { contentType: file.type || 'image/jpeg', upsert: false })
+  if (uploadError) throw uploadError
+
+  const { error: rpcError } = await client.rpc('rpc_add_work_order_attachment', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: woId,
+    p_storage_path: storagePath,
+    p_kind: 'photo',
+  })
+  if (rpcError) throw rpcError
+  return storagePath
+}
+
+export async function uploadWorkOrderVoiceNote(woId: string, blob: Blob, ext = 'webm'): Promise<string> {
+  const client = requireSupabase()
+  const cleanExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'webm'
+  const storagePath = `${woId}/voice_${crypto.randomUUID()}.${cleanExt}`
+  const { error: uploadError } = await client.storage
+    .from('work-order-attachments')
+    .upload(storagePath, blob, { contentType: blob.type || 'audio/webm', upsert: false })
+  if (uploadError) throw uploadError
+
+  const { error: rpcError } = await client.rpc('rpc_attach_work_order_voice_note', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: woId,
+    p_voice_note_url: storagePath,
+  })
+  if (rpcError) throw rpcError
+  return storagePath
 }
 
 export async function reopenWorkOrder(order: VersionedWorkOrder, reason: string): Promise<void> {

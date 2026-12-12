@@ -21,6 +21,7 @@ const router = createRouter({
       { path: 'downtime', component: () => import('../views/DowntimeView.vue') },
       { path: 'spare-parts', component: () => import('../views/SparePartsView.vue') },
       { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue') },
+      { path: 'work-orders/new', component: () => import('../views/CreateWorkOrderView.vue') },
       { path: 'work-orders/:id', component: () => import('../views/WorkOrderDetailView.vue') },
       { path: 'pm', component: () => import('../views/PmTemplatesView.vue') },
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue') },
