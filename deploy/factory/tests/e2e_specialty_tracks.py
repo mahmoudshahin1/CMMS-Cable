@@ -23,14 +23,16 @@ def main():
         elec_id, elec_email, elec_pw = admin_create_user(admin_token, "MAINTENANCE_SUPERVISOR", None, "electrical")
         eng_id, eng_email, eng_pw = admin_create_user(admin_token, "MAINTENANCE_ENGINEER", None, "both")
         tech_id, tech_email, tech_pw = admin_create_user(admin_token, "MAINTENANCE_TECH", None, "mechanical")
-        created_user_ids.extend([ps_id, mech_id, elec_id, eng_id, tech_id])
+        op_id, op_email, op_pw = admin_create_user(admin_token, "OPERATOR", "drawing")
+        created_user_ids.extend([ps_id, mech_id, elec_id, eng_id, tech_id, op_id])
 
         ps_token = login(ps_email, ps_pw)
         mech_token = login(mech_email, mech_pw)
         elec_token = login(elec_email, elec_pw)
         eng_token = login(eng_email, eng_pw)
         tech_token = login(tech_email, tech_pw)
-        check("setup: all 5 role users signed in", all([ps_token, mech_token, elec_token, eng_token, tech_token]))
+        op_token = login(op_email, op_pw)
+        check("setup: all 6 role users signed in", all([ps_token, mech_token, elec_token, eng_token, tech_token, op_token]))
 
         draw_m = sql("SELECT id FROM public.machines WHERE department = 'drawing' LIMIT 1;").strip()
 
@@ -84,6 +86,24 @@ def main():
         s_cl, w_cl = rpc("rpc_close_work_order", ps_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_both, p_expected_version=w_tr["version"], p_comments="Both tracks verified")
         evt_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo_both}' AND event_type IN ('REPORTED','TRACK_ASSIGNED','TRACK_STARTED','TRACK_COMPLETED','TEST_RUN_PASSED','CLOSED');").strip())
         check("combined: production test-run + final close succeeds with full audit trail", s_tr == 200 and s_cl == 200 and w_cl.get("status") == "verifiedClosed" and evt_cnt == 8, (s_tr, s_cl, w_cl, evt_cnt))
+
+        # 9. Milestone F negative & positive permission checks
+        s_bad_op_asg, _ = rpc("rpc_assign_specialty_track", op_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_assignee_id=tech_id)
+        s_bad_op_cls, _ = rpc("rpc_close_work_order", op_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_both, p_expected_version=w_cl["version"], p_comments="nope")
+        s_bad_ps_st, _ = rpc("rpc_start_specialty_track", ps_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical")
+        s_bad_ms_cls, _ = rpc("rpc_close_work_order", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_both, p_expected_version=w_cl["version"], p_comments="nope")
+        s_bad_asg_op, _ = rpc("rpc_assign_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_assignee_id=op_id)
+        s_bad_asg_done, _ = rpc("rpc_assign_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_both, p_specialty="mechanical", p_assignee_id=tech_id)
+        check("permissions: forbidden actions & invalid assignees rejected", all(s in (400, 403) for s in (s_bad_op_asg, s_bad_op_cls, s_bad_ps_st, s_bad_ms_cls, s_bad_asg_op, s_bad_asg_done)), (s_bad_op_asg, s_bad_op_cls, s_bad_ps_st, s_bad_ms_cls, s_bad_asg_op, s_bad_asg_done))
+
+        # 10. Maintenance supervisor reassigns to engineer, starts, adds part, completes
+        s_reasg1, _ = rpc("rpc_assign_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_assignee_id=tech_id)
+        s_reasg2, _ = rpc("rpc_assign_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_assignee_id=eng_id)
+        s_ms_st, _ = rpc("rpc_start_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical")
+        s_ms_part, _ = rpc("rpc_add_work_order_part", mech_token, p_command_id=str(uuid.uuid4()), p_part_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_part_code="SEAL-01", p_part_name="Oil Seal", p_quantity=1)
+        s_ms_cmp, _ = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="Worn seal", p_actions_taken="Replaced seal", p_failure_code="MECH-BRG", p_duration_minutes=15, p_notes="MS completed")
+        reasg_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo_mech}' AND event_type = 'TRACK_REASSIGNED';").strip())
+        check("permissions: maint supervisor reassigns to engineer, starts, adds part, completes", all(s == 200 for s in (s_reasg1, s_reasg2, s_ms_st, s_ms_part, s_ms_cmp)) and reasg_cnt == 1, (s_reasg1, s_reasg2, s_ms_st, s_ms_part, s_ms_cmp, reasg_cnt))
     finally:
         if created_wo_ids:
             wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)
@@ -91,10 +111,13 @@ def main():
                 f"BEGIN; "
                 f"ALTER TABLE public.work_order_commands DISABLE TRIGGER trg_wo_commands_immutable; "
                 f"ALTER TABLE public.work_order_events DISABLE TRIGGER trg_wo_events_immutable; "
+                f"ALTER TABLE public.work_order_parts DISABLE TRIGGER trg_wo_parts_immutable; "
                 f"DELETE FROM public.work_order_specialty_tracks WHERE work_order_id IN ({wo_list}); "
+                f"DELETE FROM public.work_order_parts WHERE work_order_id IN ({wo_list}); "
                 f"DELETE FROM public.work_order_commands WHERE work_order_id IN ({wo_list}); "
                 f"DELETE FROM public.work_order_events WHERE work_order_id IN ({wo_list}); "
                 f"DELETE FROM public.work_orders WHERE id IN ({wo_list}); "
+                f"ALTER TABLE public.work_order_parts ENABLE TRIGGER trg_wo_parts_immutable; "
                 f"ALTER TABLE public.work_order_commands ENABLE TRIGGER trg_wo_commands_immutable; "
                 f"ALTER TABLE public.work_order_events ENABLE TRIGGER trg_wo_events_immutable; "
                 f"COMMIT;"
