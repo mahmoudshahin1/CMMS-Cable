@@ -580,6 +580,15 @@ def main():
         check("confirm_test_run: PRODUCTION_ENGINEER confirms delegated dept WO -> verified", s_del2 == 200 and s_pe_cov == 200 and w_pe_cov.get("status") == "verified", (s_del2, s_pe_cov, w_pe_cov))
         if s_del2 == 200 and del_row2.get("id"):
             rpc("rpc_revoke_department_delegation", admin_token, p_delegation_id=del_row2["id"])
+
+        # Milestone D: 3-option breakdown_type check & derivation
+        s_bad_bt, _ = rpc("rpc_create_work_order", ps_draw_token, p_command_id=str(uuid.uuid4()), p_wo_id=str(uuid.uuid4()), p_title="Bad breakdown type", p_description="Fail", p_machine_id=draw_machine_id, p_type="breakdown", p_priority="high", p_breakdown_type="invalid_bt")
+        check("breakdown_type: invalid option rejected (400)", s_bad_bt == 400, s_bad_bt)
+
+        wo_bt_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_bt_id)
+        s_bt, w_bt = rpc("rpc_create_work_order", ps_draw_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_bt_id, p_title="Combined breakdown", p_description="Both", p_machine_id=draw_machine_id, p_type="breakdown", p_priority="high", p_breakdown_type="mechanical_electrical")
+        check("breakdown_type: mechanical_electrical derives ['mechanical','electrical']", s_bt == 200 and w_bt.get("breakdown_type") == "mechanical_electrical" and set(w_bt.get("failure_categories", [])) == {"mechanical", "electrical"}, (s_bt, w_bt))
     finally:
         if created_wo_ids:
             wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)
