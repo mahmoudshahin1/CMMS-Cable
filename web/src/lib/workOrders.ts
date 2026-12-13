@@ -17,6 +17,21 @@ export type FailureCodeOption = {
   category: string
 }
 
+export const BREAKDOWN_TYPES = [
+  'mechanical',
+  'electrical',
+  'mechanical_electrical',
+] as const
+
+export type BreakdownType = (typeof BREAKDOWN_TYPES)[number]
+
+export function breakdownTypeToCategories(breakdownType: BreakdownType | ''): string[] {
+  if (breakdownType === 'mechanical') return ['mechanical']
+  if (breakdownType === 'electrical') return ['electrical']
+  if (breakdownType === 'mechanical_electrical') return ['mechanical', 'electrical']
+  return []
+}
+
 export const FAILURE_CATEGORIES = [
   'mechanical',
   'electrical',
@@ -169,10 +184,14 @@ export async function createWorkOrder(payload: {
   type: string
   priority: string
   failureCategories: string[]
+  breakdownType?: BreakdownType | null
   voiceNoteUrl?: string | null
 }): Promise<string> {
   const client = requireSupabase()
   const woId = crypto.randomUUID()
+  const categories = payload.breakdownType
+    ? breakdownTypeToCategories(payload.breakdownType)
+    : payload.failureCategories
   const { error } = await client.rpc('rpc_create_work_order', {
     p_command_id: crypto.randomUUID(),
     p_wo_id: woId,
@@ -182,7 +201,8 @@ export async function createWorkOrder(payload: {
     p_type: payload.type,
     p_priority: payload.priority,
     p_voice_note_url: payload.voiceNoteUrl ?? null,
-    p_failure_categories: payload.failureCategories.length ? payload.failureCategories : null,
+    p_failure_categories: categories.length ? categories : null,
+    p_breakdown_type: payload.breakdownType ?? null,
   })
   if (error) throw error
   return woId

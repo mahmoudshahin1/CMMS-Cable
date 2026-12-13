@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canReview } from '../workOrders'
+import { BREAKDOWN_TYPES, breakdownTypeToCategories, canReview } from '../workOrders'
 
 describe('canReview', () => {
   const completedWo = {
@@ -25,5 +25,14 @@ describe('canReview', () => {
       canReview({ ...completedWo, status: 'inProgress' }, 'user-sup-2', 'MAINTENANCE_SUPERVISOR'),
     ).toBe(false)
     expect(canReview(completedWo, 'user-op-3', 'OPERATOR')).toBe(false)
+  })
+})
+
+describe('BREAKDOWN_TYPES (Milestone D)', () => {
+  it('has exactly 3 options and maps to failure_categories', () => {
+    expect(BREAKDOWN_TYPES).toEqual(['mechanical', 'electrical', 'mechanical_electrical'])
+    expect(breakdownTypeToCategories('mechanical')).toEqual(['mechanical'])
+    expect(breakdownTypeToCategories('electrical')).toEqual(['electrical'])
+    expect(breakdownTypeToCategories('mechanical_electrical')).toEqual(['mechanical', 'electrical'])
   })
 })

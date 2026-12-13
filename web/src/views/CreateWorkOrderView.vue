@@ -13,8 +13,6 @@ import {
   Square,
   Trash2,
   Upload,
-  Wrench,
-  Zap,
 } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -22,9 +20,10 @@ import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLocaleStore } from '../stores/locale'
 import {
+  BREAKDOWN_TYPES,
+  type BreakdownType,
   createWorkOrder,
   departmentLabel,
-  FAILURE_CATEGORIES,
   priorityInfo,
   QUICK_FAULT_PRESETS,
   typeLabel,
@@ -62,9 +61,9 @@ const loadError = ref('')
 const machineSearch = ref('')
 const selectedMachineId = ref('')
 
-const type = ref<'breakdown' | 'preventive'>('breakdown')
+const type = ref<'breakdown' | 'preventive' | 'corrective' | 'inspection'>('breakdown')
 const priority = ref<string>('high')
-const categories = ref<string[]>([])
+const breakdownType = ref<BreakdownType | ''>('')
 const title = ref('')
 const description = ref('')
 const pendingPresetConfirm = ref<string | null>(null)
@@ -162,12 +161,6 @@ onUnmounted(() => {
   for (const p of photos.value) URL.revokeObjectURL(p.previewUrl)
   if (voicePreviewUrl.value) URL.revokeObjectURL(voicePreviewUrl.value)
 })
-
-function toggleCategory(cat: string) {
-  categories.value = categories.value.includes(cat)
-    ? categories.value.filter((c) => c !== cat)
-    : [...categories.value, cat]
-}
 
 function selectPreset(label: string) {
   const current = title.value.trim()
@@ -309,8 +302,8 @@ async function handleSubmit() {
     submitError.value = t('workOrders.titleRequired')
     return
   }
-  if (type.value === 'breakdown' && deptScope.isScoped && !categories.value.length) {
-    submitError.value = t('workOrders.categoriesRequired')
+  if (type.value === 'breakdown' && !breakdownType.value) {
+    submitError.value = t('workOrders.breakdownTypeRequired')
     return
   }
 
@@ -323,7 +316,8 @@ async function handleSubmit() {
       machineId: selectedMachineId.value,
       type: type.value,
       priority: priority.value,
-      failureCategories: type.value === 'breakdown' ? categories.value : [],
+      failureCategories: [],
+      breakdownType: type.value === 'breakdown' ? (breakdownType.value as BreakdownType) : null,
     })
 
     if (photos.value.length || voiceBlob.value) {
@@ -402,34 +396,25 @@ async function handleSubmit() {
           <p v-else-if="!filteredMachines.length" class="rounded-lg border border-dashed p-4 text-center text-sm text-slate-500">
             {{ t('workOrders.noCreatableMachines') }}
           </p>
-          <div v-else class="grid max-h-64 gap-2 overflow-y-auto pe-1 sm:grid-cols-2">
-            <button
-              v-for="m in filteredMachines"
-              :key="m.id"
-              type="button"
-              class="flex items-start justify-between gap-2 rounded-xl border p-3 text-start transition"
-              :class="selectedMachineId === m.id ? 'border-brand bg-brand-50/70 ring-2 ring-brand/20' : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'"
-              @click="selectedMachineId = m.id"
+          <div v-else class="grid gap-2">
+            <select
+              v-model="selectedMachineId"
+              required
+              data-testid="create-wo-machine-select"
+              class="form-control"
             >
-              <div class="min-w-0">
-                <div class="flex items-center gap-1.5">
-                  <span class="font-mono text-xs font-extrabold text-brand-navy">{{ m.code }}</span>
-                  <span
-                    v-if="auth.isCoverDept(m.department)"
-                    class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800"
-                  >
-                    {{ t('workOrders.coverBadge') }}
-                  </span>
-                </div>
-                <p class="mt-0.5 truncate text-xs font-semibold text-slate-800">{{ m.name }}</p>
-                <p class="mt-0.5 text-[11px] text-slate-500">{{ departmentLabel(m.department, locale.locale) }}</p>
-              </div>
-              <StatusBadge :status="m.status" />
-            </button>
+              <option v-for="m in filteredMachines" :key="m.id" :value="m.id">
+                {{ m.code }} — {{ m.name }} ({{ departmentLabel(m.department, locale.locale) }}{{ auth.isCoverDept(m.department) ? ` · ${t('workOrders.coverBadge')}` : '' }})
+              </option>
+            </select>
+            <div v-if="selectedMachine" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
+              <span class="font-semibold text-slate-700">{{ selectedMachine.code }} · {{ departmentLabel(selectedMachine.department, locale.locale) }}</span>
+              <StatusBadge :status="selectedMachine.status" />
+            </div>
           </div>
         </section>
 
-        <!-- 2. Type, priority & failure categories -->
+        <!-- 2. Type, priority & breakdown type (all dropdowns) -->
         <section class="panel p-5">
           <h2 class="mb-4 flex items-center gap-2 text-base font-extrabold text-brand-navy">
             <span class="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">2</span>
@@ -437,59 +422,34 @@ async function handleSubmit() {
           </h2>
 
           <div class="grid gap-4 sm:grid-cols-2">
-            <div>
-              <p class="mb-2 text-xs font-bold text-slate-600">{{ t('workOrders.type') }}</p>
-              <div class="grid grid-cols-2 gap-2">
-                <button
-                  v-for="tp in workOrderTypes"
-                  :key="tp.value"
-                  type="button"
-                  class="flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition"
-                  :class="type === tp.value ? 'border-brand bg-brand text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'"
-                  @click="type = tp.value as 'breakdown' | 'preventive'"
-                >
-                  <Zap v-if="tp.value === 'breakdown'" :size="14" />
-                  <Wrench v-else :size="14" />
+            <label class="grid gap-1.5 text-xs font-bold text-slate-600">
+              <span>{{ t('workOrders.type') }} <span class="text-red-600">*</span></span>
+              <select v-model="type" required data-testid="create-wo-type-select" class="form-control">
+                <option v-for="tp in workOrderTypes" :key="tp.value" :value="tp.value">
                   {{ typeLabel(tp.value, locale.locale) }}
-                </button>
-              </div>
-            </div>
+                </option>
+              </select>
+            </label>
 
-            <div>
-              <p class="mb-2 text-xs font-bold text-slate-600">{{ t('workOrders.priority') }}</p>
-              <div class="grid grid-cols-2 gap-2">
-                <button
-                  v-for="pr in workOrderPriorities"
-                  :key="pr.value"
-                  type="button"
-                  class="rounded-xl border px-2.5 py-2 text-xs font-bold transition"
-                  :class="priority === pr.value ? 'border-brand-navy bg-brand-navy text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'"
-                  @click="priority = pr.value"
-                >
+            <label class="grid gap-1.5 text-xs font-bold text-slate-600">
+              <span>{{ t('workOrders.priority') }} <span class="text-red-600">*</span></span>
+              <select v-model="priority" required data-testid="create-wo-priority-select" class="form-control">
+                <option v-for="pr in workOrderPriorities" :key="pr.value" :value="pr.value">
                   {{ priorityInfo(pr.value, locale.locale).label }}
-                </button>
-              </div>
-            </div>
+                </option>
+              </select>
+            </label>
           </div>
 
-          <div v-if="type === 'breakdown'" class="mt-4 border-t border-slate-100 pt-4">
-            <p class="mb-2 text-xs font-bold text-slate-700">
-              {{ t('workOrders.failureCategories') }}
-              <span v-if="deptScope.isScoped" class="text-red-600">*</span>
-            </p>
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="cat in FAILURE_CATEGORIES"
-                :key="cat"
-                type="button"
-                class="rounded-full border px-3 py-1.5 text-xs font-bold transition"
-                :class="categories.includes(cat) ? 'border-brand bg-brand text-white shadow-sm' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'"
-                @click="toggleCategory(cat)"
-              >
-                {{ t(`workOrders.categories.${cat}`) }}
-              </button>
-            </div>
-          </div>
+          <label v-if="type === 'breakdown'" class="mt-4 grid gap-1.5 border-t border-slate-100 pt-4 text-xs font-bold text-slate-700">
+            <span>{{ t('workOrders.breakdownTypeLabel') }} <span class="text-red-600">*</span></span>
+            <select v-model="breakdownType" required data-testid="create-wo-breakdown-type-select" class="form-control">
+              <option value="" disabled>{{ t('workOrders.breakdownTypePlaceholder') }}</option>
+              <option v-for="bt in BREAKDOWN_TYPES" :key="bt" :value="bt">
+                {{ t(`workOrders.breakdownTypes.${bt}`) }}
+              </option>
+            </select>
+          </label>
         </section>
 
         <!-- 3. Presets & description -->
