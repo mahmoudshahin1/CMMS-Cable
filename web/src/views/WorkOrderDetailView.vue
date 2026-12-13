@@ -12,20 +12,25 @@ import { useLocaleStore } from '../stores/locale'
 import { isMaintenanceLead, isProductionScoped, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
 import { useDeptScopeStore } from '../stores/deptScope'
 import {
+  assignSpecialtyTrack,
   assignWorkOrder,
   canReview,
   closeWorkOrder,
+  completeSpecialtyTrack,
   completeWorkOrder,
   confirmTestRun,
   FAILURE_CATEGORIES,
   fetchFailureCodes,
+  fetchSpecialtyTracks,
   fetchTechnicians,
   rejectCompletion,
   reopenWorkOrder,
   resumeWorkOrder,
   setPendingParts,
+  startSpecialtyTrack,
   startWorkOrder,
   type FailureCodeOption,
+  type SpecialtyTrack,
   type Technician,
 } from '../lib/workOrders'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -99,6 +104,7 @@ const t = locale.t
 const order = ref<WorkOrder | null>(null)
 const events = ref<WorkOrderEvent[]>([])
 const parts = ref<WorkOrderPart[]>([])
+const specialtyTracks = ref<SpecialtyTrack[]>([])
 const people = ref<Record<string, string>>({})
 const loading = ref(true)
 const error = ref('')
@@ -126,7 +132,8 @@ let detailChannel: RealtimeChannel | null = null
 const canAssign = computed(() => Boolean(order.value)
   && (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(auth.role.toUpperCase())
   && ['open', 'assigned'].includes(order.value!.status))
-const canClose = computed(() => canReview(order.value, auth.user?.id, auth.role, deptScope.userDepts, machine.value?.department ?? null))
+const hasIncompleteTracks = computed(() => specialtyTracks.value.some((tr) => tr.status !== 'completed'))
+const canClose = computed(() => !hasIncompleteTracks.value && canReview(order.value, auth.user?.id, auth.role, deptScope.userDepts, machine.value?.department ?? null))
 const canReopen = computed(() => {
   if (!order.value || order.value.status !== 'verifiedClosed') return false
   const r = auth.role.toUpperCase()
@@ -148,6 +155,31 @@ const canConfirmTestRun = computed(() =>
 )
 const testRunOutcome = ref<'fixed' | 'needs_followup' | 'not_fixed'>('fixed')
 const testRunComments = ref('')
+
+const trackAssignee = ref<Record<string, string>>({})
+const trackFailureCode = ref<Record<string, string>>({})
+const trackRootCause = ref<Record<string, string>>({})
+const trackActions = ref<Record<string, string>>({})
+const trackDuration = ref<Record<string, string>>({})
+const trackNotes = ref<Record<string, string>>({})
+
+function canAssignTrack(track: SpecialtyTrack): boolean {
+  if (track.status === 'completed') return false
+  const role = auth.role.toUpperCase()
+  if (['ADMIN', 'PLANT_MANAGER', 'MAINTENANCE_ENGINEER'].includes(role)) return true
+  if (['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(role)) {
+    const spec = (auth.specialty ?? '').trim().toLowerCase()
+    return !spec || spec === 'both' || spec === track.specialty
+  }
+  return false
+}
+
+function canExecuteTrack(track: SpecialtyTrack): boolean {
+  if (track.status === 'completed') return false
+  if (canAssignTrack(track)) return true
+  const role = auth.role.toUpperCase()
+  return ['TECHNICIAN', 'MAINTENANCE_TECH'].includes(role) && Boolean(auth.user?.id && track.assigned_to === auth.user.id)
+}
 
 const failureCodes = ref<FailureCodeOption[]>([])
 const repairCategories = ref<string[]>([])
@@ -278,9 +310,10 @@ async function load(silent = false) {
       return
     }
 
-    const [partsResult, eventsResult] = await Promise.all([
+    const [partsResult, eventsResult, tracksResult] = await Promise.all([
       supabase.from('work_order_parts').select('*').eq('work_order_id', id).order('occurred_at', { ascending: true }),
       supabase.from('work_order_events').select('*').eq('work_order_id', id).order('occurred_at', { ascending: true }),
+      fetchSpecialtyTracks(id).catch(() => [] as SpecialtyTrack[]),
     ])
     if (partsResult.error) throw partsResult.error
     if (eventsResult.error) throw eventsResult.error
@@ -292,6 +325,18 @@ async function load(silent = false) {
     order.value = workOrder
     events.value = workOrderEvents
     parts.value = workOrderParts
+    specialtyTracks.value = tracksResult
+    for (const tr of tracksResult) {
+      if (trackAssignee.value[tr.specialty] === undefined) trackAssignee.value[tr.specialty] = tr.assigned_to ?? ''
+      if (trackFailureCode.value[tr.specialty] === undefined) trackFailureCode.value[tr.specialty] = tr.failure_code ?? ''
+      if (trackRootCause.value[tr.specialty] === undefined) trackRootCause.value[tr.specialty] = tr.root_cause ?? ''
+      if (trackActions.value[tr.specialty] === undefined) trackActions.value[tr.specialty] = tr.actions_taken ?? ''
+      if (trackDuration.value[tr.specialty] === undefined) trackDuration.value[tr.specialty] = tr.duration_minutes != null ? String(tr.duration_minutes) : ''
+      if (trackNotes.value[tr.specialty] === undefined) trackNotes.value[tr.specialty] = tr.notes ?? ''
+    }
+    if (tracksResult.length && !technicians.value.length && isLead.value) {
+      void fetchTechnicians().then((list) => { technicians.value = list }).catch(() => {})
+    }
     repairCategories.value = [...(workOrder.failure_categories ?? [])]
     repairFailureCode.value = workOrder.failure_code ?? ''
     repairRootCause.value = workOrder.root_cause ?? ''
@@ -316,6 +361,7 @@ async function load(silent = false) {
       workOrder.closed_by,
       ...workOrderEvents.map((event) => event.actor_id),
       ...workOrderParts.map((part) => part.added_by),
+      ...tracksResult.flatMap((tr) => [tr.assigned_to, tr.assigned_by, tr.completed_by]),
     ].filter((value): value is string => Boolean(value)))]
 
     if (profileIds.length) {
@@ -478,6 +524,59 @@ async function handleCompleteRepair() {
       failureCode: repairFailureCode.value || null,
       downtimeMinutes: dt,
       failureCategories: repairCategories.value,
+    })
+    notice.value = t('workOrders.repairCompletedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handleAssignTrack(track: SpecialtyTrack) {
+  if (!order.value) return
+  const assignee = trackAssignee.value[track.specialty] || auth.user?.id
+  if (!assignee) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await assignSpecialtyTrack(order.value.id, track.specialty, assignee)
+    notice.value = t('workOrders.assignedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handleStartTrack(track: SpecialtyTrack) {
+  if (!order.value) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await startSpecialtyTrack(order.value.id, track.specialty)
+    notice.value = t('workOrders.repairStartedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handleCompleteTrack(track: SpecialtyTrack) {
+  if (!order.value) return
+  const rootCause = (trackRootCause.value[track.specialty] ?? '').trim()
+  const actionsTaken = (trackActions.value[track.specialty] ?? '').trim()
+  if (!rootCause || !actionsTaken) {
+    actionError.value = t('workOrders.trackRequiredFields')
+    return
+  }
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    const rawDur = (trackDuration.value[track.specialty] ?? '').trim()
+    await completeSpecialtyTrack({
+      woId: order.value.id,
+      specialty: track.specialty,
+      rootCause,
+      actionsTaken,
+      failureCode: trackFailureCode.value[track.specialty] || null,
+      durationMinutes: rawDur === '' ? null : Number(rawDur),
+      notes: trackNotes.value[track.specialty] || null,
     })
     notice.value = t('workOrders.repairCompletedSuccess')
     await load(true)
@@ -720,6 +819,56 @@ onUnmounted(() => { liveRefresh.dispose();
                 <button type="button" :disabled="actionLoading || !pendingPartsNote.trim()" class="rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50" @click="handlePendingParts">{{ t('workOrders.pendingPartsAction') }}</button>
               </div>
             </form>
+          </section>
+
+          <section v-if="specialtyTracks.length" data-testid="specialty-tracks-panel" class="panel p-5">
+            <div class="mb-4 flex items-center justify-between gap-3">
+              <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.specialtyTracksTitle') }}</h2>
+              <span v-if="hasIncompleteTracks" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">{{ t('workOrders.tracksIncompleteHint') }}</span>
+            </div>
+            <div class="grid gap-4 md:grid-cols-2">
+              <div v-for="tr in specialtyTracks" :key="tr.id" :data-testid="`track-card-${tr.specialty}`" class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-brand-navy">{{ t(`workOrders.breakdownTypes.${tr.specialty}`) }}</span>
+                  <span class="rounded-full px-2.5 py-0.5 text-xs font-bold" :class="statusClass(tr.status)">{{ statusLabel(tr.status, locale.locale) }}</span>
+                </div>
+                <dl class="grid grid-cols-2 gap-2 text-xs text-slate-600">
+                  <div><dt class="font-semibold">{{ t('workOrders.assignee') }}</dt><dd>{{ personName(tr.assigned_to) }}</dd></div>
+                  <div><dt class="font-semibold">{{ t('workOrders.downtimeMinutes') }}</dt><dd>{{ tr.duration_minutes != null ? `${tr.duration_minutes}m` : '—' }}</dd></div>
+                  <div><dt class="font-semibold">{{ t('workOrders.started') }}</dt><dd>{{ formatDateTime(tr.started_at, locale.locale) }}</dd></div>
+                  <div><dt class="font-semibold">{{ t('workOrders.completed') }}</dt><dd>{{ formatDateTime(tr.completed_at, locale.locale) }}</dd></div>
+                </dl>
+                <div v-if="tr.status === 'completed'" class="space-y-1 rounded-lg bg-white p-2.5 text-xs text-slate-700">
+                  <p v-if="tr.failure_code"><b>{{ t('workOrders.failureCode') }}:</b> {{ tr.failure_code }}</p>
+                  <p v-if="tr.root_cause"><b>{{ t('workOrders.root') }}:</b> {{ tr.root_cause }}</p>
+                  <p v-if="tr.actions_taken"><b>{{ t('workOrders.actions') }}:</b> {{ tr.actions_taken }}</p>
+                  <p v-if="tr.notes"><b>{{ t('workOrders.notesLabel') }}:</b> {{ tr.notes }}</p>
+                </div>
+                <div v-else class="space-y-2">
+                  <div v-if="canAssignTrack(tr)" class="flex flex-wrap items-center gap-2">
+                    <select v-model="trackAssignee[tr.specialty]" class="form-control min-w-0 flex-1 !py-1.5 !text-xs">
+                      <option value="">{{ t('workOrders.selectTechnician') }}</option>
+                      <option v-for="tech in technicians" :key="tech.id" :value="tech.id">{{ tech.full_name }}</option>
+                    </select>
+                    <button type="button" :disabled="actionLoading || !trackAssignee[tr.specialty]" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50" @click="handleAssignTrack(tr)">{{ t('workOrders.assign') }}</button>
+                  </div>
+                  <div v-if="canExecuteTrack(tr)" class="space-y-2 pt-1">
+                    <button v-if="tr.status !== 'inProgress'" type="button" :disabled="actionLoading" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50" @click="handleStartTrack(tr)">{{ t('workOrders.startRepair') }}</button>
+                    <template v-else>
+                      <select v-model="trackFailureCode[tr.specialty]" class="form-control !py-1.5 !text-xs">
+                        <option value="">{{ t('workOrders.selectFailureCode') }}</option>
+                        <option v-for="fc in failureCodes.filter((f) => f.category === tr.specialty)" :key="fc.code" :value="fc.code">{{ fc.code }} — {{ locale.locale === 'ar' ? fc.name_ar : fc.name_en }}</option>
+                      </select>
+                      <input v-model="trackDuration[tr.specialty]" type="number" min="0" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.downtimeMinutes')" />
+                      <textarea v-model="trackRootCause[tr.specialty]" rows="2" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.root')" />
+                      <textarea v-model="trackActions[tr.specialty]" rows="2" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.actions')" />
+                      <input v-model="trackNotes[tr.specialty]" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.notesLabel')" />
+                      <button type="button" :disabled="actionLoading" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50" @click="handleCompleteTrack(tr)">{{ t('workOrders.completeRepair') }}</button>
+                    </template>
+                  </div>
+                </div>
+              </div>
+            </div>
           </section>
 
           <section class="panel p-5">

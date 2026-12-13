@@ -21,6 +21,7 @@ import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
 import '../widgets/assign_technician_dialog.dart';
+import '../widgets/specialty_tracks_card.dart';
 import '../widgets/failure_category_selector.dart';
 import '../widgets/comments/wo_comments_section.dart';
 import '../widgets/handshake/action_card_supervisor_review_section.dart';
@@ -756,6 +757,16 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       children: [
         WorkOrderStatusTimelineBar(currentStatus: wo.status),
         const SizedBox(height: AppSpace.sm + 4),
+        if (wo.type == WorkOrderType.breakdown)
+          SpecialtyTracksCard(
+            workOrderId: wo.id,
+            currentUser: context.read<AuthCubit>().currentUser,
+            onTrackUpdated: () {
+              if (mounted) {
+                context.read<WorkOrderCubit>().loadWorkOrders();
+              }
+            },
+          ),
         if (!isTechActiveRepair) ...[
           InteractiveWorkOrderActionCard(
             workOrder: wo,

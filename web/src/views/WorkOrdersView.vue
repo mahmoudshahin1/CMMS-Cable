@@ -40,6 +40,7 @@ type WorkOrder = {
   description: string | null
   machine_id: string
   type: string
+  breakdown_type: string | null
   status: string
   priority: string
   reported_by: string | null
@@ -69,6 +70,7 @@ const departmentFilter = ref('')
 const statusFilter = ref('')
 const priorityFilter = ref('')
 const typeFilter = ref('')
+const specialtyFilter = ref('')
 const technicianFilter = ref('')
 const showFilters = ref(false)
 const departmentKeys = Object.keys(departmentLabels)
@@ -173,14 +175,19 @@ const technicianOptions = computed(() => {
   return ids.map((id) => ({ id, name: people.value[id] || shortId(id) }))
 })
 
-const activeFilterCount = computed(() => [departmentFilter.value, statusFilter.value, priorityFilter.value, typeFilter.value, technicianFilter.value].filter(Boolean).length)
+const activeFilterCount = computed(() => [departmentFilter.value, statusFilter.value, priorityFilter.value, typeFilter.value, specialtyFilter.value, technicianFilter.value].filter(Boolean).length)
 
 const filteredRows = computed(() => scopedRows.value.filter((row) => {
   const machine = machineOf(row)
+  const matchesSpecialty = !specialtyFilter.value
+    || (specialtyFilter.value === 'mechanical' && (row.breakdown_type === 'mechanical' || row.breakdown_type === 'mechanical_electrical'))
+    || (specialtyFilter.value === 'electrical' && (row.breakdown_type === 'electrical' || row.breakdown_type === 'mechanical_electrical'))
+    || (specialtyFilter.value === 'mechanical_electrical' && row.breakdown_type === 'mechanical_electrical')
   return (!departmentFilter.value || machine?.department === departmentFilter.value)
     && (!statusFilter.value || row.status === statusFilter.value)
     && (!priorityFilter.value || row.priority === priorityFilter.value)
     && (!typeFilter.value || row.type === typeFilter.value)
+    && matchesSpecialty
     && (!technicianFilter.value || row.assigned_to_technician_id === technicianFilter.value)
     && matchesQuick(row) && matchesSearch(row)
 }))
@@ -270,7 +277,7 @@ async function refresh() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, started_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
+      .select('id, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
       .order('created_at', { ascending: false })
       .limit(ROW_LIMIT)
 
@@ -394,7 +401,7 @@ onUnmounted(() => { liveRefresh.dispose();
           <span class="flex items-center gap-2"><SlidersHorizontal :size="16" class="text-brand" />{{ t('workOrders.filters') }}<span v-if="activeFilterCount" class="grid h-5 w-5 place-items-center rounded-full bg-accent text-[10px] font-extrabold text-white">{{ activeFilterCount }}</span></span>
           <span class="text-xs font-semibold text-slate-400">{{ showFilters ? t('workOrders.hide') : t('workOrders.show') }}</span>
         </button>
-        <div v-show="showFilters" class="grid gap-3 border-t border-slate-100 p-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div v-show="showFilters" class="grid gap-3 border-t border-slate-100 p-4 sm:grid-cols-2 xl:grid-cols-6">
           <label class="grid gap-1 text-sm font-semibold text-slate-700">
             {{ t('workOrders.department') }}
             <select v-model="departmentFilter" class="rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal focus:border-brand focus:outline-none">
@@ -421,6 +428,15 @@ onUnmounted(() => { liveRefresh.dispose();
             <select v-model="typeFilter" class="rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal focus:border-brand focus:outline-none">
               <option value="">{{ t('workOrders.allTypes') }}</option>
               <option v-for="type in workOrderTypes" :key="type.value" :value="type.value">{{ typeLabel(type.value, locale.locale) }}</option>
+            </select>
+          </label>
+          <label class="grid gap-1 text-sm font-semibold text-slate-700">
+            {{ t('workOrders.breakdownTypeLabel') }}
+            <select v-model="specialtyFilter" data-testid="filter-specialty" class="rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal focus:border-brand focus:outline-none">
+              <option value="">{{ t('workOrders.allSpecialties') }}</option>
+              <option value="mechanical">{{ t('workOrders.breakdownTypes.mechanical') }}</option>
+              <option value="electrical">{{ t('workOrders.breakdownTypes.electrical') }}</option>
+              <option value="mechanical_electrical">{{ t('workOrders.breakdownTypes.mechanical_electrical') }}</option>
             </select>
           </label>
           <label class="grid gap-1 text-sm font-semibold text-slate-700">

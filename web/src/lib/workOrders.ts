@@ -559,3 +559,75 @@ export function relativeTime(value: string | null | undefined, locale: 'ar' | 'e
 export function shortId(value: string | null | undefined): string {
   return value ? value.slice(0, 8) : '—'
 }
+
+export type SpecialtyTrack = {
+  id: string
+  work_order_id: string
+  specialty: 'mechanical' | 'electrical'
+  status: 'open' | 'assigned' | 'inProgress' | 'completed'
+  assigned_to: string | null
+  assigned_by: string | null
+  started_at: string | null
+  completed_at: string | null
+  completed_by: string | null
+  duration_minutes: number | null
+  root_cause: string | null
+  actions_taken: string | null
+  failure_code: string | null
+  notes: string | null
+}
+
+export async function fetchSpecialtyTracks(woId: string): Promise<SpecialtyTrack[]> {
+  const client = requireSupabase()
+  const { data, error } = await client
+    .from('work_order_specialty_tracks')
+    .select('id, work_order_id, specialty, status, assigned_to, assigned_by, started_at, completed_at, completed_by, duration_minutes, root_cause, actions_taken, failure_code, notes')
+    .eq('work_order_id', woId)
+    .order('specialty')
+  if (error) throw error
+  return (data ?? []) as SpecialtyTrack[]
+}
+
+export async function assignSpecialtyTrack(woId: string, specialty: 'mechanical' | 'electrical', assigneeId: string) {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_assign_specialty_track', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: woId,
+    p_specialty: specialty,
+    p_assignee_id: assigneeId,
+  })
+  if (error) throw error
+}
+
+export async function startSpecialtyTrack(woId: string, specialty: 'mechanical' | 'electrical') {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_start_specialty_track', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: woId,
+    p_specialty: specialty,
+  })
+  if (error) throw error
+}
+
+export async function completeSpecialtyTrack(payload: {
+  woId: string
+  specialty: 'mechanical' | 'electrical'
+  rootCause: string
+  actionsTaken: string
+  failureCode?: string | null
+  durationMinutes?: number | null
+  notes?: string | null
+}) {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_complete_specialty_track', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: payload.woId,
+    p_specialty: payload.specialty,
+    p_root_cause: payload.rootCause.trim(),
+    p_actions_taken: payload.actionsTaken.trim(),
+    p_failure_code: payload.failureCode || null,
+    p_duration_minutes: payload.durationMinutes ?? null,
+    p_notes: payload.notes?.trim() || null,
+  })
+  if (error) throw error
+}
