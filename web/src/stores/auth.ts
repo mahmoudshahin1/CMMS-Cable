@@ -18,6 +18,7 @@ export const useAuthStore = defineStore('auth', () => {
   const department = ref<string | null>(null)
   const extraDepartments = ref<string[]>([])
   const delegatedDepartments = ref<string[]>([])
+  const mustChangePassword = ref(false)
   const allDepartments = computed(() =>
     Array.from(
       new Set([
@@ -44,6 +45,7 @@ export const useAuthStore = defineStore('auth', () => {
     department.value = null
     extraDepartments.value = []
     delegatedDepartments.value = []
+    mustChangePassword.value = false
   }
 
   // Auth events (INITIAL_SESSION, TOKEN_REFRESHED, ...) re-run this for the
@@ -60,7 +62,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const { data, error: profileError } = await supabase
       .from('user_profiles')
-      .select('full_name, role, department, extra_departments')
+      .select('full_name, role, department, extra_departments, must_change_password')
       .eq('id', nextUser.id)
       .maybeSingle()
     if (request !== profileRequest) return
@@ -96,6 +98,7 @@ export const useAuthStore = defineStore('auth', () => {
     department.value = data?.department ?? null
     extraDepartments.value = Array.isArray(data?.extra_departments) ? data.extra_departments : []
     delegatedDepartments.value = (delRows ?? []).map((r: { department: string }) => r.department)
+    mustChangePassword.value = Boolean(data?.must_change_password)
     roleNameAr.value = factoryRole?.name_ar || WEB_ROLE_LABELS[normalizedRole] || nextRole
     roleNameEn.value = factoryRole?.name_en || WEB_ROLE_LABELS_EN[normalizedRole] || nextRole
     webAccess.value = explicitlyAllowed || (!factoryRoleError && factoryRole?.web_access === true)
@@ -157,6 +160,16 @@ export const useAuthStore = defineStore('auth', () => {
     await loadProfile(null)
   }
 
+  async function completePasswordChange(newPassword: string) {
+    if (!supabase) throw new Error(pick('Supabase is not configured.', 'إعداد Supabase غير مكتمل.'))
+    const { error: updateErr } = await supabase.auth.updateUser({ password: newPassword })
+    if (updateErr) throw updateErr
+    const { error: rpcErr } = await supabase.rpc('rpc_clear_must_change_password')
+    if (rpcErr) throw rpcErr
+    mustChangePassword.value = false
+    await loadProfile(user.value)
+  }
+
   return {
     user,
     fullName,
@@ -169,11 +182,13 @@ export const useAuthStore = defineStore('auth', () => {
     delegatedDepartments,
     allDepartments,
     isCoverDept,
+    mustChangePassword,
     loading,
     error,
     isAuthenticated,
     initialize,
     signIn,
     signOut,
+    completePasswordChange,
   }
 })

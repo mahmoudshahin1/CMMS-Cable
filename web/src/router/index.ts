@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import LoginView from '../views/LoginView.vue'
 import NoAccessView from '../views/NoAccessView.vue'
+import ChangePasswordView from '../views/ChangePasswordView.vue'
 import AppShell from '../components/AppShell.vue'
 
 export const HOME_PATH = '/dashboard'
@@ -11,6 +12,7 @@ const router = createRouter({
   routes: [
     { path: '/login', component: LoginView, meta: { public: true } },
     { path: '/no-access', component: NoAccessView, meta: { public: true, noWebAccess: true } },
+    { path: '/change-password', component: ChangePasswordView, meta: { changePassword: true } },
     { path: '/tv', component: () => import('../views/TvView.vue'), meta: { tv: true } },
     { path: '/', redirect: HOME_PATH },
     { path: '/', component: AppShell, children: [
@@ -41,10 +43,13 @@ router.beforeEach(async (to) => {
 
   if (to.path === '/login') {
     if (!auth.isAuthenticated) return true
+    if (auth.mustChangePassword) return '/change-password'
     return auth.webAccess ? HOME_PATH : '/no-access'
   }
 
   if (!auth.isAuthenticated) return { path: '/login', query: { redirect: to.fullPath } }
+  if (auth.mustChangePassword && to.path !== '/change-password') return '/change-password'
+  if (!auth.mustChangePassword && to.path === '/change-password') return auth.webAccess ? HOME_PATH : '/no-access'
   if (!auth.webAccess && to.path !== '/no-access') return '/no-access'
   if (auth.webAccess && (to.path === '/no-access' || to.path === '/login')) return HOME_PATH
   if (to.matched.some((record) => record.meta.adminOnly) && !auth.isAdmin) return HOME_PATH
