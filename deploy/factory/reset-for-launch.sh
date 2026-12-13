@@ -3,11 +3,17 @@
 #   - Deletes ALL users (auth.users + user_profiles) and operational data
 #     (work_orders + events/commands/parts/attachments/comments/pm_readings,
 #      downtime_logs, machine_process_logs, delegations, support_tickets,
-#      device_tokens, admin_audit_log).
+#      device_tokens, admin_audit_log) plus storage.objects for
+#      work-order-attachments, and resets operational sequences.
 #   - Keeps master/config data intact (machines, factory_departments,
 #     factory_roles, failure_codes, spare_parts, machine_bom, pm_templates,
 #     pm_template_items, app_settings, factory_meta.schema_migrations).
 #   - Idempotent and FK-consistent inside a single transaction.
+#
+# Host guard note:
+#   `db`, `localhost`, and `127.0.0.1` are allowed because the company server's
+#   docker-compose sets POSTGRES_HOST=db on the internal Docker network.
+#   Any cloud/external host or supabase.co/supabase.com URL is refused.
 #
 # Refuses cloud/unknown targets and requires typing the printed target token
 # (<db>@<domain>) to proceed.
@@ -62,6 +68,7 @@ ALTER TABLE public.work_order_commands    DISABLE TRIGGER trg_wo_commands_immuta
 ALTER TABLE public.work_order_events      DISABLE TRIGGER trg_wo_events_immutable;
 ALTER TABLE public.work_order_parts       DISABLE TRIGGER trg_wo_parts_immutable;
 ALTER TABLE public.admin_audit_log        DISABLE TRIGGER trg_admin_audit_immutable;
+ALTER TABLE storage.objects               DISABLE TRIGGER protect_objects_delete;
 
 DELETE FROM public.pm_readings;
 DELETE FROM public.pm_template_machine_state;
@@ -77,8 +84,11 @@ DELETE FROM public.department_delegations;
 DELETE FROM public.support_tickets;
 DELETE FROM public.device_tokens;
 DELETE FROM public.admin_audit_log;
+DELETE FROM storage.objects WHERE bucket_id = 'work-order-attachments';
 DELETE FROM public.user_profiles;
 DELETE FROM auth.users;
+
+ALTER SEQUENCE IF EXISTS public.admin_audit_log_id_seq RESTART WITH 1;
 
 ALTER TABLE public.work_order_attachments ENABLE TRIGGER trg_wo_attachments_immutable;
 ALTER TABLE public.work_order_comments    ENABLE TRIGGER trg_wo_comments_immutable;
@@ -86,6 +96,7 @@ ALTER TABLE public.work_order_commands    ENABLE TRIGGER trg_wo_commands_immutab
 ALTER TABLE public.work_order_events      ENABLE TRIGGER trg_wo_events_immutable;
 ALTER TABLE public.work_order_parts       ENABLE TRIGGER trg_wo_parts_immutable;
 ALTER TABLE public.admin_audit_log        ENABLE TRIGGER trg_admin_audit_immutable;
+ALTER TABLE storage.objects               ENABLE TRIGGER protect_objects_delete;
 
 COMMIT;
 SQL
