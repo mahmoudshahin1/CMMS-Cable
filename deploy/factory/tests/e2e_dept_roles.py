@@ -525,6 +525,61 @@ def main():
             and any(len(w.get("events", [])) >= 1 for w in mrep.get("work_orders", [])),
             (s_mrep, mrep),
         )
+
+        # Milestone 0: rpc_confirm_test_run for OPERATOR, PRODUCTION_SUPERVISOR, PRODUCTION_ENGINEER + cover delegation
+        op_id, op_email, op_pw = admin_create_user(admin_token, "OPERATOR", "drawing")
+        ps_draw_id, ps_draw_email, ps_draw_pw = admin_create_user(admin_token, "PRODUCTION_SUPERVISOR", "drawing")
+        ps_ccv_id, ps_ccv_email, ps_ccv_pw = admin_create_user(admin_token, "PRODUCTION_SUPERVISOR", "ccv")
+        created_user_ids.extend([op_id, ps_draw_id, ps_ccv_id])
+        op_token = login(op_email, op_pw)
+        ps_draw_token = login(ps_draw_email, ps_draw_pw)
+        ps_ccv_token = login(ps_ccv_email, ps_ccv_pw)
+        check("confirm_test_run setup: operator and prod supervisors signed in", all([op_token, ps_draw_token, ps_ccv_token]))
+
+        # Advance wo1_id (reopened, on drawing) to completed via ms_token
+        v = int(sql(f"SELECT version FROM public.work_orders WHERE id = '{wo1_id}';").strip())
+        _, w_asg = rpc("rpc_assign_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=v, p_technician_id=ms_id)
+        _, w_st = rpc("rpc_start_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=w_asg["version"])
+        _, w_cmp = rpc("rpc_complete_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=w_st["version"], p_root_cause="Retest", p_actions_taken="Adjusted", p_failure_code="MECH-BRG", p_failure_categories=["mechanical"])
+        v_cmp = w_cmp["version"]
+
+        s_me_tr, _ = rpc("rpc_confirm_test_run", me_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=v_cmp, p_outcome="fixed")
+        s_ms_tr, _ = rpc("rpc_confirm_test_run", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=v_cmp, p_outcome="fixed")
+        check("confirm_test_run: maintenance engineer & supervisor rejected (403)", s_me_tr == 403 and s_ms_tr == 403, (s_me_tr, s_ms_tr))
+
+        s_other_tr, _ = rpc("rpc_confirm_test_run", ps_ccv_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=v_cmp, p_outcome="fixed")
+        check("confirm_test_run: other-dept production supervisor rejected (403)", s_other_tr == 403, s_other_tr)
+
+        s_nocomm, _ = rpc("rpc_confirm_test_run", op_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=v_cmp, p_outcome="needs_followup", p_comments="   ")
+        check("confirm_test_run: needs_followup without comments rejected (400)", s_nocomm == 400, s_nocomm)
+
+        s_bounce, w_bounce = rpc("rpc_confirm_test_run", op_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=v_cmp, p_outcome="needs_followup", p_comments="Vibration remains")
+        check("confirm_test_run: needs_followup with comments returns to inProgress", s_bounce == 200 and w_bounce.get("status") == "inProgress", (s_bounce, w_bounce))
+
+        _, w_cmp2 = rpc("rpc_complete_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=w_bounce["version"], p_root_cause="Balanced", p_actions_taken="Rebalanced", p_failure_code="MECH-BRG", p_failure_categories=["mechanical"])
+        s_op_ok, w_op_ok = rpc("rpc_confirm_test_run", op_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo1_id, p_expected_version=w_cmp2["version"], p_outcome="fixed")
+        check("confirm_test_run: OPERATOR confirms own-dept completed WO -> verified", s_op_ok == 200 and w_op_ok.get("status") == "verified", (s_op_ok, w_op_ok))
+
+        # Test PRODUCTION_SUPERVISOR & PRODUCTION_ENGINEER (own dept) + cover delegation
+        wo_ps_id = str(uuid.uuid4())
+        created_wo_ids.append(wo_ps_id)
+        _, w1 = rpc("rpc_create_work_order", ps_draw_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_ps_id, p_title="PS test run", p_description="Check", p_machine_id=draw_machine_id, p_type="breakdown", p_priority="high", p_failure_categories=["mechanical"])
+        _, w1 = rpc("rpc_assign_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_ps_id, p_expected_version=w1["version"], p_technician_id=ms_id)
+        _, w1 = rpc("rpc_start_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_ps_id, p_expected_version=w1["version"])
+        _, w1 = rpc("rpc_complete_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_ps_id, p_expected_version=w1["version"], p_root_cause="Fixed", p_actions_taken="Fixed", p_failure_code="MECH-BRG", p_failure_categories=["mechanical"])
+        s_ps_ok, w_ps_ok = rpc("rpc_confirm_test_run", ps_draw_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_ps_id, p_expected_version=w1["version"], p_outcome="fixed")
+        check("confirm_test_run: PRODUCTION_SUPERVISOR confirms own-dept completed WO -> verified", s_ps_ok == 200 and w_ps_ok.get("status") == "verified", (s_ps_ok, w_ps_ok))
+
+        # PRODUCTION_ENGINEER on delegated CCV WO (wo_cov_id): re-grant delegation, complete wo_cov_id, confirm as pe_token
+        s_del2, del_row2 = rpc("rpc_grant_department_delegation", admin_token, p_delegate_user_id=pe_id, p_department="ccv", p_starts_at=del_start, p_ends_at=del_end, p_reason="E2E test run cover")
+        vc = int(sql(f"SELECT version FROM public.work_orders WHERE id = '{wo_cov_id}';").strip())
+        _, wc = rpc("rpc_assign_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_cov_id, p_expected_version=vc, p_technician_id=ms_id)
+        _, wc = rpc("rpc_start_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_cov_id, p_expected_version=wc["version"])
+        _, wc = rpc("rpc_complete_work_order", ms_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_cov_id, p_expected_version=wc["version"], p_root_cause="Wiring", p_actions_taken="Replaced", p_failure_code="ELEC-MOTOR", p_failure_categories=["electrical"])
+        s_pe_cov, w_pe_cov = rpc("rpc_confirm_test_run", pe_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_cov_id, p_expected_version=wc["version"], p_outcome="fixed")
+        check("confirm_test_run: PRODUCTION_ENGINEER confirms delegated dept WO -> verified", s_del2 == 200 and s_pe_cov == 200 and w_pe_cov.get("status") == "verified", (s_del2, s_pe_cov, w_pe_cov))
+        if s_del2 == 200 and del_row2.get("id"):
+            rpc("rpc_revoke_department_delegation", admin_token, p_delegation_id=del_row2["id"])
     finally:
         if created_wo_ids:
             wo_list = ",".join(f"'{wid}'" for wid in created_wo_ids)
