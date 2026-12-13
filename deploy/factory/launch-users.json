@@ -1,0 +1,23 @@
+{
+  "email_domain": "energya.local",
+  "admins": [
+    { "username": "abdel.aal", "full_name": "Abdel Aal" },
+    { "username": "karem", "full_name": "Karem" },
+    { "username": "ehab.maher", "full_name": "Ehab Maher" },
+    { "username": "mahmoud.shahin", "full_name": "Mahmoud Shahin" }
+  ],
+  "maintenance_engineers": [
+    { "username": "anwar", "full_name": "Anwar", "specialty": "both" },
+    { "username": "ramy", "full_name": "Ramy", "specialty": "both" }
+  ],
+  "maintenance_supervisors": [
+    { "username": "maint.sup.mech.s1", "full_name": "Mechanical Maint Supervisor S1", "specialty": "mechanical" },
+    { "username": "maint.sup.mech.s2", "full_name": "Mechanical Maint Supervisor S2", "specialty": "mechanical" },
+    { "username": "maint.sup.mech.s3", "full_name": "Mechanical Maint Supervisor S3", "specialty": "mechanical" },
+    { "username": "maint.sup.elec.s1", "full_name": "Electrical Maint Supervisor S1", "specialty": "electrical" },
+    { "username": "maint.sup.elec.s2", "full_name": "Electrical Maint Supervisor S2", "specialty": "electrical" },
+    { "username": "maint.sup.elec.s3", "full_name": "Electrical Maint Supervisor S3", "specialty": "electrical" }
+  ],
+  "shifts": ["s1", "s2", "s3"],
+  "operators_per_department": 1
+}

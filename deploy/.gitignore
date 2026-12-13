@@ -21,6 +21,7 @@ volumes/functions/main/events/**
 !volumes/functions/main/events/index.ts
 docker-compose.localtest.yml
 web-dist/
+factory/out/
 !volumes/functions/main/vendor/
 !volumes/functions/main/vendor/**
 __pycache__/
