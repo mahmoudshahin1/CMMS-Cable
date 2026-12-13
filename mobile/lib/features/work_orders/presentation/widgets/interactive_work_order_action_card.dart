@@ -164,7 +164,7 @@ class _InteractiveWorkOrderActionCardState
     // Step 4: Production side (Operator / Production Supervisor / Engineer) Confirms Test Run
     final testRunMachine = woFindMachine(context, widget.workOrder.machineId);
     final ownsTestRunDept =
-        user.allDepartments.isEmpty ||
+        (role == UserRole.operator && user.allDepartments.isEmpty) ||
         (testRunMachine != null && user.ownsDepartment(testRunMachine.department));
     if (status == WorkOrderStatus.completed &&
         role.isProductionSide &&

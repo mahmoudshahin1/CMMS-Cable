@@ -119,6 +119,37 @@ void main() {
         throwsA(isA<UnauthorizedRoleException>()),
       );
     });
+
+    test('WorkOrderSecurityGuard.validateConfirmTestRun allows own-dept prod side and blocks other-dept or maintenance', () {
+      expect(
+        () => WorkOrderSecurityGuard.validateConfirmTestRun(
+          operatorUser,
+          machineExtrusion,
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => WorkOrderSecurityGuard.validateConfirmTestRun(
+          dualDeptEngineer,
+          machineCcv,
+        ),
+        returnsNormally,
+      );
+      expect(
+        () => WorkOrderSecurityGuard.validateConfirmTestRun(
+          singleDeptSup,
+          machineExtrusion,
+        ),
+        throwsA(isA<UnauthorizedRoleException>()),
+      );
+      expect(
+        () => WorkOrderSecurityGuard.validateConfirmTestRun(
+          maintSup,
+          machineExtrusion,
+        ),
+        throwsA(isA<UnauthorizedRoleException>()),
+      );
+    });
   });
 
   group('reopen_work_order', () {

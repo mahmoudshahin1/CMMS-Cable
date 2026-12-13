@@ -542,7 +542,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             wo.status == WorkOrderStatus.completed &&
             currentUser != null &&
             currentUser.role.isProductionSide &&
-            (currentUser.allDepartments.isEmpty ||
+            ((currentUser.role == UserRole.operator &&
+                    currentUser.allDepartments.isEmpty) ||
                 (machine != null &&
                     currentUser.ownsDepartment(machine.department)));
         final isSupervisorReview = _canSupervisorReview(
