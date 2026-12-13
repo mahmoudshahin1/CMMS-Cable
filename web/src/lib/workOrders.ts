@@ -239,6 +239,21 @@ export async function reopenWorkOrder(order: VersionedWorkOrder, reason: string)
   if (error) throw error
 }
 
+export async function confirmTestRun(
+  order: VersionedWorkOrder,
+  payload: { outcome: 'fixed' | 'needs_followup' | 'not_fixed'; comments?: string },
+): Promise<void> {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_confirm_test_run', {
+    p_command_id: crypto.randomUUID(),
+    p_wo_id: order.id,
+    p_expected_version: order.version,
+    p_outcome: payload.outcome,
+    p_comments: payload.comments?.trim() || null,
+  })
+  if (error) throw error
+}
+
 export type DepartmentDelegation = {
   id: string
   delegate_user_id: string

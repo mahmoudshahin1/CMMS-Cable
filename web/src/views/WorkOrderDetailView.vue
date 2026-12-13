@@ -16,6 +16,7 @@ import {
   canReview,
   closeWorkOrder,
   completeWorkOrder,
+  confirmTestRun,
   FAILURE_CATEGORIES,
   fetchFailureCodes,
   fetchTechnicians,
@@ -139,6 +140,14 @@ const isOtherDeptReadOnly = computed(() =>
 const isLead = computed(() => isMaintenanceLead(auth.role))
 const isAssignee = computed(() => Boolean(auth.user?.id && order.value?.assigned_to_technician_id === auth.user.id))
 const canExecuteRepair = computed(() => isAssignee.value && Boolean(order.value) && ['assigned', 'inProgress', 'pendingParts'].includes(order.value!.status))
+const canConfirmTestRun = computed(() =>
+  Boolean(order.value)
+  && order.value!.status === 'completed'
+  && (isProductionScoped(auth.role) || auth.role.toUpperCase() === 'OPERATOR')
+  && deptScope.canActOnDept(machine.value?.department ?? null),
+)
+const testRunOutcome = ref<'fixed' | 'needs_followup' | 'not_fixed'>('fixed')
+const testRunComments = ref('')
 
 const failureCodes = ref<FailureCodeOption[]>([])
 const repairCategories = ref<string[]>([])
@@ -402,6 +411,37 @@ async function handleStartRepair() {
   } finally { actionLoading.value = false }
 }
 
+async function handleSelfAssignAndStart() {
+  if (!order.value || !auth.user?.id) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await assignWorkOrder(order.value, auth.user.id)
+    await startWorkOrder({ id: order.value.id, version: order.value.version + 1 })
+    notice.value = t('workOrders.repairStartedSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+  } finally { actionLoading.value = false }
+}
+
+async function handleConfirmTestRun() {
+  if (!order.value) return
+  if (testRunOutcome.value !== 'fixed' && !testRunComments.value.trim()) {
+    actionError.value = t('workOrders.testRunCommentsRequired')
+    return
+  }
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await confirmTestRun(order.value, { outcome: testRunOutcome.value, comments: testRunComments.value })
+    testRunComments.value = ''
+    testRunOutcome.value = 'fixed'
+    notice.value = t('workOrders.testRunSuccess')
+    await load(true)
+  } catch (cause) {
+    actionError.value = cause instanceof Error ? cause.message : t('workOrders.closeError')
+  } finally { actionLoading.value = false }
+}
+
 async function handlePendingParts() {
   if (!order.value || !pendingPartsNote.value.trim()) return
   actionLoading.value = true; actionError.value = ''; notice.value = ''
@@ -558,6 +598,7 @@ onUnmounted(() => { liveRefresh.dispose();
 <span v-if="isOtherDeptReadOnly" class="rounded-full bg-amber-400/20 px-3 py-1.5 text-xs font-bold text-amber-100">{{ t('workOrders.otherDeptReadOnly') }}</span>
 <button v-if="canAssign" class="btn-shine rounded-xl bg-gradient-to-r from-accent to-accent-dark px-4 py-2 text-sm font-bold text-white shadow-accent transition hover:-translate-y-0.5" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
 <button v-if="canAssign && isLead && !isAssignee" :disabled="actionLoading" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
+<button v-if="isLead && order.status === 'open'" :disabled="actionLoading" class="rounded-xl border border-sky-300/40 bg-sky-400/20 px-4 py-2 text-sm font-bold text-sky-100 transition hover:bg-sky-400/30 disabled:opacity-50" @click="handleSelfAssignAndStart">{{ t('workOrders.selfAssignAndStart') }}</button>
 <button v-if="canClose" class="rounded-xl border border-emerald-300/40 bg-emerald-400/15 px-4 py-2 text-sm font-bold text-emerald-100 transition hover:bg-emerald-400/25" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
 <button v-if="canClose" class="rounded-xl border border-red-300/40 bg-red-400/15 px-4 py-2 text-sm font-bold text-red-100 transition hover:bg-red-400/25" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
 <button v-if="canReopen" class="rounded-xl border border-amber-300/40 bg-amber-400/15 px-4 py-2 text-sm font-bold text-amber-100 transition hover:bg-amber-400/25" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
@@ -610,6 +651,24 @@ onUnmounted(() => { liveRefresh.dispose();
             <div v-if="order.review_note" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
               <p class="text-xs font-bold uppercase tracking-wide text-amber-700">{{ t('workOrders.reviewNote') }}</p>
               <p dir="auto" class="mt-1 whitespace-pre-wrap leading-6">{{ order.review_note }}</p>
+            </div>
+          </section>
+
+          <section v-if="canConfirmTestRun" class="panel border-sky-200 bg-sky-50/40 p-5">
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-sky-500 to-brand"></span>{{ t('workOrders.confirmTestRunTitle') }}</h2>
+            <div class="grid gap-3">
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="rounded-lg border px-3 py-2 text-xs font-bold transition" :class="testRunOutcome === 'fixed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-700'" @click="testRunOutcome = 'fixed'">{{ t('workOrders.testRunFixed') }}</button>
+                <button type="button" class="rounded-lg border px-3 py-2 text-xs font-bold transition" :class="testRunOutcome === 'needs_followup' ? 'border-amber-600 bg-amber-600 text-white' : 'border-slate-300 bg-white text-slate-700'" @click="testRunOutcome = 'needs_followup'">{{ t('workOrders.testRunFollowup') }}</button>
+                <button type="button" class="rounded-lg border px-3 py-2 text-xs font-bold transition" :class="testRunOutcome === 'not_fixed' ? 'border-red-600 bg-red-600 text-white' : 'border-slate-300 bg-white text-slate-700'" @click="testRunOutcome = 'not_fixed'">{{ t('workOrders.testRunNotFixed') }}</button>
+              </div>
+              <label class="grid gap-1 text-xs font-bold text-slate-600">
+                {{ t('workOrders.testRunComments') }}
+                <textarea v-model="testRunComments" rows="2" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
+              </label>
+              <div class="flex justify-end">
+                <button type="button" :disabled="actionLoading" class="rounded-lg bg-brand px-4 py-2 text-xs font-extrabold text-white hover:bg-brand-dark disabled:opacity-50" @click="handleConfirmTestRun">{{ t('workOrders.confirmTestRunBtn') }}</button>
+              </div>
             </div>
           </section>
 

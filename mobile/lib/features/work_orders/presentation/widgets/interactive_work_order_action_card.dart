@@ -161,8 +161,14 @@ class _InteractiveWorkOrderActionCardState
       );
     }
 
-    // Step 4: Operator Confirms Test Run
-    if (status == WorkOrderStatus.completed && role == UserRole.operator) {
+    // Step 4: Production side (Operator / Production Supervisor / Engineer) Confirms Test Run
+    final testRunMachine = woFindMachine(context, widget.workOrder.machineId);
+    final ownsTestRunDept =
+        user.allDepartments.isEmpty ||
+        (testRunMachine != null && user.ownsDepartment(testRunMachine.department));
+    if (status == WorkOrderStatus.completed &&
+        role.isProductionSide &&
+        ownsTestRunDept) {
       return ActionCardOperatorTestRunSection(
         isProcessing: _isProcessing,
         hideActionButtons: widget.hideActionButtons,
@@ -191,11 +197,15 @@ class _InteractiveWorkOrderActionCardState
         widget.workOrder.assignedToTechnicianId != user.id;
     final canReview =
         notSelfAssigned &&
-        (status == WorkOrderStatus.verified ||
-            status == WorkOrderStatus.completed) &&
-        (role.isMaintenanceLead ||
-            role == UserRole.plantManager ||
-            (role.isProductionLead && isOwnDept));
+        ((role.isMaintenanceLead &&
+                (status == WorkOrderStatus.verified ||
+                    status == WorkOrderStatus.completed)) ||
+            (role == UserRole.plantManager &&
+                (status == WorkOrderStatus.verified ||
+                    status == WorkOrderStatus.completed)) ||
+            (role.isProductionLead &&
+                isOwnDept &&
+                status == WorkOrderStatus.verified));
     if (canReview) {
       return ActionCardSupervisorReviewSection(
         workOrder: widget.workOrder,

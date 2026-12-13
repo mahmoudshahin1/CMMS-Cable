@@ -465,12 +465,16 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         machine != null &&
         user.ownsDepartment(machine.department);
     final canLeadClose =
-        role.isMaintenanceLead ||
-        role == UserRole.plantManager ||
-        (role.isProductionLead && isOwnDept);
-    return (wo.status == WorkOrderStatus.verified ||
-            wo.status == WorkOrderStatus.completed) &&
-        canLeadClose;
+        (role.isMaintenanceLead &&
+            (wo.status == WorkOrderStatus.verified ||
+                wo.status == WorkOrderStatus.completed)) ||
+        (role == UserRole.plantManager &&
+            (wo.status == WorkOrderStatus.verified ||
+                wo.status == WorkOrderStatus.completed)) ||
+        (role.isProductionLead &&
+            isOwnDept &&
+            wo.status == WorkOrderStatus.verified);
+    return canLeadClose;
   }
 
   Widget _timerPill(
@@ -537,7 +541,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         final isOperatorTestRun =
             wo.status == WorkOrderStatus.completed &&
             currentUser != null &&
-            currentUser.role == UserRole.operator &&
+            currentUser.role.isProductionSide &&
             (currentUser.allDepartments.isEmpty ||
                 (machine != null &&
                     currentUser.ownsDepartment(machine.department)));
