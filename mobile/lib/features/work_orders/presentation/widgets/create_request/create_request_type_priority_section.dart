@@ -45,34 +45,69 @@ class CreateRequestTypePrioritySection extends StatelessWidget {
       children: [
         _label(context, colors, context.tr('request_type_label')),
         const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: AppSpace.sm,
-          runSpacing: AppSpace.sm,
-          children: WorkOrderType.values.map((t) {
+        DropdownButtonFormField<WorkOrderType>(
+          key: const Key('create_request_type_dropdown'),
+          initialValue: selectedType,
+          isExpanded: true,
+          decoration: const InputDecoration(isDense: true),
+          items: WorkOrderType.values.map((t) {
             final c = _typeColor(colors, t);
-            return _SelectableChip(
-              label: t.localizedName(context.isArabic),
-              color: c,
-              selected: selectedType == t,
-              onTap: () => onTypeChanged(t),
+            return DropdownMenuItem<WorkOrderType>(
+              value: t,
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    t.localizedName(context.isArabic),
+                    style: AppText.body(context),
+                  ),
+                ],
+              ),
             );
           }).toList(),
+          onChanged: (v) {
+            if (v != null) onTypeChanged(v);
+          },
         ),
         const SizedBox(height: AppSpace.md),
         _label(context, colors, context.tr('severity_priority_label')),
         const SizedBox(height: AppSpace.sm),
-        Wrap(
-          spacing: AppSpace.sm,
-          runSpacing: AppSpace.sm,
-          children: Priority.values.reversed.map((p) {
+        DropdownButtonFormField<Priority>(
+          key: const Key('create_request_priority_dropdown'),
+          initialValue: selectedPriority,
+          isExpanded: true,
+          decoration: const InputDecoration(isDense: true),
+          items: Priority.values.reversed.map((p) {
             final pStyle = PriorityStyle.of(p, brightness: brightness);
-            return _SelectableChip(
-              label: context.tr(pStyle.labelKey),
-              color: pStyle.fg,
-              selected: selectedPriority == p,
-              onTap: () => onPriorityChanged(p),
+            return DropdownMenuItem<Priority>(
+              value: p,
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: pStyle.fg,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.sm),
+                  Text(
+                    context.tr(pStyle.labelKey),
+                    style: AppText.body(context),
+                  ),
+                ],
+              ),
             );
           }).toList(),
+          onChanged: (v) {
+            if (v != null) onPriorityChanged(v);
+          },
         ),
       ],
     );
@@ -85,35 +120,4 @@ class CreateRequestTypePrioritySection extends StatelessWidget {
           fontWeight: FontWeight.w700,
         ),
       );
-}
-
-class _SelectableChip extends StatelessWidget {
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SelectableChip({
-    required this.label,
-    required this.color,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = CmmsColors.of(context);
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: (_) => onTap(),
-      selectedColor: color.withValues(alpha: 0.16),
-      backgroundColor: colors.surfaceAlt,
-      side: BorderSide(color: selected ? color : colors.border),
-      labelStyle: AppText.label(context).copyWith(
-        color: selected ? color : colors.ink,
-      ),
-      showCheckmark: false,
-    );
-  }
 }

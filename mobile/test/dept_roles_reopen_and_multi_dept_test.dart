@@ -12,6 +12,7 @@ import 'package:orning_and_evening_remembrances/features/work_orders/domain/enum
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/logic/work_order_handshake_mutator.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/logic/work_order_security_guard.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/logic/work_order_state_machine.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/failure_category.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
 
 void main() {
@@ -241,6 +242,25 @@ void main() {
       expect(cmd.aggregateId, 'wo-1');
       expect(cmd.payload['reason'], 'Recurred');
       expect(cmd.expectedVersion, 4);
+    });
+  });
+
+  group('Milestone D breakdown types', () {
+    test('kBreakdownTypes has exactly 3 options and maps to failureCategories', () {
+      expect(
+        kBreakdownTypes.map((e) => e.code).toList(),
+        equals(['mechanical', 'electrical', 'mechanical_electrical']),
+      );
+      expect(breakdownTypeToCategories('mechanical'), ['mechanical']);
+      expect(breakdownTypeToCategories('electrical'), ['electrical']);
+      expect(
+        breakdownTypeToCategories('mechanical_electrical'),
+        ['mechanical', 'electrical'],
+      );
+      expect(
+        breakdownTypeFromCategories(['mechanical', 'electrical']),
+        'mechanical_electrical',
+      );
     });
   });
 }

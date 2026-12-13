@@ -56,10 +56,64 @@ const List<FailureCategoryMeta> kFailureCategories = [
   ),
 ];
 
-FailureCategoryMeta? failureCategoryByCode(String code) {
+  FailureCategoryMeta? failureCategoryByCode(String code) {
   for (final c in kFailureCategories) {
     if (c.code == code) return c;
   }
+  return null;
+}
+
+/// Exact 3-option Breakdown Type for Milestone D parity.
+class BreakdownTypeOption {
+  final String code;
+  final String labelAr;
+  final String labelEn;
+  final List<String> categories;
+
+  const BreakdownTypeOption({
+    required this.code,
+    required this.labelAr,
+    required this.labelEn,
+    required this.categories,
+  });
+
+  String label(bool isArabic) => isArabic ? labelAr : labelEn;
+}
+
+const List<BreakdownTypeOption> kBreakdownTypes = [
+  BreakdownTypeOption(
+    code: 'mechanical',
+    labelAr: 'ميكانيكي',
+    labelEn: 'Mechanical',
+    categories: ['mechanical'],
+  ),
+  BreakdownTypeOption(
+    code: 'electrical',
+    labelAr: 'كهربائي',
+    labelEn: 'Electrical',
+    categories: ['electrical'],
+  ),
+  BreakdownTypeOption(
+    code: 'mechanical_electrical',
+    labelAr: 'ميكانيكي وكهربائي',
+    labelEn: 'Mechanical and Electrical',
+    categories: ['mechanical', 'electrical'],
+  ),
+];
+
+List<String> breakdownTypeToCategories(String? breakdownType) {
+  for (final opt in kBreakdownTypes) {
+    if (opt.code == breakdownType) return opt.categories;
+  }
+  return const [];
+}
+
+String? breakdownTypeFromCategories(List<String> categories) {
+  final hasMech = categories.contains('mechanical');
+  final hasElec = categories.contains('electrical');
+  if (hasMech && hasElec) return 'mechanical_electrical';
+  if (hasElec) return 'electrical';
+  if (hasMech) return 'mechanical';
   return null;
 }
 

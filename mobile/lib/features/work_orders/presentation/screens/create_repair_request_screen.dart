@@ -40,6 +40,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   String? _selectedMachineId;
   Priority _selectedPriority = Priority.high;
   WorkOrderType _selectedType = WorkOrderType.breakdown;
+  String? _selectedBreakdownType;
   List<String> _selectedCategories = [];
   String? _categoriesError;
 
@@ -124,16 +125,13 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
 
   Future<void> _submitRequest(List<MachineModel> allMachines) async {
     if (_isSubmitting) return;
-    final currentUser = context.read<AuthCubit>().currentUser;
-    final catErr = validateFailureCategories(
-      categories: _selectedCategories,
-      required:
-          _selectedType == WorkOrderType.breakdown &&
-          (currentUser?.role.isProductionSide ?? false),
-      isArabic: context.isArabic,
-    );
-    if (catErr != null) {
-      setState(() => _categoriesError = catErr);
+    final isBreakdown = _selectedType == WorkOrderType.breakdown;
+    if (isBreakdown && (_selectedBreakdownType == null || _selectedBreakdownType!.isEmpty)) {
+      setState(() {
+        _categoriesError = context.isArabic
+            ? 'اختر نوع العطل (ميكانيكي / كهربائي / ميكانيكي وكهربائي)'
+            : 'Select a breakdown type (Mechanical / Electrical / Mechanical and Electrical)';
+      });
       return;
     }
     setState(() {
@@ -289,12 +287,14 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                               ),
                               if (_selectedType == WorkOrderType.breakdown) ...[
                                 const SizedBox(height: AppSpace.md),
-                                FailureCategorySelector(
-                                  selected: _selectedCategories,
-                                  required: isProductionSide,
+                                BreakdownTypeDropdown(
+                                  value: _selectedBreakdownType,
+                                  required: true,
                                   errorText: _categoriesError,
-                                  onChanged: (cats) => setState(() {
-                                    _selectedCategories = cats;
+                                  onChanged: (val) => setState(() {
+                                    _selectedBreakdownType = val;
+                                    _selectedCategories =
+                                        breakdownTypeToCategories(val);
                                     _categoriesError = null;
                                   }),
                                 ),
