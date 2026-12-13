@@ -1,0 +1,2 @@
+-- Down migration for 20261214000007_admin_self_lockout_fix.sql
+-- Restore 20261209000001 version of private.admin_apply_profile if rolling back.

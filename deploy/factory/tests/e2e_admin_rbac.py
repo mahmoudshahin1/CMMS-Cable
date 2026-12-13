@@ -172,8 +172,15 @@ if s == 200:
     check("signed URL for playback", s == 200 and "signedURL" in d, (s, d))
     s, d = req("GET", f"/storage/v1/object/public/work-order-attachments/{path}", None)
     check("bucket is private (no public URL)", s >= 400, (s, d))
-    # Production supervisor without department, not reporter/assignee: no write.
-    s, d = req("POST", f"/storage/v1/object/work-order-attachments/{wo}/voice-notes/intruder-{RUN}.m4a", op,
+    # Production supervisor in extrusion cannot upload to a work order in another department (not reporter/assignee).
+    s_om, d_om = req("GET", "/rest/v1/machines?select=id&department=neq.extrusion&limit=1", admin)
+    other_mid = d_om[0]["id"] if s_om == 200 and d_om else mid
+    wo_other = str(uuid.uuid4())
+    req("POST", "/rest/v1/rpc/rpc_create_work_order", admin, {
+        "p_command_id": str(uuid.uuid4()), "p_wo_id": wo_other, "p_title": f"E2E other dept {RUN}",
+        "p_description": "e2e", "p_machine_id": other_mid, "p_type": "breakdown", "p_priority": "low",
+        "p_breakdown_type": "mechanical"})
+    s, d = req("POST", f"/storage/v1/object/work-order-attachments/{wo_other}/voice-notes/intruder-{RUN}.m4a", op,
                raw=b"\x00" * 64, headers={"Content-Type": "audio/mp4"})
     check("unrelated user cannot upload to someone else's work order", s >= 400, (s, d))
     s, d = req("POST", f"/storage/v1/object/work-order-attachments/not-a-uuid/x-{RUN}.m4a", admin,
