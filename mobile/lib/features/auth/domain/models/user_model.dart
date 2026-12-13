@@ -29,6 +29,9 @@ class UserModel extends Equatable {
   @HiveField(7)
   final List<DepartmentType> extraDepartments;
 
+  @HiveField(8)
+  final bool mustChangePassword;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -38,6 +41,7 @@ class UserModel extends Equatable {
     this.speciality,
     this.employeeCode,
     this.extraDepartments = const [],
+    this.mustChangePassword = false,
   }) : _department = department;
 
   /// Effective department — automatically resolved for line operators if omitted or null.
@@ -80,6 +84,7 @@ class UserModel extends Equatable {
     String? speciality,
     String? employeeCode,
     List<DepartmentType>? extraDepartments,
+    bool? mustChangePassword,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -90,6 +95,7 @@ class UserModel extends Equatable {
       speciality: speciality ?? this.speciality,
       employeeCode: employeeCode ?? this.employeeCode,
       extraDepartments: extraDepartments ?? this.extraDepartments,
+      mustChangePassword: mustChangePassword ?? this.mustChangePassword,
     );
   }
 
@@ -103,6 +109,7 @@ class UserModel extends Equatable {
       'speciality': speciality,
       'employee_code': employeeCode,
       'extra_departments': extraDepartments.map((d) => d.name).toList(),
+      'must_change_password': mustChangePassword,
     };
   }
 
@@ -134,6 +141,7 @@ class UserModel extends Equatable {
               .whereType<DepartmentType>()
               .toList() ??
           const [],
+      mustChangePassword: json['must_change_password'] == true,
     );
   }
 
@@ -189,6 +197,7 @@ class UserModel extends Equatable {
       speciality: specialtyStr.isNotEmpty ? specialtyStr : null,
       employeeCode: profile['employee_code'] as String?,
       extraDepartments: rawExtra,
+      mustChangePassword: profile['must_change_password'] == true,
     );
   }
 
@@ -231,6 +240,7 @@ class UserModel extends Equatable {
     speciality,
     employeeCode,
     extraDepartments,
+    mustChangePassword,
   ];
 }
 

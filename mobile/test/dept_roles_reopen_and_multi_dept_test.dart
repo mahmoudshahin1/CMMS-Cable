@@ -87,6 +87,7 @@ void main() {
           'role': 'PRODUCTION_ENGINEER',
           'department': 'extrusion',
           'extra_departments': ['ccv', 'extrusion'],
+          'must_change_password': true,
         },
         email: 'eng@plant.local',
       );
@@ -94,6 +95,8 @@ void main() {
       expect(parsed.extraDepartments, [DepartmentType.ccv, DepartmentType.extrusion]);
       expect(parsed.allDepartments, [DepartmentType.extrusion, DepartmentType.ccv]);
       expect(parsed.ownsDepartment(DepartmentType.ccv), isTrue);
+      expect(parsed.mustChangePassword, isTrue);
+      expect(parsed.copyWith(mustChangePassword: false).mustChangePassword, isFalse);
     });
 
     test('WorkOrderSecurityGuard allows dual-dept engineer on both depts', () {

@@ -22,6 +22,7 @@ import 'features/analytics/presentation/cubit/analytics_cubit.dart';
 import 'features/auth/domain/repositories/auth_repository.dart';
 import 'features/auth/presentation/cubit/auth_cubit.dart';
 import 'features/auth/presentation/cubit/auth_state.dart';
+import 'features/auth/presentation/screens/force_change_password_screen.dart';
 import 'features/auth/presentation/screens/login_screen.dart';
 
 /// Global navigator key allowing screens/dialogs to pop back to root on logout.
@@ -136,6 +137,9 @@ class _AuthGate extends StatelessWidget {
       },
       builder: (context, state) {
         if (state is Authenticated) {
+          if (state.user.mustChangePassword) {
+            return const ForceChangePasswordScreen();
+          }
           return const MainNavigationShell();
         }
 

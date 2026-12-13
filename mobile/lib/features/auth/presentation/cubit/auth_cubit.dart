@@ -103,6 +103,19 @@ class AuthCubit extends Cubit<AuthState> {
     emit(Unauthenticated());
   }
 
+  /// Updates the user's password via Supabase Auth and clears the
+  /// server-side `must_change_password` flag via `rpc_clear_must_change_password`.
+  Future<void> changeInitialPassword(String newPassword) async {
+    final user = currentUser;
+    if (user == null) return;
+    final client = Supabase.instance.client;
+    await client.auth.updateUser(UserAttributes(password: newPassword));
+    await client.rpc('rpc_clear_must_change_password');
+    final updated = user.copyWith(mustChangePassword: false);
+    emit(Authenticated(updated));
+    unawaited(_syncManager?.onUserAuthenticated(updated, forceInitialSync: true));
+  }
+
   /// For test fixtures only — allows switching authenticated user directly without network.
   @visibleForTesting
   void switchUser(UserModel user) {
