@@ -379,12 +379,16 @@ export function canReview(
     if (!(WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role.toUpperCase())) {
       return false
     }
-    if (isProductionScoped(role) && userDepartment !== undefined && woDepartment !== undefined) {
-      if (!woDepartment) return false
-      if (Array.isArray(userDepartment)) {
-        return userDepartment.includes(woDepartment)
+    if (isProductionScoped(role)) {
+      // Production leads confirm test run on `completed` -> `verified`, then close from `verified`.
+      if (wo.status !== 'verified') return false
+      if (userDepartment !== undefined && woDepartment !== undefined) {
+        if (!woDepartment) return false
+        if (Array.isArray(userDepartment)) {
+          return userDepartment.includes(woDepartment)
+        }
+        return Boolean(userDepartment && userDepartment === woDepartment)
       }
-      return Boolean(userDepartment && userDepartment === woDepartment)
     }
   }
   return true

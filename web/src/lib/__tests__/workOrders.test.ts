@@ -14,6 +14,7 @@ describe('canReview', () => {
 
   it('returns true for a different supervisor on completed or verified WOs', () => {
     expect(canReview(completedWo, 'user-sup-2', 'MAINTENANCE_SUPERVISOR')).toBe(true)
+    expect(canReview(completedWo, 'user-sup-2', 'PRODUCTION_SUPERVISOR')).toBe(false)
     expect(
       canReview({ ...completedWo, status: 'verified' }, 'user-sup-2', 'PRODUCTION_SUPERVISOR'),
     ).toBe(true)
