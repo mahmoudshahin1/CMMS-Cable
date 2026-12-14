@@ -10,7 +10,7 @@ const Map<String, String> enRedesignHomeStrings = {
   'c_login_connected_chip': 'Connected to the web dashboard',
   'c_login_eyebrow': 'Welcome back',
   'c_login_form_heading': 'Sign in to your account',
-  'c_login_footer_brand': 'Energya Cables · Energya Cable CMMS',
+  'c_login_footer_brand': 'Energya Cables · Energya Cable Maintenance',
   'c_login_tagline': 'From the shop floor to analytics, one view',
   'c_login_forgot': 'Forgot password?',
   'c_login_contact_admin': 'Contact system admin',

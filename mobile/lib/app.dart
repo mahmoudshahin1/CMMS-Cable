@@ -72,7 +72,7 @@ class CableCmmsApp extends StatelessWidget {
             builder: (context, themeState) {
               return MaterialApp(
                 navigatorKey: appNavigatorKey,
-                title: 'Energya Cable CMMS',
+                title: 'Energya Cable Maintenance',
                 debugShowCheckedModeBanner: false,
                 locale: locale,
                 supportedLocales: const [Locale('ar'), Locale('en')],
@@ -109,9 +109,33 @@ class CableCmmsApp extends StatelessWidget {
 }
 
 /// Routes between [LoginScreen] and [MainNavigationShell] based on
-/// the current [AuthState].
-class _AuthGate extends StatelessWidget {
+/// the current [AuthState], and re-validates session on app resume.
+class _AuthGate extends StatefulWidget {
   const _AuthGate();
+
+  @override
+  State<_AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<AuthCubit>().validateSession();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -32,7 +32,9 @@ class SupabaseAuthRepository implements AuthRepository {
     required String password,
   }) async {
     try {
-      debugPrint('📡 SupabaseAuthRepository: calling signInWithPassword for $email');
+      if (kDebugMode) {
+        debugPrint('📡 SupabaseAuthRepository: calling signInWithPassword for $email');
+      }
       final response = await _client.auth.signInWithPassword(
         email: email,
         password: password,
@@ -40,14 +42,29 @@ class SupabaseAuthRepository implements AuthRepository {
 
       final user = response.user;
       if (user == null) {
-        debugPrint('⚠️ SupabaseAuthRepository: user is null in response');
+        if (kDebugMode) {
+          debugPrint('⚠️ SupabaseAuthRepository: user is null in response');
+        }
         throw const InvalidCredentialsException();
       }
 
-      debugPrint('📡 SupabaseAuthRepository: auth successful (UID: ${user.id}), fetching profile...');
+      // Enforce single active session per account: revoke all other devices.
+      try {
+        await _client.auth.signOut(scope: SignOutScope.others);
+      } catch (e) {
+        if (kDebugMode) {
+          debugPrint('⚠️ SupabaseAuthRepository: signOut(others) failed: $e');
+        }
+      }
+
+      if (kDebugMode) {
+        debugPrint('📡 SupabaseAuthRepository: auth successful (UID: ${user.id}), fetching profile...');
+      }
       final profile = await getUserProfile(user.id);
       _cachedUser = profile;
-      debugPrint('📡 SupabaseAuthRepository: profile retrieved: ${profile.name}');
+      if (kDebugMode) {
+        debugPrint('📡 SupabaseAuthRepository: profile retrieved: ${profile.name}');
+      }
       return profile;
     } on AuthException catch (e) {
       debugPrint('❌ SupabaseAuthRepository AuthException: [${e.statusCode}] ${e.message}');

@@ -47,7 +47,7 @@ class SidebarHeader extends StatelessWidget {
               const SizedBox(width: 6),
               const Flexible(
                 child: Text(
-                  'ENERGYA CABLE CMMS • 10TH OF RAMADAN',
+                  'ENERGYA CABLE MAINTENANCE • 10TH OF RAMADAN',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

@@ -79,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       child: Center(
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: const BoxConstraints(maxWidth: 420),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -87,6 +87,7 @@ class _LoginScreenState extends State<LoginScreen> {
               if (!compact) ...[
                 Text(
                   context.tr('c_login_eyebrow'),
+                  textAlign: TextAlign.center,
                   style: AppText.caption(context).copyWith(
                     color: colors.accent,
                     fontWeight: FontWeight.w800,
@@ -97,6 +98,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ],
               Text(
                 context.tr('c_login_form_heading'),
+                textAlign: TextAlign.center,
                 style: (compact ? AppText.heading(context) : AppText.title(context))
                     .copyWith(color: colors.ink),
               ),
@@ -104,6 +106,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: AppSpace.xxs),
                 Text(
                   context.tr('c_login_tagline'),
+                  textAlign: TextAlign.center,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.caption(context).copyWith(color: colors.inkMuted),
@@ -168,47 +171,63 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   Expanded(
-                    child: SingleChildScrollView(
-                      keyboardDismissBehavior:
-                          ScrollViewKeyboardDismissBehavior.onDrag,
-                      child: _buildFormSheet(
-                        context,
-                        colors: colors,
-                        isDark: isDark,
-                        compact: false,
-                        isLandscape: true,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: Center(
+                            child: _buildFormSheet(
+                              context,
+                              colors: colors,
+                              isDark: isDark,
+                              compact: false,
+                              isLandscape: true,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ],
               )
-            : SingleChildScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    LoginBrandHeader(
-                      isDark: isDark,
-                      isArabic: isArabic,
-                      isLandscape: false,
-                      compact: compact,
-                      onToggleLanguage: () =>
-                          context.read<LocaleCubit>().toggleLanguage(),
-                      onToggleTheme: () =>
-                          context.read<ThemeCubit>().toggleTheme(),
+            : LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        LoginBrandHeader(
+                          isDark: isDark,
+                          isArabic: isArabic,
+                          isLandscape: false,
+                          compact: compact,
+                          onToggleLanguage: () =>
+                              context.read<LocaleCubit>().toggleLanguage(),
+                          onToggleTheme: () =>
+                              context.read<ThemeCubit>().toggleTheme(),
+                        ),
+                        Transform.translate(
+                          offset: Offset(0, compact ? -12 : -24),
+                          child: _buildFormSheet(
+                            context,
+                            colors: colors,
+                            isDark: isDark,
+                            compact: compact,
+                            isLandscape: false,
+                          ),
+                        ),
+                        const SizedBox.shrink(),
+                      ],
                     ),
-                    Transform.translate(
-                      offset: Offset(0, compact ? -12 : -24),
-                      child: _buildFormSheet(
-                        context,
-                        colors: colors,
-                        isDark: isDark,
-                        compact: compact,
-                        isLandscape: false,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
       ),

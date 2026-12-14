@@ -7,8 +7,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 
     <application
+        android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
-        android:label="Energya Cable CMMS"
+        android:label="Energya Cable Maintenance"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
 

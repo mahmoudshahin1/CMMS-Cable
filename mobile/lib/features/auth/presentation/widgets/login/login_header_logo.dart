@@ -53,7 +53,7 @@ class LoginHeaderLogo extends StatelessWidget {
                     color: Colors.white,
                   ),
                   children: [
-                    TextSpan(text: 'CABLE CMMS'),
+                    TextSpan(text: 'CABLE MAINTENANCE'),
                     TextSpan(
                       text: '.',
                       style: TextStyle(color: Color(0xFFFF8A73)),
