@@ -1,22 +1,36 @@
 /// Supabase project configuration.
 ///
-/// Replace the placeholder values below with your actual Supabase project
-/// credentials from: https://supabase.com/dashboard → Project Settings → API.
+/// Always pass `--dart-define=SUPABASE_URL=...` and
+/// `--dart-define=SUPABASE_ANON_KEY=...` at build time.
 class SupabaseConfig {
   SupabaseConfig._();
 
-  /// Your Supabase project URL.
-  /// Example: 'https://xyzcompany.supabase.co'
-  // TODO: INSERT YOUR SUPABASE PROJECT URL
+  static const String _missingUrl =
+      'https://MISSING_SUPABASE_URL_SET_DART_DEFINE.invalid';
+  static const String _missingKey = 'MISSING_SUPABASE_ANON_KEY_SET_DART_DEFINE';
+
   static const String projectUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://ptlzpwfrrxfqfprkvbuf.supabase.co',
+    defaultValue: _missingUrl,
   );
 
-  /// Your Supabase publishable (anonymous) key.
-  /// This is safe to expose in client-side code.
   static const String publishableKey = String.fromEnvironment(
     'SUPABASE_ANON_KEY',
-    defaultValue: 'sb_publishable_EejIRNDd-fW5B60sgLKtWA_n5VQWwKt',
+    defaultValue: _missingKey,
   );
+
+  static bool get isConfigured =>
+      projectUrl != _missingUrl &&
+      projectUrl.trim().isNotEmpty &&
+      publishableKey != _missingKey &&
+      publishableKey.trim().isNotEmpty;
+
+  static void assertConfigured() {
+    if (!isConfigured) {
+      throw StateError(
+        'SupabaseConfig is not configured: pass --dart-define=SUPABASE_URL=... '
+        'and --dart-define=SUPABASE_ANON_KEY=... when building.',
+      );
+    }
+  }
 }

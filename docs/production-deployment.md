@@ -42,18 +42,18 @@
 `mobile/lib/core/config/supabase_config.dart` reads the backend URL and anon key at build time:
 
 ```bash
-# Plant LAN HTTPS host
-flutter build apk --release \
+# Plant LAN HTTPS host (arm64-v8a split APK, ~35 MB)
+flutter build apk --release --split-per-abi \
   --dart-define=SUPABASE_URL=https://cmms.factory.local \
   --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>
 
 # Or external VPN/public host
-flutter build apk --release \
+flutter build apk --release --split-per-abi \
   --dart-define=SUPABASE_URL=https://cmms.company.com \
   --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>
 ```
 
-The built APK can be hosted at `web/public/downloads/` (or distributed via MDM) so plant staff download the APK pointing to the active server.
+Host only the `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` artifact as `web/public/downloads/cmms-mobile.apk` (which `vite build` copies to `web/dist/downloads/cmms-mobile.apk`), so plant staff download the compact arm64 APK pointing to the active server.
 
 ---
 

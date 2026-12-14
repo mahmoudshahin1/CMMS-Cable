@@ -45,6 +45,7 @@ void main() async {
 
   // Initialize Supabase
   try {
+    SupabaseConfig.assertConfigured();
     await Supabase.initialize(
       url: SupabaseConfig.projectUrl,
       publishableKey: SupabaseConfig.publishableKey,
