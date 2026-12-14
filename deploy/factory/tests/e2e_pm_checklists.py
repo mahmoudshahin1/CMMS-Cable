@@ -129,7 +129,7 @@ def main():
         p_expected_version=wo["version"],
     )
 
-    temp_item = items[0]  # 20-50 °C
+    temp_item = next(i for i in items if i.get("max_value") == 50)  # 20-50 °C
 
     # 4. Reading 55 for 20-50 without comment -> comment_required_for_exception
     s_no_cmt, d_no_cmt = rpc(
@@ -179,8 +179,9 @@ def main():
         (s_bnd, d_bnd),
     )
 
-    # 7. Record items 1..7 (total 8 of 9), attempt complete -> pm_checklist_incomplete
-    for it in items[1:8]:
+    # 7. Record 7 other items (total 8 of 9), attempt complete -> pm_checklist_incomplete
+    other_items = [it for it in items if it["id"] != temp_item["id"]]
+    for it in other_items[:7]:
         if it["item_type"] == "numeric":
             mid = (float(it["min_value"]) + float(it["max_value"])) / 2.0
             rpc(
@@ -217,7 +218,7 @@ def main():
     )
 
     # 8. Record 9th item and complete without root_cause -> OK
-    last_it = items[8]
+    last_it = other_items[7]
     rpc(
         "rpc_record_pm_reading",
         tech_t,

@@ -1,0 +1,2 @@
+-- Down migration for 20261214000008_pm_reading_inclusive_bounds.sql
+-- Re-apply 20261204000007 version of public.rpc_record_pm_reading if rolling back.
