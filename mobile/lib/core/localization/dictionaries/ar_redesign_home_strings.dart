@@ -10,7 +10,7 @@ const Map<String, String> arRedesignHomeStrings = {
   'c_login_connected_chip': 'متصل بلوحة الويب',
   'c_login_eyebrow': 'مرحبًا بعودتك',
   'c_login_form_heading': 'سجّل الدخول إلى حسابك',
-  'c_login_footer_brand': 'إنرجيا للكابلات · Pulse لإدارة الصيانة والتشغيل',
+  'c_login_footer_brand': 'إنرجيا للكابلات · Energya Cable CMMS',
   'c_login_tagline': 'من أرضية المصنع إلى التحليلات، رؤية واحدة',
   'c_login_forgot': 'نسيت كلمة المرور؟',
   'c_login_contact_admin': 'تواصل مع مدير النظام',

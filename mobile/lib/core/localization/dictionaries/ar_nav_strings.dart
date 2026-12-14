@@ -102,7 +102,7 @@ const Map<String, String> arNavStrings = {
   'line_screening': 'الحجب',
   'line_armouring': 'التدريع',
   'login_quick_autofilled': '✓ {label} — اضغط تسجيل الدخول',
-  'login_footer': 'PULSE CMMS • إنرجيا للكابلات',
+  'login_footer': 'Energya Cable CMMS • إنرجيا للكابلات',
   'switch_to_english': 'English',
   'switch_to_arabic': 'العربية',
   'toggle_theme_to_light': 'التحويل للوضع النهاري (Light Mode)',

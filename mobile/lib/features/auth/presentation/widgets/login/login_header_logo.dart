@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// White Energya logo + PULSE lockup shown directly on the navy login header.
+/// White Energya logo + Cable CMMS lockup shown directly on the navy login header.
 class LoginHeaderLogo extends StatelessWidget {
   final bool isDark;
 
@@ -46,14 +46,14 @@ class LoginHeaderLogo extends StatelessWidget {
                 text: const TextSpan(
                   style: TextStyle(
                     fontFamily: 'Inter',
-                    fontSize: 22,
+                    fontSize: 16,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: 3.2,
+                    letterSpacing: 1.8,
                     height: 1.0,
                     color: Colors.white,
                   ),
                   children: [
-                    TextSpan(text: 'PULSE'),
+                    TextSpan(text: 'CABLE CMMS'),
                     TextSpan(
                       text: '.',
                       style: TextStyle(color: Color(0xFFFF8A73)),

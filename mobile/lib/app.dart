@@ -72,7 +72,7 @@ class CableCmmsApp extends StatelessWidget {
             builder: (context, themeState) {
               return MaterialApp(
                 navigatorKey: appNavigatorKey,
-                title: 'PULSE CMMS',
+                title: 'Energya Cable CMMS',
                 debugShowCheckedModeBanner: false,
                 locale: locale,
                 supportedLocales: const [Locale('ar'), Locale('en')],
