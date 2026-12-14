@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Real Energya logo inside a white rounded chip, shown at the top of the
-/// gradient login header.
+/// White Energya logo + PULSE lockup shown directly on the navy login header.
 class LoginHeaderLogo extends StatelessWidget {
   final bool isDark;
 
@@ -12,31 +11,70 @@ class LoginHeaderLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.10),
-            blurRadius: 14,
-            offset: const Offset(0, 5),
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Image.asset(
+            'assets/images/energya_logo_white.png',
+            height: 40,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Text(
+              'energya',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 1,
+            height: 36,
+            color: Colors.white.withValues(alpha: 0.30),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              RichText(
+                text: const TextSpan(
+                  style: TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 3.2,
+                    height: 1.0,
+                    color: Colors.white,
+                  ),
+                  children: [
+                    TextSpan(text: 'PULSE'),
+                    TextSpan(
+                      text: '.',
+                      style: TextStyle(color: Color(0xFFFF8A73)),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                'MAINTENANCE & OPERATIONS',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 8.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.1,
+                  color: Colors.white.withValues(alpha: 0.78),
+                ),
+              ),
+            ],
           ),
         ],
-      ),
-      child: Image.asset(
-        'assets/images/logo.png',
-        height: 34,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => const Text(
-          'Energya Cables',
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w900,
-            color: Color(0xFF0C4595),
-          ),
-        ),
       ),
     );
   }

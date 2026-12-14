@@ -1,6 +1,6 @@
 const Map<String, String> enNavStrings = {
   // Header & Navigation
-  'app_title': 'Cable Manufacturing CMMS',
+  'app_title': 'PULSE CMMS',
   'shift_manager': 'Eng. Mahmoud',
   'shift_sub': 'Shift A • Day Operational Manager',
   'tab_factory': 'Factory Floor',
@@ -102,7 +102,7 @@ const Map<String, String> enNavStrings = {
   'line_screening': 'Screening',
   'line_armouring': 'Armouring',
   'login_quick_autofilled': '✓ {label} — Tap Sign In',
-  'login_footer': 'Cable Ops CMMS • Energya Power Cables',
+  'login_footer': 'PULSE CMMS • Energya Cables',
   'switch_to_english': 'English',
   'switch_to_arabic': 'العربية',
   'toggle_theme_to_light': 'Switch to Light Mode',

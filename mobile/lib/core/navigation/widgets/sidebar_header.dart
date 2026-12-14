@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../design/cmms_colors.dart';
-import '../../widgets/energya_logo.dart';
 
 class SidebarHeader extends StatelessWidget {
   const SidebarHeader({super.key});
@@ -20,13 +19,19 @@ class SidebarHeader extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+          Image.asset(
+            'assets/images/energya_logo_white.png',
+            height: 40,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => const Text(
+              'energya',
+              style: TextStyle(
+                fontFamily: 'Inter',
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+              ),
             ),
-            child: const EnergyaLogo(height: 32),
           ),
           const SizedBox(height: 10),
           Row(
@@ -34,15 +39,15 @@ class SidebarHeader extends StatelessWidget {
               Container(
                 width: 8,
                 height: 8,
-                decoration: BoxDecoration(
-                  color: CmmsColors.of(context).accent,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF04E37),
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 6),
               const Flexible(
                 child: Text(
-                  'CABLE OPS CMMS • 10TH OF RAMADAN',
+                  'PULSE CMMS • 10TH OF RAMADAN',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
