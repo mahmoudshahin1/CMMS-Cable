@@ -109,4 +109,52 @@ while IFS=$'\t' read -r -u 3 role email name dept spec; do
   create_user "$email" "$name" "$role" "$dept" "$spec"
 done 3<<< "$PLAN_LINES"
 
-log "Launch users seeded. Temporary passwords written ONLY to $OUT_CSV (chmod 600)."
+OUT_HTML="$OUT_DIR/initial-passwords.html"
+python3 - "$OUT_CSV" "$OUT_HTML" <<'PYHTML'
+import csv, html, sys
+src, dst = sys.argv[1], sys.argv[2]
+with open(src, newline='', encoding='utf-8') as f:
+    rows = list(csv.DictReader(f))
+trs = []
+for i, r in enumerate(rows, 1):
+    trs.append(
+        f"<tr><td>{i}</td>"
+        f"<td>{html.escape(r.get('full_name',''))}</td>"
+        f"<td><code>{html.escape(r.get('role',''))}</code></td>"
+        f"<td>{html.escape(r.get('department','') or '—')}</td>"
+        f"<td>{html.escape(r.get('specialty','') or '—')}</td>"
+        f"<td dir='ltr'><code>{html.escape(r.get('email',''))}</code></td>"
+        f"<td dir='ltr'><code>{html.escape(r.get('password',''))}</code></td>"
+        f"<td>{'نعم' if r.get('must_change_password','true').lower()=='true' else 'لا'}</td></tr>"
+    )
+doc = f"""<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>CMMS Launch Accounts</title>
+<style>
+  body{{font-family:Segoe UI,Tahoma,sans-serif;margin:24px;color:#0f172a;background:#f8fafc}}
+  h1{{margin:0 0 6px;font-size:20px;color:#0f294a}}
+  p{{margin:0 0 16px;color:#475569;font-size:13px}}
+  table{{width:100%;border-collapse:collapse;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.08)}}
+  th,td{{border:1px solid #cbd5e1;padding:8px 10px;text-align:right;font-size:13px}}
+  th{{background:#0f294a;color:#fff}}
+  tr:nth-child(even){{background:#f1f5f9}}
+  code{{font-family:Consolas,monospace;background:#e2e8f0;padding:2px 5px;border-radius:4px}}
+  @media print{{body{{margin:8px;background:#fff}}}}
+</style>
+</head>
+<body>
+<h1>حسابات التشغيل — Energya Cables CMMS ({len(rows)} حساب)</h1>
+<p>كلمات السر مؤقتة ويجب تغييرها عند أول تسجيل دخول. احذف هذا الملف بعد تسليم البيانات.</p>
+<table>
+<thead><tr><th>#</th><th>الاسم / المسمى</th><th>الدور</th><th>القسم</th><th>التخصص</th><th>البريد الإلكتروني</th><th>كلمة السر المؤقتة</th><th>تغيير إجباري</th></tr></thead>
+<tbody>{''.join(trs)}</tbody>
+</table>
+</body>
+</html>"""
+with open(dst, 'w', encoding='utf-8') as f:
+    f.write(doc)
+PYHTML
+chmod 600 "$OUT_HTML"
+log "Launch users seeded. Temporary passwords written ONLY to $OUT_CSV and $OUT_HTML (chmod 600)."
