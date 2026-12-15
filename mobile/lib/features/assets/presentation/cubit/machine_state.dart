@@ -18,12 +18,14 @@ class MachineLoaded extends MachineState {
   final List<MachineModel> allMachines;
   final List<MachineModel> filteredMachines;
   final DepartmentType? selectedDepartment;
+  final String? selectedDepartmentCode;
   final MachineStatus? selectedStatusFilter;
 
   const MachineLoaded({
     required this.allMachines,
     required this.filteredMachines,
     this.selectedDepartment,
+    this.selectedDepartmentCode,
     this.selectedStatusFilter,
   });
 
@@ -31,13 +33,23 @@ class MachineLoaded extends MachineState {
     List<MachineModel>? allMachines,
     List<MachineModel>? filteredMachines,
     DepartmentType? selectedDepartment,
+    String? selectedDepartmentCode,
+    bool clearDepartment = false,
     MachineStatus? selectedStatusFilter,
+    bool clearStatus = false,
   }) {
     return MachineLoaded(
       allMachines: allMachines ?? this.allMachines,
       filteredMachines: filteredMachines ?? this.filteredMachines,
-      selectedDepartment: selectedDepartment ?? this.selectedDepartment,
-      selectedStatusFilter: selectedStatusFilter ?? this.selectedStatusFilter,
+      selectedDepartment: clearDepartment
+          ? null
+          : (selectedDepartment ?? this.selectedDepartment),
+      selectedDepartmentCode: clearDepartment
+          ? null
+          : (selectedDepartmentCode ?? this.selectedDepartmentCode),
+      selectedStatusFilter: clearStatus
+          ? null
+          : (selectedStatusFilter ?? this.selectedStatusFilter),
     );
   }
 
@@ -46,6 +58,7 @@ class MachineLoaded extends MachineState {
         allMachines,
         filteredMachines,
         selectedDepartment,
+        selectedDepartmentCode,
         selectedStatusFilter,
       ];
 }

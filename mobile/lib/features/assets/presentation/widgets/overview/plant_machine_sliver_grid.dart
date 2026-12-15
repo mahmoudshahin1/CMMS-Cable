@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/departments/department_catalog.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
@@ -9,7 +10,6 @@ import '../../../../../core/widgets/machine_card.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
-import '../../../domain/enums/department_type.dart';
 import '../../../domain/models/machine_model.dart';
 import '../../cubit/machine_cubit.dart';
 import '../../cubit/machine_state.dart';
@@ -33,7 +33,6 @@ class PlantMachineSliverGrid extends StatelessWidget {
       builder: (context, state) {
         final scope = DepartmentScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
-        final userDept = currentUser?.department;
         final isOperator = currentUser?.role == UserRole.operator;
         final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
           currentUser,
@@ -55,11 +54,15 @@ class PlantMachineSliverGrid extends StatelessWidget {
         if (state is MachineLoaded) {
           final machines = (hasDeptScope &&
                   currentUser != null &&
-                  currentUser.allDepartments.isNotEmpty)
+                  currentUser.allDepartmentCodes.isNotEmpty)
               ? state.allMachines
-                  .where((m) => currentUser.ownsDepartment(m.department))
+                  .where(
+                    (m) => currentUser.ownsDepartmentCode(
+                      m.effectiveDepartmentCode,
+                    ),
+                  )
                   .toList()
-              : (isOperator ? <MachineModel>[] : state.filteredMachines);
+              : (isOperator ? state.allMachines : state.filteredMachines);
 
           if (machines.isEmpty) {
             return SliverFillRemaining(
@@ -68,7 +71,10 @@ class PlantMachineSliverGrid extends StatelessWidget {
                 icon: Icons.precision_manufacturing_outlined,
                 title: hasDeptScope
                     ? context.trArgs('no_dept_machines', {
-                        'dept': userDept?.localizedName(context.isArabic) ?? '',
+                        'dept': DepartmentCatalog.labelFor(
+                          currentUser?.effectiveDepartmentCode,
+                          isArabic: context.isArabic,
+                        ),
                       })
                     : context.tr('no_machines_found'),
               ),

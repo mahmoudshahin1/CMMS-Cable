@@ -4,6 +4,7 @@ import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../database/hive_boxes.dart';
+import '../../departments/department_catalog.dart';
 import '../models/sync_status.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../../../features/work_orders/domain/models/work_order_model.dart';
@@ -76,6 +77,7 @@ class DeltaSyncCoordinator {
         debugPrint('📥 DeltaSyncCoordinator: running full initial sync from Supabase');
         await Future.wait([
           _fullSyncMachines(),
+          _syncDepartments(),
           _fullSyncWorkOrders(),
           _syncDowntimeDelta(DateTime.now().toUtc().subtract(const Duration(days: 60))),
         ]).timeout(const Duration(seconds: 8));
@@ -85,6 +87,7 @@ class DeltaSyncCoordinator {
           _syncWorkOrdersDelta(cursor),
           _syncDowntimeDelta(cursor),
           _syncMachinesDelta(cursor),
+          _syncDepartments(),
         ]).timeout(const Duration(seconds: 8));
       }
 
@@ -138,6 +141,7 @@ class DeltaSyncCoordinator {
         _syncWorkOrdersDelta(cursor),
         _syncDowntimeDelta(cursor),
         _syncMachinesDelta(cursor),
+        _syncDepartments(),
       ]).timeout(const Duration(seconds: 8));
 
       await _settingsBox.put('last_pull_timestamp', nowUtc.toIso8601String());
@@ -159,10 +163,11 @@ class DeltaSyncCoordinator {
 
   Future<void> _fullSyncMachines() async {
     final remoteMachines = await _machineRemote.fetchMachines();
-    if (remoteMachines.isEmpty) return;
 
     final box = Hive.box<MachineModel>(HiveBoxes.machinesBox);
+    final remoteIds = <String>{};
     for (final remoteMachine in remoteMachines) {
+      remoteIds.add(remoteMachine.id);
       final hasDirtyLocal =
           await _outboxLocal.hasPendingForAggregate(remoteMachine.id);
       if (hasDirtyLocal) {
@@ -171,6 +176,24 @@ class DeltaSyncCoordinator {
       }
       await box.put(remoteMachine.id, remoteMachine);
     }
+
+    // Reconcile: remove any cached machine whose id is no longer on the server.
+    final staleIds = box.keys
+        .where((k) => k is String && !remoteIds.contains(k))
+        .cast<String>()
+        .toList();
+    for (final id in staleIds) {
+      final hasDirtyLocal = await _outboxLocal.hasPendingForAggregate(id);
+      if (hasDirtyLocal) continue;
+      await box.delete(id);
+      debugPrint('🗑️ Reconciled deleted Machine $id from Hive cache');
+    }
+  }
+
+  Future<void> _syncDepartments() async {
+    final rows = await _machineRemote.fetchDepartments();
+    if (rows.isEmpty) return;
+    await DepartmentCatalog.replaceAll(rows);
   }
 
   Future<void> _fullSyncWorkOrders() async {

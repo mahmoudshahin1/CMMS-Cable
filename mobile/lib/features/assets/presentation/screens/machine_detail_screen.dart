@@ -215,7 +215,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         children: [
           ScreenHeader.compact(
             title: title,
-            subtitle: machine.department.localizedName(context.isArabic),
+            subtitle: machine.departmentLabel(context.isArabic),
           ),
           Expanded(
             child: NestedScrollView(

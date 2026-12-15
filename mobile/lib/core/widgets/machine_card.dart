@@ -113,7 +113,7 @@ class MachineCard extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
-                      machine.department.localizedName(context.isArabic),
+                      machine.departmentLabel(context.isArabic),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.caption(context).copyWith(

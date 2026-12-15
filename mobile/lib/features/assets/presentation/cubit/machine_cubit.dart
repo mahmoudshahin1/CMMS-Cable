@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'machine_state.dart';
 import '../../domain/repositories/machine_repository.dart';
 import '../../domain/enums/department_type.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/models/machine_model.dart';
 import '../../domain/models/process_log_model.dart';
+import '../../../../core/database/hive_boxes.dart';
 import '../../../../core/sync/models/sync_status.dart';
 import '../../../../core/sync/realtime/supabase_realtime_sync_service.dart';
 import '../../../../core/sync/delta/delta_sync_coordinator.dart';
@@ -17,6 +20,9 @@ class MachineCubit extends Cubit<MachineState> {
 
   StreamSubscription<String>? _realtimeSub;
   StreamSubscription<SyncStatus>? _deltaSub;
+  ValueListenable<Box<MachineModel>>? _machinesBoxListenable;
+  ValueListenable<Box<dynamic>>? _departmentsBoxListenable;
+  VoidCallback? _hiveListener;
 
   MachineCubit(
     this.repository, {
@@ -28,7 +34,7 @@ class MachineCubit extends Cubit<MachineState> {
 
   void _initSyncSubscriptions() {
     _realtimeSub = realtimeSync?.onRealtimeChange.listen((event) {
-      if (event.startsWith('machines:')) {
+      if (event.startsWith('machines:') || event.startsWith('departments:')) {
         loadMachines(silent: true);
       }
     });
@@ -38,15 +44,38 @@ class MachineCubit extends Cubit<MachineState> {
         loadMachines(silent: true);
       }
     });
+
+    // Live Hive listeners so any cache upsert/delete/rename updates the UI immediately.
+    _hiveListener = () {
+      if (!isClosed) {
+        loadMachines(silent: true);
+      }
+    };
+    try {
+      if (Hive.isBoxOpen(HiveBoxes.machinesBox)) {
+        _machinesBoxListenable =
+            Hive.box<MachineModel>(HiveBoxes.machinesBox).listenable();
+        _machinesBoxListenable!.addListener(_hiveListener!);
+      }
+      if (Hive.isBoxOpen(HiveBoxes.departmentsBox)) {
+        _departmentsBoxListenable =
+            Hive.box(HiveBoxes.departmentsBox).listenable();
+        _departmentsBoxListenable!.addListener(_hiveListener!);
+      }
+    } catch (_) {
+      // Hive may not be open in pure unit tests.
+    }
   }
 
   Future<void> loadMachines({bool forceRemote = false, bool silent = false}) async {
     final currentState = state;
     DepartmentType? currentDept;
+    String? currentDeptCode;
     MachineStatus? currentStatus;
 
     if (currentState is MachineLoaded) {
       currentDept = currentState.selectedDepartment;
+      currentDeptCode = currentState.selectedDepartmentCode;
       currentStatus = currentState.selectedStatusFilter;
     }
 
@@ -59,12 +88,14 @@ class MachineCubit extends Cubit<MachineState> {
           ? await repository.refreshFromRemote()
           : await repository.getAllMachines();
 
-      final filtered = _applyFilters(machines, currentDept, currentStatus);
+      final effectiveCode = currentDeptCode ?? currentDept?.code;
+      final filtered = _applyFilters(machines, effectiveCode, currentStatus);
 
       emit(MachineLoaded(
         allMachines: machines,
         filteredMachines: filtered,
         selectedDepartment: currentDept,
+        selectedDepartmentCode: effectiveCode,
         selectedStatusFilter: currentStatus,
       ));
     } catch (e) {
@@ -73,15 +104,26 @@ class MachineCubit extends Cubit<MachineState> {
   }
 
   void filterByDepartment(DepartmentType? department) {
+    filterByDepartmentCode(department?.code);
+  }
+
+  void filterByDepartmentCode(String? departmentCode) {
     if (state is MachineLoaded) {
       final current = state as MachineLoaded;
+      final cleanCode =
+          (departmentCode != null && departmentCode.trim().isNotEmpty)
+              ? departmentCode.trim()
+              : null;
+      final enumMatch = DepartmentTypeExtension.fromString(cleanCode);
       emit(current.copyWith(
         filteredMachines: _applyFilters(
           current.allMachines,
-          department,
+          cleanCode,
           current.selectedStatusFilter,
         ),
-        selectedDepartment: department,
+        selectedDepartment: enumMatch,
+        selectedDepartmentCode: cleanCode,
+        clearDepartment: cleanCode == null,
       ));
     }
   }
@@ -89,24 +131,30 @@ class MachineCubit extends Cubit<MachineState> {
   void filterByStatus(MachineStatus? status) {
     if (state is MachineLoaded) {
       final current = state as MachineLoaded;
+      final effectiveCode =
+          current.selectedDepartmentCode ?? current.selectedDepartment?.code;
       emit(current.copyWith(
         filteredMachines: _applyFilters(
           current.allMachines,
-          current.selectedDepartment,
+          effectiveCode,
           status,
         ),
         selectedStatusFilter: status,
+        clearStatus: status == null,
       ));
     }
   }
 
   List<MachineModel> _applyFilters(
     List<MachineModel> all,
-    DepartmentType? dept,
+    String? deptCode,
     MachineStatus? status,
   ) {
+    final cleanCode = deptCode?.trim().toLowerCase();
     return all.where((m) {
-      final matchesDept = dept == null || m.department == dept;
+      final matchesDept = cleanCode == null ||
+          cleanCode.isEmpty ||
+          m.effectiveDepartmentCode.toLowerCase() == cleanCode;
       final matchesStatus = status == null || m.status == status;
       return matchesDept && matchesStatus;
     }).toList();
@@ -132,6 +180,10 @@ class MachineCubit extends Cubit<MachineState> {
 
   @override
   Future<void> close() {
+    if (_hiveListener != null) {
+      _machinesBoxListenable?.removeListener(_hiveListener!);
+      _departmentsBoxListenable?.removeListener(_hiveListener!);
+    }
     _realtimeSub?.cancel();
     _deltaSub?.cancel();
     return super.close();

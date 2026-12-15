@@ -5,7 +5,7 @@ import '../../domain/enums/machine_status.dart';
 /// Pure mapping logic between Supabase machines rows and MachineModel.
 class MachineRemoteMapper {
   static MachineModel fromSupabaseRow(Map<String, dynamic> row) {
-    final rawDept = row['department'] as String? ?? 'drawing';
+    final rawDept = (row['department'] as String? ?? 'drawing').trim();
     final rawStatus = row['status'] as String? ?? 'running';
 
     return MachineModel(
@@ -13,6 +13,7 @@ class MachineRemoteMapper {
       code: row['code'] as String? ?? row['id'] as String,
       name: row['name'] as String? ?? '',
       department: _parseDepartment(rawDept),
+      departmentCode: rawDept,
       status: _parseStatus(rawStatus),
       subCategory: row['sub_category'] as String? ?? '',
       currentSpeedMpm: (row['current_speed_mpm'] as num?)?.toDouble() ?? 0.0,

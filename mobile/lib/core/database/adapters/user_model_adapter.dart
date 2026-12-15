@@ -28,13 +28,19 @@ class UserModelAdapter extends TypeAdapter<UserModel> {
               .toList() ??
           const [],
       mustChangePassword: fields[8] as bool? ?? false,
+      departmentCode: fields[9] as String?,
+      extraDepartmentCodes: (fields[10] as List?)
+              ?.map((e) => e?.toString() ?? '')
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const [],
     );
   }
 
   @override
   void write(BinaryWriter writer, UserModel obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -52,6 +58,10 @@ class UserModelAdapter extends TypeAdapter<UserModel> {
       ..writeByte(7)
       ..write(obj.extraDepartments.map((d) => d.name).toList())
       ..writeByte(8)
-      ..write(obj.mustChangePassword);
+      ..write(obj.mustChangePassword)
+      ..writeByte(9)
+      ..write(obj.effectiveDepartmentCode)
+      ..writeByte(10)
+      ..write(obj.extraDepartmentCodes);
   }
 }

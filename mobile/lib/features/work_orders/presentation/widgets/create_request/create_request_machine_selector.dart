@@ -124,7 +124,7 @@ class CreateRequestMachineSelector extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final label = selected
         ? '${m.name} · ${m.code}'
-        : '${m.name} · ${m.code} (${m.department.localizedName(context.isArabic)})';
+        : '${m.name} · ${m.code} (${m.departmentLabel(context.isArabic)})';
     return Align(
       alignment: AlignmentDirectional.centerStart,
       child: Text(

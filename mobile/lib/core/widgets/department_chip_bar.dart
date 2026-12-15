@@ -1,29 +1,88 @@
 import 'package:flutter/material.dart';
 
 import '../../features/assets/domain/enums/department_type.dart';
+import '../departments/department_catalog.dart';
 import '../design/app_typography.dart';
 import '../design/cmms_colors.dart';
 import '../design/tokens.dart';
 import '../localization/app_strings.dart';
 
-/// Scrollable department filter chip bar with full department labels.
+/// Scrollable department filter chip bar backed by [DepartmentCatalog].
+///
+/// Supports both dynamic department codes ([onDepartmentCodeSelected]) and
+/// legacy [DepartmentType] callbacks ([onDepartmentSelected]).
 class DepartmentChipBar extends StatelessWidget {
   final DepartmentType? selectedDepartment;
-  final ValueChanged<DepartmentType?> onDepartmentSelected;
+  final ValueChanged<DepartmentType?>? onDepartmentSelected;
   final List<DepartmentType>? availableDepartments;
+  final String? selectedDepartmentCode;
+  final ValueChanged<String?>? onDepartmentCodeSelected;
+  final List<String>? availableDepartmentCodes;
   final bool showAllOption;
 
   const DepartmentChipBar({
     super.key,
-    required this.selectedDepartment,
-    required this.onDepartmentSelected,
+    this.selectedDepartment,
+    this.onDepartmentSelected,
     this.availableDepartments,
+    this.selectedDepartmentCode,
+    this.onDepartmentCodeSelected,
+    this.availableDepartmentCodes,
     this.showAllOption = true,
   });
 
   @override
   Widget build(BuildContext context) {
-    final depts = availableDepartments ?? DepartmentType.values;
+    final listenable = DepartmentCatalog.listenable();
+    if (listenable != null) {
+      return ValueListenableBuilder(
+        valueListenable: listenable,
+        builder: (context, _, __) => _buildContent(context),
+      );
+    }
+    return _buildContent(context);
+  }
+
+  Widget _buildContent(BuildContext context) {
+    final isArabic = context.isArabic;
+    final dynamicCatalog = DepartmentCatalog.getAll();
+
+    // Build ordered list of (code, localizedLabel) pairs.
+    final List<({String code, String label})> items;
+    if (availableDepartmentCodes != null) {
+      items = availableDepartmentCodes!
+          .map(
+            (c) => (
+              code: c,
+              label: DepartmentCatalog.labelFor(c, isArabic: isArabic),
+            ),
+          )
+          .toList();
+    } else if (availableDepartments != null) {
+      items = availableDepartments!
+          .map(
+            (d) => (
+              code: d.code,
+              label: DepartmentCatalog.labelFor(d.code, isArabic: isArabic),
+            ),
+          )
+          .toList();
+    } else {
+      items = dynamicCatalog
+          .map((d) => (code: d.code, label: d.localizedName(isArabic)))
+          .toList();
+    }
+
+    final activeCode =
+        (selectedDepartmentCode ?? selectedDepartment?.code)?.toLowerCase();
+
+    void selectCode(String? code) {
+      if (onDepartmentCodeSelected != null) {
+        onDepartmentCodeSelected!(code);
+      } else if (onDepartmentSelected != null) {
+        onDepartmentSelected!(DepartmentTypeExtension.fromString(code));
+      }
+    }
 
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -37,16 +96,17 @@ class DepartmentChipBar extends StatelessWidget {
             _chip(
               context,
               label: context.tr('pf_all'),
-              isSelected: selectedDepartment == null,
-              onTap: () => onDepartmentSelected(null),
+              isSelected: activeCode == null || activeCode.isEmpty,
+              onTap: () => selectCode(null),
             ),
-          ...depts.map((dept) {
-            final isSingleScope = !showAllOption && depts.length == 1;
+          ...items.map((item) {
+            final isSingleScope = !showAllOption && items.length == 1;
             return _chip(
               context,
-              label: dept.localizedName(context.isArabic),
-              isSelected: selectedDepartment == dept || isSingleScope,
-              onTap: () => onDepartmentSelected(dept),
+              label: item.label,
+              isSelected:
+                  activeCode == item.code.toLowerCase() || isSingleScope,
+              onTap: () => selectCode(item.code),
             );
           }),
         ],

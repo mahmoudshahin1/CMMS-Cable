@@ -19,7 +19,7 @@ class ScannerLastScannedCard extends StatelessWidget {
 
   String _subtitle(BuildContext context, MachineModel m, String statusLabel) {
     final parts = <String>[
-      m.department.localizedName(context.isArabic),
+      m.departmentLabel(context.isArabic),
       statusLabel,
     ];
     final at = m.lastMaintenanceAt;

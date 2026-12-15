@@ -19,6 +19,9 @@ abstract class MachineRemoteDataSource {
 
   /// Fetches machines modified after [cursor] for delta sync.
   Future<List<MachineModel>> fetchModifiedAfter(DateTime cursor);
+
+  /// Fetches dynamic factory departments (`code`, `name_ar`, `name_en`).
+  Future<List<Map<String, dynamic>>> fetchDepartments();
 }
 
 /// Offline-first fallback / stub for [MachineRemoteDataSource].
@@ -47,4 +50,7 @@ class SupabaseMachineRemoteDataSourceStub implements MachineRemoteDataSource {
   @override
   Future<List<MachineModel>> fetchModifiedAfter(DateTime cursor) async =>
       const [];
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchDepartments() async => const [];
 }

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../auth/presentation/widgets/role_guard.dart';
+import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -53,7 +54,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   final TextEditingController _searchController = TextEditingController();
   MyWorkTab _selectedTab = MyWorkTab.all;
   WorkOrderStatus? _statusFilter;
-  DepartmentType? _departmentFilter;
+  String? _departmentCodeFilter;
   String? _machineCodeFilter;
   String _searchQuery = '';
   late bool _onlyMyTasks;
@@ -88,7 +89,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
 
   void _openFilterSheet({required bool allowDepartmentFilter}) {
     WorkOrderStatus? tempStatus = _statusFilter;
-    DepartmentType? tempDept = _departmentFilter;
+    String? tempDeptCode = _departmentCodeFilter;
 
     showAppSheet<void>(
       context,
@@ -123,16 +124,18 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   children: [
                     ChoiceChip(
                       label: Text(ctx.tr('all_depts_filter')),
-                      selected: tempDept == null,
+                      selected: tempDeptCode == null,
                       showCheckmark: false,
-                      onSelected: (_) => setSheetState(() => tempDept = null),
+                      onSelected: (_) => setSheetState(() => tempDeptCode = null),
                     ),
-                    for (final dept in DepartmentType.values)
+                    for (final dept in DepartmentCatalog.getAll())
                       ChoiceChip(
                         label: Text(dept.localizedName(ctx.isArabic)),
-                        selected: tempDept == dept,
+                        selected: tempDeptCode?.toLowerCase() ==
+                            dept.code.toLowerCase(),
                         showCheckmark: false,
-                        onSelected: (_) => setSheetState(() => tempDept = dept),
+                        onSelected: (_) =>
+                            setSheetState(() => tempDeptCode = dept.code),
                       ),
                   ],
                 ),
@@ -147,7 +150,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           onPressed: () {
             setState(() {
               _statusFilter = null;
-              _departmentFilter = null;
+              _departmentCodeFilter = null;
             });
             Navigator.of(context).pop();
           },
@@ -157,7 +160,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           onPressed: () {
             setState(() {
               _statusFilter = tempStatus;
-              _departmentFilter = tempDept;
+              _departmentCodeFilter = tempDeptCode;
             });
             Navigator.of(context).pop();
           },
@@ -196,13 +199,12 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     final authState = context.watch<AuthCubit>().state;
     final currentUser = authState is Authenticated ? authState.user : null;
     final isTech = currentUser?.role == UserRole.maintenanceTech;
-    final isOperator = currentUser?.role == UserRole.operator;
     final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
       currentUser,
       showOther: scope?.state ?? false,
     );
     final userDept = currentUser?.department;
-    final hasActiveFilters = _statusFilter != null || _departmentFilter != null;
+    final hasActiveFilters = _statusFilter != null || _departmentCodeFilter != null;
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -227,15 +229,15 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   .toList()
               : (hasDeptScope &&
                       currentUser != null &&
-                      currentUser.allDepartments.isNotEmpty
+                      currentUser.allDepartmentCodes.isNotEmpty
                   ? allOrders
                       .where(
-                        (wo) => currentUser.ownsDepartment(
-                          machineMap[wo.machineId]?.department,
+                        (wo) => currentUser.ownsDepartmentCode(
+                          machineMap[wo.machineId]?.effectiveDepartmentCode,
                         ),
                       )
                       .toList()
-                  : (isOperator ? <WorkOrderModel>[] : allOrders));
+                  : allOrders);
 
           final pendingAssignments = isTech
               ? scopedOrders
@@ -279,12 +281,15 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   .toList();
             }
 
-            if (_departmentFilter != null) {
+            if (_departmentCodeFilter != null) {
+              final targetDept = _departmentCodeFilter!.toLowerCase();
               filteredList = filteredList
                   .where(
                     (wo) =>
-                        machineMap[wo.machineId]?.department ==
-                        _departmentFilter,
+                        machineMap[wo.machineId]
+                            ?.effectiveDepartmentCode
+                            .toLowerCase() ==
+                        targetDept,
                   )
                   .toList();
             }

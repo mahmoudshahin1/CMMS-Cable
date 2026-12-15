@@ -50,6 +50,18 @@ class SupabaseMachineRemoteDataSource implements MachineRemoteDataSource {
   }
 
   @override
+  Future<List<Map<String, dynamic>>> fetchDepartments() async {
+    final rows = await _client
+        .from('factory_departments')
+        .select('code, name_ar, name_en')
+        .order('code', ascending: true);
+
+    return (rows as List)
+        .map((r) => Map<String, dynamic>.from(r as Map))
+        .toList();
+  }
+
+  @override
   Future<void> syncMachine(MachineModel machine) async {
     debugPrint('📡 SupabaseMachineRemoteDataSource: syncMachine ${machine.id}');
   }

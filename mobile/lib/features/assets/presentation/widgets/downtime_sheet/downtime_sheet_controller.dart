@@ -59,7 +59,7 @@ class DowntimeSheetController {
     final desc = context.trArgs('downtime_wo_desc', {
       'name': machine.name,
       'code': machine.code,
-      'dept': machine.department.localizedName(isArabic),
+      'dept': machine.departmentLabel(isArabic),
       'reason': reason,
     });
 

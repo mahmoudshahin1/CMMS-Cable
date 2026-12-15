@@ -45,6 +45,7 @@ class HiveService {
     await Hive.openBox<ProcessLogModel>(HiveBoxes.processLogsBox);
     await Hive.openBox(HiveBoxes.settingsBox);
     await Hive.openBox<OutboxCommand>(HiveBoxes.outboxCommandsBox);
+    await Hive.openBox(HiveBoxes.departmentsBox);
 
     // Populate initial factory machines seed data if empty
     if (machinesBox.isEmpty) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/departments/department_catalog.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/tokens.dart';
@@ -88,7 +89,10 @@ class AnalyticsDepartmentFilterChips extends StatelessWidget {
             if (!lockedToDept || dept != visibleDepts.first)
               const SizedBox(width: AppSpace.xs + 2),
             buildChip(
-              label: dept.localizedName(context.isArabic),
+              label: DepartmentCatalog.labelFor(
+                dept.code,
+                isArabic: context.isArabic,
+              ),
               selected: selectedDept == dept,
               onTap: () {
                 if (!lockedToDept) {

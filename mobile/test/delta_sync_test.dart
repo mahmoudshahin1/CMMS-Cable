@@ -62,6 +62,8 @@ class StubMachineRemote implements MachineRemoteDataSource {
   @override
   Future<List<MachineModel>> fetchModifiedAfter(DateTime cursor) async => [];
   @override
+  Future<List<Map<String, dynamic>>> fetchDepartments() async => [];
+  @override
   Future<void> syncMachine(MachineModel machine) async {}
   @override
   Future<void> syncProcessLog(dynamic log) async {}

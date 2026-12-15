@@ -40,7 +40,7 @@ class WorkOrderPriorityHeaderCard extends StatelessWidget {
         ? '${woNumber(workOrder.id)} · ${machine!.code} · ${machine!.name}'
         : '${woNumber(workOrder.id)} · ${context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId})}';
     final contextLine = [
-      if (machine != null) machine!.department.localizedName(isArabic),
+      if (machine != null) machine!.departmentLabel(isArabic),
       workOrder.type.localizedName(isArabic),
     ].join(' · ');
 

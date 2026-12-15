@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../database/hive_boxes.dart';
+import '../../departments/department_catalog.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../../../features/work_orders/domain/models/work_order_model.dart';
 import '../../../features/work_orders/data/datasources/work_order_remote_mapper.dart';
@@ -105,6 +106,14 @@ class SupabaseRealtimeSyncService {
       callback: (payload) => _handleDowntimeChange(payload),
     );
 
+    // 4. Listen to factory_departments
+    _channel!.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'factory_departments',
+      callback: (payload) => _handleDepartmentChange(payload),
+    );
+
     _channel!.subscribe((status, [error]) {
       debugPrint('📡 SupabaseRealtime subscription status: $status (error: $error)');
     });
@@ -141,6 +150,27 @@ class SupabaseRealtimeSyncService {
   }
 
   Future<void> _handleMachineChange(PostgresChangePayload payload) async {
+    if (payload.eventType == PostgresChangeEvent.delete) {
+      final oldRec = payload.oldRecord;
+      final id = (oldRec['id'] as String?) ?? (oldRec['code'] as String?);
+      if (id == null || id.isEmpty) return;
+
+      final isDirtyLocal = await _outboxLocal.hasPendingForAggregate(id);
+      if (isDirtyLocal) {
+        debugPrint('🛡️ Realtime: ignoring server delete for locally dirty Machine $id');
+        return;
+      }
+
+      try {
+        final box = Hive.box<MachineModel>(HiveBoxes.machinesBox);
+        await box.delete(id);
+        _changeEventController.add('machines:$id');
+      } catch (e) {
+        debugPrint('⚠️ Error deleting realtime machine $id: $e');
+      }
+      return;
+    }
+
     final record = payload.newRecord;
     if (record.isEmpty) return;
 
@@ -160,6 +190,31 @@ class SupabaseRealtimeSyncService {
       _changeEventController.add('machines:${model.id}');
     } catch (e) {
       debugPrint('⚠️ Error parsing realtime machine: $e');
+    }
+  }
+
+  Future<void> _handleDepartmentChange(PostgresChangePayload payload) async {
+    if (payload.eventType == PostgresChangeEvent.delete) {
+      final code = payload.oldRecord['code'] as String?;
+      if (code == null || code.trim().isEmpty) return;
+      try {
+        await DepartmentCatalog.deleteByCode(code);
+        _changeEventController.add('departments:$code');
+      } catch (e) {
+        debugPrint('⚠️ Error deleting realtime department $code: $e');
+      }
+      return;
+    }
+
+    final record = payload.newRecord;
+    if (record.isEmpty) return;
+    final code = record['code'] as String?;
+    if (code == null || code.trim().isEmpty) return;
+    try {
+      await DepartmentCatalog.upsertRow(record);
+      _changeEventController.add('departments:$code');
+    } catch (e) {
+      debugPrint('⚠️ Error upserting realtime department $code: $e');
     }
   }
 

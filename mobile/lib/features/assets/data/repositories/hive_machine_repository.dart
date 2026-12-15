@@ -1,3 +1,4 @@
+import '../../../../core/departments/department_catalog.dart';
 import '../../domain/repositories/machine_repository.dart';
 import '../../domain/models/machine_model.dart';
 import '../../domain/enums/department_type.dart';
@@ -30,9 +31,22 @@ class HiveMachineRepository implements MachineRepository {
   Future<List<MachineModel>> refreshFromRemote() async {
     if (_remoteDataSource != null) {
       try {
-        final remoteMachines = await _remoteDataSource.fetchMachines();
-        if (remoteMachines.isNotEmpty) {
-          await _localDataSource.cacheMachines(remoteMachines);
+        final results = await Future.wait([
+          _remoteDataSource.fetchMachines(),
+          _remoteDataSource.fetchDepartments(),
+        ]);
+        final remoteMachines = results[0] as List<MachineModel>;
+        final remoteDepts = results[1] as List<Map<String, dynamic>>;
+        if (remoteDepts.isNotEmpty) {
+          await DepartmentCatalog.replaceAll(remoteDepts);
+        }
+        final existing = await _localDataSource.getAllMachines();
+        final remoteIds = remoteMachines.map((m) => m.id).toSet();
+        await _localDataSource.cacheMachines(remoteMachines);
+        for (final cached in existing) {
+          if (!remoteIds.contains(cached.id)) {
+            await _localDataSource.deleteMachine(cached.id);
+          }
         }
       } catch (_) {
         // Fallback to local cache if network/remote fails

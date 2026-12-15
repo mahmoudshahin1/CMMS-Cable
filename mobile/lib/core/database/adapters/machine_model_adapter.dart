@@ -14,23 +14,25 @@ class MachineModelAdapter extends TypeAdapter<MachineModel> {
     final fields = <int, dynamic>{
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
+    final dept = fields[3] as DepartmentType;
     return MachineModel(
       id: fields[0] as String,
       code: fields[1] as String,
       name: fields[2] as String,
-      department: fields[3] as DepartmentType,
+      department: dept,
       status: fields[4] as MachineStatus,
       subCategory: fields[5] as String,
       currentSpeedMpm: (fields[6] as num?)?.toDouble() ?? 0.0,
       totalMetersProduced: (fields[7] as num?)?.toDouble() ?? 0.0,
       lastMaintenanceAt: fields[8] as DateTime?,
+      departmentCode: (fields[9] as String?) ?? dept.code,
     );
   }
 
   @override
   void write(BinaryWriter writer, MachineModel obj) {
     writer
-      ..writeByte(9)
+      ..writeByte(10)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -48,6 +50,8 @@ class MachineModelAdapter extends TypeAdapter<MachineModel> {
       ..writeByte(7)
       ..write(obj.totalMetersProduced)
       ..writeByte(8)
-      ..write(obj.lastMaintenanceAt);
+      ..write(obj.lastMaintenanceAt)
+      ..writeByte(9)
+      ..write(obj.effectiveDepartmentCode);
   }
 }

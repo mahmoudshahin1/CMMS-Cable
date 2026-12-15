@@ -32,6 +32,12 @@ class UserModel extends Equatable {
   @HiveField(8)
   final bool mustChangePassword;
 
+  @HiveField(9)
+  final String? _departmentCode;
+
+  @HiveField(10)
+  final List<String> extraDepartmentCodes;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -42,7 +48,43 @@ class UserModel extends Equatable {
     this.employeeCode,
     this.extraDepartments = const [],
     this.mustChangePassword = false,
-  }) : _department = department;
+    String? departmentCode,
+    List<String>? extraDepartmentCodes,
+  })  : _department = department,
+        _departmentCode = departmentCode,
+        extraDepartmentCodes = extraDepartmentCodes ?? const [];
+
+  /// Raw primary department code (supports dynamically added departments).
+  String? get effectiveDepartmentCode {
+    final raw = _departmentCode?.trim() ?? '';
+    if (raw.isNotEmpty) return raw;
+    return department?.code;
+  }
+
+  /// All department codes owned by this user (primary + extra).
+  List<String> get allDepartmentCodes {
+    final list = <String>[];
+    final primary = effectiveDepartmentCode;
+    if (primary != null && primary.isNotEmpty) {
+      list.add(primary.toLowerCase());
+    }
+    for (final c in extraDepartmentCodes) {
+      final clean = c.trim().toLowerCase();
+      if (clean.isNotEmpty && !list.contains(clean)) list.add(clean);
+    }
+    for (final d in extraDepartments) {
+      final clean = d.code.toLowerCase();
+      if (!list.contains(clean)) list.add(clean);
+    }
+    return list;
+  }
+
+  /// True when [code] matches the user's primary or extra department codes.
+  bool ownsDepartmentCode(String? code) {
+    final clean = code?.trim().toLowerCase() ?? '';
+    if (clean.isEmpty) return false;
+    return allDepartmentCodes.contains(clean);
+  }
 
   /// Effective department — automatically resolved for line operators if omitted or null.
   DepartmentType? get department {
@@ -85,6 +127,8 @@ class UserModel extends Equatable {
     String? employeeCode,
     List<DepartmentType>? extraDepartments,
     bool? mustChangePassword,
+    String? departmentCode,
+    List<String>? extraDepartmentCodes,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -96,6 +140,8 @@ class UserModel extends Equatable {
       employeeCode: employeeCode ?? this.employeeCode,
       extraDepartments: extraDepartments ?? this.extraDepartments,
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
+      departmentCode: departmentCode ?? _departmentCode,
+      extraDepartmentCodes: extraDepartmentCodes ?? this.extraDepartmentCodes,
     );
   }
 
@@ -194,9 +240,15 @@ class UserModel extends Equatable {
       email: effectiveEmail,
       role: role,
       department: department,
+      departmentCode: deptStr?.trim(),
       speciality: specialtyStr.isNotEmpty ? specialtyStr : null,
       employeeCode: profile['employee_code'] as String?,
       extraDepartments: rawExtra,
+      extraDepartmentCodes: (profile['extra_departments'] as List<dynamic>?)
+              ?.map((e) => e?.toString().trim() ?? '')
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const <String>[],
       mustChangePassword: profile['must_change_password'] == true,
     );
   }
