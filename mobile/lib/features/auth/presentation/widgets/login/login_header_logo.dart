@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-/// White Energya logo + Cable CMMS lockup shown directly on the navy login header.
+/// White Energya logo + "Energya Cable Maintenance" lockup shown directly
+/// on the navy login header.
 class LoginHeaderLogo extends StatelessWidget {
   final bool isDark;
 
@@ -42,34 +43,26 @@ class LoginHeaderLogo extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              RichText(
-                text: const TextSpan(
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.8,
-                    height: 1.0,
-                    color: Colors.white,
-                  ),
-                  children: [
-                    TextSpan(text: 'CABLE MAINTENANCE'),
-                    TextSpan(
-                      text: '.',
-                      style: TextStyle(color: Color(0xFFFF8A73)),
-                    ),
-                  ],
+              const Text(
+                'Energya Cable Maintenance',
+                style: TextStyle(
+                  fontFamily: 'Inter',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.2,
+                  height: 1.1,
+                  color: Colors.white,
                 ),
               ),
               const SizedBox(height: 3),
               Text(
-                'MAINTENANCE & OPERATIONS',
+                'MAINTENANCE & OPERATIONS CMMS',
                 style: TextStyle(
                   fontFamily: 'Inter',
                   fontSize: 8.5,
                   fontWeight: FontWeight.w600,
                   letterSpacing: 1.1,
-                  color: Colors.white.withValues(alpha: 0.78),
+                  color: Colors.white.withValues(alpha: 0.72),
                 ),
               ),
             ],
