@@ -12,6 +12,7 @@ import { useLocaleStore } from '../stores/locale'
 import { ClipboardList, Clock3, Factory, FileText, Hourglass, Search, Siren, Wrench } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
 import { createLiveRefresh } from '../lib/liveRefresh'
+import { safeRandomUUID } from '../lib/uuid'
 
 type Downtime = { id: string; machine_id: string; category: string | null; reason: string; is_maintenance_requested: boolean; comments: string | null; started_at: string; ended_at: string | null; work_order_id: string | null }
 const auth = useAuthStore()
@@ -123,7 +124,7 @@ async function createDowntime() {
   saving.value = true; error.value = ''; notice.value = ''
   try {
     const { error: rpcError } = await supabase.rpc('rpc_create_downtime_log', {
-      p_id: crypto.randomUUID(), p_machine_id: form.value.machineId, p_category: form.value.category,
+      p_id: safeRandomUUID(), p_machine_id: form.value.machineId, p_category: form.value.category,
       p_reason: form.value.reason.trim(), p_is_maintenance_requested: form.value.maintenanceRequested,
       p_work_order_id: null, p_comments: form.value.comments.trim() || null,
       p_start_chronology: buildChronology(), p_shift_minutes: {},

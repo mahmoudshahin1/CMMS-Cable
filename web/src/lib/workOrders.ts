@@ -1,6 +1,7 @@
 import { supabase } from '../api/supabase'
 import { isProductionScoped, MAINTENANCE_LEAD_ROLES, TECHNICIAN_ROLES, WORK_ORDER_CLOSE_ROLES } from './roles'
 import { useLocaleStore } from '../stores/locale'
+import { safeRandomUUID } from './uuid'
 
 export type Technician = {
   id: string
@@ -88,7 +89,7 @@ export async function fetchFailureCodes(): Promise<FailureCodeOption[]> {
 export async function startWorkOrder(order: VersionedWorkOrder) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_start_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
   })
@@ -98,7 +99,7 @@ export async function startWorkOrder(order: VersionedWorkOrder) {
 export async function setPendingParts(order: VersionedWorkOrder, note: string) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_set_pending_parts', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_note: note.trim(),
@@ -109,7 +110,7 @@ export async function setPendingParts(order: VersionedWorkOrder, note: string) {
 export async function resumeWorkOrder(order: VersionedWorkOrder) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_resume_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
   })
@@ -128,7 +129,7 @@ export async function completeWorkOrder(
 ) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_complete_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_root_cause: payload.rootCause.trim(),
@@ -145,7 +146,7 @@ export async function completeWorkOrder(
 export async function assignWorkOrder(order: VersionedWorkOrder, technicianId: string) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_assign_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_technician_id: technicianId,
@@ -156,7 +157,7 @@ export async function assignWorkOrder(order: VersionedWorkOrder, technicianId: s
 export async function closeWorkOrder(order: VersionedWorkOrder, comments: string) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_close_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_comments: comments.trim() || null,
@@ -169,7 +170,7 @@ export async function rejectCompletion(order: VersionedWorkOrder, reason: string
   if (!trimmed) throw new Error('reason_required')
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_reject_completion', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_reason: trimmed,
@@ -188,12 +189,12 @@ export async function createWorkOrder(payload: {
   voiceNoteUrl?: string | null
 }): Promise<string> {
   const client = requireSupabase()
-  const woId = crypto.randomUUID()
+  const woId = safeRandomUUID()
   const categories = payload.breakdownType
     ? breakdownTypeToCategories(payload.breakdownType)
     : payload.failureCategories
   const { error } = await client.rpc('rpc_create_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: woId,
     p_title: payload.title.trim(),
     p_description: payload.description.trim(),
@@ -212,14 +213,14 @@ export async function uploadWorkOrderPhoto(woId: string, file: File): Promise<st
   const client = requireSupabase()
   const rawExt = file.name.split('.').pop()?.toLowerCase() ?? 'jpg'
   const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt) ? rawExt : 'jpg'
-  const storagePath = `${woId}/${crypto.randomUUID()}.${ext}`
+  const storagePath = `${woId}/${safeRandomUUID()}.${ext}`
   const { error: uploadError } = await client.storage
     .from('work-order-attachments')
     .upload(storagePath, file, { contentType: file.type || 'image/jpeg', upsert: false })
   if (uploadError) throw uploadError
 
   const { error: rpcError } = await client.rpc('rpc_add_work_order_attachment', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: woId,
     p_storage_path: storagePath,
     p_kind: 'photo',
@@ -231,14 +232,14 @@ export async function uploadWorkOrderPhoto(woId: string, file: File): Promise<st
 export async function uploadWorkOrderVoiceNote(woId: string, blob: Blob, ext = 'webm'): Promise<string> {
   const client = requireSupabase()
   const cleanExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'webm'
-  const storagePath = `${woId}/voice_${crypto.randomUUID()}.${cleanExt}`
+  const storagePath = `${woId}/voice_${safeRandomUUID()}.${cleanExt}`
   const { error: uploadError } = await client.storage
     .from('work-order-attachments')
     .upload(storagePath, blob, { contentType: blob.type || 'audio/webm', upsert: false })
   if (uploadError) throw uploadError
 
   const { error: rpcError } = await client.rpc('rpc_attach_work_order_voice_note', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: woId,
     p_voice_note_url: storagePath,
   })
@@ -251,7 +252,7 @@ export async function reopenWorkOrder(order: VersionedWorkOrder, reason: string)
   if (!trimmed) throw new Error('reason_required')
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_reopen_work_order', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_reason: trimmed,
@@ -265,7 +266,7 @@ export async function confirmTestRun(
 ): Promise<void> {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_confirm_test_run', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: order.id,
     p_expected_version: order.version,
     p_outcome: payload.outcome,
@@ -591,7 +592,7 @@ export async function fetchSpecialtyTracks(woId: string): Promise<SpecialtyTrack
 export async function assignSpecialtyTrack(woId: string, specialty: 'mechanical' | 'electrical', assigneeId: string) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_assign_specialty_track', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: woId,
     p_specialty: specialty,
     p_assignee_id: assigneeId,
@@ -602,7 +603,7 @@ export async function assignSpecialtyTrack(woId: string, specialty: 'mechanical'
 export async function startSpecialtyTrack(woId: string, specialty: 'mechanical' | 'electrical') {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_start_specialty_track', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: woId,
     p_specialty: specialty,
   })
@@ -620,7 +621,7 @@ export async function completeSpecialtyTrack(payload: {
 }) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_complete_specialty_track', {
-    p_command_id: crypto.randomUUID(),
+    p_command_id: safeRandomUUID(),
     p_wo_id: payload.woId,
     p_specialty: payload.specialty,
     p_root_cause: payload.rootCause.trim(),

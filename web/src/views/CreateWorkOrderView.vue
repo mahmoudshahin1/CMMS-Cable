@@ -19,6 +19,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLocaleStore } from '../stores/locale'
+import { safeRandomUUID } from '../lib/uuid'
 import {
   BREAKDOWN_TYPES,
   type BreakdownType,
@@ -59,6 +60,8 @@ const machines = ref<MachineRow[]>([])
 const loadingMachines = ref(true)
 const loadError = ref('')
 const machineSearch = ref('')
+const machineDropdownOpen = ref(false)
+const machinePickerRef = ref<HTMLElement | null>(null)
 const selectedMachineId = ref('')
 
 const type = ref<'breakdown' | 'preventive' | 'corrective' | 'inspection'>('breakdown')
@@ -126,7 +129,19 @@ const formattedTimer = computed(() => {
   return `${mins}:${secs}`
 })
 
+function selectMachineFromSearch(m: MachineRow) {
+  selectedMachineId.value = m.id
+  machineDropdownOpen.value = false
+}
+
+function handleDocumentClick(e: MouseEvent) {
+  if (machinePickerRef.value && !machinePickerRef.value.contains(e.target as Node)) {
+    machineDropdownOpen.value = false
+  }
+}
+
 onMounted(async () => {
+  document.addEventListener('click', handleDocumentClick)
   if (!supabase) {
     loadError.value = t('workOrders.supabaseMissing')
     loadingMachines.value = false
@@ -157,6 +172,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('click', handleDocumentClick)
   stopRecordingCleanup()
   for (const p of photos.value) URL.revokeObjectURL(p.previewUrl)
   if (voicePreviewUrl.value) URL.revokeObjectURL(voicePreviewUrl.value)
@@ -185,7 +201,7 @@ function addPhotoFiles(fileList: FileList | null) {
     if (!file.type.startsWith('image/')) continue
     if (photos.value.length >= 6) break
     photos.value.push({
-      id: crypto.randomUUID(),
+      id: safeRandomUUID(),
       file,
       previewUrl: URL.createObjectURL(file),
     })
@@ -371,26 +387,62 @@ async function handleSubmit() {
       <!-- Main column -->
       <div class="grid gap-6 lg:col-span-7">
         <!-- 1. Machine selector -->
-        <section class="panel p-5">
+        <section ref="machinePickerRef" class="panel p-5">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 class="flex items-center gap-2 text-base font-extrabold text-brand-navy">
               <span class="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">1</span>
               {{ t('workOrders.machine') }}
             </h2>
             <span class="text-xs text-slate-500">
-              {{ creatableMachines.length }} {{ t('analytics.machines') }}
+              <template v-if="machineSearch.trim()">
+                {{ filteredMachines.length }} / {{ creatableMachines.length }}
+              </template>
+              <template v-else>
+                {{ creatableMachines.length }}
+              </template>
+              {{ t('analytics.machines') }}
             </span>
           </div>
 
-          <label class="relative mb-3 block">
-            <Search :size="15" class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              v-model="machineSearch"
-              type="search"
-              class="form-control !min-h-10 !ps-9 !text-sm"
-              :placeholder="t('workOrders.searchMachinePlaceholder')"
-            />
-          </label>
+          <div class="relative mb-3">
+            <label class="relative block">
+              <Search :size="15" class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                v-model="machineSearch"
+                type="search"
+                class="form-control !min-h-10 !ps-9 !text-sm"
+                :placeholder="t('workOrders.searchMachinePlaceholder')"
+                @focus="machineDropdownOpen = true"
+                @input="machineDropdownOpen = true"
+                @keydown.escape="machineDropdownOpen = false"
+              />
+            </label>
+
+            <div
+              v-if="machineDropdownOpen && !loadingMachines"
+              class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"
+            >
+              <p v-if="!filteredMachines.length" class="p-3 text-center text-sm text-slate-500">
+                {{ t('workOrders.noCreatableMachines') }}
+              </p>
+              <button
+                v-for="m in filteredMachines"
+                :key="m.id"
+                type="button"
+                class="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 text-start text-sm transition last:border-b-0 hover:bg-brand-50"
+                :class="m.id === selectedMachineId ? 'bg-brand-50/70 font-bold text-brand-navy' : 'text-slate-700'"
+                @click="selectMachineFromSearch(m)"
+              >
+                <span class="min-w-0 truncate">
+                  <span class="font-bold">{{ m.code }}</span> — {{ m.name }}
+                  <span class="text-xs text-slate-500">
+                    ({{ departmentLabel(m.department, locale.locale) }}{{ auth.isCoverDept(m.department) ? ` · ${t('workOrders.coverBadge')}` : '' }})
+                  </span>
+                </span>
+                <StatusBadge :status="m.status" />
+              </button>
+            </div>
+          </div>
 
           <p v-if="loadingMachines" class="py-4 text-sm text-slate-500">{{ t('common.loading') }}</p>
           <p v-else-if="!filteredMachines.length" class="rounded-lg border border-dashed p-4 text-center text-sm text-slate-500">
