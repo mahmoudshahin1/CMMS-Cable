@@ -111,6 +111,9 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
     if (outboxCmd.commandType == 'add_comment') {
       return _executeAddComment(outboxCmd);
     }
+    if (outboxCmd.commandType == 'acknowledge_work_order') {
+      return _executeAcknowledge(outboxCmd);
+    }
 
     final rpcName = _resolveRpcName(outboxCmd.commandType);
     final params = _buildRpcParams(outboxCmd);
@@ -218,6 +221,36 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
     return inserted is Map<String, dynamic> ? inserted : {'ok': true};
   }
 
+  Future<Map<String, dynamic>> _executeAcknowledge(
+    OutboxCommand command,
+  ) async {
+    try {
+      final response = await _client.rpc(
+        'rpc_acknowledge_work_order',
+        params: {
+          'p_command_id': command.commandId,
+          'p_wo_id': command.aggregateId,
+          'p_occurred_at': command.occurredAt.toUtc().toIso8601String(),
+        },
+      );
+      if (response is Map) {
+        return Map<String, dynamic>.from(response);
+      }
+      return {'result': response};
+    } on PostgrestException catch (e) {
+      final code = e.code ?? '';
+      // If migration not yet applied on server (PGRST202 / 42883) or caller
+      // lacks maintenance lead role (42501), skip cleanly so outbox never stalls.
+      if (code == 'PGRST202' || code == '42883' || code == '42501') {
+        debugPrint(
+          '⚠️ Acknowledge skipped for WO ${command.aggregateId} ($code): ${e.message}',
+        );
+        return {'skipped': true, 'reason': code};
+      }
+      rethrow;
+    }
+  }
+
   /// Uploads the queued voice note and links it to the (already created) work
   /// order. The work order itself is committed before this runs, so a voice
   /// note problem that can never succeed (file gone, rejected by size / type /
@@ -315,6 +348,8 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         return 'rpc_reject_completion';
       case 'record_pm_reading':
         return 'rpc_record_pm_reading';
+      case 'acknowledge_work_order':
+        return 'rpc_acknowledge_work_order';
       default:
         throw ArgumentError('Unknown work order command type: $commandType');
     }

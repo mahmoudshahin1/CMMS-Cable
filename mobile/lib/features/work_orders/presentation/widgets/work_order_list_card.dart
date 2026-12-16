@@ -127,6 +127,38 @@ class WorkOrderListCard extends StatelessWidget {
                   if (showLiveDowntime) ...[
                     LiveDowntimeCounterWidget.fromWorkOrder(workOrder),
                   ],
+                  if (workOrder.acknowledgedAt != null) ...[
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: colors.success.withValues(alpha: 0.12),
+                        borderRadius: AppRadius.smAll,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.done_all_rounded,
+                            size: 12,
+                            color: colors.success,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            '${context.isArabic ? 'استُلم' : 'Seen'} '
+                            '${workOrder.acknowledgedAt!.toLocal().hour.toString().padLeft(2, '0')}:'
+                            '${workOrder.acknowledgedAt!.toLocal().minute.toString().padLeft(2, '0')}',
+                            style: AppText.caption(context).copyWith(
+                              color: colors.success,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (techName != null) ...[
                     Row(
                       mainAxisSize: MainAxisSize.min,

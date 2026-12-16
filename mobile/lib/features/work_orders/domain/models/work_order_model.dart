@@ -71,6 +71,10 @@ class WorkOrderModel extends Equatable {
   final String? pmTemplateId;
   @HiveField(29)
   final List<String> failureCategories;
+  @HiveField(30)
+  final DateTime? acknowledgedAt;
+  @HiveField(31)
+  final String? acknowledgedById;
 
   const WorkOrderModel({
     required this.id,
@@ -103,6 +107,8 @@ class WorkOrderModel extends Equatable {
     this.dueAt,
     this.pmTemplateId,
     this.failureCategories = const [],
+    this.acknowledgedAt,
+    this.acknowledgedById,
   });
 
   Map<String, dynamic>? get latestCheck =>
@@ -161,6 +167,8 @@ class WorkOrderModel extends Equatable {
     DateTime? dueAt,
     String? pmTemplateId,
     List<String>? failureCategories,
+    DateTime? acknowledgedAt,
+    String? acknowledgedById,
   }) {
     return WorkOrderModel(
       id: id ?? this.id,
@@ -195,6 +203,8 @@ class WorkOrderModel extends Equatable {
       dueAt: dueAt ?? this.dueAt,
       pmTemplateId: pmTemplateId ?? this.pmTemplateId,
       failureCategories: failureCategories ?? this.failureCategories,
+      acknowledgedAt: acknowledgedAt ?? this.acknowledgedAt,
+      acknowledgedById: acknowledgedById ?? this.acknowledgedById,
     );
   }
 
@@ -230,6 +240,8 @@ class WorkOrderModel extends Equatable {
       'due_at': dueAt?.toIso8601String(),
       'pm_template_id': pmTemplateId,
       'failure_categories': failureCategories,
+      'acknowledged_at': acknowledgedAt?.toIso8601String(),
+      'acknowledged_by': acknowledgedById,
     };
   }
 
@@ -308,6 +320,10 @@ class WorkOrderModel extends Equatable {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      acknowledgedAt: json['acknowledged_at'] != null
+          ? DateTime.tryParse(json['acknowledged_at'] as String)
+          : null,
+      acknowledgedById: json['acknowledged_by'] as String?,
     );
   }
 
@@ -343,5 +359,7 @@ class WorkOrderModel extends Equatable {
     dueAt,
     pmTemplateId,
     failureCategories,
+    acknowledgedAt,
+    acknowledgedById,
   ];
 }

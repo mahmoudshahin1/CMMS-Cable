@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'work_order_state.dart';
+import '../../data/repositories/hive_work_order_repository.dart';
 import '../../domain/repositories/work_order_repository.dart';
 import 'package:uuid/uuid.dart';
 import '../../domain/models/catalog_part.dart';
@@ -8,6 +9,7 @@ import '../../domain/models/work_order_model.dart';
 import '../../domain/models/spare_part_model.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../../core/errors/security_exceptions.dart';
 import '../../../../core/sync/models/sync_status.dart';
@@ -441,6 +443,22 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
           previousWorkOrders: _currentOrders,
         ),
       );
+    }
+  }
+
+  Future<void> acknowledgeWorkOrder(
+    String workOrderId, {
+    required UserModel caller,
+  }) async {
+    if (!caller.role.isMaintenanceLead) return;
+    final repo = repository;
+    if (repo is HiveWorkOrderRepository) {
+      try {
+        await repo.acknowledgeWorkOrder(workOrderId, caller: caller);
+        await loadWorkOrders(silent: true);
+      } catch (_) {
+        // Non-blocking: receipt stamping must never interrupt viewing.
+      }
     }
   }
 

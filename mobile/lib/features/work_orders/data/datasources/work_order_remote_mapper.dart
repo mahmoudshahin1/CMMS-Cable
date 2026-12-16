@@ -83,6 +83,10 @@ class WorkOrderRemoteMapper {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      acknowledgedAt: row['acknowledged_at'] != null
+          ? DateTime.tryParse(row['acknowledged_at'] as String)
+          : null,
+      acknowledgedById: row['acknowledged_by'] as String?,
     );
   }
 

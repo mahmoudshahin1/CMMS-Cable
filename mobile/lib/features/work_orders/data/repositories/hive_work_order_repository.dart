@@ -331,4 +331,35 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
     final updated = WorkOrderHandshakeMutator.applyApproveAndClose(wo, caller);
     await _save(updated, WorkOrderOutboxFactory.close(updated));
   }
+
+  /// Records that a maintenance supervisor/engineer opened and received the
+  /// fault report (only stamps once — never overwrites the first receipt time).
+  Future<void> acknowledgeWorkOrder(
+    String workOrderId, {
+    required UserModel caller,
+  }) async {
+    if (!caller.role.isMaintenanceLead) return;
+    final wo = await _localDataSource.getWorkOrderById(workOrderId);
+    if (wo == null || wo.acknowledgedAt != null) return;
+
+    final now = DateTime.now();
+    final log = WorkOrderActivityLogger.createLog(
+      stepName: 'ACKNOWLEDGED',
+      caller: caller,
+      actionSummary: 'Maintenance received and viewed the fault report',
+      details: {'acknowledged_at': now.toUtc().toIso8601String()},
+      fallbackName: caller.name,
+      fallbackRole: caller.role.code,
+    );
+
+    final updated = wo.copyWith(
+      acknowledgedAt: now,
+      acknowledgedById: caller.id,
+      activityLogs: [...wo.activityLogs, log],
+    );
+    await _save(
+      updated,
+      WorkOrderOutboxFactory.acknowledge(updated, acknowledgedAt: now),
+    );
+  }
 }

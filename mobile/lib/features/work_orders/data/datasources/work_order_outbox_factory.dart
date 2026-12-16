@@ -195,6 +195,20 @@ class WorkOrderOutboxFactory {
     );
   }
 
+  static OutboxCommand acknowledge(
+    WorkOrderModel wo, {
+    DateTime? acknowledgedAt,
+  }) {
+    return OutboxCommand(
+      commandId: _uuid.v4(),
+      commandType: 'acknowledge_work_order',
+      aggregateId: wo.id,
+      payload: {},
+      occurredAt: acknowledgedAt ?? DateTime.now(),
+      expectedVersion: wo.version,
+    );
+  }
+
   static OutboxCommand addAttachment(
     String woId, {
     required String localPath,
