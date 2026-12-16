@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../auth/idle_timeout_service.dart';
 import '../../database/hive_boxes.dart';
 import '../../departments/department_catalog.dart';
 import '../outbox/outbox_local_data_source.dart';
@@ -47,6 +48,7 @@ class SupabaseRealtimeSyncService {
         debugPrint('🌐 Network restored: re-subscribing realtime and triggering delta catch-up');
         reconnectWithAuth();
         _deltaSyncCoordinator?.syncDeltas();
+        unawaited(IdleTimeoutService.instance.refreshFromServer());
       }
     });
   }
@@ -112,6 +114,19 @@ class SupabaseRealtimeSyncService {
       schema: 'public',
       table: 'factory_departments',
       callback: (payload) => _handleDepartmentChange(payload),
+    );
+
+    // 5. Listen to app_settings (idle_timeout_minutes)
+    _channel!.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'app_settings',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'key',
+        value: IdleTimeoutService.settingKey,
+      ),
+      callback: (payload) => _handleAppSettingsChange(payload),
     );
 
     _channel!.subscribe((status, [error]) {
@@ -216,6 +231,15 @@ class SupabaseRealtimeSyncService {
     } catch (e) {
       debugPrint('⚠️ Error upserting realtime department $code: $e');
     }
+  }
+
+  void _handleAppSettingsChange(PostgresChangePayload payload) {
+    final record = payload.newRecord;
+    if (record.isEmpty) return;
+    final key = record['key']?.toString();
+    if (key != IdleTimeoutService.settingKey) return;
+    IdleTimeoutService.instance.applyRawValue(record['value']?.toString());
+    _changeEventController.add('app_settings:$key');
   }
 
   Future<void> _handleDowntimeChange(PostgresChangePayload payload) async {

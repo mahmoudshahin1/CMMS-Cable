@@ -9,6 +9,7 @@ import '../../domain/models/user_model.dart';
 import '../../domain/enums/user_role.dart';
 import '../../domain/enums/app_permission.dart';
 import '../../domain/repositories/auth_repository.dart';
+import '../../../../core/auth/idle_timeout_service.dart';
 import '../../../../core/database/hive_boxes.dart';
 import '../../../../core/errors/auth_exceptions.dart';
 import '../../../../core/sync/manager/sync_manager.dart';
@@ -16,17 +17,19 @@ import '../../../../core/notifications/push_notification_service.dart';
 
 /// Manages authentication state using a [AuthRepository] backend.
 ///
-/// Enforces a strict 1-hour maximum session duration and single-active-session
-/// validation against Supabase Auth.
+/// Enforces single-active-session validation against Supabase Auth and
+/// dynamic inactivity auto sign-out via [IdleTimeoutService] (`app_settings.idle_timeout_minutes`).
 class AuthCubit extends Cubit<AuthState> {
-  static const Duration maxSessionDuration = Duration(hours: 1);
   static const Duration _sessionCheckInterval = Duration(minutes: 2);
-  static const String _sessionStartedAtKey = 'auth_session_started_at';
+
+  static const String inactivityMessageAr =
+      'تم تسجيل خروجك تلقائيًا بسبب عدم الاستخدام. سجّل الدخول مرة أخرى للمتابعة.';
+  static const String inactivityMessageEn =
+      'You were signed out automatically because of inactivity. Sign in again to continue.';
 
   final AuthRepository _authRepository;
   final SyncManager? _syncManager;
 
-  Timer? _expiryTimer;
   Timer? _periodicCheckTimer;
   bool _validatingSession = false;
 
@@ -38,68 +41,23 @@ class AuthCubit extends Cubit<AuthState> {
     _initAuth();
   }
 
-  int? _readSessionStartedAtMs() {
+  bool _readIsArabic() {
     try {
-      if (!Hive.isBoxOpen(HiveBoxes.settingsBox)) return null;
-      final val = Hive.box(HiveBoxes.settingsBox).get(_sessionStartedAtKey);
-      return val is int ? val : null;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  void _saveSessionStartedAtMs(int ms) {
-    try {
-      if (!Hive.isBoxOpen(HiveBoxes.settingsBox)) return;
-      Hive.box(HiveBoxes.settingsBox).put(_sessionStartedAtKey, ms);
+      if (Hive.isBoxOpen(HiveBoxes.settingsBox)) {
+        final raw = Hive.box(HiveBoxes.settingsBox).get('locale');
+        if (raw is String) return raw.toLowerCase().startsWith('ar');
+      }
     } catch (_) {}
-  }
-
-  void _clearSessionStartedAt() {
-    try {
-      if (!Hive.isBoxOpen(HiveBoxes.settingsBox)) return;
-      Hive.box(HiveBoxes.settingsBox).delete(_sessionStartedAtKey);
-    } catch (_) {}
-  }
-
-  bool _isSessionExpiredLocally() {
-    final startedAtMs = _readSessionStartedAtMs();
-    if (startedAtMs == null) return false;
-    final elapsed = DateTime.now().millisecondsSinceEpoch - startedAtMs;
-    return elapsed >= maxSessionDuration.inMilliseconds;
-  }
-
-  Duration _remainingSessionDuration() {
-    final startedAtMs = _readSessionStartedAtMs();
-    if (startedAtMs == null) return maxSessionDuration;
-    final elapsedMs = DateTime.now().millisecondsSinceEpoch - startedAtMs;
-    final remainingMs = maxSessionDuration.inMilliseconds - elapsedMs;
-    return remainingMs <= 0
-        ? Duration.zero
-        : Duration(milliseconds: remainingMs);
+    return true;
   }
 
   void _cancelSessionTimers() {
-    _expiryTimer?.cancel();
-    _expiryTimer = null;
     _periodicCheckTimer?.cancel();
     _periodicCheckTimer = null;
   }
 
   void _startSessionWatchers() {
     _cancelSessionTimers();
-    final remaining = _remainingSessionDuration();
-    if (remaining <= Duration.zero) {
-      unawaited(_expireSession(
-        'انتهت صلاحية الجلسة (الحد الأقصى ساعة واحدة). يرجى تسجيل الدخول مرة أخرى.',
-      ));
-      return;
-    }
-    _expiryTimer = Timer(remaining, () {
-      unawaited(_expireSession(
-        'انتهت صلاحية الجلسة (الحد الأقصى ساعة واحدة). يرجى تسجيل الدخول مرة أخرى.',
-      ));
-    });
     _periodicCheckTimer = Timer.periodic(_sessionCheckInterval, (_) {
       unawaited(validateSession());
     });
@@ -107,7 +65,7 @@ class AuthCubit extends Cubit<AuthState> {
 
   Future<void> _expireSession(String message) async {
     _cancelSessionTimers();
-    _clearSessionStartedAt();
+    await _syncManager?.waitForIdle(timeout: const Duration(seconds: 10));
     _syncManager?.onUserLoggedOut();
     try {
       await PushNotificationService.instance.unregisterDevice();
@@ -120,19 +78,19 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  /// Validates that the current session has not exceeded the 1-hour limit and
-  /// has not been revoked by a login on another device.
+  /// Signs out automatically due to inactivity while preserving Hive caches
+  /// (machines, departments) and the pending outbox queue.
+  Future<void> signOutForInactivity({bool? isArabic}) async {
+    final ar = isArabic ?? _readIsArabic();
+    await _expireSession(ar ? inactivityMessageAr : inactivityMessageEn);
+  }
+
+  /// Validates that the current session has not been revoked by a login on
+  /// another device.
   Future<void> validateSession() async {
     if (state is! Authenticated || _validatingSession) return;
     _validatingSession = true;
     try {
-      if (_isSessionExpiredLocally()) {
-        await _expireSession(
-          'انتهت صلاحية الجلسة (الحد الأقصى ساعة واحدة). يرجى تسجيل الدخول مرة أخرى.',
-        );
-        return;
-      }
-
       try {
         final client = Supabase.instance.client;
         if (client.auth.currentSession == null) {
@@ -147,7 +105,7 @@ class AuthCubit extends Cubit<AuthState> {
           'تم تسجيل الدخول من جهاز آخر أو انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.',
         );
       } catch (_) {
-        // Ignore transient offline/timeout errors while within the 1-hour window.
+        // Ignore transient offline/timeout errors.
       }
     } finally {
       _validatingSession = false;
@@ -160,17 +118,13 @@ class AuthCubit extends Cubit<AuthState> {
   /// (e.g. in unit tests or when initialization fails).
   Future<void> _initAuth() async {
     try {
+      IdleTimeoutService.instance.loadCached();
       final client = Supabase.instance.client;
       final session = client.auth.currentSession;
       if (session != null) {
-        if (_isSessionExpiredLocally()) {
-          await _expireSession(
-            'انتهت صلاحية الجلسة (الحد الأقصى ساعة واحدة). يرجى تسجيل الدخول مرة أخرى.',
-          );
+        if (IdleTimeoutService.instance.isExpired()) {
+          await signOutForInactivity();
           return;
-        }
-        if (_readSessionStartedAtMs() == null) {
-          _saveSessionStartedAtMs(DateTime.now().millisecondsSinceEpoch);
         }
 
         emit(AuthLoading());
@@ -182,19 +136,19 @@ class AuthCubit extends Cubit<AuthState> {
           );
           return;
         } catch (_) {
-          // Offline tolerance during startup if within 1-hour window
+          // Offline tolerance during startup
         }
 
         final userId = session.user.id;
         final profile = await _authRepository.getUserProfile(userId);
         emit(Authenticated(profile));
         _startSessionWatchers();
+        unawaited(IdleTimeoutService.instance.refreshFromServer());
         unawaited(_syncManager?.onUserAuthenticated(profile));
         // Register FCM token and process any cold-start notification
         unawaited(PushNotificationService.instance.registerDevice(userId));
         PushNotificationService.instance.processPendingInitialMessage();
       } else {
-        _clearSessionStartedAt();
         emit(Unauthenticated());
       }
     } catch (e) {
@@ -217,12 +171,13 @@ class AuthCubit extends Cubit<AuthState> {
         email: email,
         password: password,
       );
-      _saveSessionStartedAtMs(DateTime.now().millisecondsSinceEpoch);
+      IdleTimeoutService.instance.resetOnFreshLogin();
       if (kDebugMode) {
         debugPrint('✅ AuthCubit.signIn success: ${user.name} (${user.role})');
       }
       emit(Authenticated(user));
       _startSessionWatchers();
+      unawaited(IdleTimeoutService.instance.refreshFromServer());
       unawaited(_syncManager?.onUserAuthenticated(user, forceInitialSync: true));
       // Register FCM token for push notifications
       unawaited(PushNotificationService.instance.registerDevice(user.id));
@@ -249,10 +204,10 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  /// Sign out and clear the session.
+  /// Sign out and clear the session (keeping Hive caches and pending outbox).
   Future<void> signOut() async {
     _cancelSessionTimers();
-    _clearSessionStartedAt();
+    await _syncManager?.waitForIdle(timeout: const Duration(seconds: 10));
     _syncManager?.onUserLoggedOut();
     // Remove device token before signing out (while session is still valid)
     try {

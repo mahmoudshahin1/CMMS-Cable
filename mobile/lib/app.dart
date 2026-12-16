@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'core/auth/idle_timeout_service.dart';
 import 'core/design/cmms_colors.dart';
 import 'core/di/service_locator.dart';
 import 'core/localization/locale_cubit.dart';
@@ -118,28 +120,162 @@ class _AuthGate extends StatefulWidget {
 }
 
 class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
+  Timer? _idleTimer;
+  bool _warningDialogOpen = false;
+  bool _signingOutForIdle = false;
+  final ValueNotifier<int> _countdownSeconds = ValueNotifier<int>(60);
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    HardwareKeyboard.instance.addHandler(_onKeyEvent);
+    _idleTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _checkIdleTimeout(),
+    );
   }
 
   @override
   void dispose() {
+    _idleTimer?.cancel();
+    HardwareKeyboard.instance.removeHandler(_onKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
+    _countdownSeconds.dispose();
     super.dispose();
+  }
+
+  bool _onKeyEvent(KeyEvent event) {
+    _onUserActivity();
+    return false;
+  }
+
+  void _onUserActivity() {
+    if (!mounted || _warningDialogOpen) return;
+    if (context.read<AuthCubit>().state is Authenticated) {
+      IdleTimeoutService.instance.recordInteraction();
+    }
+  }
+
+  void _dismissWarningDialogIfOpen() {
+    if (_warningDialogOpen) {
+      _warningDialogOpen = false;
+      final nav = appNavigatorKey.currentState;
+      if (nav != null && nav.canPop()) {
+        nav.pop();
+      }
+    }
+  }
+
+  void _checkIdleTimeout({bool fromResume = false}) {
+    if (!mounted || _signingOutForIdle) return;
+    final authCubit = context.read<AuthCubit>();
+    if (authCubit.state is! Authenticated) {
+      _dismissWarningDialogIfOpen();
+      return;
+    }
+
+    final remaining = IdleTimeoutService.instance.remainingSeconds();
+    if (remaining == null) {
+      _dismissWarningDialogIfOpen();
+      return;
+    }
+
+    if (remaining <= 0) {
+      _dismissWarningDialogIfOpen();
+      _signingOutForIdle = true;
+      final isArabic = context.isArabic;
+      unawaited(
+        authCubit.signOutForInactivity(isArabic: isArabic).whenComplete(() {
+          _signingOutForIdle = false;
+        }),
+      );
+      return;
+    }
+
+    if (remaining <= IdleTimeoutService.warningLeadSeconds) {
+      _countdownSeconds.value = remaining;
+      if (!_warningDialogOpen && !fromResume) {
+        _showInactivityDialog();
+      }
+    } else if (_warningDialogOpen) {
+      _dismissWarningDialogIfOpen();
+    }
+  }
+
+  void _showInactivityDialog() {
+    final navContext = appNavigatorKey.currentContext;
+    if (navContext == null || _warningDialogOpen) return;
+    _warningDialogOpen = true;
+
+    showDialog<void>(
+      context: navContext,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        final isArabic = dialogCtx.isArabic;
+        return PopScope(
+          canPop: false,
+          child: ValueListenableBuilder<int>(
+            valueListenable: _countdownSeconds,
+            builder: (ctx, seconds, _) {
+              final title = isArabic ? 'هل ما زلت هنا؟' : 'Are you still there?';
+              final body = isArabic
+                  ? 'لم يتم استخدام النظام منذ فترة. سيتم تسجيل خروجك تلقائيًا خلال $seconds ثانية.'
+                  : 'The system has not been used for a while. You will be signed out automatically in $seconds seconds.';
+              final stayLabel = isArabic ? 'أنا لسه هنا' : "I'm still here";
+              final logoutLabel = isArabic ? 'تسجيل الخروج' : 'Sign out';
+
+              return AlertDialog(
+                title: Text(title),
+                content: Text(body),
+                actions: [
+                  TextButton(
+                    onPressed: () {
+                      _warningDialogOpen = false;
+                      Navigator.of(dialogCtx).pop();
+                      if (mounted) {
+                        unawaited(context.read<AuthCubit>().signOut());
+                      }
+                    },
+                    child: Text(logoutLabel),
+                  ),
+                  FilledButton(
+                    onPressed: () {
+                      IdleTimeoutService.instance
+                          .recordInteraction(forcePersist: true);
+                      _warningDialogOpen = false;
+                      Navigator.of(dialogCtx).pop();
+                    },
+                    child: Text(stayLabel),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    ).whenComplete(() {
+      _warningDialogOpen = false;
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
+      unawaited(IdleTimeoutService.instance.refreshFromServer());
+      _checkIdleTimeout(fromResume: true);
       context.read<AuthCubit>().validateSession();
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocConsumer<AuthCubit, AuthState>(
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _onUserActivity(),
+      onPointerMove: (_) => _onUserActivity(),
+      onPointerSignal: (_) => _onUserActivity(),
+      child: BlocConsumer<AuthCubit, AuthState>(
       listenWhen: (previous, current) =>
           previous is Authenticated && current is! Authenticated,
       listener: (context, state) {
@@ -197,6 +333,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
         // AuthLoading, AuthError, and Unauthenticated all remain on LoginScreen
         return const LoginScreen();
       },
+      ),
     );
   }
 }

@@ -239,13 +239,26 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
       return {'result': response};
     } on PostgrestException catch (e) {
       final code = e.code ?? '';
-      // If migration not yet applied on server (PGRST202 / 42883) or caller
-      // lacks maintenance lead role (42501), skip cleanly so outbox never stalls.
-      if (code == 'PGRST202' || code == '42883' || code == '42501') {
+      // If migration not yet applied on server (PGRST202 / 42883), caller lacks
+      // maintenance lead role (42501), or any client-side 4xx/PGRST error,
+      // skip cleanly so the outbox queue never stalls.
+      if (code == 'PGRST202' ||
+          code == '42883' ||
+          code == '42501' ||
+          code.startsWith('PGRST') ||
+          command.attempts >= 3) {
         debugPrint(
           '⚠️ Acknowledge skipped for WO ${command.aggregateId} ($code): ${e.message}',
         );
         return {'skipped': true, 'reason': code};
+      }
+      rethrow;
+    } catch (e) {
+      if (command.attempts >= 3) {
+        debugPrint(
+          '⚠️ Acknowledge dropped after ${command.attempts} retries for WO ${command.aggregateId}: $e',
+        );
+        return {'skipped': true, 'reason': 'max_retries'};
       }
       rethrow;
     }

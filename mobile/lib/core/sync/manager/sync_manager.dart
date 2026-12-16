@@ -89,6 +89,15 @@ class SyncManager {
     _syncStatusController.add(const SyncStatus(state: SyncState.idle));
   }
 
+  /// Waits for any in-flight sync/upload cycle to finish before auto sign-out.
+  Future<void> waitForIdle({Duration timeout = const Duration(seconds: 10)}) async {
+    if (!_isCoordinating) return;
+    final deadline = DateTime.now().add(timeout);
+    while (_isCoordinating && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
   /// Unified synchronization cycle:
   /// STEP 1: Flush Outbox (PUSH)
   /// STEP 2: Pull Deltas / Full Data (PULL)
