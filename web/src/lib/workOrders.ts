@@ -75,6 +75,16 @@ export async function fetchTechnicians(): Promise<Technician[]> {
   return (data ?? []) as Technician[]
 }
 
+export async function acknowledgeWorkOrder(woId: string): Promise<void> {
+  if (!supabase) return
+  const { error } = await supabase.rpc('rpc_acknowledge_work_order', {
+    p_command_id: safeRandomUUID(),
+    p_wo_id: woId,
+    p_occurred_at: new Date().toISOString(),
+  })
+  if (error) throw error
+}
+
 export async function fetchFailureCodes(): Promise<FailureCodeOption[]> {
   const client = requireSupabase()
   const { data, error } = await client
@@ -463,6 +473,7 @@ export const workOrderTypes = [
 
 export const eventTypeLabels: Record<string, string> = {
   REPORTED: 'تم تسجيل أمر الشغل',
+  ACKNOWLEDGED: 'تم استلام البلاغ من الصيانة',
   ASSIGNED: 'تم إسناد الفني',
   REPAIR_STARTED: 'بدأ الإصلاح',
   PENDING_PARTS: 'متوقف بانتظار قطع غيار',
@@ -515,6 +526,7 @@ export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar
   if (!eventType) return locale === 'en' ? 'Update' : 'تحديث'
   const english: Record<string, string> = {
     REPORTED: 'Work order reported',
+    ACKNOWLEDGED: 'Received by Maintenance',
     ASSIGNED: 'Technician assigned',
     REPAIR_STARTED: 'Repair started',
     PENDING_PARTS: 'Waiting for parts',

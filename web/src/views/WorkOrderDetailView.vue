@@ -12,6 +12,7 @@ import { useLocaleStore } from '../stores/locale'
 import { isMaintenanceLead, isProductionScoped, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
 import { useDeptScopeStore } from '../stores/deptScope'
 import {
+  acknowledgeWorkOrder,
   assignSpecialtyTrack,
   assignWorkOrder,
   canReview,
@@ -61,6 +62,8 @@ type WorkOrder = {
   completed_at: string | null
   closed_at: string | null
   closed_by: string | null
+  acknowledged_at: string | null
+  acknowledged_by: string | null
   root_cause: string | null
   actions_taken: string | null
   failure_code: string | null
@@ -182,6 +185,13 @@ function canExecuteTrack(track: SpecialtyTrack): boolean {
 }
 
 const failureCodes = ref<FailureCodeOption[]>([])
+const acknowledgedAttemptId = ref<string | null>(null)
+
+const ackDelayMinutes = computed(() => {
+  if (!order.value?.acknowledged_at || !order.value?.created_at) return null
+  const diff = Math.round((new Date(order.value.acknowledged_at).getTime() - new Date(order.value.created_at).getTime()) / 60000)
+  return diff >= 0 ? diff : null
+})
 const repairCategories = ref<string[]>([])
 const repairFailureCode = ref('')
 const repairRootCause = ref('')
@@ -359,6 +369,7 @@ async function load(silent = false) {
       workOrder.assigned_to_technician_id,
       workOrder.assigned_by_supervisor_id,
       workOrder.closed_by,
+      workOrder.acknowledged_by,
       ...workOrderEvents.map((event) => event.actor_id),
       ...workOrderParts.map((part) => part.added_by),
       ...tracksResult.flatMap((tr) => [tr.assigned_to, tr.assigned_by, tr.completed_by]),
@@ -380,6 +391,14 @@ async function load(silent = false) {
       failureCodeInfo.value = fc ? (fc as { code: string; name_ar: string; name_en: string }) : null
     } else {
       failureCodeInfo.value = null
+    }
+
+    // Automatically stamp maintenance receipt the first time a maintenance lead opens this report.
+    if (!silent && !workOrder.acknowledged_at && isMaintenanceLead(auth.role) && acknowledgedAttemptId.value !== workOrder.id) {
+      acknowledgedAttemptId.value = workOrder.id
+      void acknowledgeWorkOrder(workOrder.id)
+        .then(() => load(true))
+        .catch(() => {})
     }
   } catch (cause) {
     if (request === currentRequest) error.value = cause instanceof Error ? cause.message : t('workOrders.loadDetailError')
@@ -713,7 +732,35 @@ onUnmounted(() => { liveRefresh.dispose();
 </div>
 </header>
 
-      <div class="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
+      <div
+        v-if="order.acknowledged_at"
+        class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="inline-flex h-2 w-2 rounded-full bg-emerald-600"></span>
+          <span class="font-bold">
+            {{ locale.locale === 'ar' ? 'تم استلام البلاغ من الصيانة' : 'Received by Maintenance' }}
+          </span>
+          <span class="text-emerald-800">
+            · {{ personName(order.acknowledged_by) }}
+            · {{ formatDateTime(order.acknowledged_at, locale.locale) }}
+            <template v-if="ackDelayMinutes !== null">
+              · {{ locale.locale === 'ar' ? `بعد ${ackDelayMinutes} د` : `after ${ackDelayMinutes}m` }}
+            </template>
+          </span>
+        </div>
+      </div>
+      <div
+        v-else-if="order.status === 'open'"
+        class="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900"
+      >
+        <span class="inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
+        <span>
+          {{ locale.locale === 'ar' ? 'بانتظار فتح واستلام البلاغ من مشرف الصيانة' : 'Awaiting maintenance supervisor receipt' }}
+        </span>
+      </div>
+
+      <div class="mt-4 grid gap-5 xl:grid-cols-[1.5fr_1fr]">
         <div class="space-y-5">
           <section class="panel p-5">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.details') }}</h2>

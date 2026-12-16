@@ -46,6 +46,7 @@ type WorkOrder = {
   reported_by: string | null
   assigned_to_technician_id: string | null
   started_at: string | null
+  acknowledged_at: string | null
   due_at: string | null
   version: number
   created_at: string
@@ -277,7 +278,7 @@ async function refresh() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
+      .select('id, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, acknowledged_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
       .order('created_at', { ascending: false })
       .limit(ROW_LIMIT)
 
@@ -516,7 +517,19 @@ onUnmounted(() => { liveRefresh.dispose();
               <td class="p-3">{{ departmentLabel(machineOf(row)?.department, locale.locale) }} <span v-if="deptScope.isOtherDept(machineOf(row)?.department)" class="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{{ t('deptScope.otherDeptBadge') }}</span></td>
               <td class="p-3">{{ technicianName(row.assigned_to_technician_id) }}</td>
               <td class="p-3">{{ typeLabel(row.type, locale.locale) }}</td>
-              <td class="p-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusClass(row.status)">{{ statusLabel(row.status, locale.locale) }}</span></td>
+              <td class="p-3">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusClass(row.status)">{{ statusLabel(row.status, locale.locale) }}</span>
+                  <span
+                    v-if="row.acknowledged_at"
+                    class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"
+                    :title="formatDateTime(row.acknowledged_at, locale.locale)"
+                  >
+                    ✓ {{ locale.locale === 'ar' ? 'استُلم' : 'Seen' }}
+                    {{ new Date(row.acknowledged_at).toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) }}
+                  </span>
+                </div>
+              </td>
               <td class="p-3"><span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" :class="priorityInfo(row.priority, locale.locale).className"><i v-if="row.priority === 'critical'" class="h-1.5 w-1.5 animate-pulse rounded-full bg-current"></i>{{ priorityInfo(row.priority, locale.locale).label }}</span></td>
               <td class="p-3 text-slate-600" :title="formatDateTime(row.created_at, locale.locale)">{{ relativeTime(row.created_at, locale.locale) }}</td>
             </tr>
