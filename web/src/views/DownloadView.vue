@@ -10,23 +10,23 @@ const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
 
 <template>
   <div class="mx-auto max-w-2xl space-y-6 p-4 sm:p-6">
-    <header class="rounded-2xl bg-brand-navy p-6 text-white shadow-brand sm:p-8">
-      <div class="flex items-center gap-3">
-        <Smartphone :size="28" />
-        <h1 class="text-xl font-bold sm:text-2xl">{{ isAr ? 'تطبيق الموبايل' : 'Mobile App' }}</h1>
-      </div>
-      <p class="mt-2 text-sm text-white/80">
+    <header class="page-head !mb-0 !block">
+      <h1 class="flex items-center gap-3">
+        <Smartphone :size="26" class="text-brand" />
+        {{ isAr ? 'تطبيق الموبايل' : 'Mobile App' }}
+      </h1>
+      <p class="sub">
         {{ isAr
           ? 'نسخة تجريبية من تطبيق أندرويد لمشغّلي خطوط الإنتاج وفنّيي ومهندسي الصيانة، متصلة بنفس خادم المصنع.'
           : 'A test build of the Android app for line operators, maintenance technicians and engineers, connected to the same factory server.' }}
       </p>
     </header>
 
-    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section class="rounded-xl border border-slate-200 bg-white p-6">
       <a
         :href="apkUrl"
         download
-        class="flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3.5 text-base font-bold text-white shadow-brand transition hover:-translate-y-0.5 hover:shadow-lg"
+        class="btn-primary w-full justify-center !py-3.5 !text-base"
       >
         <Download :size="20" />
         {{ isAr ? 'تحميل ملف التطبيق (APK)' : 'Download App (APK)' }}
@@ -34,7 +34,7 @@ const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
       <p class="mt-3 text-center text-xs text-slate-400">cmms-mobile.apk</p>
     </section>
 
-    <section class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <section class="rounded-xl border border-slate-200 bg-white p-6">
       <h2 class="mb-3 flex items-center gap-2 text-sm font-bold text-slate-700">
         <ShieldCheck :size="18" class="text-emerald-600" />
         {{ isAr ? 'خطوات التثبيت على أندرويد' : 'Install steps (Android)' }}

@@ -18,7 +18,7 @@ const pct = (count: number) =>
 </script>
 
 <template>
-  <section class="chart-card rise-in min-w-0">
+  <section class="chart-card min-w-0">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 class="flex items-center gap-2 font-extrabold text-brand-navy">
         <Factory :size="17" class="text-brand" />

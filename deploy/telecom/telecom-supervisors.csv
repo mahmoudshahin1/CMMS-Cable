@@ -1,0 +1,24 @@
+code,name_ar,first_name_en,kind,department,extra_departments,machines
+797,ابراهيم على حسانين,Ibrahim,general,tel_bunching,,T-BN01;T-BN02;T-BN03;T-BN04;T-BN05;T-BN06;T-BN07;T-BN08;T-TD01;T-TD02
+830,احمد مرسي توفيق,Ahmed,shift,tel_bunching,,T-BN01
+93,ثروت حماده عشماوي,Tharwat,shift,tel_bunching,,T-BN02
+687,محمد اسماعيل محمد,Mohamed,shift,tel_bunching,,T-BN03
+851,امجد محمد محمد السيد,Amgad,shift,tel_bunching,,T-TD01
+858,احمد رأفت البسطويسى,Ahmed,shift,tel_bunching,,T-TD02
+1373,محمود محمد محمود جاد,Mahmoud,shift,tel_bunching,,T-TD02
+791,محمد احمد ابراهيم ابوالسعود,Mohamed,general,tel_extrusion,,T-EX11;T-EX12;T-EX13;T-EX14
+862,صابر جمال عبدالعزيز,Saber,shift,tel_extrusion,,T-EX11
+1098,محمد لطفي احمد,Mohamed,shift,tel_extrusion,,T-EX12
+1323,محمد عبدالظاهر عبدالعزيز,Mohamed,shift,tel_extrusion,,T-EX12
+864,اشرف عبدالحليم شاهين,Ashraf,shift,tel_extrusion,,T-EX13
+855,اسلام احمد شحاته,Islam,shift,tel_extrusion,,T-EX13
+853,سامح حسن محمد,Sameh,shift,tel_extrusion,,T-EX14
+1085,اشرف محمود النادي,Ashraf,shift,tel_extrusion,,T-EX14
+795,عبدالرحمن مسلم محمد,Abdelrahman,general,tel_twisting,tel_mica;tel_rewinding,T-DT1600;T-DT2000;T-DT2001;T-DT2500;T-STR01;T-PAIR01;T-ST01;T-MICA1;T-MICA2;T-MICA3;T-MICA4;T-RWA01
+9388,اسلام زكريا عيد عبدالله,Islam,shift,tel_twisting,,T-DT1600
+1365,حسين يوسف محمد جمعه,Hussein,shift,tel_twisting,,T-DT2000
+1382,السيد صلاح محمد عبدالله,ElSayed,shift,tel_twisting,,T-DT2001
+711,احمد عبدالغفور عبدالبارئ,Ahmed,general,tel_coiling,tel_rewinding;tel_twisting,T-SZ01;T-SKT01;T-WDK01;T-WDK02;T-KBM01;T-YSH01;T-RWC01
+903,محمود محمد الغريب,Mahmoud,shift,tel_twisting,,T-SZ01
+9370,احمد السيد حامد,Ahmed,shift,tel_rewinding,,T-SKT01
+9041,ابراهيم هشام فوزي,Ibrahim,shift,tel_coiling,,T-WDK01

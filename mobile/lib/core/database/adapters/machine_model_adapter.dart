@@ -26,13 +26,14 @@ class MachineModelAdapter extends TypeAdapter<MachineModel> {
       totalMetersProduced: (fields[7] as num?)?.toDouble() ?? 0.0,
       lastMaintenanceAt: fields[8] as DateTime?,
       departmentCode: (fields[9] as String?) ?? dept.code,
+      factoryCode: (fields[10] as String?) ?? 'power',
     );
   }
 
   @override
   void write(BinaryWriter writer, MachineModel obj) {
     writer
-      ..writeByte(10)
+      ..writeByte(11)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -52,6 +53,8 @@ class MachineModelAdapter extends TypeAdapter<MachineModel> {
       ..writeByte(8)
       ..write(obj.lastMaintenanceAt)
       ..writeByte(9)
-      ..write(obj.effectiveDepartmentCode);
+      ..write(obj.effectiveDepartmentCode)
+      ..writeByte(10)
+      ..write(obj.effectiveFactoryCode);
   }
 }

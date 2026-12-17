@@ -48,7 +48,9 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (!rawEmail.contains('@') && !rawEmail.contains(' ')) {
-      _emailController.text = '$rawEmail@cable.com';
+      final isNumericCode = RegExp(r'^\d+$').hasMatch(rawEmail);
+      _emailController.text =
+          isNumericCode ? '$rawEmail@energya.local' : '$rawEmail@cable.com';
     }
     if (_formKey.currentState?.validate() ?? false) {
       final email = _emailController.text.trim();

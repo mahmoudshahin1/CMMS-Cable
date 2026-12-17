@@ -8,6 +8,7 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/department_type.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/models/machine_model.dart';
@@ -185,6 +186,23 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
           );
 
     if (matched.code.isNotEmpty) {
+      final currentUser = context.read<AuthCubit>().currentUser;
+      if (currentUser != null &&
+          !currentUser.canAccessFactory(matched.effectiveFactoryCode)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                context.isArabic
+                    ? 'هذه الماكينة (${matched.code}) تابعة لمصنع آخر ولا تملك صلاحية الوصول إليها.'
+                    : 'Machine ${matched.code} belongs to another factory outside your access.',
+              ),
+            ),
+          );
+        }
+        setState(() => _isProcessingCode = false);
+        return;
+      }
       if (widget.pickCodeOnly) {
         Navigator.of(context).pop(matched.code);
         return;

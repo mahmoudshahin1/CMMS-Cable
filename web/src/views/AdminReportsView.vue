@@ -5,17 +5,19 @@ import { use } from 'echarts/core'
 import { BarChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { Download, FileSpreadsheet, RefreshCw, Timer, TriangleAlert, Wrench } from 'lucide-vue-next'
+import { Download, RefreshCw, Timer, TriangleAlert, Wrench } from 'lucide-vue-next'
 import * as XLSX from 'xlsx'
 import { supabase } from '../api/supabase'
 import { fetchDepartments, type FactoryDepartment } from '../api/adminUsers'
 import { computePresetRange, dateInputsToRange, reportToExcelSheets, type BreakdownReport, type ReportPreset } from '../lib/breakdownReport'
 import { departmentLabel } from '../lib/workOrders'
 import { useLocaleStore } from '../stores/locale'
+import { useFactoryStore } from '../stores/factory'
 
 use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 const locale = useLocaleStore()
+const factory = useFactoryStore()
 const t = (key: string) => locale.t(`reports.${key}`)
 const catLabel = (cat: string) => locale.t(`workOrders.categories.${cat}`) || cat
 const deptLabel = (code: string) => {
@@ -107,16 +109,15 @@ onMounted(async () => {
 
 <template>
   <section class="space-y-6" :dir="locale.direction">
-    <header class="page-hero enter !items-start">
+    <header class="page-head !mb-0 !block">
       <div class="flex w-full flex-wrap items-end justify-between gap-4">
         <div>
-          <div class="mb-2 flex items-center gap-2 text-xs font-bold text-accent-light"><FileSpreadsheet :size="16" /> {{ t('eyebrow') }}</div>
-          <h1 class="text-2xl font-extrabold md:text-3xl">{{ t('title') }}</h1>
-          <p class="mt-2 max-w-2xl text-sm text-white/60">{{ t('subtitle') }}</p>
+          <h1>{{ t('title') }}</h1>
+          <p class="sub">{{ t('subtitle') }}</p>
         </div>
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-extrabold text-brand-navy shadow-sm transition hover:bg-slate-100 disabled:opacity-50"
+          class="btn-blue"
           :disabled="!report || loading"
           @click="exportExcel"
         >
@@ -141,7 +142,7 @@ onMounted(async () => {
       <label class="text-xs font-bold text-slate-600">{{ t('department') }}
         <select v-model="selectedDepartment" class="form-control mt-1 !min-h-9 !py-1.5 !text-sm">
           <option value="">{{ t('allDepartments') }}</option>
-          <option v-for="d in departments" :key="d.code" :value="d.code">{{ locale.locale === 'ar' ? d.name_ar : d.name_en }}</option>
+          <option v-for="d in departments.filter((x) => factory.matchesDept(x.code))" :key="d.code" :value="d.code">{{ locale.locale === 'ar' ? d.name_ar : d.name_en }}</option>
         </select>
       </label>
       <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-50" :disabled="loading" @click="loadReport">

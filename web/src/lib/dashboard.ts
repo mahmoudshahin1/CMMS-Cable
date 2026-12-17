@@ -1,6 +1,13 @@
 import type { Locale } from '../stores/locale'
 import { computePresetRange } from './breakdownReport'
 
+/** One bar of the downtime Pareto chart. */
+export interface ParetoRow {
+  label: string
+  minutes: number
+  events: number
+}
+
 export interface DashboardKpis {
   open_count: number
   overdue_count: number

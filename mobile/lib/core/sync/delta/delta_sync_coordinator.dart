@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../database/hive_boxes.dart';
 import '../../departments/department_catalog.dart';
+import '../../factories/factory_catalog.dart';
 import '../models/sync_status.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../../../features/work_orders/domain/models/work_order_model.dart';
@@ -76,18 +77,22 @@ class DeltaSyncCoordinator {
       if (isFirstRun) {
         debugPrint('📥 DeltaSyncCoordinator: running full initial sync from Supabase');
         await Future.wait([
+          _syncFactories(),
           _fullSyncMachines(),
           _syncDepartments(),
+          _syncMyMachineAssignments(),
           _fullSyncWorkOrders(),
           _syncDowntimeDelta(DateTime.now().toUtc().subtract(const Duration(days: 60))),
         ]).timeout(const Duration(seconds: 8));
       } else {
         final cursor = DateTime.parse(rawCursor);
         await Future.wait([
+          _syncFactories(),
           _syncWorkOrdersDelta(cursor),
           _syncDowntimeDelta(cursor),
           _syncMachinesDelta(cursor),
           _syncDepartments(),
+          _syncMyMachineAssignments(),
         ]).timeout(const Duration(seconds: 8));
       }
 
@@ -138,10 +143,12 @@ class DeltaSyncCoordinator {
 
     try {
       await Future.wait([
+        _syncFactories(),
         _syncWorkOrdersDelta(cursor),
         _syncDowntimeDelta(cursor),
         _syncMachinesDelta(cursor),
         _syncDepartments(),
+        _syncMyMachineAssignments(),
       ]).timeout(const Duration(seconds: 8));
 
       await _settingsBox.put('last_pull_timestamp', nowUtc.toIso8601String());
@@ -194,6 +201,23 @@ class DeltaSyncCoordinator {
     final rows = await _machineRemote.fetchDepartments();
     if (rows.isEmpty) return;
     await DepartmentCatalog.replaceAll(rows);
+  }
+
+  Future<void> _syncFactories() async {
+    final rows = await _machineRemote.fetchFactories();
+    if (rows.isEmpty) return;
+    await FactoryCatalog.replaceAll(rows);
+  }
+
+  Future<void> _syncMyMachineAssignments() async {
+    try {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid == null || uid.isEmpty) return;
+      final machineIds = await _machineRemote.fetchMyMachineAssignments(uid);
+      if (Hive.isBoxOpen(HiveBoxes.userMachineAssignmentsBox)) {
+        await Hive.box(HiveBoxes.userMachineAssignmentsBox).put(uid, machineIds);
+      }
+    } catch (_) {}
   }
 
   Future<void> _fullSyncWorkOrders() async {

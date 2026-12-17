@@ -45,7 +45,7 @@ async function handleSignOut() {
 
 <template>
   <main class="flex min-h-screen items-center justify-center bg-slate-100 p-4" :dir="locale.direction">
-    <section class="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-xl">
+    <section class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-7">
       <div class="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
         <ShieldAlert :size="24" />
       </div>

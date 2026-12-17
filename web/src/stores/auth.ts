@@ -3,6 +3,8 @@ import { defineStore } from 'pinia'
 import type { User } from '@supabase/supabase-js'
 import { useLocaleStore } from './locale'
 import { supabase } from '../api/supabase'
+import { markActivity } from '../lib/idle'
+import { toLoginEmail } from '../lib/loginId'
 import { WEB_ACCESS_ROLES, WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../lib/roles'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -146,8 +148,9 @@ export const useAuthStore = defineStore('auth', () => {
     loading.value = true
     error.value = ''
     try {
-      const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password })
+      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: toLoginEmail(email), password })
       if (authError) throw authError
+      markActivity() // a fresh sign-in starts the inactivity clock from now
       await loadProfile(data.user)
     } catch (cause) {
       error.value = cause instanceof Error ? cause.message : pick('Could not sign in.', 'تعذر تسجيل الدخول.')

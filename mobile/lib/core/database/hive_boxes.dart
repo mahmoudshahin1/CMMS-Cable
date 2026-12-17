@@ -7,4 +7,6 @@ class HiveBoxes {
   static const String settingsBox = 'settings_box';
   static const String outboxCommandsBox = 'outbox_commands_box';
   static const String departmentsBox = 'factory_departments_box';
+  static const String factoriesBox = 'factories_box';
+  static const String userMachineAssignmentsBox = 'user_machine_assignments_box';
 }

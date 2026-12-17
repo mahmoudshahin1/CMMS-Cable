@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { useAuthStore } from './auth'
+import { useFactoryStore } from './factory'
 import { isProductionScoped } from '../lib/roles'
 import {
   canActInDepartment,
@@ -12,6 +13,7 @@ import {
 
 export const useDeptScopeStore = defineStore('deptScope', () => {
   const auth = useAuthStore()
+  const factory = useFactoryStore()
   const isScoped = computed(() => isProductionScoped(auth.role))
   const userDept = computed(() => auth.department)
   const userDepts = computed(() => auth.allDepartments)
@@ -37,7 +39,9 @@ export const useDeptScopeStore = defineStore('deptScope', () => {
     items: readonly T[],
     getDept: (item: T) => string | null | undefined,
   ): T[] {
-    return filterByDeptScope(items, getDept, {
+    // Factory switcher first (only narrows for users who can see several factories).
+    const inFactory = factory.selected === 'all' ? items : items.filter((item) => factory.matchesDept(getDept(item)))
+    return filterByDeptScope(inFactory, getDept, {
       isScoped: isScoped.value,
       userDept: userDept.value,
       userDepts: userDepts.value,

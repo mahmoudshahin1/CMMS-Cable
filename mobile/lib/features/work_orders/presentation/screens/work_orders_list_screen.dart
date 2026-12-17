@@ -3,6 +3,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../auth/presentation/widgets/role_guard.dart';
+import '../../../../core/scope/factory_scope_cubit.dart';
+import '../../../../core/widgets/factory_selector_bar.dart';
 import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
@@ -196,6 +198,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final scope = DepartmentScopeCubit.maybeOf(context);
+    final factoryScope = FactoryScopeCubit.maybeOf(context);
+    final activeFactory = factoryScope?.state;
     final authState = context.watch<AuthCubit>().state;
     final currentUser = authState is Authenticated ? authState.user : null;
     final isTech = currentUser?.role == UserRole.maintenanceTech;
@@ -222,22 +226,34 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
             }
           }
 
-          // Strict Scoping: Tech / Dept / Plant Wide
-          final List<WorkOrderModel> scopedOrders = (isTech || _onlyMyTasks)
+          // Strict Scoping: Factory + Tech / Dept / Machine
+          bool matchesActiveFactory(WorkOrderModel wo) {
+            final m = machineMap[wo.machineId];
+            if (m == null) return true;
+            if (currentUser != null &&
+                !currentUser.canAccessFactory(m.effectiveFactoryCode)) {
+              return false;
+            }
+            if (activeFactory == null ||
+                activeFactory == FactoryScopeCubit.allFactories) {
+              return true;
+            }
+            return m.effectiveFactoryCode == activeFactory;
+          }
+
+          final List<WorkOrderModel> scopedOrders = ((isTech || _onlyMyTasks)
               ? allOrders
                   .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
                   .toList()
-              : (hasDeptScope &&
-                      currentUser != null &&
-                      currentUser.allDepartmentCodes.isNotEmpty
-                  ? allOrders
-                      .where(
-                        (wo) => currentUser.ownsDepartmentCode(
-                          machineMap[wo.machineId]?.effectiveDepartmentCode,
-                        ),
-                      )
-                      .toList()
-                  : allOrders);
+              : (hasDeptScope && currentUser != null
+                  ? allOrders.where((wo) {
+                      final m = machineMap[wo.machineId];
+                      if (m == null) return false;
+                      return currentUser.canActOnMachine(m);
+                    }).toList()
+                  : allOrders))
+              .where(matchesActiveFactory)
+              .toList();
 
           final pendingAssignments = isTech
               ? scopedOrders
@@ -333,6 +349,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   _buildMenu(context),
                 ],
               ),
+              const FactorySelectorBar(),
               // Content-sized search + QR + filter + 4-tab SegmentedTabs
               Container(
                 color: colors.surface,

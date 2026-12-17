@@ -96,7 +96,7 @@ export async function resetUserPassword(userId: string, password: string): Promi
 }
 
 export type FactoryRole = { code: string; name_en: string; name_ar: string; web_access: boolean }
-export type FactoryDepartment = { code: string; name_en: string; name_ar: string }
+export type FactoryDepartment = { code: string; name_en: string; name_ar: string; factory_code?: string }
 
 export async function fetchRoles(): Promise<FactoryRole[]> {
   if (!supabase) throw new Error('Supabase is not configured.')
@@ -107,7 +107,7 @@ export async function fetchRoles(): Promise<FactoryRole[]> {
 
 export async function fetchDepartments(): Promise<FactoryDepartment[]> {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase.from('factory_departments').select('code, name_en, name_ar').order('code')
+  const { data, error } = await supabase.from('factory_departments').select('code, name_en, name_ar, factory_code').order('factory_code').order('code')
   if (error) throw error
   return (data ?? []) as FactoryDepartment[]
 }

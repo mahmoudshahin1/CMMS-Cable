@@ -1,4 +1,5 @@
 import '../../../../core/departments/department_catalog.dart';
+import '../../../../core/factories/factory_catalog.dart';
 import '../../domain/repositories/machine_repository.dart';
 import '../../domain/models/machine_model.dart';
 import '../../domain/enums/department_type.dart';
@@ -34,9 +35,14 @@ class HiveMachineRepository implements MachineRepository {
         final results = await Future.wait([
           _remoteDataSource.fetchMachines(),
           _remoteDataSource.fetchDepartments(),
+          _remoteDataSource.fetchFactories(),
         ]);
         final remoteMachines = results[0] as List<MachineModel>;
         final remoteDepts = results[1] as List<Map<String, dynamic>>;
+        final remoteFactories = results[2] as List<Map<String, dynamic>>;
+        if (remoteFactories.isNotEmpty) {
+          await FactoryCatalog.replaceAll(remoteFactories);
+        }
         if (remoteDepts.isNotEmpty) {
           await DepartmentCatalog.replaceAll(remoteDepts);
         }

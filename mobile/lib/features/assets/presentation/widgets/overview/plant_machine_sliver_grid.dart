@@ -6,6 +6,7 @@ import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/scope/department_scope_cubit.dart';
+import '../../../../../core/scope/factory_scope_cubit.dart';
 import '../../../../../core/widgets/machine_card.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
@@ -32,12 +33,14 @@ class PlantMachineSliverGrid extends StatelessWidget {
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
         final scope = DepartmentScopeCubit.maybeOf(context);
+        final factoryScope = FactoryScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
         final isOperator = currentUser?.role == UserRole.operator;
         final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
           currentUser,
           showOther: scope?.state ?? false,
         );
+        final activeFactory = factoryScope?.state;
 
         if (state is MachineLoading) {
           return const SliverToBoxAdapter(child: LoadingView(itemCount: 4));
@@ -52,17 +55,35 @@ class PlantMachineSliverGrid extends StatelessWidget {
           );
         }
         if (state is MachineLoaded) {
-          final machines = (hasDeptScope &&
-                  currentUser != null &&
-                  currentUser.allDepartmentCodes.isNotEmpty)
-              ? state.allMachines
-                  .where(
-                    (m) => currentUser.ownsDepartmentCode(
-                      m.effectiveDepartmentCode,
-                    ),
-                  )
-                  .toList()
-              : (isOperator ? state.allMachines : state.filteredMachines);
+          bool matchesFactory(MachineModel m) {
+            if (currentUser != null && !currentUser.canAccessFactory(m.effectiveFactoryCode)) {
+              return false;
+            }
+            if (activeFactory == null ||
+                activeFactory == FactoryScopeCubit.allFactories) {
+              return true;
+            }
+            return m.effectiveFactoryCode == activeFactory;
+          }
+
+          final List<MachineModel> machines;
+          if (currentUser != null && currentUser.scopeLevel == 'machine') {
+            machines = state.allMachines
+                .where((m) => matchesFactory(m) && currentUser.canActOnMachine(m))
+                .toList();
+          } else if (hasDeptScope &&
+              currentUser != null &&
+              currentUser.allDepartmentCodes.isNotEmpty) {
+            machines = state.allMachines
+                .where(
+                  (m) => matchesFactory(m) && currentUser.canActOnMachine(m),
+                )
+                .toList();
+          } else {
+            machines = (isOperator ? state.allMachines : state.filteredMachines)
+                .where(matchesFactory)
+                .toList();
+          }
 
           if (machines.isEmpty) {
             return SliverFillRemaining(

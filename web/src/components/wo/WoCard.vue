@@ -64,7 +64,7 @@ function pick(to: BoardStatus) {
 
 <template>
   <article
-    class="group relative shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 ps-4 shadow-sm transition hover:border-brand/40 hover:shadow-md"
+    class="group relative shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 ps-4 transition-colors hover:border-brand/40"
     :class="draggable ? 'cursor-grab active:cursor-grabbing' : ''"
     :draggable="draggable"
     :data-wo-id="wo.id"
@@ -120,7 +120,7 @@ function pick(to: BoardStatus) {
       <span v-if="wo.comments" class="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700"><MessageSquare :size="12" />{{ wo.comments }}</span>
       <span
         v-if="initials"
-        class="ms-auto grid h-6 w-6 place-items-center rounded-full bg-gradient-to-br from-brand to-accent text-[10px] font-extrabold text-white"
+        class="ms-auto grid h-6 w-6 place-items-center rounded-full bg-brand text-[10px] font-extrabold text-white"
         :title="wo.assigneeName ?? ''"
       >{{ initials }}</span>
     </div>

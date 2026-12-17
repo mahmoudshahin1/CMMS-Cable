@@ -276,18 +276,17 @@ function deptName(code: string | null): string {
 
 <template>
   <div class="space-y-6">
-    <header class="page-hero enter">
+    <header class="page-head !mb-0">
       <div>
-        <p class="text-xs font-bold uppercase tracking-[0.2em] text-accent-light">PM</p>
-        <h1 class="mt-1 text-2xl font-extrabold md:text-3xl">{{ t('pm.title') }}</h1>
-        <p class="mt-2 max-w-2xl text-sm text-white/70">{{ t('pm.subtitle') }}</p>
+        <h1>{{ t('pm.title') }}</h1>
+        <p class="sub">{{ t('pm.subtitle') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <button
           v-if="canEdit"
           type="button"
           :disabled="generating"
-          class="btn-shine inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-accent to-accent-dark px-4 py-2.5 text-sm font-bold text-white shadow-accent transition hover:-translate-y-0.5 disabled:opacity-60"
+          class="btn-primary"
           @click="onGenerateDuePm"
         >
           <Play :size="16" />
@@ -296,7 +295,7 @@ function deptName(code: string | null): string {
         <button
           v-if="canEdit"
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-white/20"
+          class="btn-outline"
           @click="showNewTemplate = !showNewTemplate"
         >
           <Plus :size="16" />

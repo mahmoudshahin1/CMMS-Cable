@@ -1,17 +1,36 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
+import { onMounted, onUnmounted, computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { Radio, Search, TriangleAlert, WifiOff, X } from 'lucide-vue-next'
 import StatusBadge from '../components/StatusBadge.vue'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLiveMonitoringStore, type Machine } from '../stores/liveMonitoring'
 import { useLocaleStore } from '../stores/locale'
+import { useFactoryStore } from '../stores/factory'
+import { liveDepartmentNames } from '../lib/departmentSync'
 
 const deptScope = useDeptScopeStore()
+const factory = useFactoryStore()
 const live = useLiveMonitoringStore()
 const locale = useLocaleStore()
 const t = locale.t
-const departments = computed<Record<string, string>>(() => ({ drawing: t('downtime.departments.drawing'), ccv: t('downtime.departments.ccv'), stranding: t('downtime.departments.stranding'), tapeArmour: t('downtime.departments.tapeArmour'), armouring: t('downtime.departments.armouring'), extrusion: t('downtime.departments.extrusion'), assembly: t('downtime.departments.assembly'), screening: t('downtime.departments.screening'), rewinding: t('downtime.departments.rewinding') }))
+// Power's original department order first; any other department (e.g. Telecom's tel_*)
+// comes from the live factory_departments list, so new departments show up without a release.
+const legacyDepartments = computed<Record<string, string>>(() => ({ drawing: t('downtime.departments.drawing'), ccv: t('downtime.departments.ccv'), stranding: t('downtime.departments.stranding'), tapeArmour: t('downtime.departments.tapeArmour'), armouring: t('downtime.departments.armouring'), extrusion: t('downtime.departments.extrusion'), assembly: t('downtime.departments.assembly'), screening: t('downtime.departments.screening'), rewinding: t('downtime.departments.rewinding') }))
+const departments = computed<Record<string, string>>(() => {
+  const out: Record<string, string> = {}
+  const label = (code: string) => {
+    const live = liveDepartmentNames[code]
+    return (live && (locale.locale === 'ar' ? live.ar : live.en)) || legacyDepartments.value[code] || code
+  }
+  // liveDepartmentNames is already limited by RLS to the user's factories; before it loads,
+  // fall back to the legacy list so the page is never empty.
+  const known = Object.keys(liveDepartmentNames)
+  for (const code of Object.keys(legacyDepartments.value)) if (!known.length || known.includes(code)) out[code] = label(code)
+  for (const code of known) if (!(code in out)) out[code] = label(code)
+  for (const m of live.machines) if (m.department && !(m.department in out)) out[m.department] = label(m.department)
+  return out
+})
 const now = ref(Date.now())
 type StatusFilter = 'all' | 'running' | 'idle' | 'down' | 'repair'
 const statusGroups: Record<Exclude<StatusFilter, 'all'>, string[]> = {
@@ -46,10 +65,14 @@ function matches(machine: Machine) {
 const grouped = computed(() => {
   let offset = 0
   return Object.entries(departments.value)
+    .filter(([key]) => factory.matchesDept(key))
     .filter(([key]) => !deptScope.isScoped || deptScope.showOther || !deptScope.userDepts.length || deptScope.userDepts.includes(key))
     .sort(([a], [b]) => Number(deptScope.isOtherDept(a)) - Number(deptScope.isOtherDept(b)))
     .map(([key, name]) => {
-      const machines = scopedMachines.value.filter((m) => m.department === key && matches(m))
+      // A supervisor's own machines (user_machine_assignments) come first in their department.
+      const machines = scopedMachines.value
+        .filter((m) => m.department === key && matches(m))
+        .sort((a, b) => Number(factory.isAssigned(b.id)) - Number(factory.isAssigned(a.id)))
       const group = { key, name, isOther: deptScope.isOtherDept(key), machines, offset, running: machines.filter((m) => m.status === 'running').length }
       offset += machines.length
       return group
@@ -65,101 +88,50 @@ const totalRunning = computed(() => scopedMachines.value.filter((m) => m.status 
 const totalDown = computed(() => scopedMachines.value.filter((m) => m.status === 'downtimeProcess' || m.status === 'downtimeMaintenance' || m.status === 'underRepair').length)
 const isUrgent = (status: string) => status === 'downtimeProcess' || status === 'downtimeMaintenance'
 
-// count-up for the headline number
-const shownRunning = ref(0)
-let raf = 0
-watch(totalRunning, (to) => {
-  const from = shownRunning.value
-  const start = performance.now()
-  cancelAnimationFrame(raf)
-  const step = (time: number) => {
-    const p = Math.min(1, (time - start) / 800)
-    shownRunning.value = Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3)))
-    if (p < 1) raf = requestAnimationFrame(step)
-  }
-  raf = requestAnimationFrame(step)
-}, { immediate: true })
-
-// spotlight + tilt that follow the pointer
-let pending = 0
-function onMove(event: MouseEvent) {
-  const el = event.currentTarget as HTMLElement
-  const { clientX, clientY } = event
-  if (pending) return // at most one style write per frame
-  pending = requestAnimationFrame(() => {
-    pending = 0
-    const rect = el.getBoundingClientRect()
-    const x = clientX - rect.left
-    const y = clientY - rect.top
-    el.style.setProperty('--mx', `${x}px`)
-    el.style.setProperty('--my', `${y}px`)
-    el.style.setProperty('--ry', `${(x / rect.width - 0.5) * 9}deg`)
-    el.style.setProperty('--rx', `${-(y / rect.height - 0.5) * 9}deg`)
-  })
-}
-function onLeave(event: MouseEvent) {
-  cancelAnimationFrame(pending); pending = 0
-  const el = event.currentTarget as HTMLElement
-  el.style.setProperty('--rx', '0deg')
-  el.style.setProperty('--ry', '0deg')
-}
+const shownRunning = totalRunning
 
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => { void live.subscribe(); timer = setInterval(() => { now.value = Date.now() }, 30000) })
-onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); void live.unsubscribe() })
+onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
 </script>
 
 <template>
   <div :dir="locale.direction">
     <!-- hero -->
-    <div class="enter relative mb-8 overflow-hidden rounded-3xl bg-brand-navy p-5 text-white shadow-[0_30px_60px_-30px_rgba(8,41,87,.8)] md:p-8">
-      <div class="pointer-events-none absolute inset-x-0 top-0 h-[3px] cable-flow"></div>
-      <div class="pointer-events-none absolute -right-10 -top-12 h-52 w-52 rounded-full bg-brand/50 blur-3xl"></div>
-      <div class="pointer-events-none absolute -bottom-16 left-1/3 h-48 w-48 rounded-full bg-accent/25 blur-3xl"></div>
-      <svg class="pointer-events-none absolute inset-x-0 bottom-0 h-16 w-full opacity-70" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 34 H70 L82 34 L92 10 L104 54 L114 34 H210 L222 34 L231 18 L241 48 L250 34 H400" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-        <path class="pulse-trace" pathLength="100" d="M0 34 H70 L82 34 L92 10 L104 54 L114 34 H210 L222 34 L231 18 L241 48 L250 34 H400" fill="none" stroke="#FF7A5C" stroke-width="2.2" stroke-linecap="round" vector-effect="non-scaling-stroke" />
-      </svg>
-      <div class="relative flex flex-wrap items-center justify-between gap-5">
-        <div>
-          <h1 class="text-2xl font-extrabold md:text-3xl">{{ t('plant.title') }}</h1>
-          <p class="mt-1 text-sm text-white/60">{{ t('plant.subtitle') }}</p>
-          <RouterLink
-            to="/machines/qr-print"
-            class="mt-3 inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/20"
-          >
-            {{ t('qrPrint.printAllBtn') }}
-          </RouterLink>
-        </div>
-        <div class="flex flex-wrap items-center gap-4 md:gap-6">
-          <div class="rounded-2xl border border-white/10 bg-white/[.07] px-5 py-3 text-center">
-            <p class="text-3xl font-extrabold tabular-nums text-emerald-300 md:text-4xl">{{ shownRunning }}<span class="mx-1 text-base font-semibold text-white/40">/ {{ scopedMachines.length }}</span></p>
-            <p class="text-[11px] text-white/50">{{ locale.locale === 'ar' ? 'ماكينة تعمل الآن' : 'machines running now' }}</p>
-          </div>
-          <div class="rounded-2xl border border-white/10 bg-white/[.07] px-5 py-3 text-center">
-            <p class="text-3xl font-extrabold tabular-nums md:text-4xl" :class="totalDown ? 'text-red-300' : 'text-white/80'">{{ totalDown }}</p>
-            <p class="text-[11px] text-white/50">{{ locale.locale === 'ar' ? 'متوقفة / قيد الإصلاح' : 'down / in repair' }}</p>
-          </div>
-          <span class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold" :class="live.connected ? 'border-emerald-300/30 bg-emerald-300/10 text-emerald-200' : 'border-red-300/30 bg-red-300/10 text-red-200'">
-            <Radio v-if="live.connected" :size="13" class="animate-pulse" />
-            <WifiOff v-else :size="13" />
-            {{ live.connected ? t('plant.connected') : t('plant.disconnected') }}
-          </span>
-        </div>
+    <header class="page-head">
+      <div>
+        <h1>{{ t('plant.title') }}</h1>
+        <p class="sub">{{ t('plant.subtitle') }}</p>
       </div>
-    </div>
+      <div class="flex flex-wrap items-end gap-5 md:gap-7">
+        <div>
+          <p class="text-3xl font-extrabold leading-none tabular-nums text-emerald-700">{{ shownRunning }}<span class="mx-1 text-base font-semibold text-slate-400">/ {{ scopedMachines.length }}</span></p>
+          <p class="mt-1 text-xs text-slate-500">{{ locale.locale === 'ar' ? 'ماكينة تعمل الآن' : 'machines running now' }}</p>
+        </div>
+        <div>
+          <p class="text-3xl font-extrabold leading-none tabular-nums" :class="totalDown ? 'text-red-700' : 'text-slate-400'">{{ totalDown }}</p>
+          <p class="mt-1 text-xs text-slate-500">{{ locale.locale === 'ar' ? 'متوقفة / قيد الإصلاح' : 'down / in repair' }}</p>
+        </div>
+        <span class="inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" :class="live.connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'">
+          <Radio v-if="live.connected" :size="13" />
+          <WifiOff v-else :size="13" />
+          {{ live.connected ? t('plant.connected') : t('plant.disconnected') }}
+        </span>
+        <RouterLink to="/machines/qr-print" class="btn-outline">{{ t('qrPrint.printAllBtn') }}</RouterLink>
+      </div>
+    </header>
 
     <!-- needs attention -->
-    <div v-if="attention.length && !live.loading" class="enter mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-red-200 bg-gradient-to-r from-red-50 to-white p-3 shadow-[0_14px_28px_-20px_rgba(239,68,68,.6)]" style="--d:80ms">
+    <div v-if="attention.length && !live.loading" class="mb-5 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 p-3">
       <span class="inline-flex items-center gap-1.5 pe-1 text-xs font-extrabold text-red-700"><TriangleAlert :size="15" />{{ t('plant.needsAttention') }}</span>
-      <RouterLink v-for="m in attention.slice(0, 8)" :key="m.id" :to="`/machines/${encodeURIComponent(m.code || m.id)}`" class="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-2.5 py-1 text-xs font-bold text-red-800 transition hover:-translate-y-0.5 hover:border-red-400 hover:shadow-md">
+      <RouterLink v-for="m in attention.slice(0, 8)" :key="m.id" :to="`/machines/${encodeURIComponent(m.code || m.id)}`" class="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-white px-2.5 py-1 text-xs font-bold text-red-800 transition-colors hover:border-red-400">
         <i class="h-1.5 w-1.5 rounded-full" :class="m.status === 'underRepair' ? 'bg-status-underRepair' : 'bg-status-downMaintenance'"></i>{{ m.code }}
       </RouterLink>
       <span v-if="attention.length > 8" class="text-xs font-semibold text-red-700">{{ t('plant.more').replace('{n}', String(attention.length - 8)) }}</span>
     </div>
 
     <!-- filters -->
-    <div v-if="!live.loading && scopedMachines.length" class="enter mb-6 flex flex-wrap items-center justify-between gap-3" style="--d:120ms">
+    <div v-if="!live.loading && scopedMachines.length" class="mb-6 flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap gap-2" role="group">
         <button v-for="chip in filterChips" :key="chip.key" type="button" class="chip" :class="{ 'is-on': statusFilter === chip.key }" :aria-pressed="statusFilter === chip.key" @click="statusFilter = chip.key">
           <i class="h-2 w-2 rounded-full" :class="chip.dot"></i>{{ chip.label }}<b>{{ counts[chip.key] }}</b>
@@ -182,12 +154,12 @@ onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); 
     </div>
     <div v-else class="space-y-9">
       <section v-for="group in grouped" :key="group.key" class="dept-section">
-        <div class="enter mb-4 flex items-center justify-between gap-3" :style="{ '--d': `${Math.min(group.offset, 24) * 18}ms` }">
-          <h2 class="flex items-center gap-2.5 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ group.name }}<span v-if="group.isOther" class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">{{ t('deptScope.otherDeptBadge') }}</span></h2>
-          <div class="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
-            <span class="text-xs font-bold tabular-nums text-slate-600">{{ group.running }}/{{ group.machines.length }}</span>
+        <div class="mb-3 flex items-center justify-between gap-3 border-b border-slate-200 pb-2">
+          <h2 class="flex items-center gap-2.5 text-lg font-extrabold text-brand-navy">{{ group.name }}<span v-if="group.isOther" class="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">{{ t('deptScope.otherDeptBadge') }}</span></h2>
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-bold tabular-nums text-slate-600">{{ group.running }}/{{ group.machines.length }} {{ locale.locale === 'ar' ? 'تعمل' : 'running' }}</span>
             <div class="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100">
-              <span class="meter-fill block h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-1000" :style="{ width: `${group.machines.length ? (group.running / group.machines.length) * 100 : 0}%` }"></span>
+              <span class="meter-fill block h-full rounded-full bg-emerald-500" :style="{ width: `${group.machines.length ? (group.running / group.machines.length) * 100 : 0}%` }"></span>
             </div>
           </div>
         </div>
@@ -195,29 +167,22 @@ onUnmounted(() => { if (timer) clearInterval(timer); cancelAnimationFrame(raf); 
         <div v-if="!group.machines.length" class="rounded-xl border border-dashed p-5 text-sm text-slate-500">{{ t('plant.noData') }}</div>
         <div v-else class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
           <RouterLink
-            v-for="(machine, mi) in group.machines" :key="machine.id" :to="`/machines/${encodeURIComponent(machine.code || machine.id)}`"
-            class="machine-card enter p-4 outline-none"
+            v-for="machine in group.machines" :key="machine.id" :to="`/machines/${encodeURIComponent(machine.code || machine.id)}`"
+            class="machine-card p-4 outline-none"
             :data-status="machine.status" :data-urgent="isUrgent(machine.status)"
-            :style="{ '--d': `${Math.min(group.offset + mi, 24) * 18 + 120}ms` }"
-            @mousemove="onMove" @mouseleave="onLeave"
           >
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <p class="truncate text-base font-extrabold tracking-wide text-brand-navy">{{ machine.code }}</p>
-                <p class="mt-0.5 truncate text-xs text-slate-500">{{ machine.name }}</p>
-              </div>
-              <StatusBadge :status="machine.status" dot-only class="mt-1.5 shrink-0" />
+            <div class="min-w-0">
+              <p class="truncate text-base font-extrabold text-brand-navy">{{ machine.code }}</p>
+              <p class="mt-0.5 truncate text-xs text-slate-500">{{ machine.name }}</p>
             </div>
-
-            <p v-if="machine.status === 'running' && machine.current_speed_mpm" class="mt-3.5 inline-flex items-center gap-2 text-[11px] font-bold text-emerald-700">
-              <span class="eq"><i></i><i></i><i></i></span>{{ machine.current_speed_mpm }} {{ locale.locale === 'ar' ? 'م/د' : 'm/min' }}
-            </p>
-            <p v-else-if="machine.status === 'running'" class="mt-3.5 text-[11px] font-bold text-emerald-700">{{ locale.locale === 'ar' ? 'تعمل' : 'Running' }}</p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <StatusBadge :status="machine.status" class="!px-2.5 !py-0.5" />
+              <span v-if="machine.status === 'running' && machine.current_speed_mpm" class="text-xs font-bold tabular-nums text-emerald-700">{{ machine.current_speed_mpm }} {{ locale.locale === 'ar' ? 'م/د' : 'm/min' }}</span>
+            </div>
             <template v-if="machine.active_downtime_id">
-              <p class="mt-3.5 line-clamp-1 text-xs font-bold text-red-600">{{ machine.active_downtime_reason || (locale.locale === 'ar' ? 'توقف نشط' : 'Active downtime') }}</p>
-              <p v-if="machine.active_downtime_started_at" class="mt-1 text-[11px] font-semibold tabular-nums text-slate-500">{{ locale.locale === 'ar' ? 'متوقفة منذ' : 'down for' }} {{ Math.max(0, Math.floor((now - new Date(machine.active_downtime_started_at).getTime()) / 60000)) }} {{ locale.locale === 'ar' ? 'دقيقة' : 'min' }}</p>
+              <p class="mt-2 line-clamp-1 text-xs font-bold text-red-700">{{ machine.active_downtime_reason || (locale.locale === 'ar' ? 'توقف نشط' : 'Active downtime') }}</p>
+              <p v-if="machine.active_downtime_started_at" class="mt-0.5 text-xs font-semibold tabular-nums text-slate-600">{{ locale.locale === 'ar' ? 'متوقفة منذ' : 'down for' }} <b class="text-slate-900">{{ Math.max(0, Math.floor((now - new Date(machine.active_downtime_started_at).getTime()) / 60000)) }}</b> {{ locale.locale === 'ar' ? 'دقيقة' : 'min' }}</p>
             </template>
-            <p v-else-if="machine.status !== 'running'" class="mt-3.5"><StatusBadge :status="machine.status" /></p>
           </RouterLink>
         </div>
       </section>

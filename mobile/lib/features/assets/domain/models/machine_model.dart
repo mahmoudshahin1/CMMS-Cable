@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:hive/hive.dart';
 import '../../../../core/departments/department_catalog.dart';
+import '../../../../core/factories/factory_catalog.dart';
 import '../enums/department_type.dart';
 import '../enums/machine_status.dart';
 
@@ -36,6 +37,9 @@ class MachineModel extends Equatable {
   @HiveField(9)
   final String departmentCode;
 
+  @HiveField(10)
+  final String factoryCode;
+
   const MachineModel({
     required this.id,
     required this.code,
@@ -47,7 +51,19 @@ class MachineModel extends Equatable {
     this.totalMetersProduced = 0.0,
     this.lastMaintenanceAt,
     String? departmentCode,
-  }) : departmentCode = departmentCode ?? '';
+    String? factoryCode,
+  })  : departmentCode = departmentCode ?? '',
+        factoryCode = (factoryCode == null || factoryCode == '')
+            ? 'power'
+            : factoryCode;
+
+  /// Effective factory code (`'power'` or `'telecom'`).
+  String get effectiveFactoryCode =>
+      factoryCode.trim().isNotEmpty ? factoryCode.trim().toLowerCase() : 'power';
+
+  /// Dynamic localized factory label from [FactoryCatalog].
+  String factoryLabel(bool isArabic) =>
+      FactoryCatalog.labelFor(effectiveFactoryCode, isArabic: isArabic);
 
   /// Raw department code from `machines.department` (falls back to [department.code]).
   String get effectiveDepartmentCode =>
@@ -68,6 +84,7 @@ class MachineModel extends Equatable {
     double? totalMetersProduced,
     DateTime? lastMaintenanceAt,
     String? departmentCode,
+    String? factoryCode,
   }) {
     return MachineModel(
       id: id ?? this.id,
@@ -80,6 +97,7 @@ class MachineModel extends Equatable {
       totalMetersProduced: totalMetersProduced ?? this.totalMetersProduced,
       lastMaintenanceAt: lastMaintenanceAt ?? this.lastMaintenanceAt,
       departmentCode: departmentCode ?? this.departmentCode,
+      factoryCode: factoryCode ?? this.factoryCode,
     );
   }
 
@@ -90,6 +108,7 @@ class MachineModel extends Equatable {
       'name': name,
       'department': department.name,
       'departmentCode': effectiveDepartmentCode,
+      'factoryCode': effectiveFactoryCode,
       'status': status.name,
       'subCategory': subCategory,
       'currentSpeedMpm': currentSpeedMpm,
@@ -111,6 +130,9 @@ class MachineModel extends Equatable {
           ) ??
           DepartmentType.drawing,
       departmentCode: rawCode,
+      factoryCode: (json['factoryCode'] as String?) ??
+          (json['factory_code'] as String?) ??
+          'power',
       status: MachineStatus.values.firstWhere(
         (e) => e.name == json['status'],
         orElse: () => MachineStatus.running,
@@ -131,6 +153,7 @@ class MachineModel extends Equatable {
         name,
         department,
         effectiveDepartmentCode,
+        effectiveFactoryCode,
         status,
         subCategory,
         currentSpeedMpm,

@@ -34,13 +34,25 @@ class UserModelAdapter extends TypeAdapter<UserModel> {
               .where((e) => e.isNotEmpty)
               .toList() ??
           const [],
+      factoryCode: fields[11] as String?,
+      factoryAccess: (fields[12] as List?)
+              ?.map((e) => e?.toString() ?? '')
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const [],
+      scopeLevel: (fields[13] as String?) ?? 'department',
+      assignedMachineIds: (fields[14] as List?)
+              ?.map((e) => e?.toString() ?? '')
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const [],
     );
   }
 
   @override
   void write(BinaryWriter writer, UserModel obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(15)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -62,6 +74,14 @@ class UserModelAdapter extends TypeAdapter<UserModel> {
       ..writeByte(9)
       ..write(obj.effectiveDepartmentCode)
       ..writeByte(10)
-      ..write(obj.extraDepartmentCodes);
+      ..write(obj.extraDepartmentCodes)
+      ..writeByte(11)
+      ..write(obj.factoryCode)
+      ..writeByte(12)
+      ..write(obj.factoryAccess)
+      ..writeByte(13)
+      ..write(obj.scopeLevel)
+      ..writeByte(14)
+      ..write(obj.assignedMachineIds);
   }
 }

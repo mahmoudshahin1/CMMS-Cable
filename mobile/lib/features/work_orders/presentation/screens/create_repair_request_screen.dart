@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/scope/factory_scope_cubit.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -181,14 +182,25 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
           allMachines = machineState.allMachines;
         }
 
-        final List<MachineModel> selectableMachines =
-            (hasDeptScope &&
-                currentUser != null &&
-                currentUser.allDepartments.isNotEmpty)
-            ? allMachines
-                  .where((m) => currentUser.ownsDepartment(m.department))
-                  .toList()
-            : (isProductionSide ? <MachineModel>[] : allMachines);
+        final factoryScope = FactoryScopeCubit.maybeOf(context);
+        final activeFactory = factoryScope?.state;
+
+        final List<MachineModel> selectableMachines = allMachines.where((m) {
+          if (currentUser != null) {
+            if (!currentUser.canAccessFactory(m.effectiveFactoryCode)) {
+              return false;
+            }
+            if (hasDeptScope && !currentUser.canActOnMachine(m)) {
+              return false;
+            }
+          }
+          if (activeFactory != null &&
+              activeFactory != FactoryScopeCubit.allFactories &&
+              m.effectiveFactoryCode != activeFactory) {
+            return false;
+          }
+          return true;
+        }).toList();
 
         if ((_selectedMachineId == null ||
                 !selectableMachines.any((m) => m.id == _selectedMachineId)) &&

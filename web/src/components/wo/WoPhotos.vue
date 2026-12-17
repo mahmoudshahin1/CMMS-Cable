@@ -98,7 +98,7 @@ onUnmounted(() => {
   <section class="panel p-5">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
-        <span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>
+        
         <Camera :size="18" class="text-brand" />
         {{ t('workOrders.photos') }}
       </h2>
@@ -122,7 +122,7 @@ onUnmounted(() => {
           v-if="photo.signedUrl"
           :src="photo.signedUrl"
           :alt="photo.storage_path"
-          class="h-full w-full object-cover transition duration-200 group-hover:scale-105"
+          class="h-full w-full object-cover transition duration-200"
           loading="lazy"
         />
         <span v-else class="grid h-full w-full place-items-center text-xs text-slate-400">—</span>

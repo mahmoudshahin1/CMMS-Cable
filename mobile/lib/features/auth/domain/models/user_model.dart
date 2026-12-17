@@ -1,7 +1,10 @@
 import 'package:equatable/equatable.dart';
 import 'package:hive/hive.dart';
+import '../../../../core/database/hive_boxes.dart';
+import '../../../../core/factories/factory_catalog.dart';
 import '../enums/user_role.dart';
 import '../../../assets/domain/enums/department_type.dart';
+import '../../../assets/domain/models/machine_model.dart';
 
 @HiveType(typeId: 1)
 class UserModel extends Equatable {
@@ -38,6 +41,18 @@ class UserModel extends Equatable {
   @HiveField(10)
   final List<String> extraDepartmentCodes;
 
+  @HiveField(11)
+  final String? factoryCode;
+
+  @HiveField(12)
+  final List<String> factoryAccess;
+
+  @HiveField(13)
+  final String scopeLevel;
+
+  @HiveField(14)
+  final List<String> assignedMachineIds;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -50,6 +65,10 @@ class UserModel extends Equatable {
     this.mustChangePassword = false,
     String? departmentCode,
     List<String>? extraDepartmentCodes,
+    this.factoryCode,
+    this.factoryAccess = const [],
+    this.scopeLevel = 'department',
+    this.assignedMachineIds = const [],
   })  : _department = department,
         _departmentCode = departmentCode,
         extraDepartmentCodes = extraDepartmentCodes ?? const [];
@@ -84,6 +103,86 @@ class UserModel extends Equatable {
     final clean = code?.trim().toLowerCase() ?? '';
     if (clean.isEmpty) return false;
     return allDepartmentCodes.contains(clean);
+  }
+
+  /// Effective accessible factory codes (`['power']`, `['telecom']`, or both).
+  List<String> get accessibleFactoryCodes {
+    if (role == UserRole.plantManager || scopeLevel == 'all_factories') {
+      final all = FactoryCatalog.getAll().map((f) => f.code).toList();
+      return all.isNotEmpty ? all : const ['power', 'telecom'];
+    }
+    final list = <String>[];
+    for (final f in factoryAccess) {
+      final clean = f.trim().toLowerCase();
+      if (clean.isNotEmpty && !list.contains(clean)) list.add(clean);
+    }
+    final primary = factoryCode?.trim().toLowerCase() ?? '';
+    if (primary.isNotEmpty && !list.contains(primary)) list.add(primary);
+    if (list.isEmpty) {
+      if (role.isMaintenanceLead ||
+          role == UserRole.maintenanceTech ||
+          role == UserRole.plantManager) {
+        return const ['power', 'telecom'];
+      }
+      return const ['power'];
+    }
+    return list;
+  }
+
+  /// True when the user can access more than one factory (shows factory switcher).
+  bool get isCrossFactory =>
+      role == UserRole.plantManager ||
+      scopeLevel == 'all_factories' ||
+      accessibleFactoryCodes.length > 1;
+
+  bool canAccessFactory(String? code) {
+    final clean = code?.trim().toLowerCase() ?? '';
+    if (clean.isEmpty) return true;
+    return role == UserRole.plantManager ||
+        scopeLevel == 'all_factories' ||
+        accessibleFactoryCodes.contains(clean);
+  }
+
+  /// Machine IDs assigned to this user (from profile + live Hive cache).
+  List<String> get effectiveAssignedMachineIds {
+    final set = <String>{...assignedMachineIds};
+    try {
+      if (Hive.isBoxOpen(HiveBoxes.userMachineAssignmentsBox)) {
+        final box = Hive.box(HiveBoxes.userMachineAssignmentsBox);
+        final cached = box.get(id);
+        if (cached is List) {
+          for (final item in cached) {
+            final s = item?.toString().trim() ?? '';
+            if (s.isNotEmpty) set.add(s);
+          }
+        }
+      }
+    } catch (_) {}
+    return set.toList();
+  }
+
+  /// Whether this user is authorized to act (report / confirm / close) on [machine].
+  bool canActOnMachine(MachineModel machine) {
+    if (!canAccessFactory(machine.effectiveFactoryCode)) return false;
+    if (role == UserRole.plantManager ||
+        scopeLevel == 'all_factories' ||
+        role.isMaintenanceLead ||
+        role == UserRole.plantManager) {
+      return true;
+    }
+    if (scopeLevel == 'factory') return true;
+    final assigned = effectiveAssignedMachineIds;
+    if (scopeLevel == 'machine') {
+      return assigned.contains(machine.id) || assigned.contains(machine.code);
+    }
+    if (assigned.isNotEmpty &&
+        (assigned.contains(machine.id) || assigned.contains(machine.code))) {
+      return true;
+    }
+    if (allDepartmentCodes.isEmpty && assigned.isEmpty) {
+      return true;
+    }
+    return ownsDepartmentCode(machine.effectiveDepartmentCode);
   }
 
   /// Effective department — automatically resolved for line operators if omitted or null.
@@ -129,6 +228,10 @@ class UserModel extends Equatable {
     bool? mustChangePassword,
     String? departmentCode,
     List<String>? extraDepartmentCodes,
+    String? factoryCode,
+    List<String>? factoryAccess,
+    String? scopeLevel,
+    List<String>? assignedMachineIds,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -142,6 +245,10 @@ class UserModel extends Equatable {
       mustChangePassword: mustChangePassword ?? this.mustChangePassword,
       departmentCode: departmentCode ?? _departmentCode,
       extraDepartmentCodes: extraDepartmentCodes ?? this.extraDepartmentCodes,
+      factoryCode: factoryCode ?? this.factoryCode,
+      factoryAccess: factoryAccess ?? this.factoryAccess,
+      scopeLevel: scopeLevel ?? this.scopeLevel,
+      assignedMachineIds: assignedMachineIds ?? this.assignedMachineIds,
     );
   }
 
@@ -250,6 +357,18 @@ class UserModel extends Equatable {
               .toList() ??
           const <String>[],
       mustChangePassword: profile['must_change_password'] == true,
+      factoryCode: (profile['factory_code'] as String?)?.trim().toLowerCase(),
+      factoryAccess: (profile['factory_access'] as List<dynamic>?)
+              ?.map((e) => e?.toString().trim().toLowerCase() ?? '')
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const <String>[],
+      scopeLevel: (profile['scope_level'] as String?)?.trim() ?? 'department',
+      assignedMachineIds: (profile['assigned_machine_ids'] as List<dynamic>?)
+              ?.map((e) => e?.toString().trim() ?? '')
+              .where((e) => e.isNotEmpty)
+              .toList() ??
+          const <String>[],
     );
   }
 

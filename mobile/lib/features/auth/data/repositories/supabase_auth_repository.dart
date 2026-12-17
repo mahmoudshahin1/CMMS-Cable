@@ -116,10 +116,46 @@ class SupabaseAuthRepository implements AuthRepository {
           .timeout(const Duration(seconds: 4));
 
       if (response != null) {
+        final enriched = Map<String, dynamic>.from(response);
+        try {
+          final factoryRows = await _client
+              .from('user_factory_access')
+              .select('factory_code')
+              .eq('user_id', userId)
+              .timeout(const Duration(seconds: 3));
+          if (factoryRows is List && factoryRows.isNotEmpty) {
+            enriched['factory_access'] = factoryRows
+                .map((r) => (r as Map)['factory_code']?.toString() ?? '')
+                .where((c) => c.isNotEmpty)
+                .toList();
+          }
+        } catch (_) {}
+        try {
+          final assignRows = await _client
+              .from('user_machine_assignments')
+              .select('machine_id, kind')
+              .eq('user_id', userId)
+              .timeout(const Duration(seconds: 3));
+          if (assignRows is List && assignRows.isNotEmpty) {
+            enriched['assigned_machine_ids'] = assignRows
+                .map((r) => (r as Map)['machine_id']?.toString() ?? '')
+                .where((c) => c.isNotEmpty)
+                .toList();
+            final hasShift = assignRows.any(
+              (r) => (r as Map)['kind']?.toString() == 'shift',
+            );
+            if (hasShift &&
+                (enriched['scope_level'] == null ||
+                    enriched['scope_level'].toString().isEmpty ||
+                    enriched['scope_level'] == 'department')) {
+              enriched['scope_level'] = 'machine';
+            }
+          }
+        } catch (_) {}
         final authUser = _client.auth.currentUser;
         final email = authUser?.email ?? '';
         final profile = UserModel.fromSupabaseProfile(
-          response,
+          enriched,
           email: email,
         );
         _cachedUser = profile;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/scope/department_scope_cubit.dart';
+import '../../../../../core/scope/factory_scope_cubit.dart';
 import '../../../../../core/widgets/department_chip_bar.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../domain/enums/department_type.dart';
@@ -17,8 +18,11 @@ class PlantDepartmentFilterBar extends StatelessWidget {
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
         final scope = DepartmentScopeCubit.maybeOf(context);
+        final factoryScope = FactoryScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
-        final userDept = currentUser?.department;
+        if (currentUser?.scopeLevel == 'machine') {
+          return const SizedBox.shrink();
+        }
         final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
           currentUser,
           showOther: scope?.state ?? false,
@@ -32,11 +36,15 @@ class PlantDepartmentFilterBar extends StatelessWidget {
                 ? (state.selectedDepartmentCode ?? state.selectedDepartment?.code)
                 : null);
 
+        final activeFactory = factoryScope?.state ??
+            ((state is MachineLoaded) ? state.selectedFactoryCode : null);
+
         return DepartmentChipBar(
           selectedDepartmentCode: selectedCode,
           availableDepartmentCodes: (hasDeptScope && ownedCodes.isNotEmpty)
               ? ownedCodes
               : null,
+          factoryCode: activeFactory,
           showAllOption: !isLockedSingle,
           onDepartmentCodeSelected: (code) {
             if (!isLockedSingle) {

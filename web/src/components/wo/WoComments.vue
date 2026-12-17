@@ -166,7 +166,7 @@ onUnmounted(() => {
   <section class="panel p-5">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
-        <span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>
+        
         <MessageSquare :size="18" class="text-brand" />
         {{ t('workOrders.comments') }}
       </h2>

@@ -6,6 +6,7 @@ import '../../domain/enums/machine_status.dart';
 class MachineRemoteMapper {
   static MachineModel fromSupabaseRow(Map<String, dynamic> row) {
     final rawDept = (row['department'] as String? ?? 'drawing').trim();
+    final rawFactory = (row['factory_code'] as String? ?? 'power').trim().toLowerCase();
     final rawStatus = row['status'] as String? ?? 'running';
 
     return MachineModel(
@@ -14,6 +15,7 @@ class MachineRemoteMapper {
       name: row['name'] as String? ?? '',
       department: _parseDepartment(rawDept),
       departmentCode: rawDept,
+      factoryCode: rawFactory.isNotEmpty ? rawFactory : 'power',
       status: _parseStatus(rawStatus),
       subCategory: row['sub_category'] as String? ?? '',
       currentSpeedMpm: (row['current_speed_mpm'] as num?)?.toDouble() ?? 0.0,

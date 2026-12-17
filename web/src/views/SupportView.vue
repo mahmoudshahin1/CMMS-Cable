@@ -109,17 +109,13 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-6">
-    <section class="relative overflow-hidden rounded-[26px] bg-brand-navy p-6 text-white shadow-brand md:p-8">
-      <div class="pointer-events-none absolute -end-20 -top-20 h-64 w-64 rounded-full bg-accent/25 blur-3xl"></div>
-      <div class="relative flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p class="text-xs font-bold uppercase tracking-[0.2em] text-accent-light">{{ t('support.eyebrow') }}</p>
-          <h1 class="mt-2 flex items-center gap-3 text-2xl font-extrabold md:text-3xl">
-            <Headphones :size="26" class="text-accent-light" />
-            {{ t('support.title') }}
-          </h1>
-          <p class="mt-2 max-w-2xl text-sm text-white/70">{{ t('support.subtitle') }}</p>
-        </div>
+    <section class="page-head !mb-0">
+      <div>
+        <h1 class="flex items-center gap-3">
+          <Headphones :size="24" class="text-brand" />
+          {{ t('support.title') }}
+        </h1>
+        <p class="sub">{{ t('support.subtitle') }}</p>
       </div>
     </section>
 

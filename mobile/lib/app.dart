@@ -10,6 +10,7 @@ import 'core/di/service_locator.dart';
 import 'core/localization/locale_cubit.dart';
 import 'core/localization/app_strings.dart';
 import 'core/scope/department_scope_cubit.dart';
+import 'core/scope/factory_scope_cubit.dart';
 import 'core/theme/theme_cubit.dart';
 import 'core/theme/theme_state.dart';
 import 'core/theme/app_theme.dart';
@@ -51,6 +52,7 @@ class CableCmmsApp extends StatelessWidget {
         BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
         BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
         BlocProvider<DepartmentScopeCubit>(create: (_) => DepartmentScopeCubit()),
+        BlocProvider<FactoryScopeCubit>(create: (_) => FactoryScopeCubit()),
         BlocProvider<MachineCubit>(
           create: (_) => getIt<MachineCubit>()..loadMachines(),
         ),
@@ -277,8 +279,19 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       onPointerSignal: (_) => _onUserActivity(),
       child: BlocConsumer<AuthCubit, AuthState>(
       listenWhen: (previous, current) =>
-          previous is Authenticated && current is! Authenticated,
+          (previous is Authenticated && current is! Authenticated) ||
+          (previous is! Authenticated && current is Authenticated),
       listener: (context, state) {
+        if (state is Authenticated) {
+          final factoryScope =
+              FactoryScopeCubit.maybeOf(context, listen: false);
+          factoryScope?.syncWithUser(state.user);
+          final code = factoryScope?.state;
+          context.read<MachineCubit>().filterByFactory(
+                code == FactoryScopeCubit.allFactories ? null : code,
+              );
+          return;
+        }
         // Pop all pushed routes (SettingsScreen, dialogs, etc.) so user
         // lands directly on the LoginScreen root.
         appNavigatorKey.currentState?.popUntil((route) => route.isFirst);

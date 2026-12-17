@@ -17,6 +17,7 @@ class MachineLoading extends MachineState {}
 class MachineLoaded extends MachineState {
   final List<MachineModel> allMachines;
   final List<MachineModel> filteredMachines;
+  final String? selectedFactoryCode;
   final DepartmentType? selectedDepartment;
   final String? selectedDepartmentCode;
   final MachineStatus? selectedStatusFilter;
@@ -24,6 +25,7 @@ class MachineLoaded extends MachineState {
   const MachineLoaded({
     required this.allMachines,
     required this.filteredMachines,
+    this.selectedFactoryCode,
     this.selectedDepartment,
     this.selectedDepartmentCode,
     this.selectedStatusFilter,
@@ -32,6 +34,8 @@ class MachineLoaded extends MachineState {
   MachineLoaded copyWith({
     List<MachineModel>? allMachines,
     List<MachineModel>? filteredMachines,
+    String? selectedFactoryCode,
+    bool clearFactory = false,
     DepartmentType? selectedDepartment,
     String? selectedDepartmentCode,
     bool clearDepartment = false,
@@ -41,6 +45,9 @@ class MachineLoaded extends MachineState {
     return MachineLoaded(
       allMachines: allMachines ?? this.allMachines,
       filteredMachines: filteredMachines ?? this.filteredMachines,
+      selectedFactoryCode: clearFactory
+          ? null
+          : (selectedFactoryCode ?? this.selectedFactoryCode),
       selectedDepartment: clearDepartment
           ? null
           : (selectedDepartment ?? this.selectedDepartment),
@@ -57,6 +64,7 @@ class MachineLoaded extends MachineState {
   List<Object?> get props => [
         allMachines,
         filteredMachines,
+        selectedFactoryCode,
         selectedDepartment,
         selectedDepartmentCode,
         selectedStatusFilter,

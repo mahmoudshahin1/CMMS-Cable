@@ -9,11 +9,13 @@ class FactoryDepartment {
   final String code;
   final String nameAr;
   final String nameEn;
+  final String factoryCode;
 
   const FactoryDepartment({
     required this.code,
     required this.nameAr,
     required this.nameEn,
+    this.factoryCode = 'power',
   });
 
   String localizedName(bool isArabic) {
@@ -31,14 +33,22 @@ class FactoryDepartment {
         'code': code,
         'name_ar': nameAr,
         'name_en': nameEn,
+        'factory_code': factoryCode,
       };
 
   factory FactoryDepartment.fromMap(Map<dynamic, dynamic> map) {
     final code = (map['code']?.toString() ?? '').trim();
+    final rawFactory = (map['factory_code']?.toString() ?? '').trim().toLowerCase();
     return FactoryDepartment(
       code: code,
       nameAr: (map['name_ar']?.toString() ?? '').trim(),
       nameEn: (map['name_en']?.toString() ?? '').trim(),
+      factoryCode: rawFactory.isNotEmpty
+          ? rawFactory
+          : ((code.toLowerCase().startsWith('tel_') ||
+                  code.toLowerCase().startsWith('telecom_'))
+              ? 'telecom'
+              : 'power'),
     );
   }
 }
@@ -89,6 +99,14 @@ class DepartmentCatalog {
           ),
         )
         .toList();
+  }
+
+  /// Returns departments belonging to [factoryCode], or all if null / 'all'.
+  static List<FactoryDepartment> getAllForFactory(String? factoryCode) {
+    final all = getAll();
+    final clean = (factoryCode ?? '').trim().toLowerCase();
+    if (clean.isEmpty || clean == 'all') return all;
+    return all.where((d) => d.factoryCode.toLowerCase() == clean).toList();
   }
 
   /// Resolves localized department label for [code], falling back to [DepartmentType].

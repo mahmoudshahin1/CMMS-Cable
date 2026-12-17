@@ -47,7 +47,7 @@ const webUrl = `${base}login/web-dashboard.webp`
 
 /* ---- web dashboard window ---- */
 .ls-web {
-  position: absolute; top: -126px; inset-inline-start: -96px; width: 290px; border-radius: 12px; overflow: hidden;
+  position: absolute; top: -126px; inset-inline-start: -64px; width: 290px; border-radius: 12px; overflow: hidden;
   background: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / .18), 0 34px 60px -26px rgb(0 0 0 / .85);
   transform: perspective(1100px) rotateY(12deg) rotateX(4deg); transform-origin: right center;
 }
@@ -94,12 +94,13 @@ const webUrl = `${base}login/web-dashboard.webp`
 .ls-btn-1 { top: 92px; height: 34px; } .ls-btn-2 { top: 136px; height: 54px; }
 
 /* 1440–1679 px: keep the phone clear of the headline */
-@media (min-width: 1440px) and (max-width: 1679px) { .login-showcase { transform: scale(.94); } }
-/* wide screens (≥ 1680 px): more room, so a larger showcase */
-@media (min-width: 1680px) { .login-showcase { inset-inline-end: 9%; top: 26%; transform: scale(1.2); } }
-/* 1280–1439 px: less room between the text and the diagonal edge */
+@media (min-width: 1440px) and (max-width: 1679px) { .login-showcase { inset-inline-end: 10.5%; top: 31%; transform: scale(.78); } }
+/* wide screens (≥ 1680 px): more room, so a larger showcase, kept clear of the logo row and the diagonal */
+@media (min-width: 1680px) { .login-showcase { inset-inline-end: 11%; top: 34%; transform: scale(1.06); } }
+/* 1280–1439 px: only ~150–230 px between the text and the diagonal edge, so show the phone alone */
 @media (max-width: 1439px) {
-  .login-showcase { inset-inline-end: 3%; transform: scale(.74); }
+  .login-showcase { inset-inline-end: 11%; top: 38%; transform: scale(.62); }
+  .ls-web, .ls-spark { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

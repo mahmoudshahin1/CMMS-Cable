@@ -20,16 +20,15 @@ class WorkOrderSecurityGuard {
 
     if (caller != null &&
         caller.role.isProductionSide &&
-        caller.allDepartments.isNotEmpty &&
         machine != null &&
-        !caller.ownsDepartment(machine.department)) {
+        !caller.canActOnMachine(machine)) {
       throw UnauthorizedRoleException(
         requiredRole:
             '${caller.role.displayName} of ${machine.department.displayName}',
         actualRole:
-            '${caller.role.displayName} of ${caller.department!.displayName}',
+            '${caller.role.displayName} of ${caller.department?.displayName ?? caller.effectiveDepartmentCode ?? ''}',
         message:
-            'SECURITY ERROR: Production roles can only create work orders for machines in their own department.',
+            'SECURITY ERROR: Production roles can only create work orders for authorized machines in their own factory/scope.',
       );
     }
   }

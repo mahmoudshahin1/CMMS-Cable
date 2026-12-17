@@ -18,6 +18,7 @@ import { supabase } from '../api/supabase'
 import StatusBadge from '../components/StatusBadge.vue'
 import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
+import { useFactoryStore } from '../stores/factory'
 import { useLocaleStore } from '../stores/locale'
 import { safeRandomUUID } from '../lib/uuid'
 import {
@@ -53,6 +54,7 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const deptScope = useDeptScopeStore()
+const factory = useFactoryStore()
 const locale = useLocaleStore()
 const t = locale.t
 
@@ -100,7 +102,7 @@ const canCreate = computed(() =>
 )
 
 const creatableMachines = computed(() =>
-  machines.value.filter((m) => deptScope.canActOnDept(m.department)),
+  machines.value.filter((m) => deptScope.canActOnDept(m.department) && factory.matchesDept(m.department)),
 )
 
 const filteredMachines = computed(() => {
@@ -366,7 +368,6 @@ async function handleSubmit() {
           <component
             :is="locale.direction === 'rtl' ? ArrowRight : ArrowLeft"
             :size="16"
-            class="transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1"
           />
           {{ t('workOrders.back') }}
         </RouterLink>

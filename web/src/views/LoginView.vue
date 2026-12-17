@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Activity, ArrowLeft, ArrowRight, BarChart3, Check, Copy, Eye, EyeOff, Headphones, Lock, Mail, ShieldCheck, Smartphone, X, Zap } from 'lucide-vue-next'
 import LoginShowcase from '../components/login/LoginShowcase.vue'
@@ -16,10 +16,15 @@ const locale = useLocaleStore()
 const t = locale.t
 const router = useRouter()
 const route = useRoute()
-const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
+const logoWhiteUrl = `${import.meta.env.BASE_URL}energya-logo-white.png`
 const contactOpen = ref(false)
 const adminEmail = ref(ADMIN_EMAIL_FALLBACK)
 const copied = ref(false)
+const idleSignedOut = computed(() => route.query.reason === 'idle')
+// Support email: main button opens the desktop Outlook (classic) via mailto with the message ready; secondary opens Outlook on the web.
+const supportQuery = computed(() => `subject=${encodeURIComponent(t('login.supportSubject'))}&body=${encodeURIComponent(t('login.supportBody'))}`)
+const outlookComposeUrl = computed(() => `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(adminEmail.value)}&${supportQuery.value}`)
+const mailtoUrl = computed(() => `mailto:${adminEmail.value}?${supportQuery.value}`)
 
 async function openContactDialog() {
   contactOpen.value = true
@@ -29,7 +34,21 @@ async function openContactDialog() {
 
 async function copyAdminEmail() {
   try {
-    await navigator.clipboard.writeText(adminEmail.value)
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(adminEmail.value)
+    } else {
+      // navigator.clipboard only exists on HTTPS; the factory server is plain HTTP.
+      const box = document.createElement('textarea')
+      box.value = adminEmail.value
+      box.setAttribute('readonly', '')
+      box.style.position = 'fixed'
+      box.style.opacity = '0'
+      document.body.appendChild(box)
+      box.select()
+      const ok = document.execCommand('copy')
+      box.remove()
+      if (!ok) return
+    }
     copied.value = true
   } catch { /* clipboard unavailable */ }
 }
@@ -53,8 +72,16 @@ async function submit() {
 
       <!-- Top: Energya logo -->
       <div class="relative flex items-center justify-between gap-4">
-        <div class="enter inline-flex rounded-2xl bg-white px-4 py-3 shadow-lg shadow-black/25 md:px-5 md:py-3.5" style="--d:80ms">
-          <img :src="logoUrl" alt="Energya Cables" class="h-10 w-[160px] object-contain md:h-12 md:w-[196px]" />
+        <!-- Brand lockup: company logo card + product wordmark -->
+        <div class="enter flex min-w-0 items-center gap-3 sm:gap-4 md:gap-5" style="--d:80ms" dir="ltr">
+          <img :src="logoWhiteUrl" alt="Energya Cables" class="block h-8 w-auto shrink-0 drop-shadow-[0_2px_10px_rgba(0,0,0,.25)] sm:h-11 md:h-14" />
+          <div class="h-8 w-px shrink-0 bg-white/30 sm:h-10 md:h-12" aria-hidden="true"></div>
+          <div class="min-w-0 leading-none">
+            <p class="text-[15px] font-extrabold leading-tight tracking-[.02em] text-white sm:whitespace-nowrap sm:text-xl sm:leading-none md:text-[24px]">
+              {{ t('login.product') }}
+            </p>
+            <p class="mt-2 hidden whitespace-nowrap text-[10px] font-semibold uppercase tracking-[.16em] text-slate-200/80 sm:block md:text-[11px]">{{ t('login.productSub') }}</p>
+          </div>
         </div>
         <button
           type="button"
@@ -66,15 +93,15 @@ async function submit() {
       </div>
 
       <!-- Middle: pitch, intro, feature list (tablet shows pitch; desktop shows full list) -->
-      <div class="relative hidden md:mt-5 md:block lg:my-auto lg:max-w-lg">
+      <div class="relative hidden md:mt-5 md:block lg:my-auto lg:max-w-lg xl:max-w-[25rem] min-[1920px]:max-w-lg">
         <p class="enter flex items-center gap-1.5 text-xs font-bold uppercase tracking-[.2em] text-accent-light" style="--d:140ms">
           <Zap :size="13" class="fill-current" />
           {{ t('login.eyebrow') }}
         </p>
         <h2 class="enter mt-2.5 text-2xl font-extrabold leading-[1.35] text-white lg:text-4xl lg:leading-[1.3]" style="--d:200ms">
-          {{ t('login.pitch') }}
+          <span v-for="line in t('login.pitch').split(/(?<=\.)\s+/)" :key="line" class="block">{{ line }}</span>
         </h2>
-        <p class="enter mt-3 max-w-md text-sm leading-7 text-slate-200/90" style="--d:260ms">
+        <p class="enter mt-3 max-w-md text-sm leading-7 text-slate-200/90 xl:max-w-[23rem] min-[1920px]:max-w-md" style="--d:260ms">
           {{ t('login.intro') }}
         </p>
 
@@ -146,15 +173,19 @@ async function submit() {
           <p class="enter mt-2 text-sm text-slate-600" style="--d:200ms">{{ t('login.subtitle') }}</p>
 
           <label class="enter mt-7 block text-sm font-bold text-slate-800" style="--d:250ms">
-            {{ t('login.email') }}
+            {{ locale.locale === 'ar' ? 'البريد الإلكتروني أو كود الموظف' : 'Email or employee code' }}
             <div class="field-wrap mt-2 flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50/70 px-3 transition focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand/15">
               <Mail :size="17" class="shrink-0 text-slate-400" />
               <input
                 v-model="email"
                 required
-                type="email"
+                type="text"
+                inputmode="email"
+                autocapitalize="off"
+                spellcheck="false"
                 autocomplete="username"
-                placeholder="name@company.com"
+                pattern="\s*(\d{1,10}|[^@\s]+@[^@\s]+\.[^@\s]+)\s*"
+                placeholder="name@company.com / 830"
                 class="w-full bg-transparent py-3.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
                 dir="ltr"
               />
@@ -186,6 +217,7 @@ async function submit() {
           </label>
 
           <p v-if="supabaseConfigError" role="alert" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-5 text-amber-900">{{ supabaseConfigError }}</p>
+          <p v-else-if="idleSignedOut && !auth.error" role="status" class="rise-in mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-5 text-amber-900">{{ t('idle.signedOut') }}</p>
           <p v-else-if="auth.error" role="alert" class="rise-in mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium leading-5 text-red-800">{{ auth.error }}</p>
 
           <button
@@ -212,7 +244,7 @@ async function submit() {
     </section>
 
     <div v-if="contactOpen" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" @click.self="contactOpen = false">
-      <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+      <div class="w-full min-w-0 max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
         <div class="flex items-start justify-between gap-3">
           <div class="flex items-center gap-2.5">
             <span class="grid h-10 w-10 place-items-center rounded-xl bg-brand/10 text-brand">
@@ -225,21 +257,30 @@ async function submit() {
           </button>
         </div>
         <p class="mt-3 text-sm leading-relaxed text-slate-600">{{ t('login.contactSubtitle') }}</p>
-        <div class="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+        <div class="mt-4 flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
           <Mail :size="16" class="shrink-0 text-brand" />
           <span class="select-all truncate text-sm font-bold text-slate-800" dir="ltr">{{ adminEmail }}</span>
         </div>
         <div class="mt-5 flex flex-wrap gap-2">
           <a
-            :href="`mailto:${adminEmail}?subject=${encodeURIComponent('CMMS - طلب دعم')}`"
-            class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-bold text-white transition hover:bg-brand-dark"
+            :href="mailtoUrl"
+            class="inline-flex basis-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-dark"
           >
             <Mail :size="16" />
             {{ t('login.sendEmail') }}
           </a>
+          <a
+            :href="outlookComposeUrl"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+          >
+            <Mail :size="15" />
+            {{ t('login.openMailApp') }}
+          </a>
           <button
             type="button"
-            class="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
+            class="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
             @click="copyAdminEmail"
           >
             <component :is="copied ? Check : Copy" :size="15" />

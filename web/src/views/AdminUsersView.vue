@@ -10,6 +10,7 @@ import { isDepartmentRequiredRole } from '../lib/roles'
 import { departmentLabel, fetchDelegations, formatDateTime, grantDepartmentDelegation, revokeDepartmentDelegation, type DepartmentDelegation } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
+import { useFactoryStore } from '../stores/factory'
 
 const ROLE_CODE = /^[A-Z_]{3,40}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -17,6 +18,7 @@ const MIN_PASSWORD = 8
 
 const auth = useAuthStore()
 const locale = useLocaleStore()
+const factory = useFactoryStore()
 const t = (key: string) => locale.t(`admin.${key}`)
 const fill = (text: string, values: Record<string, string | number>) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, String(value)), text)
 
@@ -60,7 +62,11 @@ const roleName = (code: string | null | undefined) => {
 const departmentName = (code: string | null | undefined) => {
   if (!code) return '—'
   const department = departments.value.find((item) => item.code === code)
-  return department ? (locale.locale === 'ar' ? department.name_ar : department.name_en) || department.code : departmentLabel(code, locale.locale)
+  if (!department) return departmentLabel(code, locale.locale)
+  const name = (locale.locale === 'ar' ? department.name_ar : department.name_en) || department.code
+  // With more than one factory, say which one (a user's department decides their factory).
+  const multiFactory = new Set(departments.value.map((d) => d.factory_code ?? 'power')).size > 1
+  return multiFactory ? `${name} · ${factory.factoryName(department.factory_code ?? 'power', locale.locale === 'ar' ? 'ar' : 'en')}` : name
 }
 const isSelf = (user: AdminUser) => user.id === auth.user?.id
 
@@ -294,25 +300,22 @@ onMounted(() => { void loadAll() })
 
 <template>
   <section class="space-y-6" :dir="locale.direction">
-    <header class="rise-in relative isolate overflow-hidden rounded-[26px] bg-brand-navy px-5 py-6 text-white shadow-[0_20px_55px_-28px_rgba(10,37,64,.6)] md:px-8 md:py-7">
-      <div class="pointer-events-none absolute -left-12 -top-24 -z-10 h-80 w-80 rounded-full border border-accent-50/10"></div>
-      <div class="pointer-events-none absolute bottom-[-120px] right-[35%] -z-10 h-64 w-64 rounded-full bg-brand/25 blur-3xl"></div>
+    <header class="page-head !mb-0 !block">
       <div class="flex flex-wrap items-end justify-between gap-5">
         <div>
-          <div class="mb-3 flex items-center gap-2 text-xs font-bold text-accent-light"><ShieldCheck :size="16" /> {{ t('eyebrow') }}</div>
-          <h1 class="text-2xl font-extrabold md:text-3xl">{{ t('title') }}</h1>
-          <p class="mt-2 max-w-2xl text-sm leading-6 text-white/60">{{ t('subtitle') }}</p>
+          <h1>{{ t('title') }}</h1>
+          <p class="sub">{{ t('subtitle') }}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <button class="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.08] px-3.5 py-2 text-xs font-bold text-white transition hover:bg-white/[.14] disabled:opacity-60" :disabled="refreshing || loading" @click="loadAll"><RefreshCw :size="14" :class="refreshing ? 'animate-spin' : ''" />{{ t('refresh') }}</button>
-          <button v-if="tab === 'users'" class="inline-flex items-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-xs font-extrabold text-white shadow-lg transition hover:-translate-y-0.5 disabled:opacity-60" :disabled="loading || !roles.length" @click="openCreate"><UserPlus :size="14" />{{ t('createUser') }}</button>
-          <button v-else class="inline-flex items-center gap-2 rounded-xl bg-accent px-3.5 py-2 text-xs font-extrabold text-white shadow-lg transition hover:-translate-y-0.5" @click="newRoleOpen = !newRoleOpen; newRoleError = ''"><Plus :size="14" />{{ t('roles.addRole') }}</button>
+          <button class="btn-outline" :disabled="refreshing || loading" @click="loadAll"><RefreshCw :size="14" :class="refreshing ? 'animate-spin' : ''" />{{ t('refresh') }}</button>
+          <button v-if="tab === 'users'" class="btn-primary" :disabled="loading || !roles.length" @click="openCreate"><UserPlus :size="14" />{{ t('createUser') }}</button>
+          <button v-else class="btn-primary" @click="newRoleOpen = !newRoleOpen; newRoleError = ''"><Plus :size="14" />{{ t('roles.addRole') }}</button>
         </div>
       </div>
-      <div class="mt-5 inline-flex rounded-xl border border-white/10 bg-white/[.06] p-1" role="tablist">
-        <button v-for="item in (['users', 'roles'] as const)" :key="item" type="button" role="tab" :aria-selected="tab === item" class="inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-xs font-bold transition" :class="tab === item ? 'bg-white text-brand-navy shadow' : 'text-white/70 hover:text-white'" @click="tab = item">
+      <div class="mt-4 inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1" role="tablist">
+        <button v-for="item in (['users', 'roles'] as const)" :key="item" type="button" role="tab" :aria-selected="tab === item" class="inline-flex items-center gap-2 rounded-md px-4 py-1.5 text-xs font-bold transition-colors" :class="tab === item ? 'bg-white text-brand-navy ring-1 ring-slate-200' : 'text-slate-500 hover:text-brand-navy'" @click="tab = item">
           <UsersRound v-if="item === 'users'" :size="14" /><ShieldCheck v-else :size="14" />{{ item === 'users' ? t('tabUsers') : t('tabRoles') }}
-          <span class="rounded-full px-1.5 text-[10px] tabular-nums" :class="tab === item ? 'bg-brand-50' : 'bg-white/10'">{{ item === 'users' ? users.length : roles.length }}</span>
+          <span class="rounded-full px-1.5 text-[10px] tabular-nums" :class="tab === item ? 'bg-brand-50' : 'bg-slate-200'">{{ item === 'users' ? users.length : roles.length }}</span>
         </button>
       </div>
     </header>
@@ -408,7 +411,7 @@ onMounted(() => { void loadAll() })
 
     <!-- ROLES -->
     <template v-else>
-      <form v-if="newRoleOpen" class="surface-card enter grid gap-3 p-4 md:grid-cols-[1fr_1fr_1fr_auto_auto] md:items-end" @submit.prevent="addRole">
+      <form v-if="newRoleOpen" class="surface-card grid gap-3 p-4 md:grid-cols-[1fr_1fr_1fr_auto_auto] md:items-end" @submit.prevent="addRole">
         <label class="block text-xs font-bold text-slate-600">{{ t('roles.code') }}<input v-model="newRole.code" class="form-control mt-1 !min-h-10 !py-2 font-mono uppercase" dir="ltr" maxlength="40" placeholder="QUALITY_INSPECTOR" @input="newRole.code = newRole.code.toUpperCase()" /><small class="mt-1 block font-normal text-slate-400">{{ t('roles.codeHint') }}</small></label>
         <label class="block text-xs font-bold text-slate-600">{{ t('roles.nameEn') }}<input v-model="newRole.name_en" class="form-control mt-1 !min-h-10 !py-2" dir="ltr" maxlength="120" /><small class="mt-1 block">&nbsp;</small></label>
         <label class="block text-xs font-bold text-slate-600">{{ t('roles.nameAr') }}<input v-model="newRole.name_ar" class="form-control mt-1 !min-h-10 !py-2" dir="rtl" maxlength="120" /><small class="mt-1 block">&nbsp;</small></label>
@@ -490,7 +493,7 @@ onMounted(() => { void loadAll() })
 
     <!-- create / edit dialog -->
     <div v-if="userDialog" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="userDialog = null">
-      <form role="dialog" aria-modal="true" aria-labelledby="user-dialog-title" class="enter max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" @submit.prevent="submitUser">
+      <form role="dialog" aria-modal="true" aria-labelledby="user-dialog-title" class="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl" @submit.prevent="submitUser">
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="user-dialog-title" class="text-xl font-bold">{{ userDialog.mode === 'create' ? t('createUser') : t('editUser') }}</h2><button type="button" class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" :aria-label="t('close')" @click="userDialog = null">×</button></div>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block text-sm font-medium sm:col-span-2">{{ t('fullName') }}<input v-model="form.full_name" class="form-control mt-1" required maxlength="120" autocomplete="off" /></label>
@@ -525,7 +528,7 @@ onMounted(() => { void loadAll() })
 
     <!-- activate / deactivate confirm -->
     <div v-if="activeTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="activeTarget = null">
-      <section role="alertdialog" aria-modal="true" aria-labelledby="active-dialog-title" class="enter w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <section role="alertdialog" aria-modal="true" aria-labelledby="active-dialog-title" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <h2 id="active-dialog-title" class="text-xl font-bold">{{ activeTarget.is_active ? t('confirmDeactivateTitle') : t('confirmActivateTitle') }}</h2>
         <p class="mt-3 text-sm text-slate-600">{{ fill(activeTarget.is_active ? t('confirmDeactivate') : t('confirmActivate'), { name: activeTarget.full_name || activeTarget.email }) }}</p>
         <p v-if="activeError" class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ activeError }}</p>
@@ -535,7 +538,7 @@ onMounted(() => { void loadAll() })
 
     <!-- reset password -->
     <div v-if="passwordTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="passwordTarget = null">
-      <form role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" class="enter w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" @submit.prevent="submitPassword">
+      <form role="dialog" aria-modal="true" aria-labelledby="password-dialog-title" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl" @submit.prevent="submitPassword">
         <div class="mb-2 flex items-center justify-between gap-3"><h2 id="password-dialog-title" class="text-xl font-bold">{{ t('resetPassword') }}</h2><button type="button" class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" :aria-label="t('close')" @click="passwordTarget = null">×</button></div>
         <p class="mb-4 text-sm text-slate-500">{{ fill(t('resetFor'), { name: passwordTarget.full_name || passwordTarget.email }) }}</p>
         <div class="space-y-3">

@@ -119,20 +119,18 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-6">
-    <section class="relative overflow-hidden rounded-[26px] bg-brand-navy p-6 text-white shadow-brand md:p-8">
-      <div class="pointer-events-none absolute -end-20 -top-20 h-64 w-64 rounded-full bg-accent/25 blur-3xl"></div>
-      <div class="relative flex flex-wrap items-center justify-between gap-4">
+    <section class="page-head !mb-0 !block">
+      <div class="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <p class="text-xs font-bold uppercase tracking-[0.2em] text-accent-light">{{ t('inbox.eyebrow') }}</p>
-          <h1 class="mt-2 flex items-center gap-3 text-2xl font-extrabold md:text-3xl">
-            <Inbox :size="26" class="text-accent-light" />
+          <h1 class="flex items-center gap-3">
+            <Inbox :size="24" class="text-brand" />
             {{ t('inbox.title') }}
           </h1>
-          <p class="mt-2 max-w-2xl text-sm text-white/70">{{ t('inbox.subtitle') }}</p>
+          <p class="sub">{{ t('inbox.subtitle') }}</p>
         </div>
         <button
           type="button"
-          class="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-white/20"
+          class="btn-outline"
           @click="load"
         >
           <RefreshCw :size="15" :class="{ 'animate-spin': loading }" />

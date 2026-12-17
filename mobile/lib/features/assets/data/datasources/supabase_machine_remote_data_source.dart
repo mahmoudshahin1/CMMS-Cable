@@ -51,14 +51,68 @@ class SupabaseMachineRemoteDataSource implements MachineRemoteDataSource {
 
   @override
   Future<List<Map<String, dynamic>>> fetchDepartments() async {
-    final rows = await _client
-        .from('factory_departments')
-        .select('code, name_ar, name_en')
-        .order('code', ascending: true);
+    try {
+      final rows = await _client
+          .from('factory_departments')
+          .select('code, name_ar, name_en, factory_code')
+          .order('code', ascending: true);
 
-    return (rows as List)
-        .map((r) => Map<String, dynamic>.from(r as Map))
-        .toList();
+      return (rows as List)
+          .map((r) => Map<String, dynamic>.from(r as Map))
+          .toList();
+    } on PostgrestException {
+      // Backwards-compatible fallback before multi-factory migration is applied
+      final rows = await _client
+          .from('factory_departments')
+          .select('code, name_ar, name_en')
+          .order('code', ascending: true);
+
+      return (rows as List)
+          .map((r) => Map<String, dynamic>.from(r as Map))
+          .toList();
+    }
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchFactories() async {
+    try {
+      final rows = await _client.rpc('rpc_my_factories');
+      if (rows is List) {
+        return rows
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+      }
+    } catch (_) {}
+    try {
+      final rows = await _client
+          .from('factories')
+          .select('code, name_ar, name_en, is_active, sort_order')
+          .eq('is_active', true)
+          .order('sort_order', ascending: true);
+
+      return (rows as List)
+          .map((r) => Map<String, dynamic>.from(r as Map))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  @override
+  Future<List<String>> fetchMyMachineAssignments(String userId) async {
+    try {
+      final rows = await _client
+          .from('user_machine_assignments')
+          .select('machine_id')
+          .eq('user_id', userId);
+
+      return (rows as List)
+          .map((r) => (r as Map)['machine_id']?.toString() ?? '')
+          .where((id) => id.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override

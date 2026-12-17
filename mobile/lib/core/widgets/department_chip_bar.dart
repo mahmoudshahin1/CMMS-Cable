@@ -18,6 +18,7 @@ class DepartmentChipBar extends StatelessWidget {
   final String? selectedDepartmentCode;
   final ValueChanged<String?>? onDepartmentCodeSelected;
   final List<String>? availableDepartmentCodes;
+  final String? factoryCode;
   final bool showAllOption;
 
   const DepartmentChipBar({
@@ -28,6 +29,7 @@ class DepartmentChipBar extends StatelessWidget {
     this.selectedDepartmentCode,
     this.onDepartmentCodeSelected,
     this.availableDepartmentCodes,
+    this.factoryCode,
     this.showAllOption = true,
   });
 
@@ -45,7 +47,7 @@ class DepartmentChipBar extends StatelessWidget {
 
   Widget _buildContent(BuildContext context) {
     final isArabic = context.isArabic;
-    final dynamicCatalog = DepartmentCatalog.getAll();
+    final dynamicCatalog = DepartmentCatalog.getAllForFactory(factoryCode);
 
     // Build ordered list of (code, localizedLabel) pairs.
     final List<({String code, String label})> items;

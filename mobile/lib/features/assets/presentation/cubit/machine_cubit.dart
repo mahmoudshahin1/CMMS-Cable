@@ -34,7 +34,10 @@ class MachineCubit extends Cubit<MachineState> {
 
   void _initSyncSubscriptions() {
     _realtimeSub = realtimeSync?.onRealtimeChange.listen((event) {
-      if (event.startsWith('machines:') || event.startsWith('departments:')) {
+      if (event.startsWith('machines:') ||
+          event.startsWith('departments:') ||
+          event.startsWith('factories:') ||
+          event.startsWith('assignments:')) {
         loadMachines(silent: true);
       }
     });
@@ -69,11 +72,13 @@ class MachineCubit extends Cubit<MachineState> {
 
   Future<void> loadMachines({bool forceRemote = false, bool silent = false}) async {
     final currentState = state;
+    String? currentFactory;
     DepartmentType? currentDept;
     String? currentDeptCode;
     MachineStatus? currentStatus;
 
     if (currentState is MachineLoaded) {
+      currentFactory = currentState.selectedFactoryCode;
       currentDept = currentState.selectedDepartment;
       currentDeptCode = currentState.selectedDepartmentCode;
       currentStatus = currentState.selectedStatusFilter;
@@ -89,17 +94,45 @@ class MachineCubit extends Cubit<MachineState> {
           : await repository.getAllMachines();
 
       final effectiveCode = currentDeptCode ?? currentDept?.code;
-      final filtered = _applyFilters(machines, effectiveCode, currentStatus);
+      final filtered = _applyFilters(
+        machines,
+        currentFactory,
+        effectiveCode,
+        currentStatus,
+      );
 
       emit(MachineLoaded(
         allMachines: machines,
         filteredMachines: filtered,
+        selectedFactoryCode: currentFactory,
         selectedDepartment: currentDept,
         selectedDepartmentCode: effectiveCode,
         selectedStatusFilter: currentStatus,
       ));
     } catch (e) {
       emit(MachineError('Failed to load machines: ${e.toString()}'));
+    }
+  }
+
+  void filterByFactory(String? factoryCode) {
+    if (state is MachineLoaded) {
+      final current = state as MachineLoaded;
+      final cleanFactory = (factoryCode != null &&
+              factoryCode.trim().isNotEmpty &&
+              factoryCode.trim().toLowerCase() != 'all')
+          ? factoryCode.trim().toLowerCase()
+          : null;
+      emit(current.copyWith(
+        filteredMachines: _applyFilters(
+          current.allMachines,
+          cleanFactory,
+          null,
+          current.selectedStatusFilter,
+        ),
+        selectedFactoryCode: cleanFactory,
+        clearFactory: cleanFactory == null,
+        clearDepartment: true,
+      ));
     }
   }
 
@@ -118,6 +151,7 @@ class MachineCubit extends Cubit<MachineState> {
       emit(current.copyWith(
         filteredMachines: _applyFilters(
           current.allMachines,
+          current.selectedFactoryCode,
           cleanCode,
           current.selectedStatusFilter,
         ),
@@ -136,6 +170,7 @@ class MachineCubit extends Cubit<MachineState> {
       emit(current.copyWith(
         filteredMachines: _applyFilters(
           current.allMachines,
+          current.selectedFactoryCode,
           effectiveCode,
           status,
         ),
@@ -147,16 +182,22 @@ class MachineCubit extends Cubit<MachineState> {
 
   List<MachineModel> _applyFilters(
     List<MachineModel> all,
+    String? factoryCode,
     String? deptCode,
     MachineStatus? status,
   ) {
+    final cleanFactory = factoryCode?.trim().toLowerCase();
     final cleanCode = deptCode?.trim().toLowerCase();
     return all.where((m) {
+      final matchesFactory = cleanFactory == null ||
+          cleanFactory.isEmpty ||
+          cleanFactory == 'all' ||
+          m.effectiveFactoryCode == cleanFactory;
       final matchesDept = cleanCode == null ||
           cleanCode.isEmpty ||
           m.effectiveDepartmentCode.toLowerCase() == cleanCode;
       final matchesStatus = status == null || m.status == status;
-      return matchesDept && matchesStatus;
+      return matchesFactory && matchesDept && matchesStatus;
     }).toList();
   }
 

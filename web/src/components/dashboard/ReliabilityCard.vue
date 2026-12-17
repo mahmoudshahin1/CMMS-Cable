@@ -41,7 +41,7 @@ const worstMachine = computed(() => {
 </script>
 
 <template>
-  <section class="chart-card rise-in min-w-0">
+  <section class="chart-card min-w-0">
     <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
       <div>
         <h2 class="flex items-center gap-2 font-extrabold text-brand-navy">

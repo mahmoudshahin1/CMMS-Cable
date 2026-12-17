@@ -22,11 +22,8 @@ import '../production_update_sheet.dart';
 bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
   final isReporter = user != null &&
       (user.role.isProductionSide || user.role.isMaintenanceLead);
-  final isOtherDept = user != null &&
-      user.role.isProductionSide &&
-      user.allDepartments.isNotEmpty &&
-      !user.ownsDepartment(machine.department);
-  return isReporter && !isOtherDept;
+  if (!isReporter) return false;
+  return user.canActOnMachine(machine);
 }
 
 /// Action buttons for a scanned machine, shared by the scanner screen's

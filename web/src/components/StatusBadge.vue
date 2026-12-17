@@ -13,7 +13,7 @@ const dots: Record<string, string> = { running: 'bg-status-running', idle: 'bg-s
     <span class="relative h-2.5 w-2.5 rounded-full" :class="dots[props.status] ?? 'bg-slate-300'"></span>
   </span>
   <span v-else class="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold" :class="(props.onDark ? darkColors[props.status] : colors[props.status]) ?? (props.onDark ? 'bg-white/15 text-white ring-1 ring-white/25' : 'bg-slate-100 text-slate-700')">
-    <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="[dots[props.status] ?? 'bg-slate-400', props.status === 'running' ? 'animate-pulse' : '']"></span>
+    <span class="h-1.5 w-1.5 shrink-0 rounded-full" :class="dots[props.status] ?? 'bg-slate-400'"></span>
     {{ (locale.locale === 'ar' ? labels : labelsEn)[props.status] ?? props.status }}
   </span>
 </template>

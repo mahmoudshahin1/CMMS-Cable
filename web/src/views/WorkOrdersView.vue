@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
-import { CalendarDays, Camera, CircleCheck, ClipboardList, Columns3, Download, Flame, LayoutList, Layers, MessageSquare, Plus, Search, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
+import { CalendarDays, Camera, Check, CircleCheck, ClipboardList, Columns3, Download, Flame, LayoutList, Layers, MessageSquare, Plus, Search, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
 import WoCard, { type BoardWorkOrder } from '../components/wo/WoCard.vue'
 import WoBoard from '../components/wo/WoBoard.vue'
@@ -348,10 +348,10 @@ onUnmounted(() => { liveRefresh.dispose();
 
 <template>
   <section :dir="locale.direction">
-    <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div class="page-head">
       <div>
-        <h1 class="mb-1 text-2xl font-bold text-brand-navy">{{ t('workOrders.title') }}</h1>
-        <p class="text-sm text-slate-500">{{ t('workOrders.subtitle') }}</p>
+        <h1>{{ t('workOrders.title') }}</h1>
+        <p class="sub">{{ t('workOrders.subtitle') }}</p>
       </div>
       <div class="flex items-center gap-3">
         <p v-if="refreshing" class="flex items-center gap-1.5 text-xs text-slate-500" role="status"><i class="h-1.5 w-1.5 animate-pulse rounded-full bg-brand"></i>{{ t('workOrders.refresh') }}</p>
@@ -359,7 +359,7 @@ onUnmounted(() => { liveRefresh.dispose();
           v-if="canCreateWorkOrder"
           to="/work-orders/new"
           data-testid="wo-create-btn"
-          class="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-brand-dark"
+          class="btn-primary"
         >
           <Plus :size="15" />
           {{ t('workOrders.createBtn') }}
@@ -372,7 +372,7 @@ onUnmounted(() => { liveRefresh.dispose();
     <template v-else>
       <!-- summary tiles double as quick filters -->
       <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile v-for="(tile, i) in tiles" :key="tile.key" interactive :active="quick === tile.key" :label="tile.label" :value="tile.value" :tone="tile.tone" :icon="tile.icon" :style="{ '--d': `${i * 60}ms` }" @select="quick = quick === tile.key ? 'all' : tile.key" />
+        <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="quick === tile.key" :label="tile.label" :value="tile.value" :tone="tile.tone" :icon="tile.icon" @select="quick = quick === tile.key ? 'all' : tile.key" />
       </div>
       <div class="mb-5 flex flex-wrap items-center gap-3">
         <label class="relative block min-w-0 flex-1 sm:max-w-sm">
@@ -525,12 +525,12 @@ onUnmounted(() => { liveRefresh.dispose();
                     class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"
                     :title="formatDateTime(row.acknowledged_at, locale.locale)"
                   >
-                    ✓ {{ locale.locale === 'ar' ? 'استُلم' : 'Seen' }}
+                    <Check :size="12" :stroke-width="3" /> {{ locale.locale === 'ar' ? 'استُلم' : 'Seen' }}
                     {{ new Date(row.acknowledged_at).toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }) }}
                   </span>
                 </div>
               </td>
-              <td class="p-3"><span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" :class="priorityInfo(row.priority, locale.locale).className"><i v-if="row.priority === 'critical'" class="h-1.5 w-1.5 animate-pulse rounded-full bg-current"></i>{{ priorityInfo(row.priority, locale.locale).label }}</span></td>
+              <td class="p-3"><span class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold" :class="priorityInfo(row.priority, locale.locale).className"><i v-if="row.priority === 'critical'" class="h-1.5 w-1.5 rounded-full bg-current"></i>{{ priorityInfo(row.priority, locale.locale).label }}</span></td>
               <td class="p-3 text-slate-600" :title="formatDateTime(row.created_at, locale.locale)">{{ relativeTime(row.created_at, locale.locale) }}</td>
             </tr>
           </tbody>
@@ -541,7 +541,7 @@ onUnmounted(() => { liveRefresh.dispose();
     </template>
 
     <div v-if="pending" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="pending = null">
-      <section role="dialog" aria-modal="true" aria-labelledby="board-action-title" class="enter w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="board-action-title" class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
         <h2 id="board-action-title" class="mb-1 text-lg font-bold">
           {{ pending.action === 'assign' ? t('workOrders.assignTitle') : pending.action === 'close' ? t('workOrders.closeTitle') : t('workOrders.rejectTitle') }}
         </h2>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { LayoutDashboard, RefreshCw, TriangleAlert } from 'lucide-vue-next'
+import { RefreshCw, TriangleAlert } from 'lucide-vue-next'
+import DowntimePareto from '../components/dashboard/DowntimePareto.vue'
 import KpiRow from '../components/dashboard/KpiRow.vue'
 import MachineStatusStrip from '../components/dashboard/MachineStatusStrip.vue'
 import OpenWorkOrdersTable from '../components/dashboard/OpenWorkOrdersTable.vue'
@@ -9,7 +10,7 @@ import ReliabilityCard from '../components/dashboard/ReliabilityCard.vue'
 import RepeatFailureAlerts from '../components/dashboard/RepeatFailureAlerts.vue'
 import UpcomingPmList from '../components/dashboard/UpcomingPmList.vue'
 import { supabase } from '../api/supabase'
-import { countPmThisWeek, isOrderOverdue, type DashboardKpis, type DepartmentReliabilityRow, type MachineReliabilityRow, type OpenWorkOrderRow, type RepeatFailureRow } from '../lib/dashboard'
+import { countPmThisWeek, isOrderOverdue, type DashboardKpis, type ParetoRow, type DepartmentReliabilityRow, type MachineReliabilityRow, type OpenWorkOrderRow, type RepeatFailureRow } from '../lib/dashboard'
 import { downtimeCategoryLabel } from '../lib/downtime'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { departmentLabel } from '../lib/workOrders'
@@ -99,7 +100,7 @@ const mttrRows = computed(() =>
     .sort((a, b) => Number(b.mttr_minutes) - Number(a.mttr_minutes)),
 )
 const maxMttr = computed(() => Math.max(1, ...mttrRows.value.map((row) => Number(row.mttr_minutes))))
-const topCauses = computed(() => {
+const allCauses = computed(() => {
   const groups = new Map<string, { minutes: number; events: number }>()
   for (const row of scopedPareto.value) {
     const current = groups.get(row.category) ?? { minutes: 0, events: 0 }
@@ -109,10 +110,25 @@ const topCauses = computed(() => {
   }
   return [...groups.entries()]
     .map(([category, values]) => ({ category, ...values }))
+    .filter((row) => row.minutes > 0)
     .sort((a, b) => b.minutes - a.minutes)
-    .slice(0, 5)
 })
-const maxCause = computed(() => Math.max(1, ...topCauses.value.map((row) => row.minutes)))
+const topCauses = computed(() => allCauses.value.slice(0, 6))
+const causeTotal = computed(() => allCauses.value.reduce((sum, row) => sum + row.minutes, 0))
+const causeEvents = computed(() => allCauses.value.reduce((sum, row) => sum + row.events, 0))
+// Top 6 causes, plus one "other" bar for the rest, so the cumulative line reaches 100%.
+const paretoRows = computed<ParetoRow[]>(() => {
+  const rows: ParetoRow[] = topCauses.value.map((row) => ({ label: downtimeCategoryLabel(row.category, locale.locale), minutes: row.minutes, events: row.events }))
+  const rest = allCauses.value.slice(6)
+  if (rest.length) {
+    rows.push({
+      label: locale.locale === 'ar' ? 'أسباب أخرى' : 'Other causes',
+      minutes: rest.reduce((sum, row) => sum + row.minutes, 0),
+      events: rest.reduce((sum, row) => sum + row.events, 0),
+    })
+  }
+  return rows
+})
 const dataLagDays = computed(() =>
   latestDate.value
     ? Math.max(0, Math.floor((Date.now() - new Date(`${latestDate.value}T12:00:00Z`).getTime()) / 86400000))
@@ -212,41 +228,28 @@ onUnmounted(() => {
 
 <template>
   <section class="min-w-0 space-y-5 overflow-x-hidden" :dir="locale.direction">
-    <header class="rise-in relative isolate overflow-hidden rounded-[26px] bg-brand-navy px-5 py-6 text-white shadow-[0_20px_55px_-28px_rgba(10,37,64,.6)] md:px-8 md:py-7">
-      <div class="pointer-events-none absolute inset-x-0 top-0 h-[3px] cable-flow"></div>
-      <div class="pointer-events-none absolute -left-12 -top-24 -z-10 h-80 w-80 rounded-full border border-accent-50/10"></div>
-      <div class="pointer-events-none absolute bottom-[-120px] right-[35%] -z-10 h-64 w-64 rounded-full bg-brand/25 blur-3xl"></div>
-      <div class="flex flex-wrap items-end justify-between gap-4">
-        <div class="min-w-0">
-          <div class="mb-2 flex items-center gap-2 text-xs font-bold text-accent-light">
-            <LayoutDashboard :size="16" /> {{ t('eyebrow') }}
-          </div>
-          <h1 class="text-2xl font-extrabold md:text-3xl">{{ t('title') }}</h1>
-          <p class="mt-2 max-w-2xl text-sm leading-6 text-white/60">{{ t('subtitle') }}</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.08] px-3 py-2 text-xs">
-            <i class="h-2 w-2 rounded-full" :class="connected ? 'bg-emerald-300 soft-pulse' : 'bg-red-300'"></i>
-            {{ connected ? t('connected') : t('disconnected') }}
+    <header class="page-head !mb-0">
+      <div class="min-w-0">
+        <h1>{{ t('title') }}</h1>
+        <p class="sub flex flex-wrap items-center gap-x-2 gap-y-1">
+          {{ t('lastSync') }}
+          {{ updatedAt ? updatedAt.toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }) : '—' }}
+          <span v-if="latestDate">· {{ t('productionThrough') }} {{ dateLabel(latestDate) }}</span>
+          <span v-if="dataLagDays !== null && dataLagDays >= 1" class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+            {{ t('stalePrefix') }} {{ number(dataLagDays) }} {{ t('days') }}
           </span>
-          <button
-            class="inline-flex items-center gap-2 rounded-xl bg-brand px-3.5 py-2 text-xs font-extrabold text-white shadow-lg shadow-brand-navy/25 transition hover:-translate-y-0.5 hover:bg-brand-dark disabled:opacity-60"
-            :disabled="refreshing || loading"
-            @click="refresh"
-          >
-            <RefreshCw :size="14" :class="refreshing ? 'animate-spin' : ''" />
-            {{ refreshing ? t('refreshing') : t('refresh') }}
-          </button>
-        </div>
+        </p>
       </div>
-      <p class="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-white/40">
-        {{ t('lastSync') }}
-        {{ updatedAt ? updatedAt.toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }) : '—' }}
-        <span v-if="latestDate">· {{ t('productionThrough') }} {{ dateLabel(latestDate) }}</span>
-        <span v-if="dataLagDays !== null && dataLagDays >= 1" class="rounded-md bg-amber-300/15 px-2 py-0.5 font-bold text-amber-200">
-          {{ t('stalePrefix') }} {{ number(dataLagDays) }} {{ t('days') }}
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" :class="connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'">
+          <i class="h-2 w-2 rounded-full" :class="connected ? 'bg-emerald-500' : 'bg-red-500'"></i>
+          {{ connected ? t('connected') : t('disconnected') }}
         </span>
-      </p>
+        <button class="btn-outline" :disabled="refreshing || loading" @click="refresh">
+          <RefreshCw :size="14" :class="refreshing ? 'animate-spin' : ''" />
+          {{ refreshing ? t('refreshing') : t('refresh') }}
+        </button>
+      </div>
     </header>
 
     <div v-if="error" class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status">
@@ -289,29 +292,22 @@ onUnmounted(() => {
 
       <!-- 6. Existing Top 5 downtime causes + MTTR by department -->
       <div class="grid gap-4 xl:grid-cols-2">
-        <article class="chart-card rise-in min-w-0">
-          <h2 class="font-extrabold text-brand-navy">{{ t('pareto') }}</h2>
-          <p class="mt-1 text-xs text-slate-400">{{ t('paretoSubtitle') }}</p>
+        <article class="chart-card min-w-0">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="font-extrabold text-brand-navy">{{ t('pareto') }}</h2>
+              <p class="mt-1 text-xs text-slate-500">{{ t('paretoSubtitle') }}</p>
+            </div>
+            <p v-if="causeTotal > 0" class="text-xs text-slate-500"><b class="text-sm text-slate-800">{{ durationLabel(causeTotal) }}</b> · {{ number(causeEvents) }} {{ t('events') }}</p>
+          </div>
           <p v-if="!topCauses.length" class="grid h-40 place-items-center text-sm text-slate-400">{{ t('noPareto') }}</p>
-          <ol v-else class="mt-4 space-y-3.5">
-            <li v-for="(row, i) in topCauses" :key="row.category">
-              <div class="mb-1 flex items-center justify-between gap-3 text-xs">
-                <span class="flex min-w-0 items-center gap-2">
-                  <b class="grid h-5 w-5 shrink-0 place-items-center rounded-md text-[10px]" :class="i === 0 ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'">{{ i + 1 }}</b>
-                  <span class="truncate font-semibold text-slate-700">{{ downtimeCategoryLabel(row.category, locale.locale) }}</span>
-                </span>
-                <span class="shrink-0 tabular-nums text-slate-500">
-                  <b class="text-slate-800">{{ durationLabel(row.minutes) }}</b> · {{ number(row.events) }} {{ t('events') }}
-                </span>
-              </div>
-              <div class="h-2 overflow-hidden rounded-full bg-slate-100">
-                <span class="block h-full rounded-full bg-gradient-to-r from-accent to-orange-300 transition-all duration-700" :style="{ width: `${(row.minutes / maxCause) * 100}%` }"></span>
-              </div>
-            </li>
-          </ol>
+          <template v-else>
+            <p class="mt-2 text-[11px] text-slate-500">{{ locale.locale === 'ar' ? 'الأعمدة: ساعات التوقف لكل سبب. الخط: النسبة المتراكمة من إجمالي التوقف، والخط المتقطع عند 80%.' : 'Bars: stop hours per cause. Line: running share of all downtime; dashed guide at 80%.' }}</p>
+            <DowntimePareto class="mt-1" :rows="paretoRows" :total-minutes="causeTotal" />
+          </template>
         </article>
 
-        <article class="chart-card rise-in min-w-0">
+        <article class="chart-card min-w-0">
           <h2 class="font-extrabold text-brand-navy">{{ t('mttrByDept') }}</h2>
           <p class="mt-1 text-xs text-slate-400">{{ t('mttrByDeptSubtitle') }}</p>
           <p v-if="!mttrRows.length" class="grid h-40 place-items-center text-sm text-slate-400">{{ t('noMttrData') }}</p>
@@ -332,7 +328,7 @@ onUnmounted(() => {
                 </span>
               </div>
               <div class="h-2 overflow-hidden rounded-full bg-slate-100">
-                <span class="block h-full rounded-full bg-gradient-to-r from-violet-500 to-violet-300 transition-all duration-700" :style="{ width: `${(Number(row.mttr_minutes) / maxMttr) * 100}%` }"></span>
+                <span class="block h-full rounded-full bg-violet-500" :style="{ width: `${(Number(row.mttr_minutes) / maxMttr) * 100}%` }"></span>
               </div>
             </li>
           </ul>

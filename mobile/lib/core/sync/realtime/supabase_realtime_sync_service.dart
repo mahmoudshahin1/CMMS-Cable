@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../auth/idle_timeout_service.dart';
 import '../../database/hive_boxes.dart';
 import '../../departments/department_catalog.dart';
+import '../../factories/factory_catalog.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../../../features/work_orders/domain/models/work_order_model.dart';
 import '../../../features/work_orders/data/datasources/work_order_remote_mapper.dart';
@@ -129,6 +130,27 @@ class SupabaseRealtimeSyncService {
       callback: (payload) => _handleAppSettingsChange(payload),
     );
 
+    // 6. Listen to factories
+    _channel!.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'factories',
+      callback: (payload) => _handleFactoryChange(payload),
+    );
+
+    // 7. Listen to user_machine_assignments for current user
+    _channel!.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: 'public',
+      table: 'user_machine_assignments',
+      filter: PostgresChangeFilter(
+        type: PostgresChangeFilterType.eq,
+        column: 'user_id',
+        value: session.user.id,
+      ),
+      callback: (payload) => _handleMachineAssignmentChange(payload, session.user.id),
+    );
+
     _channel!.subscribe((status, [error]) {
       debugPrint('📡 SupabaseRealtime subscription status: $status (error: $error)');
     });
@@ -240,6 +262,44 @@ class SupabaseRealtimeSyncService {
     if (key != IdleTimeoutService.settingKey) return;
     IdleTimeoutService.instance.applyRawValue(record['value']?.toString());
     _changeEventController.add('app_settings:$key');
+  }
+
+  Future<void> _handleFactoryChange(PostgresChangePayload payload) async {
+    if (payload.eventType == PostgresChangeEvent.delete) {
+      final code = payload.oldRecord['code']?.toString();
+      if (code == null || code.trim().isEmpty) return;
+      await FactoryCatalog.deleteByCode(code);
+      _changeEventController.add('factories:$code');
+      return;
+    }
+    final record = payload.newRecord;
+    if (record.isEmpty) return;
+    final code = record['code']?.toString();
+    if (code == null || code.trim().isEmpty) return;
+    await FactoryCatalog.upsertRow(record);
+    _changeEventController.add('factories:$code');
+  }
+
+  Future<void> _handleMachineAssignmentChange(
+    PostgresChangePayload payload,
+    String uid,
+  ) async {
+    try {
+      if (!Hive.isBoxOpen(HiveBoxes.userMachineAssignmentsBox)) return;
+      final box = Hive.box(HiveBoxes.userMachineAssignmentsBox);
+      final current = ((box.get(uid) as List?) ?? const [])
+          .map((e) => e.toString())
+          .toSet();
+      if (payload.eventType == PostgresChangeEvent.delete) {
+        final mId = payload.oldRecord['machine_id']?.toString();
+        if (mId != null) current.remove(mId);
+      } else {
+        final mId = payload.newRecord['machine_id']?.toString();
+        if (mId != null && mId.isNotEmpty) current.add(mId);
+      }
+      await box.put(uid, current.toList());
+      _changeEventController.add('assignments:$uid');
+    } catch (_) {}
   }
 
   Future<void> _handleDowntimeChange(PostgresChangePayload payload) async {

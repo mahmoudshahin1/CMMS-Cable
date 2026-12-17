@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { ArrowLeft, ArrowRight } from 'lucide-vue-next'
+import { ArrowLeft, ArrowRight, Check } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import WoPhotos from '../components/wo/WoPhotos.vue'
 import WoComments from '../components/wo/WoComments.vue'
@@ -692,7 +692,7 @@ onUnmounted(() => { liveRefresh.dispose();
 
 <template>
   <section :dir="locale.direction">
-    <RouterLink to="/work-orders" class="group mb-5 inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-brand-dark transition hover:bg-brand-50"><component :is="locale.direction === 'rtl' ? ArrowRight : ArrowLeft" :size="16" class="transition-transform ltr:group-hover:-translate-x-1 rtl:group-hover:translate-x-1" />{{ t('workOrders.back') }}</RouterLink>
+    <RouterLink to="/work-orders" class="mb-4 inline-flex items-center gap-2 rounded-lg px-2 py-1 text-sm font-semibold text-brand-dark transition-colors hover:bg-brand-50"><component :is="locale.direction === 'rtl' ? ArrowRight : ArrowLeft" :size="16" />{{ t('workOrders.back') }}</RouterLink>
 
     <p v-if="loading" class="panel p-6 text-slate-500" role="status">{{ t('workOrders.loadingDetail') }}</p>
     <p v-else-if="error" class="rounded-lg bg-red-50 p-4 text-red-700" role="alert">{{ error }}</p>
@@ -702,35 +702,36 @@ onUnmounted(() => { liveRefresh.dispose();
         <p v-if="notice" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ notice }}</p>
         <p v-if="actionError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>
       </div>
-      <header class="page-hero enter !items-start">
-<div class="w-full">
-<div class="flex flex-wrap items-start justify-between gap-4">
-<div class="min-w-0">
-<p class="font-mono text-sm font-semibold text-accent-light">{{ t('workOrders.workOrder') }} #{{ shortId(order.id) }}</p>
-<h1 class="mt-2 text-2xl font-extrabold md:text-3xl">{{ order.title }}</h1>
-<p class="mt-2 text-sm text-white/60">{{ t('workOrders.createdOn') }} {{ formatDateTime(order.created_at, locale.locale) }}</p>
-</div>
-<div class="flex flex-wrap items-center gap-2">
-<span class="rounded-full px-3 py-1.5 text-sm font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
-<span class="rounded-full px-3 py-1.5 text-sm font-semibold" :class="priorityInfo(order.priority, locale.locale).className">{{ priorityInfo(order.priority, locale.locale).label }}</span>
-<span v-if="isOtherDeptReadOnly" class="rounded-full bg-amber-400/20 px-3 py-1.5 text-xs font-bold text-amber-100">{{ t('workOrders.otherDeptReadOnly') }}</span>
-<button v-if="canAssign" class="btn-shine rounded-xl bg-gradient-to-r from-accent to-accent-dark px-4 py-2 text-sm font-bold text-white shadow-accent transition hover:-translate-y-0.5" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
-<button v-if="canAssign && isLead && !isAssignee" :disabled="actionLoading" class="rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-sm font-bold text-white transition hover:bg-white/20 disabled:opacity-50" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
-<button v-if="isLead && order.status === 'open'" :disabled="actionLoading" class="rounded-xl border border-sky-300/40 bg-sky-400/20 px-4 py-2 text-sm font-bold text-sky-100 transition hover:bg-sky-400/30 disabled:opacity-50" @click="handleSelfAssignAndStart">{{ t('workOrders.selfAssignAndStart') }}</button>
-<button v-if="canClose" class="rounded-xl border border-emerald-300/40 bg-emerald-400/15 px-4 py-2 text-sm font-bold text-emerald-100 transition hover:bg-emerald-400/25" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
-<button v-if="canClose" class="rounded-xl border border-red-300/40 bg-red-400/15 px-4 py-2 text-sm font-bold text-red-100 transition hover:bg-red-400/25" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
-<button v-if="canReopen" class="rounded-xl border border-amber-300/40 bg-amber-400/15 px-4 py-2 text-sm font-bold text-amber-100 transition hover:bg-amber-400/25" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
-</div>
-</div>
-<ol class="mt-6 flex w-full items-center gap-1 overflow-x-auto pb-1" :aria-label="t('workOrders.lifecycle')">
-<li v-for="(step, i) in lifecycle" :key="step" class="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none">
-<span class="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-extrabold" :class="i <= lifecycleIndex ? 'bg-accent text-white' : 'bg-white/10 text-white/40'">{{ i < lifecycleIndex ? '✓' : i + 1 }}</span>
-<span class="hidden truncate text-[11px] font-semibold sm:inline" :class="i <= lifecycleIndex ? 'text-white' : 'text-white/40'">{{ statusLabel(step, locale.locale) }}</span>
-<span v-if="i < lifecycle.length - 1" class="h-px min-w-3 flex-1" :class="i < lifecycleIndex ? 'bg-accent' : 'bg-white/15'"></span>
-</li>
-</ol>
-</div>
-</header>
+      <header class="page-head !mb-0 !block">
+        <div class="flex flex-wrap items-start justify-between gap-4">
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-500">{{ t('workOrders.workOrder') }} <span dir="ltr" class="font-mono">#{{ shortId(order.id) }}</span></p>
+            <h1 class="mt-1">{{ order.title }}</h1>
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
+              <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="priorityInfo(order.priority, locale.locale).className">{{ priorityInfo(order.priority, locale.locale).label }}</span>
+              <span v-if="isOtherDeptReadOnly" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{{ t('workOrders.otherDeptReadOnly') }}</span>
+              <span class="text-xs text-slate-500">{{ t('workOrders.createdOn') }} {{ formatDateTime(order.created_at, locale.locale) }}</span>
+            </div>
+          </div>
+          <!-- One primary (coral) action for the next step; the rest are outlined. Visibility rules unchanged. -->
+          <div class="flex flex-wrap items-center gap-2">
+            <button v-if="canClose" class="btn-primary" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
+            <button v-if="canClose" class="btn-danger" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
+            <button v-if="canAssign" :class="canClose ? 'btn-outline' : 'btn-primary'" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
+            <button v-if="canAssign && isLead && !isAssignee" :disabled="actionLoading" class="btn-outline" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
+            <button v-if="isLead && order.status === 'open'" :disabled="actionLoading" class="btn-outline" @click="handleSelfAssignAndStart">{{ t('workOrders.selfAssignAndStart') }}</button>
+            <button v-if="canReopen" class="btn-outline" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
+          </div>
+        </div>
+        <ol class="mt-5 flex w-full items-center gap-1 overflow-x-auto pb-1" :aria-label="t('workOrders.lifecycle')">
+          <li v-for="(step, i) in lifecycle" :key="step" class="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none">
+            <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-extrabold" :class="i <= lifecycleIndex ? 'bg-brand text-white' : 'bg-slate-200 text-slate-500'"><Check v-if="i < lifecycleIndex" :size="12" :stroke-width="3" /><template v-else>{{ i + 1 }}</template></span>
+            <span class="hidden truncate text-[11px] font-semibold sm:inline" :class="i <= lifecycleIndex ? 'text-brand-navy' : 'text-slate-400'">{{ statusLabel(step, locale.locale) }}</span>
+            <span v-if="i < lifecycle.length - 1" class="h-px min-w-3 flex-1" :class="i < lifecycleIndex ? 'bg-brand' : 'bg-slate-200'"></span>
+          </li>
+        </ol>
+      </header>
 
       <div
         v-if="order.acknowledged_at"
@@ -763,7 +764,7 @@ onUnmounted(() => { liveRefresh.dispose();
       <div class="mt-4 grid gap-5 xl:grid-cols-[1.5fr_1fr]">
         <div class="space-y-5">
           <section class="panel p-5">
-            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.details') }}</h2>
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.details') }}</h2>
             <p dir="auto" class="whitespace-pre-wrap leading-7 text-slate-700">{{ order.description || t('workOrders.noDescription') }}</p>
             <dl class="mt-5 grid gap-4 border-t pt-4 sm:grid-cols-2">
               <div><dt class="text-xs text-slate-500">{{ t('workOrders.machine') }}</dt><dd class="mt-1 font-semibold">{{ machine ? `${machine.code} — ${machine.name}` : shortId(order.machine_id) }}</dd></div>
@@ -786,7 +787,6 @@ onUnmounted(() => { liveRefresh.dispose();
                 </dd>
               </div>
               <div><dt class="text-xs text-slate-500">{{ t('workOrders.downtimeMinutes') }}</dt><dd class="mt-1 font-semibold">{{ order.downtime_minutes !== null && order.downtime_minutes !== undefined ? `${order.downtime_minutes} ${t('dashboard.minute')}` : '—' }}</dd></div>
-              <div><dt class="text-xs text-slate-500">{{ t('workOrders.version') }}</dt><dd class="mt-1 font-semibold">{{ order.version }}</dd></div>
               <div v-if="order.failure_categories?.length" class="sm:col-span-2">
                 <dt class="text-xs text-slate-500">{{ t('workOrders.failureCategories') }}</dt>
                 <dd class="mt-1.5 flex flex-wrap gap-1.5">
@@ -801,7 +801,7 @@ onUnmounted(() => { liveRefresh.dispose();
           </section>
 
           <section v-if="canConfirmTestRun" class="panel border-sky-200 bg-sky-50/40 p-5">
-            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-sky-500 to-brand"></span>{{ t('workOrders.confirmTestRunTitle') }}</h2>
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.confirmTestRunTitle') }}</h2>
             <div class="grid gap-3">
               <div class="flex flex-wrap gap-2">
                 <button type="button" class="rounded-lg border px-3 py-2 text-xs font-bold transition" :class="testRunOutcome === 'fixed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-700'" @click="testRunOutcome = 'fixed'">{{ t('workOrders.testRunFixed') }}</button>
@@ -819,9 +819,9 @@ onUnmounted(() => { liveRefresh.dispose();
           </section>
 
           <section v-if="canExecuteRepair" class="panel p-5">
-            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.repairFormTitle') }}</h2>
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.repairFormTitle') }}</h2>
             <div v-if="order.status === 'assigned'" class="flex flex-wrap items-center gap-3">
-              <button type="button" :disabled="actionLoading" class="rounded-xl bg-brand px-5 py-2.5 text-sm font-bold text-white shadow-brand disabled:opacity-50" @click="handleStartRepair">{{ actionLoading ? t('workOrders.starting') : t('workOrders.startRepair') }}</button>
+              <button type="button" :disabled="actionLoading" class="btn-primary !px-5 !py-2.5 !text-sm" @click="handleStartRepair">{{ actionLoading ? t('workOrders.starting') : t('workOrders.startRepair') }}</button>
             </div>
             <form v-else class="space-y-4" @submit.prevent="handleCompleteRepair">
               <div>
@@ -870,7 +870,7 @@ onUnmounted(() => { liveRefresh.dispose();
 
           <section v-if="specialtyTracks.length" data-testid="specialty-tracks-panel" class="panel p-5">
             <div class="mb-4 flex items-center justify-between gap-3">
-              <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.specialtyTracksTitle') }}</h2>
+              <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.specialtyTracksTitle') }}</h2>
               <span v-if="hasIncompleteTracks" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">{{ t('workOrders.tracksIncompleteHint') }}</span>
             </div>
             <div class="grid gap-4 md:grid-cols-2">
@@ -919,7 +919,7 @@ onUnmounted(() => { liveRefresh.dispose();
           </section>
 
           <section class="panel p-5">
-            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.rootActions') }}</h2>
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.rootActions') }}</h2>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.root') }}</h3><p dir="auto" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.root_cause || t('workOrders.notEntered') }}</p></div>
               <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.actions') }}</h3><p dir="auto" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.actions_taken || t('workOrders.notEnteredF') }}</p></div>
@@ -929,7 +929,7 @@ onUnmounted(() => { liveRefresh.dispose();
           <WoPmReadings v-if="order.pm_template_id" :work-order-id="order.id" :pm-template-id="order.pm_template_id" />
 
           <section v-if="voiceNoteSignedUrl" class="panel p-5">
-            <h2 class="mb-3 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.voiceNote') }}</h2>
+            <h2 class="mb-3 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.voiceNote') }}</h2>
             <audio :src="voiceNoteSignedUrl" controls class="w-full" />
           </section>
 
@@ -939,12 +939,12 @@ onUnmounted(() => { liveRefresh.dispose();
 
           <section class="panel p-5">
             <div class="mb-4 flex items-center justify-between gap-3">
-              <div class="flex items-center gap-3"><h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.events') }}</h2><span class="inline-flex items-center gap-1.5 text-xs" :class="realtimeConnected ? 'text-emerald-700' : 'text-slate-400'"><span class="h-2 w-2 rounded-full" :class="realtimeConnected ? 'bg-emerald-500' : 'bg-slate-300'"></span>{{ realtimeConnected ? t('workOrders.live') : t('workOrders.disconnected') }}</span></div>
+              <div class="flex items-center gap-3"><h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.events') }}</h2><span class="inline-flex items-center gap-1.5 text-xs" :class="realtimeConnected ? 'text-emerald-700' : 'text-slate-400'"><span class="h-2 w-2 rounded-full" :class="realtimeConnected ? 'bg-emerald-500' : 'bg-slate-300'"></span>{{ realtimeConnected ? t('workOrders.live') : t('workOrders.disconnected') }}</span></div>
               <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ events.length }} {{ t('workOrders.eventCount') }}</span>
             </div>
             <div v-if="!events.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">{{ t('workOrders.noEvents') }}</div>
             <div v-else class="space-y-0">
-              <article v-for="(event, index) in events" :key="event.id" class="enter relative flex gap-4 pb-6 last:pb-0" :style="{ '--d': `${Math.min(index, 8) * 45}ms` }">
+              <article v-for="(event, index) in events" :key="event.id" class="relative flex gap-4 pb-6 last:pb-0">
                 <div class="relative flex w-4 shrink-0 justify-center">
                   <span class="mt-1.5 h-3 w-3 rounded-full border-2 border-brand bg-white"></span>
                   <span v-if="index < events.length - 1" class="absolute top-5 bottom-0 w-px bg-slate-200"></span>
@@ -969,7 +969,7 @@ onUnmounted(() => { liveRefresh.dispose();
         <aside class="space-y-5">
           <section class="panel p-5">
             <div class="mb-4 flex items-center justify-between gap-3">
-              <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.parts') }}</h2>
+              <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.parts') }}</h2>
               <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ parts.length }}</span>
             </div>
             <div v-if="!parts.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">{{ t('workOrders.noParts') }}</div>
@@ -986,7 +986,7 @@ onUnmounted(() => { liveRefresh.dispose();
           </section>
 
           <section class="panel p-5">
-            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy"><span class="h-5 w-1.5 rounded-full bg-gradient-to-b from-accent to-brand"></span>{{ t('workOrders.timeline') }}</h2>
+            <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.timeline') }}</h2>
             <div v-if="!chronologyItems.length" class="text-sm text-slate-500">{{ t('workOrders.noTimeline') }}</div>
             <dl v-else class="space-y-3">
               <div v-for="item in chronologyItems" :key="item.label" class="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
@@ -999,7 +999,7 @@ onUnmounted(() => { liveRefresh.dispose();
     </template>
 
     <div v-if="assignDialogOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="assignDialogOpen = false">
-      <section role="dialog" aria-modal="true" aria-labelledby="assign-title" class="enter w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="assign-title" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="assign-title" class="text-xl font-bold">{{ t('workOrders.assignTitle') }}</h2><button class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="assignDialogOpen = false">×</button></div>
         <p v-if="techniciansLoading" class="py-5 text-sm text-slate-500" role="status">{{ t('workOrders.loadingTechs') }}</p>
         <template v-else>
@@ -1016,7 +1016,7 @@ onUnmounted(() => { liveRefresh.dispose();
     </div>
 
     <div v-if="closeDialogOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="closeDialogOpen = false">
-      <section role="dialog" aria-modal="true" aria-labelledby="close-title" class="enter w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="close-title" class="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="close-title" class="text-xl font-bold">{{ t('workOrders.closeTitle') }}</h2><button class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="closeDialogOpen = false">×</button></div>
         <div class="grid gap-3 rounded-xl bg-slate-50 p-4 text-sm md:grid-cols-2"><div><p class="font-semibold text-slate-600">{{ t('workOrders.root') }}</p><p class="mt-1 whitespace-pre-wrap">{{ order?.root_cause || t('workOrders.notEntered') }}</p></div><div><p class="font-semibold text-slate-600">{{ t('workOrders.actions') }}</p><p class="mt-1 whitespace-pre-wrap">{{ order?.actions_taken || t('workOrders.notEnteredF') }}</p></div></div>
         <label class="mt-4 block text-sm font-medium">{{ t('workOrders.closeNotes') }}<textarea v-model="closeComments" rows="3" maxlength="2000" class="mt-2 block w-full rounded-lg border-slate-300" :placeholder="t('workOrders.closePlaceholder')" /></label>
@@ -1026,7 +1026,7 @@ onUnmounted(() => { liveRefresh.dispose();
     </div>
 
     <div v-if="rejectDialogOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="rejectDialogOpen = false">
-      <section role="dialog" aria-modal="true" aria-labelledby="reject-title" class="enter w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="reject-title" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="reject-title" class="text-xl font-bold">{{ t('workOrders.rejectTitle') }}</h2><button class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="rejectDialogOpen = false">×</button></div>
         <label class="block text-sm font-medium">{{ t('workOrders.reviewNote') }}<textarea v-model="rejectReason" rows="3" maxlength="2000" class="mt-2 block w-full rounded-lg border-slate-300" :placeholder="t('workOrders.rejectPlaceholder')" /></label>
         <p v-if="actionError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>
@@ -1035,7 +1035,7 @@ onUnmounted(() => { liveRefresh.dispose();
     </div>
 
     <div v-if="reopenDialogOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="reopenDialogOpen = false">
-      <section role="dialog" aria-modal="true" aria-labelledby="reopen-title" class="enter w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
+      <section role="dialog" aria-modal="true" aria-labelledby="reopen-title" class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl">
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="reopen-title" class="text-xl font-bold">{{ t('workOrders.reopenTitle') }}</h2><button class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="reopenDialogOpen = false">×</button></div>
         <label class="block text-sm font-medium">{{ t('workOrders.reopenReason') }}<textarea v-model="reopenReason" rows="3" maxlength="2000" class="mt-2 block w-full rounded-lg border-slate-300" :placeholder="t('workOrders.reopenPlaceholder')" /></label>
         <p v-if="actionError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>

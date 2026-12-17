@@ -20,7 +20,7 @@ const sorted = computed(() => sortOpenWorkOrders(props.orders, props.nowMs ?? Da
 </script>
 
 <template>
-  <article class="chart-card rise-in min-w-0 overflow-hidden !p-0">
+  <article class="chart-card min-w-0 overflow-hidden !p-0">
     <div class="flex flex-wrap items-center justify-between gap-2 p-5 pb-3">
       <div>
         <h2 class="flex items-center gap-2 font-extrabold text-brand-navy">

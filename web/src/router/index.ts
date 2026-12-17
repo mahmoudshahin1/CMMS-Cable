@@ -32,6 +32,7 @@ const router = createRouter({
       { path: 'admin/reports', component: () => import('../views/AdminReportsView.vue'), meta: { adminOnly: true } },
       { path: 'admin/inbox', component: () => import('../views/AdminInboxView.vue'), meta: { adminOnly: true } },
       { path: 'admin/users', component: () => import('../views/AdminUsersView.vue'), meta: { adminOnly: true } },
+      { path: 'admin/factory', component: () => import('../views/AdminFactoryView.vue'), meta: { adminOnly: true } },
     ] },
     { path: '/:pathMatch(.*)*', redirect: HOME_PATH },
   ],

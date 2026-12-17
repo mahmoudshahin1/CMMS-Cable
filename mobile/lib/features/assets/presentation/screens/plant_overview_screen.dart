@@ -5,6 +5,7 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/scope/department_scope_toggle.dart';
+import '../../../../core/widgets/factory_selector_bar.dart';
 import '../../../../core/sync/manager/sync_manager.dart';
 import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../cubit/machine_cubit.dart';
@@ -36,6 +37,7 @@ class PlantOverviewScreen extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             const SliverToBoxAdapter(child: PlantOverviewHeaderBar()),
+            const SliverToBoxAdapter(child: FactorySelectorBar()),
             const SliverToBoxAdapter(child: PlantDepartmentScopeBanner()),
             const SliverToBoxAdapter(
               child: DepartmentScopeToggle(

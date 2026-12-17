@@ -2,6 +2,7 @@ import { supabase } from '../api/supabase'
 import { isProductionScoped, MAINTENANCE_LEAD_ROLES, TECHNICIAN_ROLES, WORK_ORDER_CLOSE_ROLES } from './roles'
 import { useLocaleStore } from '../stores/locale'
 import { safeRandomUUID } from './uuid'
+import { liveDepartmentNames } from './departmentSync'
 
 export type Technician = {
   id: string
@@ -444,6 +445,10 @@ const departmentLabelsEn: Record<string, string> = {
 
 export function departmentLabel(department: string | null | undefined, locale: 'ar' | 'en' = 'en'): string {
   if (!department) return '—'
+  // Names the admin set in the control panel win over the built-in labels (kept live by departmentSync).
+  const live = liveDepartmentNames[department]
+  const liveName = live && (locale === 'ar' ? live.ar : live.en)
+  if (liveName) return liveName
   return (locale === 'ar' ? departmentLabels : departmentLabelsEn)[department] ?? department
 }
 

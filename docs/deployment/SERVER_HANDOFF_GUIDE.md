@@ -127,3 +127,24 @@ bash deploy/factory/build-web.sh
    - التحقق بعد التركيب: `bash deploy/factory/verify.sh`
    - النسخ الاحتياطي اليومي (Cron): `bash deploy/factory/backup.sh`
    - الاسترجاع عند الطوارئ: `bash deploy/factory/restore.sh <backup-file>`
+
+---
+
+## 5. دورة التحديثات السريعة (من Local إلى السيرفر + تحديث الموبايل)
+
+عند عمل أي تعديل جديد على جهاز التطوير والانتقال به إلى السيرفر (`192.168.5.50:3400`):
+
+1. **تحديث الكود والويب وقاعدة البيانات**:
+   - على جهاز التطوير: `git commit` ثم `git push origin feature/dept-engineer-roles`.
+   - على السيرفر (بدون المساس بـ `deploy/.env` أو `deploy/volumes/`):
+     ```bash
+     git pull origin feature/dept-engineer-roles
+     bash deploy/factory/apply-migrations.sh   # عند وجود ملفات جديدة في supabase/migrations/
+     bash deploy/factory/build-web.sh          # عند وجود تعديلات في web/
+     ```
+2. **تحديث تطبيق الموبايل (APK)**:
+   - ارفع رقم الإصدار في `mobile/pubspec.yaml` (مثلاً `1.0.1+2` ← `1.0.2+3`).
+   - ابني نسخة `arm64-v8a` باستخدام `--dart-define=SUPABASE_URL=http://192.168.5.50:3400` و`--dart-define=SUPABASE_ANON_KEY=<ANON_KEY>` **بنفس مفتاح التوقيع (Keystore)** لتحديث التطبيق فوق النسخة القديمة بدون حذفها.
+   - انسخ الـ APK إلى `web/public/downloads/cmms-mobile.apk` ثم شغّل `bash deploy/factory/build-web.sh` ليتاح للتحميل من `/download`.
+   - *(مقترح مستقبلي)*: إضافة `latest_apk_version` في `app_settings` لتنبيه الموظفين تلقائيًا داخل التطبيق عند توفر إصدار جديد.
+
