@@ -1,3 +1,4 @@
+import { reactive } from 'vue'
 import { supabase } from '../api/supabase'
 import { isProductionScoped, MAINTENANCE_LEAD_ROLES, TECHNICIAN_ROLES, WORK_ORDER_CLOSE_ROLES } from './roles'
 import { useLocaleStore } from '../stores/locale'
@@ -43,18 +44,6 @@ export const FAILURE_CATEGORIES = [
   'other',
 ] as const
 
-export const QUICK_FAULT_PRESETS = [
-  { key: 'wire_break', kind: 'mechanical', ar: 'قطع سلك في الكابستان', en: 'Wire Break on Capstan' },
-  { key: 'motor_overload', kind: 'electrical', ar: 'حمل زائد على المحرك', en: 'Motor Overload Inverter Trip' },
-  { key: 'belt_slip', kind: 'mechanical', ar: 'انزلاق سير الجر', en: 'Capstan Puller Belt Slip' },
-  { key: 'heater_high', kind: 'electrical', ar: 'ارتفاع حرارة سخان المنطقة 3', en: 'Zone 3 Barrel Heater Temp High' },
-  { key: 'spark_arc', kind: 'electrical', ar: 'قوس كهربي في جهاز اختبار الشرر', en: 'Spark Tester Insulation Arc' },
-  { key: 'pressure_drop', kind: 'mechanical', ar: 'انخفاض ضغط رأس البثق', en: 'Extruder Head Pressure Drop' },
-  { key: 'dancer_limit', kind: 'mechanical', ar: 'وصول ذراع الشد للحد الأقصى', en: 'Tension Dancer Limit Reached' },
-  { key: 'traverse_jam', kind: 'mechanical', ar: 'انحشار ميكانيزم التوزيع', en: 'Take-up Traverse Mechanism Jam' },
-  { key: 'pump_trip', kind: 'mechanical', ar: 'فصل طلمبة مياه حوض التبريد', en: 'Cooling Trough Water Pump Trip' },
-] as const
-
 type VersionedWorkOrder = { id: string; version: number }
 
 function requireSupabase() {
@@ -62,13 +51,13 @@ function requireSupabase() {
   return supabase
 }
 
-export async function fetchTechnicians(): Promise<Technician[]> {
+export async function fetchTechnicians(workerRoles: readonly string[] = []): Promise<Technician[]> {
   const client = requireSupabase()
   // Only active technicians & maintenance leads can be assigned.
   const { data, error } = await client
     .from('user_profiles')
     .select('id, full_name, specialty, department, role')
-    .in('role', [...TECHNICIAN_ROLES, ...MAINTENANCE_LEAD_ROLES])
+    .in('role', workerRoles.length ? workerRoles : [...TECHNICIAN_ROLES, ...MAINTENANCE_LEAD_ROLES])
     .eq('is_active', true)
     .order('full_name')
 
@@ -367,53 +356,27 @@ export type MachinePeriodWorkOrder = {
   events: MachinePeriodEvent[]
 }
 
-export type MachinePeriodReport = {
-  machine: { id: string; code: string; name: string; department: string; status: string }
-  period_from: string
-  period_to: string
-  total_work_orders: number
-  breakdown_count: number
-  closed_count: number
-  total_downtime_minutes: number
-  mtbf_hours: number | null
-  mttr_minutes: number | null
-  work_orders: MachinePeriodWorkOrder[]
-}
-
-export async function fetchMachinePeriodReport(
-  machineId: string,
-  from: Date,
-  to: Date,
-): Promise<MachinePeriodReport> {
-  const client = requireSupabase()
-  const { data, error } = await client.rpc('rpc_machine_period_report', {
-    p_machine_id: machineId,
-    p_from: from.toISOString(),
-    p_to: to.toISOString(),
-  })
-  if (error) throw error
-  return data as MachinePeriodReport
-}
-
 export function canReview(
   wo: { status: string; assigned_to_technician_id: string | null } | null | undefined,
   userId: string | null | undefined,
   role?: string,
   userDepartment?: string | readonly string[] | null,
   woDepartment?: string | null,
+  rules?: { allowed: boolean; mustDiffer: boolean; testRun: 'off' | 'optional' | 'required' },
 ): boolean {
   if (!wo) return false
   if (!['completed', 'verified'].includes(wo.status)) return false
-  if (userId && wo.assigned_to_technician_id && userId === wo.assigned_to_technician_id) {
+  if (rules?.testRun === 'required' && wo.status !== 'verified') return false
+  if ((rules?.mustDiffer ?? true) && userId && wo.assigned_to_technician_id && userId === wo.assigned_to_technician_id) {
     return false
   }
   if (role !== undefined) {
-    if (!(WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role.toUpperCase())) {
+    if (!(rules?.allowed ?? (WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role.toUpperCase()))) {
       return false
     }
     if (isProductionScoped(role)) {
       // Production leads confirm test run on `completed` -> `verified`, then close from `verified`.
-      if (wo.status !== 'verified') return false
+      if (wo.status !== 'verified' && rules?.testRun !== 'off') return false
       if (userDepartment !== undefined && woDepartment !== undefined) {
         if (!woDepartment) return false
         if (Array.isArray(userDepartment)) {
@@ -477,6 +440,9 @@ export const workOrderTypes = [
 ] as const
 
 export const eventTypeLabels: Record<string, string> = {
+  STEP_APPROVED: 'تمت الموافقة على خطوة',
+  ADMIN_EDITED: 'تصحيح من الأدمن',
+  AUTO_CLOSED: 'اتقفل تلقائي',
   REPORTED: 'تم تسجيل أمر الصيانة',
   ACKNOWLEDGED: 'تم استلام البلاغ من الصيانة',
   ASSIGNED: 'تم إسناد الفني',
@@ -495,7 +461,12 @@ const statusLabelsEn: Record<string, string> = { open: 'Open', assigned: 'Assign
 const priorityLabelsEn: Record<string, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
 const typeLabelsEn: Record<string, string> = { breakdown: 'Breakdown', preventive: 'Preventive Maintenance', corrective: 'Corrective Maintenance', inspection: 'Inspection' }
 
+/** Names the admin gave the steps; filled by the config store. */
+export const liveStatusNames = reactive<Record<string, { ar?: string; en?: string }>>({})
+
 export function statusLabel(status: string | null | undefined, locale: 'ar' | 'en' = 'en'): string {
+  const own = status ? liveStatusNames[status]?.[locale]?.trim() : ''
+  if (own) return own
   if (locale === 'en' && status) return statusLabelsEn[status] ?? status
   return workOrderStatuses.find((item) => item.value === status)?.label ?? status ?? (locale === 'en' ? 'Not specified' : 'غير محدد')
 }
@@ -530,6 +501,9 @@ export function statusClass(status: string | null | undefined): string {
 export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar' | 'en' = 'en'): string {
   if (!eventType) return locale === 'en' ? 'Update' : 'تحديث'
   const english: Record<string, string> = {
+    STEP_APPROVED: 'Step approved',
+    ADMIN_EDITED: 'Corrected by the admin',
+    AUTO_CLOSED: 'Closed automatically',
     REPORTED: 'Work order reported',
     ACKNOWLEDGED: 'Received by Maintenance',
     ASSIGNED: 'Technician assigned',

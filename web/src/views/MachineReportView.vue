@@ -4,13 +4,14 @@ import { RouterLink, useRoute } from 'vue-router'
 import { Bolt, ChevronDown, CircleCheck, FileSpreadsheet, HelpCircle, Layers, Printer, Settings2, TimerReset, TriangleAlert, Zap } from 'lucide-vue-next'
 import { useLocaleStore } from '../stores/locale'
 import { useDeptScopeStore } from '../stores/deptScope'
-import { fetchMachineReport, type MachineReportRow } from '../lib/machineReports'
-import { hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
+import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
+import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
 import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, reportSheets, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
 import { departmentLabel } from '../lib/workOrders'
 import MachineStopList from '../components/reports/MachineStopList.vue'
 import RunSummary from '../components/reports/RunSummary.vue'
 import StopEventList from '../components/reports/StopEventList.vue'
+import StopDaysChart from '../components/reports/StopDaysChart.vue'
 import StatTile from '../components/StatTile.vue'
 
 const locale = useLocaleStore()
@@ -31,10 +32,12 @@ const kind = ref<StopKind | ''>(STOP_KINDS.find((k) => k.key === linked('kind'))
 const tab = ref<'events' | 'machines'>('events')
 const rows = ref<MachineReportRow[]>([])
 const events = ref<StopEvent[]>([])
+const stopDays = ref<StopDay[]>([])
 const loading = ref(true)
 const exporting = ref(false)
 const error = ref('')
 let request = 0
+const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })
 
 const periods = computed(() => ([
   { key: 'daily', label: tx('النهارده', 'Today') },
@@ -75,15 +78,26 @@ const scopeText = computed(() => {
   return chosen ? `${chosen.code} — ${chosen.name}` : dept.value ? label(dept.value) : departments.value.length === 1 ? label(departments.value[0]!) : tx('كل الأقسام', 'All departments')
 })
 
+// Day by day, for more than one day and not for a single machine (the days are counted per department).
+const perDay = computed(() => {
+  const to = period.value.toDate < today ? period.value.toDate : today
+  if (machine.value || period.value.fromDate >= to) return []
+  return fillDays(deptScope.filterItems(stopDays.value, (r) => r.department).filter((r) => !dept.value || r.department === dept.value), period.value.fromDate, to)
+})
+
 async function load() {
   const mine = ++request
   loading.value = true
   error.value = ''
   try {
-    const [report, list] = await Promise.all([fetchMachineReport(period.value.from, period.value.to), fetchStopEvents(period.value.from, period.value.to)])
+    const last = period.value.toDate < today ? period.value.toDate : today
+    const [report, list, perDay] = await Promise.all([
+      fetchMachineReport(period.value.from, period.value.to), fetchStopEvents(period.value.from, period.value.to), fetchStopDays(period.value.fromDate, last).catch(() => []),
+    ])
     if (mine !== request) return
     rows.value = report
     events.value = list
+    stopDays.value = perDay
   } catch (e) {
     if (mine === request) error.value = e instanceof Error ? e.message : String(e)
   } finally {
@@ -162,6 +176,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
       </div>
 
       <RunSummary :summary="summary" :title="scopeText" />
+      <StopDaysChart v-if="perDay.length" :days="perDay" />
 
       <article class="surface-card overflow-hidden">
         <div class="flex gap-1 border-b border-slate-200 px-3 pt-2 print:hidden" role="tablist">

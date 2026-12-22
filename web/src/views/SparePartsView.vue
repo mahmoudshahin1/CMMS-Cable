@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveChannel, supabase } from '../api/supabase'
 import { useLocaleStore } from '../stores/locale'
-import { useAuthStore } from '../stores/auth'
+import { useConfigStore } from '../stores/config'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { ArrowUpDown, Download, Package, PackageCheck, PackageMinus, PackageX, Upload } from 'lucide-vue-next'
 import * as XLSX from 'xlsx'
@@ -12,7 +12,7 @@ import StatTile from '../components/StatTile.vue'
 type SparePart = { id: string; part_code: string; name: string; description?: string | null; category?: string | null; unit?: string | null; quantity_on_hand?: number | string | null; reorder_level?: number | string | null; quantity_in_stock?: number | string | null; min_stock_level?: number | string | null; location?: string | null; unit_cost?: number | string | null }
 const parts = ref<SparePart[]>([])
 const locale = useLocaleStore()
-const auth = useAuthStore()
+const config = useConfigStore()
 const t = locale.t
 const machineCounts = ref<Record<string, number>>({})
 const search = ref('')
@@ -189,7 +189,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
 
 <template>
   <div :dir="locale.direction">
-    <div class="page-head"><div><h1>{{ t('spareParts.title') }}</h1><p class="sub">{{ t('spareParts.subtitle') }}</p></div><div class="flex flex-wrap items-end gap-2"><label class="text-sm font-semibold text-slate-600">{{ t('spareParts.search') }}<input v-model="search" class="form-control mt-1 !min-h-10 w-64" :placeholder="t('spareParts.searchPlaceholder')" /></label><template v-if="auth.isAdmin"><button type="button" class="btn-outline min-h-10" @click="exportExcel"><Download :size="15" />{{ t('spareParts.exportExcel') }}</button><button type="button" class="btn-blue min-h-10" :disabled="importing" @click="fileInput?.click()"><Upload :size="15" />{{ importing ? t('spareParts.importing') : t('spareParts.importExcel') }}</button><input ref="fileInput" type="file" accept=".xlsx" class="hidden" @change="onImportFile" /></template></div></div>
+    <div class="page-head"><div><h1>{{ t('spareParts.title') }}</h1><p class="sub">{{ t('spareParts.subtitle') }}</p></div><div class="flex flex-wrap items-end gap-2"><label class="text-sm font-semibold text-slate-600">{{ t('spareParts.search') }}<input v-model="search" class="form-control mt-1 !min-h-10 w-64" :placeholder="t('spareParts.searchPlaceholder')" /></label><template v-if="config.can('parts_manage')"><button type="button" class="btn-outline min-h-10" @click="exportExcel"><Download :size="15" />{{ t('spareParts.exportExcel') }}</button><button type="button" class="btn-blue min-h-10" :disabled="importing" @click="fileInput?.click()"><Upload :size="15" />{{ importing ? t('spareParts.importing') : t('spareParts.importExcel') }}</button><input ref="fileInput" type="file" accept=".xlsx" class="hidden" @change="onImportFile" /></template></div></div>
     <div v-if="!loading && parts.length" class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
 <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="stockFilter === tile.key" :label="tile.label" :value="tile.value" :tone="tile.tone" :icon="tile.icon" @select="stockFilter = stockFilter === tile.key ? 'all' : tile.key" />
 </div>

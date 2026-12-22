@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canEditPmTemplates, nextDueAt, validateItem } from '../pm'
+import { nextDueAt, validateItem } from '../pm'
 
 describe('validateItem', () => {
   it('accepts a valid numeric item with min < max', () => {
@@ -87,20 +87,6 @@ describe('validateItem', () => {
   })
 })
 
-describe('canEditPmTemplates', () => {
-  it('allows admin, maintenance supervisor, supervisor, and plant manager', () => {
-    expect(canEditPmTemplates('ADMIN')).toBe(true)
-    expect(canEditPmTemplates('MAINTENANCE_SUPERVISOR')).toBe(true)
-    expect(canEditPmTemplates('PLANT_MANAGER')).toBe(true)
-    expect(canEditPmTemplates('maintenance_supervisor')).toBe(true)
-  })
-
-  it('denies production supervisor, operator, and technician', () => {
-    expect(canEditPmTemplates('PRODUCTION_SUPERVISOR')).toBe(false)
-    expect(canEditPmTemplates('OPERATOR')).toBe(false)
-    expect(canEditPmTemplates('MAINTENANCE_TECH')).toBe(false)
-  })
-})
 
 describe('nextDueAt', () => {
   it('adds frequency_days to last_generated_at', () => {

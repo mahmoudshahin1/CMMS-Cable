@@ -5,7 +5,7 @@ import type { Locale } from '../stores/locale'
 /** `data-tour` attributes that exist in AppShell (always mounted) or on the dashboard. */
 export const KNOWN_TOUR_TARGETS = [
   'kpis', 'open-breakdowns', 'nav-plant-floor', 'nav-work-orders', 'nav-pm', 'nav-work-orders-new', 'nav-reports-machines',
-  'nav-support', 'nav-admin-inbox', 'nav-tv', 'tour-replay',
+  'nav-support', 'nav-admin', 'nav-tv', 'tour-replay',
 ] as const
 export type TourTarget = (typeof KNOWN_TOUR_TARGETS)[number]
 
@@ -45,9 +45,9 @@ const COPY: Record<TourTarget, Copy> = {
     title: ['الدعم والشكاوى', 'Support & complaints'],
     body: ['ابعت رسالة أو شكوى لمدير النظام وتابع الرد عليها من هنا.', 'Send a message or a complaint to the system admin and follow the reply here.'],
   },
-  'nav-admin-inbox': {
-    title: ['صندوق الرسائل', 'Admin inbox'],
-    body: ['كل رسائل وشكاوى المستخدمين في مكان واحد: رد، وغيّر الحالة إلى قيد المراجعة أو تم الحل.', 'Every user message and complaint in one place: reply and move it to in review or resolved.'],
+  'nav-admin': {
+    title: ['صفحة الأدمن', 'Admin'],
+    body: ['كل حاجة في السيستم بتتظبط من هنا: الناس والصلاحيات، الماكينات، مسار البلاغات والطلبات، والإيميل اليومي.', 'Everything is set up here: people and permissions, machines, the path of reports and requests, and the daily e-mail.'],
   },
   'nav-tv': {
     title: ['شاشة العرض', 'TV screen'],
@@ -60,7 +60,7 @@ const COPY: Record<TourTarget, Copy> = {
 }
 
 const TOURS: Record<'manager' | 'admin' | 'maintenance' | 'production', TourTarget[]> = {
-  admin: ['kpis', 'open-breakdowns', 'nav-work-orders', 'nav-tv', 'nav-admin-inbox', 'tour-replay'],
+  admin: ['kpis', 'open-breakdowns', 'nav-work-orders', 'nav-tv', 'nav-admin', 'tour-replay'],
   manager: ['kpis', 'open-breakdowns', 'nav-plant-floor', 'nav-reports-machines', 'nav-tv', 'tour-replay'],
   maintenance: ['kpis', 'open-breakdowns', 'nav-plant-floor', 'nav-work-orders', 'nav-pm', 'tour-replay'],
   production: ['kpis', 'nav-work-orders-new', 'nav-plant-floor', 'nav-work-orders', 'nav-reports-machines', 'tour-replay'],

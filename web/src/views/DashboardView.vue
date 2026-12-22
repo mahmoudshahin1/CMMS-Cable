@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { AlarmClock, CalendarCheck2, ChevronLeft, ChevronRight, CircleCheck, Plus, RefreshCw, Repeat, TriangleAlert, Wrench } from 'lucide-vue-next'
-import MachinesNow from '../components/dashboard/MachinesNow.vue'
+import PlantMap from '../components/dashboard/PlantMap.vue'
 import OpenBreakdowns from '../components/dashboard/OpenBreakdowns.vue'
 import StatTile from '../components/StatTile.vue'
 import { liveChannel, supabase } from '../api/supabase'
@@ -125,6 +125,8 @@ onUnmounted(() => {
         <StatTile v-for="tile in tiles" :key="tile.quick" :to="ordersLink(tile.quick)" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" :data-testid="`tile-${tile.quick}`" />
       </div>
 
+      <PlantMap v-if="myMachines.length" :machines="myMachines" />
+
       <div class="grid items-start gap-4 xl:grid-cols-[1.6fr_1fr]">
         <div class="grid min-w-0 gap-4">
           <OpenBreakdowns :orders="toWorkOn" :now-ms="now" />
@@ -143,8 +145,6 @@ onUnmounted(() => {
         </div>
 
         <div class="grid min-w-0 gap-4">
-          <MachinesNow :machines="myMachines" />
-
           <article class="surface-card min-w-0 overflow-hidden">
             <header class="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
               <h2 class="flex items-center gap-2 font-extrabold text-brand-navy"><CalendarCheck2 :size="17" class="text-brand" />{{ tx('الصيانة الوقائية', 'Preventive maintenance') }}</h2>

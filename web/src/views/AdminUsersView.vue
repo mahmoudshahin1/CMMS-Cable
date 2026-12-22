@@ -68,6 +68,7 @@ const departmentName = (code: string | null | undefined) => {
   const multiFactory = new Set(departments.value.map((d) => d.factory_code ?? 'power')).size > 1
   return multiFactory ? `${name} · ${factory.factoryName(department.factory_code ?? 'power', locale.locale === 'ar' ? 'ar' : 'en')}` : name
 }
+const worksLike = (code: string) => roles.value.find((r) => r.code === code.toUpperCase())?.acts_as ?? code
 const isSelf = (user: AdminUser) => user.id === auth.user?.id
 
 async function loadAll() {
@@ -136,14 +137,14 @@ function passwordProblem(password: string, confirm: string) {
 }
 const optional = (value: string) => value.trim() || null
 
-const deptRequired = computed(() => isDepartmentRequiredRole(form.value.role))
+const deptRequired = computed(() => isDepartmentRequiredRole(worksLike(form.value.role)))
 
 async function submitUser() {
   if (!userDialog.value || busy.value) return
   const value = form.value
   const creating = userDialog.value.mode === 'create'
   if (!value.full_name.trim() || !value.role || (creating && !value.email.trim())) { dialogError.value = t('requiredFields'); return }
-  if (isDepartmentRequiredRole(value.role) && !value.department.trim()) { dialogError.value = t('departmentRequired'); return }
+  if (isDepartmentRequiredRole(worksLike(value.role)) && !value.department.trim()) { dialogError.value = t('departmentRequired'); return }
   if (creating && !EMAIL.test(value.email.trim())) { dialogError.value = t('invalidEmail'); return }
   if (creating) { const problem = passwordProblem(value.password, value.confirm); if (problem) { dialogError.value = problem; return } }
   busy.value = true; dialogError.value = ''
@@ -274,7 +275,9 @@ async function saveRole(role: FactoryRole) {
   }
 }
 
-const newRole = ref<FactoryRole>({ code: '', name_en: '', name_ar: '', web_access: false })
+const ACTS_AS = ['MAINTENANCE_SUPERVISOR', 'MAINTENANCE_ENGINEER', 'MAINTENANCE_TECH', 'PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER', 'OPERATOR', 'PLANT_MANAGER']
+const blankRole = (): FactoryRole => ({ code: '', name_en: '', name_ar: '', web_access: true, acts_as: 'PRODUCTION_SUPERVISOR' })
+const newRole = ref<FactoryRole>(blankRole())
 const newRoleError = ref('')
 const newRoleOpen = ref(false)
 async function addRole() {
@@ -288,7 +291,7 @@ async function addRole() {
     await insertRole(role)
     roles.value = [...roles.value, role].sort((a, b) => a.code.localeCompare(b.code))
     resetDraft(role)
-    newRole.value = { code: '', name_en: '', name_ar: '', web_access: false }
+    newRole.value = blankRole()
     newRoleOpen.value = false
     flash(t('roles.added'))
   } catch (cause) {
@@ -414,13 +417,14 @@ onMounted(() => { void loadAll() })
 
     <!-- ROLES -->
     <template v-else>
-      <form v-if="newRoleOpen" class="surface-card grid gap-3 p-4 md:grid-cols-[1fr_1fr_1fr_auto_auto] md:items-end" @submit.prevent="addRole">
+      <form v-if="newRoleOpen" class="surface-card grid gap-3 p-4 md:grid-cols-[1fr_1fr_1fr_1fr_auto_auto] md:items-end" @submit.prevent="addRole">
         <label class="block text-xs font-bold text-slate-600">{{ t('roles.code') }}<input v-model="newRole.code" class="form-control mt-1 !min-h-10 !py-2 font-mono uppercase" dir="ltr" maxlength="40" placeholder="QUALITY_INSPECTOR" @input="newRole.code = newRole.code.toUpperCase()" /><small class="mt-1 block font-normal text-slate-400">{{ t('roles.codeHint') }}</small></label>
         <label class="block text-xs font-bold text-slate-600">{{ t('roles.nameEn') }}<input v-model="newRole.name_en" class="form-control mt-1 !min-h-10 !py-2" dir="ltr" maxlength="120" /><small class="mt-1 block">&nbsp;</small></label>
         <label class="block text-xs font-bold text-slate-600">{{ t('roles.nameAr') }}<input v-model="newRole.name_ar" class="form-control mt-1 !min-h-10 !py-2" dir="rtl" maxlength="120" /><small class="mt-1 block">&nbsp;</small></label>
+        <label class="block text-xs font-bold text-slate-600">{{ locale.locale === 'ar' ? 'بيشتغل زي' : 'Works like' }}<select v-model="newRole.acts_as" class="form-control mt-1 !min-h-10 !py-2"><option v-for="c in ACTS_AS" :key="c" :value="c">{{ roleName(c) }}</option></select><small class="mt-1 block font-normal text-slate-400">{{ locale.locale === 'ar' ? 'وبعدها غيّر صلاحياته براحتك' : 'then change its permissions as you like' }}</small></label>
         <label class="mb-6 inline-flex items-center gap-2 text-xs font-bold text-slate-600"><input v-model="newRole.web_access" type="checkbox" class="h-4 w-4 rounded" />{{ t('roles.webAccess') }}</label>
         <div class="mb-6 flex gap-2"><button type="button" class="rounded-lg border px-3 py-2 text-xs" @click="newRoleOpen = false">{{ t('cancel') }}</button><button type="submit" class="rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white disabled:opacity-50" :disabled="roleBusy === '__new__'">{{ roleBusy === '__new__' ? t('saving') : t('roles.addRole') }}</button></div>
-        <p v-if="newRoleError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700 md:col-span-5" role="alert">{{ newRoleError }}</p>
+        <p v-if="newRoleError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700 md:col-span-6" role="alert">{{ newRoleError }}</p>
       </form>
 
       <p v-if="roleError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ roleError }}</p>
@@ -450,46 +454,6 @@ onMounted(() => { void loadAll() })
               </tr>
             </tbody>
           </table>
-        </div>
-      </div>
-
-      <div class="surface-card p-5">
-        <h2 class="mb-3 font-extrabold text-brand-navy">{{ t('delegationsTitle') }}</h2>
-        <form class="grid gap-3 md:grid-cols-5 md:items-end" @submit.prevent="submitDelegation">
-          <label class="grid gap-1 text-xs font-bold text-slate-600">
-            {{ t('name') }}
-            <select v-model="delUserId" required class="form-control !min-h-10 !py-2 !text-xs">
-              <option value="" disabled>—</option>
-              <option v-for="u in users.filter((x) => x.is_active)" :key="u.id" :value="u.id">{{ u.full_name }}</option>
-            </select>
-          </label>
-          <label class="grid gap-1 text-xs font-bold text-slate-600">
-            {{ t('delegateDept') }}
-            <select v-model="delDepartment" required class="form-control !min-h-10 !py-2 !text-xs">
-              <option value="" disabled>—</option>
-              <option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option>
-            </select>
-          </label>
-          <label class="grid gap-1 text-xs font-bold text-slate-600">
-            {{ t('startsAt') }}
-            <input v-model="delStartsAt" type="datetime-local" required class="form-control !min-h-10 !py-2 !text-xs" />
-          </label>
-          <label class="grid gap-1 text-xs font-bold text-slate-600">
-            {{ t('endsAt') }}
-            <input v-model="delEndsAt" type="datetime-local" required class="form-control !min-h-10 !py-2 !text-xs" />
-          </label>
-          <button type="submit" :disabled="delegationBusy" class="rounded-xl bg-brand px-3 py-2.5 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-50">{{ t('grantDelegation') }}</button>
-        </form>
-        <p v-if="delegationError" class="mt-2 rounded-lg bg-red-50 p-2 text-xs text-red-700" role="alert">{{ delegationError }}</p>
-        <div v-if="delegations.length" class="mt-4 space-y-2">
-          <div v-for="d in delegations" :key="d.id" class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs">
-            <span>
-              <b>{{ userNameById(d.delegate_user_id) }}</b> → <b>{{ departmentName(d.department) }}</b>
-              <span class="ms-2 text-slate-500">{{ formatDateTime(d.starts_at, locale.locale) }} — {{ formatDateTime(d.ends_at, locale.locale) }}</span>
-            </span>
-            <span v-if="d.revoked_at" class="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-600">{{ t('revoked') }}</span>
-            <button v-else type="button" :disabled="delegationBusy" class="rounded-lg border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-700 hover:bg-red-50" @click="handleRevokeDelegation(d.id)">{{ t('revoke') }}</button>
-          </div>
         </div>
       </div>
     </template>

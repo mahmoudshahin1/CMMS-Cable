@@ -1,0 +1,59 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { countMachineGroups, machineGroup, type MachineGroup } from '../../lib/dashboard'
+import { box, HEIGHT, layout, SHADES } from '../../lib/plantMap'
+import { departmentLabel } from '../../lib/workOrders'
+import { useLocaleStore } from '../../stores/locale'
+
+// Every machine as a block on its department's floor. Tall and red = stopped. Press one to open it.
+type M = { id: string; code: string; name: string; status: string; department: string }
+const props = defineProps<{ machines: readonly M[] }>()
+const locale = useLocaleStore()
+const router = useRouter()
+const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+const NAMES: Record<MachineGroup, [string, string]> = { running: ['شغالة', 'Running'], repair: ['بتتصلح', 'Under repair'], down: ['واقفة', 'Stopped'], idle: ['مش شغالة', 'Idle'] }
+const counts = computed(() => countMachineGroups(props.machines))
+const legend = computed(() => (['down', 'repair', 'idle', 'running'] as MachineGroup[]).filter((g) => g !== 'idle' || counts.value.idle))
+const hovered = ref<M | null>(null)
+const departments = computed(() => {
+  const groups = new Map<string, M[]>()
+  for (const m of props.machines) groups.set(m.department, [...(groups.get(m.department) ?? []), m])
+  return [...groups].map(([code, list]) => {
+    const l = layout(list.length)
+    const c = countMachineGroups(list)
+    return { code, name: departmentLabel(code, locale.locale), total: list.length, bad: c.down + c.repair, l,
+      blocks: [...list].sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })).map((m, i) => { const g = machineGroup(m.status); const p = l.cell(i); return { m, g, faces: box(p.x, p.y, p.size, p.size, HEIGHT[g]) } }) }
+  }).sort((a, b) => b.total - a.total || a.code.localeCompare(b.code))
+})
+const open = (m: M) => void router.push(`/machines/${encodeURIComponent(m.id)}`)
+</script>
+
+<template>
+  <article class="surface-card min-w-0" data-testid="plant-map">
+    <header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pt-4 sm:px-5">
+      <h2 class="font-extrabold text-brand-navy">{{ tx('المصنع دلوقتي', 'The plant now') }}</h2>
+      <ul class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+        <li v-for="g in legend" :key="g"><RouterLink :to="{ path: '/plant-floor', query: { status: g } }" class="flex items-center gap-2 text-slate-600 hover:text-brand"><i class="w-2.5 rounded-sm" :style="{ background: SHADES[g].left, height: `${6 + HEIGHT[g] / 2.4}px` }" aria-hidden="true" /><b class="text-lg tabular-nums text-brand-navy">{{ counts[g] }}</b>{{ tx(...NAMES[g]) }}</RouterLink></li>
+      </ul>
+    </header>
+    <div class="floor">
+      <figure v-for="d in departments" :key="d.code" class="m-0 flex min-w-0 flex-col items-center justify-end">
+        <svg :viewBox="d.l.viewBox" :style="{ width: `${d.l.width}px` }" class="block h-auto max-w-full overflow-visible" role="img" :aria-label="`${d.name}: ${d.bad} ${tx('واقفة أو بتتصلح من', 'stopped or under repair of')} ${d.total}`">
+          <g><polygon :points="d.l.slab.top" fill="#E4EAF2" /><polygon :points="d.l.slab.left" fill="#C3CFDD" /><polygon :points="d.l.slab.right" fill="#AAB9CB" /></g>
+          <g v-for="b in d.blocks" :key="b.m.id" class="block-m" :data-group="b.g" @mouseenter="hovered = b.m" @mouseleave="hovered = null" @click="open(b.m)"><title>{{ b.m.code }} · {{ tx(...NAMES[b.g]) }}</title><polygon :points="b.faces.left" :fill="SHADES[b.g].left" /><polygon :points="b.faces.right" :fill="SHADES[b.g].right" /><polygon :points="b.faces.top" :fill="SHADES[b.g].top" /></g>
+        </svg>
+        <figcaption class="mt-1.5 w-full text-center"><RouterLink :to="{ path: '/plant-floor', query: { dept: d.code } }" class="block truncate text-sm font-bold text-brand-navy hover:underline">{{ d.name }}</RouterLink>
+          <small v-if="hovered?.department === d.code" class="block truncate text-xs font-bold text-brand" dir="auto"><span dir="ltr">{{ hovered.code }}</span> · {{ tx(...NAMES[machineGroup(hovered.status)]) }}</small>
+          <small v-else class="block text-xs" :class="d.bad ? 'font-bold text-red-700' : 'text-slate-500'">{{ d.bad ? tx(`${d.bad} من ${d.total} واقفة`, `${d.bad} of ${d.total} stopped`) : tx(`${d.total} شغالين`, `all ${d.total} running`) }}</small></figcaption>
+      </figure>
+    </div>
+  </article>
+</template>
+
+<style scoped>
+.floor { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 1rem 1.25rem; align-items: end; padding: .5rem 1rem 1.25rem; }
+.block-m { cursor: pointer; transition: transform .16s cubic-bezier(.2,.75,.25,1); }
+.block-m:hover { transform: translateY(-4px); }
+@media (max-width: 480px) { .floor { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>

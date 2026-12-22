@@ -51,17 +51,7 @@ export interface PmItemDraft {
 
 export type PmItemValidationError = 'label_required' | 'bounds_required' | 'min_gt_max'
 
-const PM_EDITOR_ROLES = new Set([
-  'ADMIN',
-  'MAINTENANCE_SUPERVISOR',
-  'SUPERVISOR',
-  'PLANT_MANAGER',
-])
 
-export function canEditPmTemplates(role: string | null | undefined): boolean {
-  if (!role) return false
-  return PM_EDITOR_ROLES.has(role.trim().toUpperCase())
-}
 
 export function nextDueAt(
   lastGeneratedAt: string | null | undefined,

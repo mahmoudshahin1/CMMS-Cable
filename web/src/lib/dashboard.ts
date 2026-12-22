@@ -1,4 +1,3 @@
-import type { Locale } from '../stores/locale'
 import { computePresetRange } from './breakdownReport'
 
 export interface RepeatFailureRow {
@@ -54,20 +53,6 @@ export function countMachineGroups(machines: readonly { status: string }[]): Rec
   return counts
 }
 
-export interface DepartmentStops { code: string; stopped: number; total: number }
-
-/** Departments with their stopped machines (down or under repair), worst first. */
-export function stopsByDepartment(machines: readonly { status: string; department: string }[]): DepartmentStops[] {
-  const byCode = new Map<string, DepartmentStops>()
-  for (const m of machines) {
-    const row = byCode.get(m.department) ?? { code: m.department, stopped: 0, total: 0 }
-    row.total += 1
-    if (['down', 'repair'].includes(machineGroup(m.status))) row.stopped += 1
-    byCode.set(m.department, row)
-  }
-  return [...byCode.values()].sort((a, b) => b.stopped - a.stopped || a.code.localeCompare(b.code))
-}
-
 const OPEN_STATUS_SET = new Set(['open', 'assigned', 'inProgress', 'pendingParts'])
 
 const PRIORITY_RANK: Record<string, number> = {
@@ -111,18 +96,6 @@ export function sortOpenWorkOrders<T extends OpenWorkOrderRow>(orders: readonly 
 
     return a.created_at.localeCompare(b.created_at)
   })
-}
-
-export function formatMtbfHours(hours: number | null | undefined, locale: Locale): string {
-  if (hours === null || hours === undefined || Number.isNaN(Number(hours))) return '—'
-  const val = Number(hours).toFixed(1)
-  return locale === 'ar' ? `${val} ساعة` : `${val} h`
-}
-
-export function formatMttrMinutes(minutes: number | null | undefined, locale: Locale): string {
-  if (minutes === null || minutes === undefined || Number.isNaN(Number(minutes))) return '—'
-  const val = Math.round(Number(minutes))
-  return locale === 'ar' ? `${val} دقيقة` : `${val} min`
 }
 
 const PM_DONE_STATUSES = new Set(['completed', 'verified', 'verifiedClosed'])

@@ -35,8 +35,13 @@ const text = computed(() => parts.value.map((p) => `${p.label}: ${fmtNumber(p.ho
 .thin { height: 8px; }
 .thin .part:first-child { border-start-start-radius: 4px; border-end-start-radius: 4px; }
 .thin .part:last-child { border-start-end-radius: 4px; border-end-end-radius: 4px; }
-.tall { height: 28px; }
-.tall .part { border-radius: 4px; }
-.tall b { padding-inline-start: .55rem; font-size: .8rem; line-height: 28px; color: #fff; white-space: nowrap; }
+/* The tall bar is a beam: each part has a lit top edge, and the last one a shaded end. */
+.tall { height: 34px; padding-top: 8px; padding-inline-end: 8px; }
+.tall .part { position: relative; }
+.tall .part::before { position: absolute; inset: -8px 0 auto; height: 8px; content: ''; background: inherit; filter: brightness(1.45) saturate(.72); transform: skewX(-45deg); transform-origin: bottom; }
+.tall .part:last-child::after { position: absolute; inset-block: 0; inset-inline-start: 100%; width: 8px; content: ''; background: inherit; filter: brightness(.68); transform: skewY(-45deg); transform-origin: left; }
+[dir='rtl'] .tall .part::before { transform: skewX(45deg); }
+[dir='rtl'] .tall .part:last-child::after { transform: skewY(45deg); transform-origin: right; }
+.tall b { padding-inline-start: .55rem; font-size: .8rem; line-height: 26px; color: #fff; white-space: nowrap; }
 @keyframes grow { from { transform: scaleX(0); } }
 </style>

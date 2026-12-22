@@ -5,7 +5,7 @@ import { fmtNumber, runningPercent, type ReportSummary } from '../../lib/machine
 import HoursBar from './HoursBar.vue'
 
 // The headline of both report pages: how much of the time the machines ran, and what took the rest.
-const props = defineProps<{ summary: ReportSummary; title: string }>()
+const props = defineProps<{ summary: ReportSummary; title: string; single?: boolean }>()
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
 const legend = computed(() => [
@@ -20,7 +20,7 @@ const legend = computed(() => [
     <p class="text-sm font-bold text-slate-600">{{ title }}</p>
     <div class="mt-1 flex flex-wrap items-baseline gap-x-3">
       <p class="text-5xl font-extrabold tracking-tight text-brand-navy" data-testid="run-percent">{{ runningPercent(summary) }}%</p>
-      <p class="text-sm text-slate-500">{{ tx('من الوقت شغالة', 'of the time running') }} · {{ summary.machines }} {{ tx('ماكينة', 'machines') }}</p>
+      <p class="text-sm text-slate-500">{{ tx('من الوقت شغالة', 'of the time running') }}<template v-if="!single"> · {{ summary.machines }} {{ tx('ماكينة', 'machines') }}</template></p>
     </div>
     <HoursBar :split="summary" size="tall" class="mt-4" />
     <ul class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">

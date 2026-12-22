@@ -95,12 +95,12 @@ export async function resetUserPassword(userId: string, password: string): Promi
   await call<{ ok: true }>({ action: 'reset_password', user_id: userId, password })
 }
 
-export type FactoryRole = { code: string; name_en: string; name_ar: string; web_access: boolean }
+export type FactoryRole = { code: string; name_en: string; name_ar: string; web_access: boolean; acts_as?: string | null }
 export type FactoryDepartment = { code: string; name_en: string; name_ar: string; factory_code?: string }
 
 export async function fetchRoles(): Promise<FactoryRole[]> {
   if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase.from('factory_roles').select('code, name_en, name_ar, web_access').order('code')
+  const { data, error } = await supabase.from('factory_roles').select('code, name_en, name_ar, web_access, acts_as').order('code')
   if (error) throw error
   return (data ?? []) as FactoryRole[]
 }
@@ -118,7 +118,7 @@ export async function insertRole(role: FactoryRole): Promise<void> {
   if (error) throw error
 }
 
-export async function updateRole(code: string, patch: Omit<FactoryRole, 'code'>): Promise<void> {
+export async function updateRole(code: string, patch: Omit<FactoryRole, 'code' | 'acts_as'>): Promise<void> {
   if (!supabase) throw new Error('Supabase is not configured.')
   // `select` makes an RLS-filtered no-op update visible as zero rows instead of silent success.
   const { data, error } = await supabase.from('factory_roles').update(patch).eq('code', code).select('code')

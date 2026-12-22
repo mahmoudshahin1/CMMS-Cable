@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, computed, ref } from 'vue'
+import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Radio, Search, TriangleAlert, WifiOff, X } from 'lucide-vue-next'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -8,6 +8,8 @@ import { useLiveMonitoringStore, type Machine } from '../stores/liveMonitoring'
 import { useLocaleStore } from '../stores/locale'
 import { useFactoryStore } from '../stores/factory'
 import { liveDepartmentNames } from '../lib/departmentSync'
+import { supabase } from '../api/supabase'
+import { relativeTime } from '../lib/workOrders'
 import { countMachineGroups, machineGroup, type MachineGroup } from '../lib/dashboard'
 
 const deptScope = useDeptScopeStore()
@@ -43,6 +45,13 @@ const search = ref('')
 const filtering = computed(() => statusFilter.value !== 'all' || Boolean(deptFilter.value) || Boolean(search.value.trim()))
 const scopedMachines = computed(() => deptScope.filterItems(live.machines, (m) => m.department).filter((m) => !deptFilter.value || m.department === deptFilter.value))
 const counts = computed(() => ({ all: scopedMachines.value.length, ...countMachineGroups(scopedMachines.value) }))
+// Since when each stopped machine has had an open breakdown report.
+const stoppedSince = ref<Record<string, string>>({})
+watch(() => live.machines, async () => {
+  if (!supabase) return
+  const { data } = await supabase.from('work_orders').select('machine_id, created_at').eq('type', 'breakdown').in('status', ['open', 'assigned', 'inProgress', 'pendingParts']).order('created_at', { ascending: false }).limit(500)
+  stoppedSince.value = Object.fromEntries((data ?? []).map((o) => [o.machine_id, o.created_at]))
+}, { immediate: true })
 const filterChips = computed(() => [
   { key: 'all' as const, label: t('plant.filterAll'), dot: 'bg-slate-400' },
   { key: 'running' as const, label: t('plant.filterRunning'), dot: 'bg-status-running' },
@@ -168,7 +177,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
             </div>
             <div class="mt-3 flex flex-wrap items-center gap-2">
               <StatusBadge :status="machine.status" class="!px-2.5 !py-0.5" />
-              <span v-if="machine.status === 'running' && machine.current_speed_mpm" class="text-xs font-bold tabular-nums text-emerald-700">{{ machine.current_speed_mpm }} {{ locale.locale === 'ar' ? 'م/د' : 'm/min' }}</span>
+              <span v-if="stoppedSince[machine.id]" class="text-xs font-bold text-slate-700">{{ relativeTime(stoppedSince[machine.id], locale.locale) }}</span>
             </div>
             <template v-if="machine.active_downtime_id">
               <p class="mt-2 line-clamp-1 text-xs font-bold text-red-700">{{ machine.active_downtime_reason || (locale.locale === 'ar' ? 'توقف نشط' : 'Active downtime') }}</p>

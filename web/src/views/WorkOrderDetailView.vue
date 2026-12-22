@@ -9,7 +9,10 @@ import WoPmReadings from '../components/wo/WoPmReadings.vue'
 import { liveChannel, supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
-import { isMaintenanceLead, isProductionScoped, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
+import WoApprovals from '../components/wo/WoApprovals.vue'
+import { friendlyError } from '../lib/adminUi'
+import { isMaintenanceLead, isProductionScoped } from '../lib/roles'
+import { useConfigStore } from '../stores/config'
 import { useDeptScopeStore } from '../stores/deptScope'
 import {
   acknowledgeWorkOrder,
@@ -102,6 +105,7 @@ type WorkOrderPart = {
 
 const route = useRoute()
 const auth = useAuthStore()
+const config = useConfigStore()
 const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = locale.t
@@ -134,16 +138,14 @@ const liveRefresh = createLiveRefresh(() => load(true))
 let detailChannel: RealtimeChannel | null = null
 
 const canAssign = computed(() => Boolean(order.value)
-  && (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(auth.role.toUpperCase())
+  && config.can('order_assign')
   && ['open', 'assigned'].includes(order.value!.status))
 const hasIncompleteTracks = computed(() => specialtyTracks.value.some((tr) => tr.status !== 'completed'))
-const canClose = computed(() => !hasIncompleteTracks.value && canReview(order.value, auth.user?.id, auth.role, deptScope.userDepts, machine.value?.department ?? null))
+const canClose = computed(() => !hasIncompleteTracks.value && canReview(order.value, auth.user?.id, auth.role, deptScope.userDepts, machine.value?.department ?? null,
+  { allowed: config.can('order_close'), mustDiffer: config.orderFlow.reviewer_must_differ, testRun: order.value && ['breakdown', 'corrective'].includes(order.value.type) ? config.orderFlow.test_run : 'optional' }))
 const canReopen = computed(() => {
-  if (!order.value || order.value.status !== 'verifiedClosed') return false
-  const r = auth.role.toUpperCase()
-  if (isMaintenanceLead(r) || r === 'ADMIN' || r === 'PLANT_MANAGER') return true
-  if (isProductionScoped(r)) return deptScope.canActOnDept(machine.value?.department ?? null)
-  return false
+  if (!order.value || order.value.status !== 'verifiedClosed' || !config.can('order_reopen')) return false
+  return !isProductionScoped(auth.role) || deptScope.canActOnDept(machine.value?.department ?? null)
 })
 const isOtherDeptReadOnly = computed(() =>
   Boolean(machine.value?.department && isProductionScoped(auth.role) && !deptScope.canActOnDept(machine.value.department)),
@@ -154,7 +156,8 @@ const canExecuteRepair = computed(() => isAssignee.value && Boolean(order.value)
 const canConfirmTestRun = computed(() =>
   Boolean(order.value)
   && order.value!.status === 'completed'
-  && (isProductionScoped(auth.role) || auth.role.toUpperCase() === 'OPERATOR')
+  && config.orderFlow.test_run !== 'off'
+  && config.can('order_test')
   && deptScope.canActOnDept(machine.value?.department ?? null),
 )
 const testRunOutcome = ref<'fixed' | 'needs_followup' | 'not_fixed'>('fixed')
@@ -169,20 +172,16 @@ const trackNotes = ref<Record<string, string>>({})
 
 function canAssignTrack(track: SpecialtyTrack): boolean {
   if (track.status === 'completed') return false
-  const role = auth.role.toUpperCase()
-  if (['ADMIN', 'PLANT_MANAGER', 'MAINTENANCE_ENGINEER'].includes(role)) return true
-  if (['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(role)) {
-    const spec = (auth.specialty ?? '').trim().toLowerCase()
-    return !spec || spec === 'both' || spec === track.specialty
-  }
-  return false
+  if (!config.can('order_assign')) return false
+  // A supervisor of one trade manages only their own half.
+  const spec = ['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(auth.role.toUpperCase()) ? (auth.specialty ?? '').trim().toLowerCase() : ''
+  return !spec || spec === 'both' || spec === track.specialty
 }
 
 function canExecuteTrack(track: SpecialtyTrack): boolean {
   if (track.status === 'completed') return false
   if (canAssignTrack(track)) return true
-  const role = auth.role.toUpperCase()
-  return ['TECHNICIAN', 'MAINTENANCE_TECH'].includes(role) && Boolean(auth.user?.id && track.assigned_to === auth.user.id)
+  return config.can('order_execute') && Boolean(auth.user?.id && track.assigned_to === auth.user.id)
 }
 
 const failureCodes = ref<FailureCodeOption[]>([])
@@ -223,13 +222,14 @@ const trackerSteps = computed(() => {
   const o = order.value
   if (!o) return []
   const done = { open: o.acknowledged_at ? 2 : 1, assigned: 2, inProgress: 3, pendingParts: 3, completed: 4, verified: 4, verifiedClosed: 5 }[o.status] ?? 1
-  const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+  // The admin's own names win over the built-in ones.
+  const tx = (status: string, ar: string, en: string) => config.orderFlow.names[status]?.[locale.locale]?.trim() || (locale.locale === 'ar' ? ar : en)
   return [
-    { label: tx('اتبلّغ', 'Reported'), at: o.created_at },
-    { label: tx('الصيانة شافته', 'Seen'), at: o.acknowledged_at },
-    { label: tx('شغالين', 'In work'), at: o.started_at },
-    { label: tx('اتصلح', 'Repaired'), at: o.completed_at },
-    { label: tx('اتقفل', 'Closed'), at: o.closed_at },
+    { label: tx('open', 'اتبلّغ', 'Reported'), at: o.created_at },
+    { label: tx('assigned', 'الصيانة شافته', 'Seen'), at: o.acknowledged_at },
+    { label: tx('inProgress', 'شغالين', 'In work'), at: o.started_at },
+    { label: tx('completed', 'اتصلح', 'Repaired'), at: o.completed_at },
+    { label: tx('verifiedClosed', 'اتقفل', 'Closed'), at: o.closed_at },
   ].map((step, i) => ({ ...step, done: i < done, next: i === done, at: i < done ? step.at : null }))
 })
 const trackerTime = (iso: string) => {
@@ -358,8 +358,8 @@ async function load(silent = false) {
       if (trackDuration.value[tr.specialty] === undefined) trackDuration.value[tr.specialty] = tr.duration_minutes != null ? String(tr.duration_minutes) : ''
       if (trackNotes.value[tr.specialty] === undefined) trackNotes.value[tr.specialty] = tr.notes ?? ''
     }
-    if (tracksResult.length && !technicians.value.length && isLead.value) {
-      void fetchTechnicians().then((list) => { technicians.value = list }).catch(() => {})
+    if (tracksResult.length && !technicians.value.length && config.can('order_assign')) {
+      void fetchTechnicians(config.workerRoles).then((list) => { technicians.value = list }).catch(() => {})
     }
     repairCategories.value = [...(workOrder.failure_categories ?? [])]
     repairFailureCode.value = workOrder.failure_code ?? ''
@@ -426,7 +426,7 @@ async function openAssignDialog() {
   actionError.value = ''
   techniciansLoading.value = true
   try {
-    technicians.value = await fetchTechnicians()
+    technicians.value = await fetchTechnicians(config.workerRoles)
     selectedTechnician.value = order.value?.assigned_to_technician_id ?? technicians.value[0]?.id ?? ''
   } catch (cause) {
     actionError.value = cause instanceof Error ? cause.message : t('workOrders.loadTechsError')
@@ -454,7 +454,7 @@ async function submitAssignment() {
     if (isVersionConflict(cause)) {
       await load(true)
       notice.value = t('workOrders.conflict')
-    } else actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    } else actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     actionLoading.value = false
   }
@@ -486,7 +486,7 @@ async function handleStartRepair() {
     notice.value = t('workOrders.repairStartedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -499,7 +499,7 @@ async function handleSelfAssignAndStart() {
     notice.value = t('workOrders.repairStartedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -517,7 +517,7 @@ async function handleConfirmTestRun() {
     notice.value = t('workOrders.testRunSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.closeError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -530,7 +530,7 @@ async function handlePendingParts() {
     notice.value = t('workOrders.pendingPartsSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -542,7 +542,7 @@ async function handleResumeRepair() {
     notice.value = t('workOrders.resumedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -561,7 +561,7 @@ async function handleCompleteRepair() {
     notice.value = t('workOrders.repairCompletedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -575,7 +575,7 @@ async function handleAssignTrack(track: SpecialtyTrack) {
     notice.value = t('workOrders.assignedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -587,7 +587,7 @@ async function handleStartTrack(track: SpecialtyTrack) {
     notice.value = t('workOrders.repairStartedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -595,7 +595,7 @@ async function handleCompleteTrack(track: SpecialtyTrack) {
   if (!order.value) return
   const rootCause = (trackRootCause.value[track.specialty] ?? '').trim()
   const actionsTaken = (trackActions.value[track.specialty] ?? '').trim()
-  if (!rootCause || !actionsTaken) {
+  if ((!rootCause && config.orderFlow.require_root_cause) || !actionsTaken) {
     actionError.value = t('workOrders.trackRequiredFields')
     return
   }
@@ -614,7 +614,7 @@ async function handleCompleteTrack(track: SpecialtyTrack) {
     notice.value = t('workOrders.repairCompletedSuccess')
     await load(true)
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.assignError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
 
@@ -633,7 +633,7 @@ async function submitClose() {
     if (isVersionConflict(cause)) {
       await load(true)
       notice.value = t('workOrders.conflict')
-    } else actionError.value = cause instanceof Error ? cause.message : t('workOrders.closeError')
+    } else actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     actionLoading.value = false
   }
@@ -654,7 +654,7 @@ async function submitReject() {
     if (isVersionConflict(cause)) {
       await load(true)
       notice.value = t('workOrders.conflict')
-    } else actionError.value = cause instanceof Error ? cause.message : t('workOrders.rejectError')
+    } else actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     actionLoading.value = false
   }
@@ -675,7 +675,7 @@ async function submitReopen() {
     if (isVersionConflict(cause)) {
       await load(true)
       notice.value = t('workOrders.conflict')
-    } else actionError.value = cause instanceof Error ? cause.message : t('workOrders.reopenError')
+    } else actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     actionLoading.value = false
   }
@@ -750,6 +750,8 @@ onUnmounted(() => { liveRefresh.dispose();
           </li>
         </ol>
       </header>
+
+      <WoApprovals :order-id="order.id" :version="order.version" class="mt-4" @approved="load(true)" />
 
       <div
         v-if="order.acknowledged_at"
@@ -857,7 +859,7 @@ onUnmounted(() => { liveRefresh.dispose();
               </div>
               <div class="grid gap-4 sm:grid-cols-2">
                 <label class="block text-sm font-medium">{{ t('workOrders.failureCode') }}
-                  <select v-model="repairFailureCode" class="form-control mt-1.5" :required="['breakdown', 'corrective'].includes(order.type)">
+                  <select v-model="repairFailureCode" class="form-control mt-1.5" :required="config.orderFlow.require_failure_code && ['breakdown', 'corrective'].includes(order.type)">
                     <option value="">{{ t('workOrders.selectFailureCode') }}</option>
                     <option v-for="fc in filteredFailureCodes" :key="fc.code" :value="fc.code">{{ fc.code }} — {{ locale.locale === 'ar' ? fc.name_ar : fc.name_en }}</option>
                   </select>
@@ -868,7 +870,7 @@ onUnmounted(() => { liveRefresh.dispose();
               </div>
               <div class="grid gap-4 md:grid-cols-2">
                 <label class="block text-sm font-medium">{{ t('workOrders.root') }}
-                  <textarea v-model="repairRootCause" rows="3" maxlength="2000" class="form-control mt-1.5" :required="!['preventive', 'inspection'].includes(order.type)" />
+                  <textarea v-model="repairRootCause" rows="3" maxlength="2000" class="form-control mt-1.5" :required="config.orderFlow.require_root_cause && !['preventive', 'inspection'].includes(order.type)" />
                 </label>
                 <label class="block text-sm font-medium">{{ t('workOrders.actions') }}
                   <textarea v-model="repairActions" rows="3" maxlength="2000" class="form-control mt-1.5" required />

@@ -8,7 +8,7 @@ import WoBoard from '../components/wo/WoBoard.vue'
 import WoCalendar from '../components/wo/WoCalendar.vue'
 import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
-import { WORK_ORDER_ASSIGN_ROLES, WORK_ORDER_CLOSE_ROLES } from '../lib/roles'
+import { useConfigStore } from '../stores/config'
 import { allowedTargets, boardDropAction, loadWoView, saveWoView, type BoardStatus, type WoView } from '../lib/woBoard'
 import { liveChannel, supabase } from '../api/supabase'
 import {
@@ -61,6 +61,7 @@ const ROW_LIMIT = 500
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const config = useConfigStore()
 const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
 const t = locale.t
@@ -110,10 +111,9 @@ function boardContext(woId: string) {
   if (!deptScope.canActOnDept(dept)) {
     return { canAssign: false, isSupervisor: false, isAssignee: false }
   }
-  const role = auth.role.toUpperCase()
   return {
-    canAssign: (WORK_ORDER_ASSIGN_ROLES as readonly string[]).includes(role),
-    isSupervisor: (WORK_ORDER_CLOSE_ROLES as readonly string[]).includes(role),
+    canAssign: config.can('order_assign'),
+    isSupervisor: config.can('order_close'),
     isAssignee: Boolean(auth.user?.id && row?.assigned_to_technician_id === auth.user.id),
   }
 }
@@ -138,7 +138,7 @@ async function onMove(id: string, to: BoardStatus) {
   pending.value = { row, action }
   if (action === 'assign') {
     selectedTechnician.value = row.assigned_to_technician_id ?? ''
-    try { technicians.value = await fetchTechnicians() } catch (cause) { actionError.value = cause instanceof Error ? cause.message : t('workOrders.loadTechsError') }
+    try { technicians.value = await fetchTechnicians(config.workerRoles) } catch (cause) { actionError.value = cause instanceof Error ? cause.message : t('workOrders.loadTechsError') }
   }
   if (action === 'reject') rejectReason.value = ''
 }

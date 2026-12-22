@@ -3,24 +3,23 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Building2, CircleCheck, Cog, Pencil, Plus, RefreshCw, Search, Settings2, Trash2, TriangleAlert, X } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
 import {
-  createMachine, deleteMachine, fetchFactoryDepartments, fetchMachines, fetchSetting, insertDepartment, saveSetting, updateDepartment, updateMachine,
+  createMachine, deleteMachine, fetchFactoryDepartments, fetchMachines, insertDepartment, updateDepartment, updateMachine,
   type DepartmentRow, type MachineRow,
 } from '../api/factory'
 import { createLiveRefresh } from '../lib/liveRefresh'
-import { IDLE_DEFAULT_MINUTES, IDLE_SETTING_KEY } from '../lib/idle'
+import { friendlyError } from '../lib/adminUi'
 import { departmentLabel } from '../lib/workOrders'
 import { useLocaleStore } from '../stores/locale'
 import { useFactoryStore } from '../stores/factory'
 
 const MACHINE_CODE = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/
 const DEPT_CODE = /^[a-z][A-Za-z0-9_]{1,39}$/
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const locale = useLocaleStore()
 const t = (key: string) => locale.t(`factory.${key}`)
 const fill = (text: string, values: Record<string, string | number>) => Object.entries(values).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, String(value)), text)
 
-const tab = ref<'machines' | 'departments' | 'settings'>('machines')
+const tab = ref<'machines' | 'departments' | 'factories'>('machines')
 const machines = ref<MachineRow[]>([])
 const departments = ref<DepartmentRow[]>([])
 const loading = ref(true)
@@ -53,12 +52,10 @@ const deptName = (code: string) => {
 async function loadAll() {
   if (!supabase) { loading.value = false; return }
   refreshing.value = !loading.value
-  const [m, d, s, idle] = await Promise.allSettled([fetchMachines(), fetchFactoryDepartments(), fetchSetting('admin_contact_email'), fetchSetting(IDLE_SETTING_KEY)])
-  if (idle.status === 'fulfilled' && !settingsDirty.value) idleMinutes.value = savedIdleMinutes.value = idle.value || String(IDLE_DEFAULT_MINUTES)
+  const [m, d] = await Promise.allSettled([fetchMachines(), fetchFactoryDepartments()])
   const problems: string[] = []
   if (m.status === 'fulfilled') machines.value = m.value; else problems.push(errorMessage(m.reason))
   if (d.status === 'fulfilled') { departments.value = d.value; resetDeptDrafts() } else problems.push(errorMessage(d.reason))
-  if (s.status === 'fulfilled' && !settingsDirty.value) supportEmail.value = savedSupportEmail.value = s.value
   error.value = [...new Set(problems)].join(' · ')
   loading.value = false
   refreshing.value = false
@@ -72,7 +69,6 @@ function startLive() {
   channel = liveChannel('web-admin-factory')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'machines' }, () => live.request())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'factory_departments' }, () => live.request())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => live.request())
     .subscribe((status) => { liveConnected.value = status === 'SUBSCRIBED' })
 }
 
@@ -183,29 +179,32 @@ async function addDept() {
   } catch (cause) { deptError.value = errorMessage(cause) } finally { deptBusy.value = '' }
 }
 
-// ---------- settings ----------
-const supportEmail = ref('')
-const savedSupportEmail = ref('')
-const idleMinutes = ref('')
-const savedIdleMinutes = ref('')
-const settingsDirty = computed(() => supportEmail.value.trim() !== savedSupportEmail.value || String(idleMinutes.value).trim() !== savedIdleMinutes.value)
-const settingsBusy = ref(false)
-const settingsError = ref('')
-async function saveSettings() {
-  const email = supportEmail.value.trim()
-  const idle = String(idleMinutes.value).trim()
-  if (!EMAIL.test(email)) { settingsError.value = t('invalidEmail'); return }
-  if (!/^(0|[1-9][0-9]{0,3})$/.test(idle) || Number(idle) > 1440) { settingsError.value = t('idleInvalid'); return }
-  settingsBusy.value = true; settingsError.value = ''
+// ---------- factories ----------
+const newFactory = ref({ code: '', name_ar: '', name_en: '' })
+const factoryBusy = ref(false)
+const factoryError = ref('')
+async function changeFactory(work: () => PromiseLike<{ error: unknown }>) {
+  if (factoryBusy.value) return false
+  factoryBusy.value = true; factoryError.value = ''
   try {
-    if (email !== savedSupportEmail.value) await saveSetting('admin_contact_email', email)
-    if (idle !== savedIdleMinutes.value) await saveSetting(IDLE_SETTING_KEY, idle)
-    savedSupportEmail.value = email
-    supportEmail.value = email
-    savedIdleMinutes.value = idle
-    idleMinutes.value = idle
-    flash(t('settingsSaved'))
-  } catch (cause) { settingsError.value = errorMessage(cause) } finally { settingsBusy.value = false }
+    const { error: e } = await work()
+    if (e) throw e
+    await factory.load()
+    flash(locale.locale === 'ar' ? 'اتحفظ' : 'Saved')
+    return true
+  } catch (cause) { factoryError.value = friendlyError(cause, locale.locale === 'ar'); return false } finally { factoryBusy.value = false }
+}
+async function addFactory() {
+  const row = { code: newFactory.value.code.trim().toLowerCase(), name_ar: newFactory.value.name_ar.trim(), name_en: newFactory.value.name_en.trim(), sort_order: factory.factories.length + 1 }
+  if (await changeFactory(() => supabase!.from('factories').insert(row))) newFactory.value = { code: '', name_ar: '', name_en: '' }
+}
+const renameFactory = (code: string, patch: { name_ar?: string; name_en?: string }) => changeFactory(() => supabase!.from('factories').update(patch).eq('code', code))
+async function removeDept(d: DepartmentRow) {
+  if (!window.confirm(locale.locale === 'ar' ? `تمسح قسم "${d.name_ar}"؟` : `Delete the department "${d.name_en}"?`)) return
+  const { error: e } = await supabase!.from('factory_departments').delete().eq('code', d.code)
+  if (e) { deptError.value = friendlyError(e, locale.locale === 'ar'); return }
+  departments.value = departments.value.filter((x) => x.code !== d.code)
+  flash(t('deleted'))
 }
 
 onMounted(() => { void loadAll(); startLive() })
@@ -217,9 +216,9 @@ onUnmounted(() => {
 const tabs = [
   { key: 'machines', icon: Cog },
   { key: 'departments', icon: Building2 },
-  { key: 'settings', icon: Settings2 },
+  { key: 'factories', icon: Settings2 },
 ] as const
-const tabLabel = (key: string) => key === 'machines' ? t('tabMachines') : key === 'departments' ? t('tabDepartments') : t('tabSettings')
+const tabLabel = (key: string) => key === 'machines' ? t('tabMachines') : key === 'departments' ? t('tabDepartments') : locale.locale === 'ar' ? 'المصانع' : 'Factories'
 </script>
 
 <template>
@@ -240,7 +239,7 @@ const tabLabel = (key: string) => key === 'machines' ? t('tabMachines') : key ==
       <div class="mt-4 inline-flex max-w-full flex-wrap rounded-lg border border-slate-200 bg-slate-50 p-1" role="tablist">
         <button v-for="item in tabs" :key="item.key" type="button" role="tab" :aria-selected="tab === item.key" class="inline-flex items-center gap-2 rounded-md px-4 py-1.5 text-xs font-bold transition-colors" :class="tab === item.key ? 'bg-white text-brand-navy ring-1 ring-slate-200' : 'text-slate-500 hover:text-brand-navy'" @click="tab = item.key">
           <component :is="item.icon" :size="14" />{{ tabLabel(item.key) }}
-          <span v-if="item.key !== 'settings'" class="rounded-full px-1.5 text-[10px] tabular-nums" :class="tab === item.key ? 'bg-brand-50' : 'bg-slate-200'">{{ item.key === 'machines' ? machines.length : departments.length }}</span>
+          <span v-if="item.key !== 'factories'" class="rounded-full px-1.5 text-[10px] tabular-nums" :class="tab === item.key ? 'bg-brand-50' : 'bg-slate-200'">{{ item.key === 'machines' ? machines.length : departments.length }}</span>
         </button>
       </div>
     </header>
@@ -315,6 +314,7 @@ const tabLabel = (key: string) => key === 'machines' ? t('tabMachines') : key ==
                     <span v-if="deptDirty(d)" class="text-[10px] font-semibold text-amber-600">{{ t('unsaved') }}</span>
                     <button v-if="deptDirty(d)" type="button" class="rounded-lg border px-2.5 py-1.5 text-xs" @click="deptDrafts[d.code] = { name_ar: d.name_ar, name_en: d.name_en }">{{ t('reset') }}</button>
                     <button type="button" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white disabled:opacity-40" :disabled="!deptDirty(d) || Boolean(deptBusy)" @click="saveDept(d)">{{ deptBusy === d.code ? t('saving') : t('save') }}</button>
+                    <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-red-600 hover:bg-red-50" :aria-label="`${t('delete')} ${d.code}`" @click="removeDept(d)"><Trash2 :size="15" /></button>
                   </div>
                 </td>
               </tr>
@@ -324,14 +324,11 @@ const tabLabel = (key: string) => key === 'machines' ? t('tabMachines') : key ==
       </div>
     </template>
 
-    <!-- SETTINGS -->
+    <!-- FACTORIES -->
     <template v-else>
-      <form class="surface-card grid max-w-2xl gap-4 p-5" @submit.prevent="saveSettings">
-        <label class="block text-sm font-bold text-slate-700">{{ t('supportEmail') }}<input v-model="supportEmail" type="email" class="form-control mt-1" dir="ltr" maxlength="200" autocomplete="off" /></label>
-        <label class="block text-sm font-bold text-slate-700">{{ t('idleTimeout') }}<input v-model="idleMinutes" type="number" min="0" max="1440" step="1" class="form-control mt-1 max-w-[10rem]" dir="ltr" /><small class="mt-1 block text-xs font-normal leading-5 text-slate-500">{{ t('idleHint') }}</small></label>
-        <p v-if="settingsError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ settingsError }}</p>
-        <div class="flex justify-end"><button type="submit" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="!settingsDirty || settingsBusy">{{ settingsBusy ? t('saving') : t('save') }}</button></div>
-      </form>
+      <form class="surface-card grid gap-2 p-4 md:grid-cols-[10rem_1fr_1fr_auto]" @submit.prevent="addFactory"><input v-model="newFactory.code" required pattern="[a-zA-Z][a-zA-Z0-9_]{1,29}" class="form-control !min-h-10 !py-1.5 font-mono !text-sm" dir="ltr" placeholder="fiber" :aria-label="t('code')" /><input v-model="newFactory.name_ar" required maxlength="80" class="form-control !min-h-10 !py-1.5 !text-sm" :placeholder="t('nameAr')" /><input v-model="newFactory.name_en" required maxlength="80" class="form-control !min-h-10 !py-1.5 !text-sm" dir="ltr" :placeholder="t('nameEn')" /><button class="btn-blue justify-center" :disabled="factoryBusy"><Plus :size="15" />{{ locale.locale === 'ar' ? 'مصنع جديد' : 'Add factory' }}</button></form>
+      <p v-if="factoryError" class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ factoryError }}</p>
+      <ul class="surface-card divide-y divide-slate-100"><li v-for="f in factory.factories" :key="f.code" class="grid items-center gap-2 px-4 py-3 md:grid-cols-[10rem_1fr_1fr]"><b class="font-mono text-xs text-brand-navy" dir="ltr">{{ f.code }}</b><input :value="f.name_ar" maxlength="80" class="form-control !min-h-9 !py-1 !text-sm" :aria-label="`${f.code} ${t('nameAr')}`" @change="renameFactory(f.code, { name_ar: ($event.target as HTMLInputElement).value.trim() })" /><input :value="f.name_en" maxlength="80" class="form-control !min-h-9 !py-1 !text-sm" dir="ltr" :aria-label="`${f.code} ${t('nameEn')}`" @change="renameFactory(f.code, { name_en: ($event.target as HTMLInputElement).value.trim() })" /></li></ul>
     </template>
 
     <!-- machine dialog -->

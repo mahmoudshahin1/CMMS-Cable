@@ -33,9 +33,9 @@ describe('tourStepsFor', () => {
 
   it('admin-only targets are only used for ADMIN', () => {
     for (const role of ROLES.filter((r) => r !== 'ADMIN')) {
-      expect(tourStepsFor(role, 'en').map((s) => s.target)).not.toContain('nav-admin-inbox')
+      expect(tourStepsFor(role, 'en').map((s) => s.target)).not.toContain('nav-admin')
     }
-    expect(tourStepsFor('ADMIN', 'en').map((s) => s.target)).toContain('nav-admin-inbox')
+    expect(tourStepsFor('ADMIN', 'en').map((s) => s.target)).toContain('nav-admin')
   })
 
   it('roles get role-specific tours', () => {

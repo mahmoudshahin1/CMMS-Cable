@@ -1,21 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Boxes, Building2, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, FileSpreadsheet, Gauge, Headphones, Inbox, Languages, LayoutDashboard, LogOut, SlidersHorizontal, Smartphone, Timer, TriangleAlert, UsersRound, type LucideIcon } from 'lucide-vue-next'
+import { Boxes, Building2, CalendarDays, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, FileSpreadsheet, Gauge, Hammer, Headphones, Languages, LayoutDashboard, LogOut, SlidersHorizontal, Smartphone, Timer, TriangleAlert, type LucideIcon } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { startDepartmentSync, stopDepartmentSync } from '../lib/departmentSync'
 import IdleLogout from './IdleLogout.vue'
 import { useAuthStore } from '../stores/auth'
+import { useConfigStore } from '../stores/config'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useFactoryStore } from '../stores/factory'
 import { useLocaleStore } from '../stores/locale'
-import { FEATURES } from '../lib/features'
-import { canLogInternalStops, isProductionScoped } from '../lib/roles'
 import { startTour } from '../lib/tour'
 
 const auth = useAuthStore()
+const config = useConfigStore()
 const deptScope = useDeptScopeStore()
 const factory = useFactoryStore()
 const locale = useLocaleStore()
@@ -83,28 +83,23 @@ let preloadTimer: ReturnType<typeof setTimeout> | undefined
 type NavLink = { to: string; label: string; icon: LucideIcon; count?: number; tag?: string }
 const links = computed((): NavLink[] => {
   const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
-  const isProduction = isProductionScoped(auth.role)
+  // The admin edits plans and parts on the admin page, so they are not listed twice.
+  const show = (action: string) => config.can(action)
   return [
+    ...(auth.isAdmin ? [{ to: '/admin', label: tx('صفحة الأدمن', 'Admin'), icon: SlidersHorizontal, count: openSupportCount.value }] : []),
     { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
-    { to: '/work-orders/new', label: t('nav.reportBreakdown'), icon: TriangleAlert },
+    ...(show('order_create') ? [{ to: '/work-orders/new', label: t('nav.reportBreakdown'), icon: TriangleAlert }] : []),
     { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
-    { to: '/plant-floor', label: t('nav.plant'), icon: Factory },
-    { to: '/reports/machines', label: tx('التقرير', 'Report'), icon: FileSpreadsheet },
-    { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
-    ...(isProduction ? [] : [
-      { to: '/pm', label: t('nav.pm'), icon: ClipboardCheck },
-      { to: '/spare-parts', label: t('nav.parts'), icon: Boxes },
-    ]),
-    ...(auth.isAdmin ? [
-      { to: '/admin/reports', label: t('nav.adminReports'), icon: FileSpreadsheet },
-      { to: '/admin/inbox', label: t('nav.adminInbox'), icon: Inbox, count: openSupportCount.value },
-      { to: '/admin/users', label: t('nav.adminUsers'), icon: UsersRound },
-      { to: '/admin/factory', label: t('factory.nav'), icon: SlidersHorizontal },
-    ] : []),
+    ...(show('page_plant') ? [{ to: '/plant-floor', label: t('nav.plant'), icon: Factory }] : []),
+    ...(show('page_report') ? [{ to: '/reports/machines', label: tx('التقرير', 'Report'), icon: FileSpreadsheet }] : []),
+    ...(show('page_analytics') ? [{ to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing }] : []),
+    ...(show('page_requests') ? [{ to: '/requests', label: tx('الطلبات', 'Requests'), icon: Hammer }] : []),
+    ...(config.showAttendance ? [{ to: '/attendance', label: tx('الحضور والإجازات', 'Attendance'), icon: CalendarDays, tag: config.attendance.status === 'trial' ? tx('مبدئي', 'Draft') : undefined }] : []),
+    ...(show('page_pm') && !auth.isAdmin ? [{ to: '/pm', label: t('nav.pm'), icon: ClipboardCheck }] : []),
+    ...(show('page_parts') && !auth.isAdmin ? [{ to: '/spare-parts', label: t('nav.parts'), icon: Boxes }] : []),
+    ...(show('stop_log') && config.internalStops !== 'off' ? [{ to: '/internal-stops', label: tx('توقفات داخلية', 'Internal stops'), icon: Timer, tag: config.internalStops === 'trial' ? tx('تجريبي', 'Trial') : undefined }] : []),
     { to: '/support', label: t('nav.support'), icon: Headphones },
     { to: '/download', label: tx('تطبيق الموبايل', 'Mobile App'), icon: Smartphone },
-    ...(canLogInternalStops(auth.role) ? [{ to: '/internal-stops', label: tx('توقفات داخلية', 'Internal stops'), icon: Timer, tag: tx('تجريبي', 'Trial') }] : []),
-    { to: '/facility', label: tx('فورك ليفت وتكييف', 'Forklift & AC'), icon: Gauge, tag: FEATURES.facility ? undefined : tx('قريباً', 'Soon') },
   ]
 })
 // The most specific link wins, so "report a breakdown" does not also light up "work orders".
@@ -113,6 +108,8 @@ const currentPath = computed(() => route.path.replace(/^\/machines\//, '/plant-f
 const activeLink = computed(() => links.value
   .filter((link) => currentPath.value === link.to || currentPath.value.startsWith(`${link.to}/`))
   .sort((a, b) => b.to.length - a.to.length)[0])
+// The admin page has its own menu, so on a wide screen the main one shrinks to icons there.
+const slim = computed(() => route.path === '/admin' || route.path.startsWith('/admin/'))
 const activePage = computed(() => activeLink.value?.label ?? t('nav.operations'))
 // On a phone the menu is one scrolling row: keep the open page's entry in view.
 const navBar = ref<HTMLElement | null>(null)
@@ -138,12 +135,12 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
 
 <template>
   <div class="min-h-screen lg:flex" :dir="locale.direction" :lang="locale.locale">
-    <aside class="print:hidden relative z-20 w-full shrink-0 bg-brand-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-[272px] lg:flex-col lg:overflow-y-auto">
-      <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 lg:block lg:px-5 lg:pb-5 lg:pt-6">
+    <aside class="print:hidden relative z-20 w-full shrink-0 bg-brand-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto" :class="slim ? 'lg:w-[76px]' : 'lg:w-[272px]'">
+      <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 lg:block" :class="slim ? 'lg:px-2 lg:py-5' : 'lg:px-5 lg:pb-5 lg:pt-6'">
         <RouterLink to="/dashboard" class="block rounded-xl px-1 py-1 hover:opacity-90" aria-label="Energya Cables">
-          <img :src="logoUrl" alt="Energya Cables" class="h-11 w-auto max-w-[205px] object-contain lg:h-14" />
+          <img :src="logoUrl" alt="Energya Cables" class="h-11 w-auto max-w-[205px] object-contain lg:h-14" :class="{ 'lg:!h-7 lg:!w-full': slim }" />
         </RouterLink>
-        <div class="hidden pt-4 lg:block">
+        <div class="hidden pt-4" :class="{ 'lg:block': !slim }">
           <p class="text-sm font-extrabold text-white" dir="ltr">Energya Cable Maintenance</p>
         </div>
         <span class="inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-[11px] font-semibold lg:hidden" :class="connected ? 'bg-emerald-300/15 text-emerald-100' : 'bg-red-400/20 text-red-100'"><i class="h-1.5 w-1.5 rounded-full" :class="connected ? 'bg-emerald-300' : 'bg-red-300'"></i> {{ connected ? t('nav.live') : t('plant.disconnected') }}</span>
@@ -154,24 +151,25 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
           <RouterLink
             v-for="link in links" :key="link.to" :to="link.to"
             :data-tour="`nav-${link.to.slice(1).replaceAll('/', '-')}`"
+            :title="slim ? link.label : undefined"
             class="relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white lg:w-full"
             :class="activeLink?.to === link.to ? 'bg-white/[0.12] !text-white shadow-[inset_3px_0_0_#F04E37] rtl:shadow-[inset_-3px_0_0_#F04E37]' : ''"
             active-class="!text-white"
           >
             <component :is="link.icon" :size="18" :stroke-width="1.8" class="shrink-0" />
-            <span class="whitespace-nowrap font-semibold">{{ link.label }}</span>
-            <span v-if="link.count" class="ms-auto inline-flex min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">{{ link.count }}</span>
-            <span v-else-if="link.tag" class="ms-auto rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90">{{ link.tag }}</span>
+            <span class="whitespace-nowrap font-semibold" :class="{ 'lg:sr-only': slim }">{{ link.label }}</span>
+            <span v-if="link.count" class="ms-auto inline-flex min-w-5 lg:data-[slim=true]:absolute lg:data-[slim=true]:end-1 lg:data-[slim=true]:top-1 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white" :data-slim="slim">{{ link.count }}</span>
+            <span v-else-if="link.tag" :class="{ 'lg:hidden': slim }" class="ms-auto rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white/90">{{ link.tag }}</span>
           </RouterLink>
           <a :href="tvUrl" target="_blank" rel="noopener" class="relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white lg:w-full" data-tv-link data-tour="nav-tv">
             <MonitorPlay :size="18" :stroke-width="1.8" class="shrink-0" />
-            <span class="whitespace-nowrap font-semibold">{{ locale.t('tv.navLink') }}</span>
+            <span class="whitespace-nowrap font-semibold" :class="{ 'lg:sr-only': slim }">{{ locale.t('tv.navLink') }}</span>
           </a>
         </nav>
       </div>
 
       <div class="relative hidden px-5 pb-5 pt-4 lg:mt-auto lg:block">
-        <p class="px-1 text-[10px] text-white/35">Energya Cable Maintenance</p>
+        <p v-if="!slim" class="px-1 text-[10px] text-white/35">Energya Cable Maintenance</p>
       </div>
     </aside>
 

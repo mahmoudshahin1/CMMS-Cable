@@ -23,6 +23,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useFactoryStore } from '../stores/factory'
+import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 import { safeRandomUUID } from '../lib/uuid'
 import {
@@ -30,7 +31,6 @@ import {
   createWorkOrder,
   departmentLabel,
   priorityInfo,
-  QUICK_FAULT_PRESETS,
   typeLabel,
   uploadWorkOrderPhoto,
   uploadWorkOrderVoiceNote,
@@ -56,6 +56,7 @@ type PendingPhoto = {
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const config = useConfigStore()
 const deptScope = useDeptScopeStore()
 const factory = useFactoryStore()
 const locale = useLocaleStore()
@@ -96,11 +97,7 @@ const submitting = ref(false)
 const submitStep = ref('')
 const submitError = ref('')
 
-const canCreate = computed(() =>
-  ['OPERATOR', 'PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER', 'SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'MAINTENANCE_ENGINEER', 'PLANT_MANAGER', 'ADMIN'].includes(
-    auth.role.toUpperCase(),
-  ),
-)
+const canCreate = computed(() => config.can('order_create'))
 
 const creatableMachines = computed(() =>
   machines.value.filter((m) => deptScope.canActOnDept(m.department) && factory.matchesDept(m.department)),
@@ -126,9 +123,9 @@ const breakdownTypes: { key: BreakdownType; icon: typeof Zap }[] = [
   { key: 'mechanical_electrical', icon: Bolt },
 ]
 // Only the common faults that fit the chosen type, so the list stays short.
-const presets = computed(() => QUICK_FAULT_PRESETS
+const presets = computed(() => config.commonFaults
   .filter((p) => !breakdownType.value || breakdownType.value === 'mechanical_electrical' || p.kind === breakdownType.value)
-  .map((p) => tx(p.ar, p.en)))
+  .map((p) => tx(p.ar, p.en || p.ar)))
 
 const formattedTimer = computed(() => {
   const mins = Math.floor(recordingSeconds.value / 60).toString().padStart(2, '0')

@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   countPmThisWeek,
-  formatMtbfHours,
-  formatMttrMinutes,
   isOrderOverdue,
   sortOpenWorkOrders,
   countMachineGroups,
-  stopsByDepartment,
   workStage,
   type OpenWorkOrderRow,
 } from '../dashboard'
@@ -69,18 +66,6 @@ describe('machine groups', () => {
     expect(countMachineGroups(machines)).toEqual({ running: 1, idle: 3, repair: 1, down: 3 })
   })
 
-  it('lists departments with the most stopped machines first', () => {
-    expect(stopsByDepartment([
-      { status: 'running', department: 'ccv' },
-      { status: 'underRepair', department: 'drawing' },
-      { status: 'downtimeMaintenance', department: 'drawing' },
-      { status: 'running', department: 'armouring' },
-    ])).toEqual([
-      { code: 'drawing', stopped: 2, total: 2 },
-      { code: 'armouring', stopped: 0, total: 1 },
-      { code: 'ccv', stopped: 0, total: 1 },
-    ])
-  })
 })
 
 describe('workStage', () => {
@@ -90,19 +75,6 @@ describe('workStage', () => {
   })
 })
 
-describe('MTBF / MTTR formatters', () => {
-  it('formats MTBF to 1 decimal and returns em-dash when null', () => {
-    expect(formatMtbfHours(null, 'en')).toBe('—')
-    expect(formatMtbfHours(1079.5, 'en')).toBe('1079.5 h')
-    expect(formatMtbfHours(120, 'ar')).toBe('120.0 ساعة')
-  })
-
-  it('formats MTTR in minutes and returns em-dash when null', () => {
-    expect(formatMttrMinutes(null, 'en')).toBe('—')
-    expect(formatMttrMinutes(34.6, 'en')).toBe('35 min')
-    expect(formatMttrMinutes(30, 'ar')).toBe('30 دقيقة')
-  })
-})
 
 describe('countPmThisWeek', () => {
   // Tuesday 2026-12-08 in Africa/Cairo -> current Sat-Fri week is Sat 2026-12-05 00:00+02:00 .. Sat 2026-12-12 00:00+02:00

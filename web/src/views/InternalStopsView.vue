@@ -3,12 +3,14 @@ import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
+import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 import { fetchInternalStops, INTERNAL_STOP_CATEGORIES, logInternalStop, type InternalStop, type InternalStopCategory } from '../lib/machineReports'
 
 type M = { id: string; code: string; name: string; department: string }
 const auth = useAuthStore()
 const locale = useLocaleStore()
+const config = useConfigStore()
 const ar = computed(() => locale.locale === 'ar')
 const tx = (a: string, e: string) => (ar.value ? a : e)
 
@@ -72,7 +74,7 @@ onMounted(load)
   <section class="mx-auto max-w-4xl space-y-4">
     <header class="page-head !mb-0">
       <div>
-        <h1 class="flex flex-wrap items-center gap-2">{{ tx('التوقفات الداخلية', 'Internal stops') }}<span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">{{ tx('تجريبي', 'Trial') }}</span></h1>
+        <h1 class="flex flex-wrap items-center gap-2">{{ tx('التوقفات الداخلية', 'Internal stops') }}<span v-if="config.internalStops === 'trial'" class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">{{ tx('تجريبي', 'Trial') }}</span></h1>
         <p class="sub">{{ tx('بتتسجل على الماكينة وبتظهر في التقرير بس، ومبتروحش للصيانة.', 'Kept on the machine and shown in the report only; never sent to maintenance.') }}</p>
       </div>
     </header>
@@ -97,6 +99,7 @@ onMounted(load)
         </div>
       </div>
       <label class="field">{{ tx('إيه اللي حصل؟ (اختياري)', 'What happened? (optional)') }}<input v-model="form.reason" class="form-control" maxlength="500" :placeholder="tx('قطع سلك، تغيير مقاس، ضبط حلزونة…', 'Wire break, size change, helix adjustment…')" /></label>
+      <div v-if="config.stopReasons.length" class="flex flex-wrap gap-2"><button v-for="r in config.stopReasons" :key="r" type="button" class="chip" :class="{ 'is-on': form.reason === r }" @click="form.reason = form.reason === r ? '' : r">{{ r }}</button></div>
       <button class="btn-blue justify-center !py-3 !text-sm" :disabled="saving" data-testid="internal-save">{{ saving ? tx('جارٍ الحفظ…', 'Saving…') : tx('تسجيل التوقف', 'Log stop') }}</button>
     </form>
 

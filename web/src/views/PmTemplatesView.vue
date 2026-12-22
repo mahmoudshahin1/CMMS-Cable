@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { ArrowDown, ArrowUp, CalendarClock, ClipboardCheck, Play, Plus, Trash2 } from 'lucide-vue-next'
 import {
   addPmTemplateItem,
-  canEditPmTemplates,
   createPmTemplate,
   deletePmTemplate,
   deletePmTemplateItem,
@@ -20,14 +19,14 @@ import {
 } from '../api/pm'
 import { supabase } from '../api/supabase'
 import { departmentLabel, formatDateTime } from '../lib/workOrders'
-import { useAuthStore } from '../stores/auth'
+import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 
-const auth = useAuthStore()
+const config = useConfigStore()
 const locale = useLocaleStore()
 const t = locale.t
 
-const canEdit = computed(() => canEditPmTemplates(auth.role))
+const canEdit = computed(() => config.can('pm_manage'))
 
 const templates = ref<PmTemplate[]>([])
 const selectedId = ref<string | null>(null)

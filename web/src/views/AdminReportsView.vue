@@ -1,20 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import VChart from 'vue-echarts'
-import { use } from 'echarts/core'
-import { BarChart } from 'echarts/charts'
-import { GridComponent, TooltipComponent } from 'echarts/components'
-import { CanvasRenderer } from 'echarts/renderers'
+import { onMounted, ref } from 'vue'
 import { Download, RefreshCw, Timer, TriangleAlert, Wrench } from 'lucide-vue-next'
 import * as XLSX from 'xlsx'
 import { supabase } from '../api/supabase'
 import { fetchDepartments, type FactoryDepartment } from '../api/adminUsers'
+import BlockBar from '../components/reports/BlockBar.vue'
+import StatTile from '../components/StatTile.vue'
 import { computePresetRange, dateInputsToRange, reportToExcelSheets, type BreakdownReport, type ReportPreset } from '../lib/breakdownReport'
 import { departmentLabel } from '../lib/workOrders'
 import { useLocaleStore } from '../stores/locale'
 import { useFactoryStore } from '../stores/factory'
-
-use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 const locale = useLocaleStore()
 const factory = useFactoryStore()
@@ -86,17 +81,9 @@ function exportExcel() {
   XLSX.writeFile(wb, `breakdown-report-${fromDate.value}_to_${toDate.value}.xlsx`)
 }
 
-const categoryChartOption = computed<Record<string, unknown>>(() => {
-  const rows = report.value?.by_category ?? []
-  return {
-    color: ['#0C4595'],
-    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-    grid: { top: 14, left: 12, right: 20, bottom: 8, containLabel: true },
-    xAxis: { type: 'category', data: rows.map((r) => catLabel(r.category)), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' } },
-    yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf2f7' } }, axisLabel: { color: '#94a3b8' } },
-    series: [{ type: 'bar', barMaxWidth: 42, itemStyle: { borderRadius: [8, 8, 0, 0], color: '#0C4595' }, data: rows.map((r) => r.count) }],
-  }
-})
+const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+const most = <T,>(list: readonly T[], pick: (row: T) => number) => Math.max(1, ...list.map(pick))
+const hours = (minutes: number) => num(Number(minutes) / 60, 1)
 
 const num = (v: number | string | null | undefined, digits = 0) =>
   v === null || v === undefined ? '—' : Number(v).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: digits })
@@ -153,51 +140,18 @@ onMounted(async () => {
     <p v-if="error" class="rounded-xl bg-red-50 p-4 text-sm text-red-700" role="alert">{{ error }}</p>
     <p v-else-if="loading" class="surface-card p-6 text-sm text-slate-500" role="status">{{ t('loading') }}</p>
     <template v-else-if="report">
-      <div class="grid gap-4 sm:grid-cols-2">
-        <article class="surface-card p-5">
-          <div class="flex items-start justify-between">
-            <div>
-              <p class="text-xs font-bold text-slate-500">{{ t('totalBreakdowns') }}</p>
-              <p class="mt-2 text-3xl font-extrabold text-brand-navy">{{ num(report.total_breakdowns) }}</p>
-            </div>
-            <span class="grid h-10 w-10 place-items-center rounded-xl bg-red-50 text-red-600"><TriangleAlert :size="20" /></span>
-          </div>
-        </article>
-        <article class="surface-card p-5">
-          <div class="flex items-start justify-between">
-            <div>
-              <p class="text-xs font-bold text-slate-500">{{ t('mttrMinutes') }}</p>
-              <p class="mt-2 text-3xl font-extrabold text-brand-navy">
-                {{ report.mttr_minutes === null ? '—' : num(report.mttr_minutes, 1) }}
-                <span v-if="report.mttr_minutes !== null" class="text-sm font-semibold text-slate-400">{{ t('minuteUnit') }}</span>
-              </p>
-            </div>
-            <span class="grid h-10 w-10 place-items-center rounded-xl bg-violet-50 text-violet-600"><Timer :size="20" /></span>
-          </div>
-        </article>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <StatTile :icon="TriangleAlert" tone="red" :value="num(report.total_breakdowns)" :label="t('totalBreakdowns')" :hint="tx('في الفترة دي', 'in this period')" />
+        <StatTile :icon="Timer" :value="report.mttr_minutes === null ? '—' : `${num(report.mttr_minutes, 0)} ${t('minuteUnit')}`" :label="t('mttrMinutes')" :hint="tx('من البلاغ لحد الإصلاح', 'from report to repair')" />
       </div>
 
-      <div class="grid gap-4 xl:grid-cols-2">
-        <article class="chart-card">
-          <h2 class="mb-3 font-extrabold text-brand-navy">{{ t('byCategory') }}</h2>
-          <VChart v-if="report.by_category.length" :option="categoryChartOption" autoresize class="h-[260px] w-full" />
-          <p v-else class="grid h-[260px] place-items-center text-sm text-slate-400">{{ t('noData') }}</p>
-        </article>
-
-        <article class="chart-card overflow-hidden p-0">
-          <h2 class="p-5 pb-3 font-extrabold text-brand-navy">{{ t('byDepartment') }}</h2>
-          <p v-if="!report.by_department.length" class="p-6 text-center text-sm text-slate-400">{{ t('noData') }}</p>
-          <table v-else class="w-full text-start text-sm">
-            <thead class="bg-slate-50 text-xs text-slate-500"><tr><th class="px-5 py-2.5 text-start">{{ t('department') }}</th><th class="px-4 py-2.5 text-start">{{ t('count') }}</th><th class="px-5 py-2.5 text-start">{{ t('downtime') }}</th></tr></thead>
-            <tbody>
-              <tr v-for="r in report.by_department" :key="r.department" class="border-t border-slate-100">
-                <td class="px-5 py-2.5 font-semibold">{{ deptLabel(r.department) }}</td>
-                <td class="px-4 py-2.5 tabular-nums">{{ num(r.count) }}</td>
-                <td class="px-5 py-2.5 tabular-nums">{{ num(r.downtime_minutes) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </article>
+      <div class="grid items-start gap-4 xl:grid-cols-2">
+        <article class="chart-card"><h2 class="mb-3 font-extrabold text-brand-navy">{{ t('byCategory') }}</h2>
+          <p v-if="!report.by_category.length" class="py-8 text-center text-sm text-slate-500">{{ t('noData') }}</p>
+          <ul v-else class="space-y-3"><li v-for="r in report.by_category" :key="r.category" class="rank"><span>{{ catLabel(r.category) }}</span><BlockBar :share="r.count / most(report.by_category, (x) => x.count)" /><b>{{ num(r.count) }}</b></li></ul></article>
+        <article class="chart-card"><h2 class="mb-3 font-extrabold text-brand-navy">{{ t('byDepartment') }}</h2>
+          <p v-if="!report.by_department.length" class="py-8 text-center text-sm text-slate-500">{{ t('noData') }}</p>
+          <ul v-else class="space-y-3"><li v-for="r in report.by_department" :key="r.department" class="rank"><span>{{ deptLabel(r.department) }}</span><BlockBar :share="r.count / most(report.by_department, (x) => x.count)" /><b>{{ num(r.count) }}<small class="block text-xs font-normal text-slate-500">{{ hours(r.downtime_minutes) }} {{ tx('س', 'h') }}</small></b></li></ul></article>
       </div>
 
       <div class="grid gap-4 xl:grid-cols-2">
@@ -251,3 +205,8 @@ onMounted(async () => {
     </template>
   </section>
 </template>
+
+<style scoped>
+.rank { display: grid; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 3.5rem; align-items: end; gap: .75rem; font-size: .875rem; color: #334155; }
+.rank b { text-align: end; font-variant-numeric: tabular-nums; color: #082957; }
+</style>

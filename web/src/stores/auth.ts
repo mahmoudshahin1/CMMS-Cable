@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { User } from '@supabase/supabase-js'
+import { useConfigStore } from './config'
 import { useLocaleStore } from './locale'
 import { supabase } from '../api/supabase'
 import { markActivity } from '../lib/idle'
@@ -10,7 +11,9 @@ import { WEB_ACCESS_ROLES, WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../lib/ro
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
   const fullName = ref('')
+  // What the role works like: a role the admin added copies the reach of a built-in one.
   const role = ref('')
+  const roleCode = ref('')
   const webAccess = ref(false)
   const roleNameAr = ref('')
   const roleNameEn = ref('')
@@ -42,6 +45,8 @@ export const useAuthStore = defineStore('auth', () => {
   function clearProfile() {
     fullName.value = ''
     role.value = ''
+    roleCode.value = ''
+    useConfigStore().clear()
     webAccess.value = false
     roleNameAr.value = ''
     roleNameEn.value = ''
@@ -82,7 +87,7 @@ export const useAuthStore = defineStore('auth', () => {
     const [{ data: factoryRole, error: factoryRoleError }, { data: delRows }] = await Promise.all([
       supabase
         .from('factory_roles')
-        .select('web_access, name_ar, name_en')
+        .select('web_access, name_ar, name_en, acts_as')
         .eq('code', nextRole.toUpperCase())
         .maybeSingle(),
       supabase
@@ -92,13 +97,15 @@ export const useAuthStore = defineStore('auth', () => {
         .is('revoked_at', null)
         .lte('starts_at', nowIso)
         .gt('ends_at', nowIso),
+      useConfigStore().load(nextUser.id),
     ])
     if (request !== profileRequest) return
 
     const normalizedRole = nextRole.toUpperCase()
     const explicitlyAllowed = (WEB_ACCESS_ROLES as readonly string[]).includes(normalizedRole)
     fullName.value = data?.full_name ?? nextUser.email ?? ''
-    role.value = nextRole
+    roleCode.value = normalizedRole
+    role.value = factoryRole?.acts_as ?? nextRole
     department.value = data?.department ?? null
     specialty.value = data?.specialty ?? null
     extraDepartments.value = Array.isArray(data?.extra_departments) ? data.extra_departments : []
@@ -106,7 +113,8 @@ export const useAuthStore = defineStore('auth', () => {
     mustChangePassword.value = Boolean(data?.must_change_password)
     roleNameAr.value = factoryRole?.name_ar || WEB_ROLE_LABELS[normalizedRole] || nextRole
     roleNameEn.value = factoryRole?.name_en || WEB_ROLE_LABELS_EN[normalizedRole] || nextRole
-    webAccess.value = explicitlyAllowed || (!factoryRoleError && factoryRole?.web_access === true)
+    // The admin's switch decides; the built-in list is only for a role table that cannot be read.
+    webAccess.value = factoryRole ? factoryRole.web_access === true : explicitlyAllowed && Boolean(factoryRoleError)
   }
 
   function isCoverDept(dept: string | null | undefined): boolean {
@@ -180,6 +188,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     fullName,
     role,
+    roleCode,
     isAdmin,
     webAccess,
     roleLabel,
