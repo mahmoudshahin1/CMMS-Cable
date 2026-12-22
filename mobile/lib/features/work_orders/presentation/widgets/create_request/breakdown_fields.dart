@@ -63,7 +63,7 @@ class BreakdownTypePicker extends StatelessWidget {
           for (final (code, icon, label) in [
             ('mechanical', Icons.settings_rounded, isAr ? 'ميكانيكا' : 'Mechanical'),
             ('electrical', Icons.bolt_rounded, isAr ? 'كهرباء' : 'Electrical'),
-            ('mechanical_electrical', Icons.miscellaneous_services_rounded, isAr ? 'الاتنين' : 'Both'),
+            ('mechanical_electrical', Icons.build_rounded, isAr ? 'الاتنين' : 'Both'),
           ]) ...[
             if (code != 'mechanical') const SizedBox(width: AppSpace.xs),
             Expanded(

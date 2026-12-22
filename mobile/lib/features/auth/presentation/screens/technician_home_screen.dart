@@ -340,8 +340,6 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
         : (context.isArabic ? 'متابعة الإصلاح' : 'Continue repair');
 
     return AppCard(
-      variant: AppCardVariant.accentEdge,
-      accentColor: prioStyle.fg,
       padding: const EdgeInsets.all(AppSpace.sm),
       onTap: () => _openDetails(context),
       child: Column(

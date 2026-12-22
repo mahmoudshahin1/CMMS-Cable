@@ -84,11 +84,6 @@ void main() {
                 variant: AppCardVariant.outlined,
                 child: Text('Outlined'),
               ),
-              const AppCard(
-                variant: AppCardVariant.accentEdge,
-                accentColor: Colors.orange,
-                child: Text('Accent'),
-              ),
               AppCard(
                 variant: AppCardVariant.hero,
                 onTap: () => tapped = true,

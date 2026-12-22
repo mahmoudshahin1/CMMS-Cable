@@ -80,8 +80,6 @@ class _InteractiveWorkOrderActionCardState
         );
 
         return AppCard(
-          variant: AppCardVariant.accentEdge,
-          accentColor: statusStyle.fg,
           padding: const EdgeInsets.all(AppSpace.md),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

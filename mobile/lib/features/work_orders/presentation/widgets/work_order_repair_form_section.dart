@@ -255,12 +255,15 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: AppSpace.sm + 4),
-                StructuredRepairStepsSection(
-                  workOrder: workOrder,
-                  isEditable: true,
-                  onStepsChanged: onStepsChanged,
-                ),
+                // Steps written by older versions stay; what was done is one field now.
+                if (repairSteps.isNotEmpty) ...[
+                  const SizedBox(height: AppSpace.sm + 4),
+                  StructuredRepairStepsSection(
+                    workOrder: workOrder,
+                    isEditable: true,
+                    onStepsChanged: onStepsChanged,
+                  ),
+                ],
                 if (downtimeSlot != null) ...[
                   const SizedBox(height: AppSpace.sm + 4),
                   downtimeSlot!,

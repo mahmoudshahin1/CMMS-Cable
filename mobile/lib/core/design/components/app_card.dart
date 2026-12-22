@@ -13,9 +13,6 @@ enum AppCardVariant {
   /// The lifted sheet (default).
   outlined,
 
-  /// Outlined surface with a 4 dp logical-start status/accent stripe.
-  accentEdge,
-
   /// High-emphasis hero card tinted with the brand surface.
   hero,
 }
@@ -28,7 +25,6 @@ enum AppCardVariant {
 class AppCard extends StatelessWidget {
   final Widget child;
   final AppCardVariant variant;
-  final Color? accentColor;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final String? semanticsLabel;
@@ -38,7 +34,6 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.variant = AppCardVariant.outlined,
-    this.accentColor,
     this.padding = const EdgeInsets.all(AppSpace.sm),
     this.onTap,
     this.semanticsLabel,
@@ -50,7 +45,6 @@ class AppCard extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = BorderRadius.circular(borderRadius);
-    final stripeColor = accentColor ?? colors.brand;
 
     final hero = variant == AppCardVariant.hero;
     final decoration = variant == AppCardVariant.plain
@@ -63,18 +57,6 @@ class AppCard extends StatelessWidget {
           );
 
     Widget content = Padding(padding: padding, child: child);
-
-    if (variant == AppCardVariant.accentEdge) {
-      content = IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 4, color: stripeColor),
-            Expanded(child: content),
-          ],
-        ),
-      );
-    }
 
     if (onTap != null) {
       content = ConstrainedBox(

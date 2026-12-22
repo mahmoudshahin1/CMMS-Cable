@@ -31,7 +31,7 @@ SET LOCAL session_replication_role = replica;
 CREATE TEMP TABLE e2e_users ON COMMIT DROP AS
   SELECT id FROM auth.users WHERE email LIKE 'e2e-%@test.local';
 CREATE TEMP TABLE e2e_templates ON COMMIT DROP AS
-  SELECT id FROM public.pm_templates WHERE name_en LIKE 'E2E %' OR name_ar LIKE 'فحص اختبار%';
+  SELECT id FROM public.pm_templates WHERE name_en LIKE 'E2E%' OR name_ar LIKE 'فحص اختبار%';
 CREATE TEMP TABLE e2e_parts ON COMMIT DROP AS
   SELECT id FROM public.spare_parts WHERE part_code LIKE 'E2E-%' OR part_code LIKE 'UI-T-%';
 CREATE TEMP TABLE e2e_wos ON COMMIT DROP AS

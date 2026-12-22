@@ -68,55 +68,6 @@ class CCard extends StatelessWidget {
   }
 }
 
-/// Card with a colored accent strip on its top edge (machine / work order).
-class CAccentCard extends StatelessWidget {
-  final Color accent;
-  final Widget child;
-  final VoidCallback? onTap;
-  final EdgeInsetsGeometry? margin;
-  final bool sideStrip;
-
-  const CAccentCard({
-    super.key,
-    required this.accent,
-    required this.child,
-    this.onTap,
-    this.margin,
-    this.sideStrip = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return CCard(
-      margin: margin,
-      padding: EdgeInsets.zero,
-      onTap: onTap,
-      child: sideStrip
-          ? IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(width: 5, color: accent),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: child,
-                    ),
-                  ),
-                ],
-              ),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(height: 5, color: accent),
-                Padding(padding: const EdgeInsets.all(10), child: child),
-              ],
-            ),
-    );
-  }
-}
-
 /// Primary pill button with the sky -> blue gradient.
 /// Legacy name kept for callers; renders the design-system button now
 /// (flat, 48/52 dp, md radius) instead of the old gradient pill.

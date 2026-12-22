@@ -65,8 +65,6 @@ class MachineCard extends StatelessWidget {
 
     return AppCard(
       key: Key('factory_machine_tile_${machine.code}'),
-      variant: AppCardVariant.accentEdge,
-      accentColor: statusStyle.fg,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpace.sm,
         vertical: AppSpace.xs + 1,
@@ -75,6 +73,8 @@ class MachineCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
+          IsoIcon(isoForDepartment(machine.effectiveDepartmentCode), tone: statusStyle.fg, size: 46),
+          const SizedBox(width: AppSpace.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,15 +85,7 @@ class MachineCard extends StatelessWidget {
                   runSpacing: AppSpace.xs,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      machine.code,
-                      textDirection: TextDirection.ltr,
-                      style: AppText.caption(context).copyWith(
-                        color: colors.inkMuted,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
+                    CodePlate(machine.code),
                     StatusChip.machine(context, machine.status, compact: true),
                   ],
                 ),

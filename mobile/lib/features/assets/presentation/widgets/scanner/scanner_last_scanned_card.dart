@@ -66,25 +66,11 @@ class ScannerLastScannedCard extends StatelessWidget {
     final statusLabel = context.tr(style.labelKey);
 
     return AppCard(
-      variant: AppCardVariant.accentEdge,
-      accentColor: style.fg,
       onTap: onTap,
       padding: const EdgeInsets.all(AppSpace.md),
       child: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: style.bg,
-              borderRadius: AppRadius.mdAll,
-            ),
-            child: Icon(
-              Icons.precision_manufacturing_rounded,
-              color: style.fg,
-              size: 20,
-            ),
-          ),
+          IsoIcon(isoForDepartment(m.effectiveDepartmentCode), tone: style.fg, size: 48),
           const SizedBox(width: AppSpace.sm + 4),
           Expanded(
             child: Column(
