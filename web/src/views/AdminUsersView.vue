@@ -95,7 +95,7 @@ const filteredUsers = computed(() => {
   return users.value
     .filter((user) => !roleFilter.value || user.role?.toUpperCase() === roleFilter.value)
     .filter((user) => !statusFilter.value || (statusFilter.value === 'active') === user.is_active)
-    .filter((user) => !departmentFilter.value || user.department === departmentFilter.value)
+    .filter((user) => !departmentFilter.value || user.department === departmentFilter.value || (user.extra_departments ?? []).includes(departmentFilter.value))
     .filter((user) => !query || `${user.full_name} ${user.email} ${user.employee_code ?? ''}`.toLowerCase().includes(query))
     .sort((a, b) => Number(b.is_active) - Number(a.is_active) || (a.full_name || a.email).localeCompare(b.full_name || b.email))
 })
@@ -148,7 +148,10 @@ async function submitUser() {
   if (creating) { const problem = passwordProblem(value.password, value.confirm); if (problem) { dialogError.value = problem; return } }
   busy.value = true; dialogError.value = ''
   try {
-    const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(value.department), extra_departments: value.extra_departments.filter((d) => d !== value.department), specialty: optional(value.specialty), employee_code: optional(value.employee_code) }
+    const extras = value.extra_departments.filter((d) => d !== value.department)
+    // A user who covers several departments but has no main one: the first becomes the main department.
+    const mainDept = value.department.trim() ? value.department : (extras.shift() ?? '')
+    const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(mainDept), extra_departments: extras, specialty: optional(value.specialty), employee_code: optional(value.employee_code) }
     const saved = creating
       ? await createUser({ email: value.email.trim(), password: value.password, ...fields })
       : await updateUser({ user_id: userDialog.value.user!.id, ...fields })
@@ -352,7 +355,7 @@ onMounted(() => { void loadAll() })
               <tr v-for="user in filteredUsers" :key="user.id" class="border-t border-slate-100 transition hover:bg-slate-50/70" :class="{ 'opacity-60': !user.is_active }">
                 <td class="px-5 py-3"><b class="block text-brand-navy">{{ user.full_name || '—' }} <span v-if="isSelf(user)" class="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-dark">{{ t('you') }}</span></b><small class="block text-xs text-slate-500" dir="ltr">{{ user.email }}</small><small v-if="user.employee_code || user.specialty" class="block text-[11px] text-slate-400">{{ [user.employee_code, user.specialty].filter(Boolean).join(' · ') }}</small></td>
                 <td class="px-4 py-3"><span class="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{{ roleName(user.role) }}</span></td>
-                <td class="px-4 py-3 text-xs text-slate-600">{{ departmentName(user.department) }}</td>
+                <td class="px-4 py-3 text-xs text-slate-600"><b v-if="user.department" class="block text-slate-800">{{ departmentName(user.department) }}</b><span v-else>—</span><span v-for="x in (user.extra_departments ?? [])" :key="x" class="me-1 mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{{ departmentName(x) }}</span></td>
                 <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="user.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-600'"><i class="h-1.5 w-1.5 rounded-full" :class="user.is_active ? 'bg-emerald-500' : 'bg-slate-400'"></i>{{ user.is_active ? t('active') : t('inactive') }}</span></td>
                 <td class="px-4 py-3 text-xs text-slate-500">{{ user.last_sign_in_at ? formatDateTime(user.last_sign_in_at, locale.locale) : t('never') }}</td>
                 <td class="px-5 py-3">
@@ -505,7 +508,7 @@ onMounted(() => { void loadAll() })
           </template>
           <label class="block text-sm font-medium">{{ t('role') }}<select v-model="form.role" class="form-control mt-1" required><option value="" disabled>{{ t('selectRole') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ roleName(role.code) }} ({{ role.code }})</option></select></label>
           <label class="block text-sm font-medium">{{ t('department') }} <b v-if="deptRequired" class="text-red-500">*</b><select v-model="form.department" class="form-control mt-1" :required="deptRequired"><option value="">{{ t('noDepartment') }}</option><option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option></select></label>
-          <div v-if="deptRequired" class="grid gap-1.5 text-sm font-medium">
+          <div v-if="form.role" class="grid gap-1.5 text-sm font-medium">
             <span>{{ t('extraDepartments') }} <small class="text-slate-400">({{ t('optional') }})</small></span>
             <div class="flex flex-wrap gap-1.5">
               <button
