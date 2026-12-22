@@ -7,7 +7,6 @@ const Map<String, String> arNavStrings = {
   'tab_work_orders': 'أوامر الصيانة',
   'tab_analytics': 'التحليلات',
   'tab_my_tasks': 'مهامي المسندة',
-  'tab_notifications': 'التنبيهات',
   'tab_executive': 'لوحة المؤشرات',
   'repair_request_btn': 'طلب إصلاح',
   'qr_scanner_btn': 'مسح QR',

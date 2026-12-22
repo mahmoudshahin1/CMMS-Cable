@@ -85,7 +85,6 @@ void main() {
 
       await OutboxAggregateReconciler.reconcile(
         aggregateId: woId,
-        commandType: 'create_work_order',
         workOrderRemote: _WorkOrderRemote(workOrder(woId)),
       );
 
@@ -109,7 +108,6 @@ void main() {
 
       await OutboxAggregateReconciler.reconcile(
         aggregateId: woId,
-        commandType: 'create_work_order',
         workOrderRemote: _WorkOrderRemote(
           workOrder(woId, remotePath: '$woId/voice-notes/voice_note.m4a'),
         ),

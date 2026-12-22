@@ -34,6 +34,9 @@ class AuthCubit extends Cubit<AuthState> {
   Timer? _periodicCheckTimer;
   bool _validatingSession = false;
 
+  /// A first password that was saved before the server lifted the lock.
+  (String userId, String password)? _saved;
+
   AuthCubit(
     this._authRepository, {
     SyncManager? syncManager,
@@ -240,8 +243,14 @@ class AuthCubit extends Cubit<AuthState> {
     final user = currentUser;
     if (user == null) return;
     final client = Supabase.instance.client;
-    await client.auth.updateUser(UserAttributes(password: newPassword));
+    // The first call may go through and the second fail. Trying again with the
+    // same password then only repeats the second.
+    if (_saved != (user.id, newPassword)) {
+      await client.auth.updateUser(UserAttributes(password: newPassword));
+      _saved = (user.id, newPassword);
+    }
     await client.rpc('rpc_clear_must_change_password');
+    _saved = null;
     final updated = user.copyWith(mustChangePassword: false);
     emit(Authenticated(updated));
     unawaited(_syncManager?.onUserAuthenticated(updated, forceInitialSync: true));

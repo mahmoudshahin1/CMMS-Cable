@@ -26,7 +26,7 @@ AS $$
 BEGIN
   IF NEW.key = 'admin_whatsapp' THEN
     NEW.value := regexp_replace(NEW.value, '[^0-9]', '', 'g');
-    -- 01012345678 as people write it in Egypt becomes 201012345678, which WhatsApp needs.
+    -- 010xxxxxxxx as people write it in Egypt becomes 2010xxxxxxxx, which WhatsApp needs.
     IF NEW.value ~ '^01[0-9]{9}$' THEN NEW.value := '2' || NEW.value; END IF;
     IF NEW.value <> '' AND NEW.value !~ '^[1-9][0-9]{7,14}$' THEN RAISE EXCEPTION 'VALIDATION: phone' USING ERRCODE = '22023'; END IF;
   ELSIF jsonb_typeof(NEW.value::jsonb -> 'email') IS DISTINCT FROM 'boolean' OR jsonb_typeof(NEW.value::jsonb -> 'whatsapp') IS DISTINCT FROM 'boolean' THEN

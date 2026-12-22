@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/departments/department_catalog.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../assets/domain/enums/department_type.dart';
 import '../../../domain/models/user_model.dart';
 import '../home/home_kit.dart';
 
@@ -24,8 +24,10 @@ class UserProfileCard extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final role = homeRoleLabel(context, user);
-    final dept = user.department?.localizedName(context.isArabic);
-    final subtitle = [role, if (dept != null) dept].join(' · ');
+    final departments = [
+      for (final code in user.allDepartmentCodes) DepartmentCatalog.labelFor(code, isArabic: context.isArabic),
+    ];
+    final subtitle = [role, ...departments].join(' · ');
     final initial = homeFirstName(context, user).characters.first;
 
     return AppCard(

@@ -117,7 +117,8 @@ void main() {
     await tester.tap(find.byKey(const Key('locked_contact_admin')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account_locked_dialog')), findsNothing);
-    expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
+    // The form opens with the code already in it, and the code stays as typed.
+    expect(find.descendant(of: find.byKey(const Key('contact_login')), matching: find.text('830')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

@@ -154,6 +154,7 @@ class RequestItem {
   final String? stepId;
   final DateTime stepSince;
   final DateTime createdAt;
+  final String? createdBy;
   const RequestItem({
     required this.id,
     required this.code,
@@ -169,6 +170,7 @@ class RequestItem {
     this.stepId,
     required this.stepSince,
     required this.createdAt,
+    this.createdBy,
   });
 
   factory RequestItem.fromJson(Map<String, dynamic> j) => RequestItem(
@@ -186,6 +188,7 @@ class RequestItem {
         stepId: j['step_id'] as String?,
         stepSince: DateTime.parse('${j['step_since']}').toLocal(),
         createdAt: DateTime.parse('${j['created_at']}').toLocal(),
+        createdBy: j['created_by'] as String?,
       );
 
   bool get isOpen => status == 'open';

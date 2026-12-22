@@ -12,6 +12,12 @@ String friendlyError(Object error, bool isArabic) {
   final rule = friendlyRule(text, isArabic);
   if (rule != null) return rule;
   for (final (pattern, ar, en) in [
+    ('TOO_MANY', 'بعت رسايل كتير. استنى ساعة أو ابعت إيميل', 'Too many messages. Wait an hour or send an e-mail'),
+    ('VALIDATION: phone', 'رقم الموبايل مش مظبوط', 'The phone number is not valid'),
+    ('contact_name', 'اكتب اسمك', 'Type your name'),
+    ('contact_message', 'اكتب طلبك', 'Type your request'),
+    ('pm_date', 'اختار يوم من النهارده وطالع', 'Choose today or later'),
+    ('reason_required', 'اكتب السبب', 'Write a reason'),
     ('note_required', 'اكتب ملاحظة الأول', 'Write a note first'),
     ('route_required', 'اختار جوه ولا بره', 'Choose inside or outside'),
     ('department_required', 'اختار القسم', 'Choose a department'),
@@ -38,6 +44,19 @@ String? friendlyRule(String text, bool isArabic) {
       'FIELD_REQUIRED' => tx('كمّل: $name', 'Fill in: $name'),
       _ => tx('راجع: $name', 'Check: $name'),
     };
+  }
+  final stock = RegExp(r'STOCK_NOT_ENOUGH: ([\d.]+)').firstMatch(text)?.group(1);
+  if (stock != null) return tx('الموجود في المخزن $stock بس', 'Only $stock in the store');
+  for (final (pattern, ar, en) in [
+    ('incomplete_specialty_tracks', 'فيه شغل لسه مع فني تاني. لازم يخلص الأول', 'Another technician has not finished their part yet'),
+    ('reviewer_must_differ', 'اللي صلّح مينفعش يقفل البلاغ بنفسه', 'Whoever did the repair cannot close it'),
+    ('department_mismatch', 'الماكينة دي مش في القسم بتاعك', 'This machine is not in your department'),
+    ('return_quantity', 'الكمية أكتر من اللي اتصرف', 'That is more than what was taken'),
+    ('part_not_found', 'القطعة دي مش موجودة على السيرفر', 'This part is not on the server'),
+    ('step_too_early', 'لسه دور الخطوة دي مجاش', 'It is too early for this step'),
+    ('assignee_not_active', 'حساب الفني ده مقفول', 'This technician\'s account is switched off'),
+  ]) {
+    if (text.contains(pattern)) return tx(ar, en);
   }
   if (!text.contains('FLOW: ')) return null;
   for (final (pattern, ar, en) in [

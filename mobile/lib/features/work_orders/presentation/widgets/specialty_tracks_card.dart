@@ -1,24 +1,37 @@
 import 'package:flutter/material.dart';
+import '../../../../core/auth/user_directory_helper.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/errors/friendly_error.dart';
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../data/specialty_tracks_service.dart';
+import '../../domain/logic/repair_rights.dart';
+import '../../domain/models/specialty_track_item.dart';
+import 'repair/technician_picker_sheet.dart';
+import 'repair/track_completion_sheet.dart';
 
 class SpecialtyTracksCard extends StatefulWidget {
   const SpecialtyTracksCard({
     super.key,
     required this.workOrderId,
     required this.currentUser,
+    required this.revision,
     this.service,
+    this.onTracksLoaded,
     this.onTrackUpdated,
   });
 
   final String workOrderId;
   final UserModel? currentUser;
+
+  /// Changes whenever the order does, so the halves are read again.
+  final Object revision;
   final SpecialtyTracksService? service;
+  final ValueChanged<List<SpecialtyTrackItem>>? onTracksLoaded;
   final VoidCallback? onTrackUpdated;
 
   @override
@@ -29,7 +42,6 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
   late final SpecialtyTracksService _service =
       widget.service ?? SpecialtyTracksService();
   List<SpecialtyTrackItem> _tracks = const [];
-  bool _loading = true;
   bool _busy = false;
   String? _error;
 
@@ -39,18 +51,24 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(SpecialtyTracksCard old) {
+    super.didUpdateWidget(old);
+    if (old.revision != widget.revision) _load();
+  }
+
   Future<void> _load() async {
     try {
       final list = await _service.fetchTracks(widget.workOrderId);
       if (!mounted) return;
       setState(() {
         _tracks = list;
-        _loading = false;
         _error = null;
       });
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _loading = false);
+      widget.onTracksLoaded?.call(list);
+    } catch (e) {
+      // Without a connection the card keeps what it had.
+      debugPrint('SpecialtyTracksCard: $e');
     }
   }
 
@@ -72,13 +90,16 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
     return spec.isEmpty || spec == 'both' || spec == track.specialty;
   }
 
-  bool _canExecute(SpecialtyTrackItem track) {
-    if (_canManage(track)) return true;
-    final user = widget.currentUser;
-    if (user == null || track.status == 'completed') return false;
-    return AppConfig.instance.can('order_execute', orElse: user.role == UserRole.maintenanceTech) &&
-        track.assignedTo == user.id;
-  }
+  bool get _mayRepair => switch (widget.currentUser) {
+        null => false,
+        final user => canExecuteRepairs(user),
+      };
+
+  bool _canExecute(SpecialtyTrackItem track) =>
+      _canManage(track) ||
+      (track.status != 'completed' &&
+          _mayRepair &&
+          track.assignedTo == widget.currentUser?.id);
 
   Future<void> _runAction(Future<void> Function() fn) async {
     setState(() {
@@ -91,103 +112,41 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
       widget.onTrackUpdated?.call();
     } catch (e) {
       if (!mounted) return;
-      setState(() => _error = e.toString());
+      setState(() => _error = friendlyError(e, context.isArabic));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _promptComplete(SpecialtyTrackItem track, bool isAr) async {
-    final rootCtrl = TextEditingController(text: track.rootCause ?? '');
-    final actionsCtrl = TextEditingController(text: track.actionsTaken ?? '');
-    final durCtrl = TextEditingController(
-      text: track.durationMinutes?.toString() ?? '',
-    );
-    final notesCtrl = TextEditingController(text: track.notes ?? '');
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(
-          isAr
-              ? 'إتمام مسار ${track.specialty == 'mechanical' ? 'الميكانيكا' : 'الكهرباء'}'
-              : 'Complete ${track.specialty} track',
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: rootCtrl,
-                decoration: InputDecoration(
-                  labelText: isAr ? 'السبب الجذري *' : 'Root cause *',
-                ),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: actionsCtrl,
-                decoration: InputDecoration(
-                  labelText: isAr ? 'الإجراءات المتخذة *' : 'Actions taken *',
-                ),
-                maxLines: 2,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: durCtrl,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: isAr ? 'مدة التوقف (دقيقة)' : 'Duration (min)',
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: notesCtrl,
-                decoration: InputDecoration(
-                  labelText: isAr ? 'ملاحظات' : 'Notes',
-                ),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(isAr ? 'إلغاء' : 'Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (rootCtrl.text.trim().isEmpty ||
-                  actionsCtrl.text.trim().isEmpty) {
-                return;
-              }
-              Navigator.pop(ctx, true);
-            },
-            child: Text(isAr ? 'إتمام' : 'Complete'),
-          ),
-        ],
+  Future<void> _complete(SpecialtyTrackItem track) async {
+    final done = await showTrackCompletionSheet(context, track: track);
+    if (done == null || !mounted) return;
+    await _runAction(
+      () => _service.completeTrack(
+        workOrderId: widget.workOrderId,
+        specialty: track.specialty,
+        rootCause: done.rootCause,
+        actionsTaken: done.actionsTaken,
+        failureCode: done.failureCode,
+        durationMinutes: done.minutes,
+        notes: done.notes,
       ),
     );
+  }
 
-    if (ok == true) {
-      final dur = int.tryParse(durCtrl.text.trim());
-      await _runAction(
-        () => _service.completeTrack(
-          workOrderId: widget.workOrderId,
-          specialty: track.specialty,
-          rootCause: rootCtrl.text,
-          actionsTaken: actionsCtrl.text,
-          durationMinutes: dur,
-          notes: notesCtrl.text,
-        ),
-      );
-    }
+  Future<void> _giveTo(SpecialtyTrackItem track) async {
+    final technician = await showTechnicianPicker(context, track.specialty);
+    if (technician == null || !mounted) return;
+    await _runAction(
+      () => _service.assign(widget.workOrderId, track.specialty, technician.id),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || _tracks.isEmpty) return const SizedBox.shrink();
-    final isAr = Localizations.localeOf(context).languageCode == 'ar';
+    // One trade only: the order's own form is the whole repair.
+    if (_tracks.length < 2) return const SizedBox.shrink();
+    final isAr = context.isArabic;
     final colors = CmmsColors.of(context);
 
     return Container(
@@ -249,6 +208,9 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                       ),
                     ],
                   ),
+                  if (UserDirectoryHelper.resolveName(tr.assignedTo)
+                      case final name?)
+                    Text(name, style: AppText.caption(context)),
                   if (tr.durationMinutes != null)
                     Text(
                       isAr
@@ -261,13 +223,24 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                     Wrap(
                       spacing: 8,
                       children: [
+                        if (_canManage(tr))
+                          OutlinedButton(
+                            key: Key('track_give_${tr.specialty}'),
+                            onPressed: _busy ? null : () => _giveTo(tr),
+                            child: Text(
+                              tr.assignedTo == null
+                                  ? (isAr ? 'اختار فني' : 'Choose technician')
+                                  : (isAr ? 'غيّر الفني' : 'Change technician'),
+                            ),
+                          ),
                         if (_canManage(tr) &&
+                            _mayRepair &&
                             tr.assignedTo != widget.currentUser?.id)
                           OutlinedButton(
                             onPressed: _busy
                                 ? null
                                 : () => _runAction(
-                                    () => _service.assignToSelf(
+                                    () => _service.assign(
                                       widget.workOrderId,
                                       tr.specialty,
                                       widget.currentUser!.id,
@@ -275,7 +248,9 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                                   ),
                             child: Text(isAr ? 'هستلمه أنا' : 'Assign to me'),
                           ),
-                        if (tr.status != 'inProgress')
+                        if (!_mayRepair)
+                          const SizedBox.shrink()
+                        else if (tr.status != 'inProgress')
                           ElevatedButton(
                             onPressed: _busy
                                 ? null
@@ -291,7 +266,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                           ElevatedButton(
                             onPressed: _busy
                                 ? null
-                                : () => _promptComplete(tr, isAr),
+                                : () => _complete(tr),
                             child: Text(isAr ? 'إتمام' : 'Complete'),
                           ),
                       ],

@@ -7,7 +7,6 @@ const Map<String, String> enNavStrings = {
   'tab_work_orders': 'Work Orders',
   'tab_analytics': 'Analytics',
   'tab_my_tasks': 'My Tasks',
-  'tab_notifications': 'Alerts',
   'tab_executive': 'Executive KPI',
   'repair_request_btn': 'Repair Request',
   'qr_scanner_btn': 'QR Scanner',

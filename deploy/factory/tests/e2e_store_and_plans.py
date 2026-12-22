@@ -120,6 +120,20 @@ try:
     s, b = rpc("rpc_admin_delete_order", admin, p_wo_id=wid, p_reason="e2e")
     check("P9: deleting an order puts its parts back", s < 300 and stock(A) == 20 and stock(B) == 6 and balanced(A) and balanced(B), (s, b, stock(A), stock(B)))
 
+    # ---- the message when parts run low ----
+    mail = lambda: sql("SELECT count(*) || ':' || coalesce(max(notice ->> 'lines'), '') FROM public.report_mails WHERE kind = 'notice' AND notice ->> 'heading' LIKE '%تخلص%'")
+    old_host = sql("SELECT host FROM private.mail_server")
+    old_told = sql("SELECT count(*) FROM public.spare_parts WHERE low_since IS NOT NULL AND (low_told_at IS NULL OR low_told_at < low_since) AND part_code NOT IN ('%s', '%s')" % (A, B))
+    sql("UPDATE private.mail_server SET host = ''; DELETE FROM public.report_mails WHERE kind = 'notice' AND notice ->> 'heading' LIKE '%تخلص%'")
+    sql(f"UPDATE public.spare_parts SET reorder_level = 1000, low_told_at = NULL WHERE part_code IN ('{A}', '{B}'); SELECT private.tell_low_stock()")
+    quiet = mail()
+    # Queued and rolled back at once, so nothing is really sent.
+    first = sql("BEGIN; UPDATE private.mail_server SET host = 'mail.invalid'; INSERT INTO public.app_settings (key, value) VALUES ('admin_contact_email', 'a@b.example') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value; "
+                "SELECT private.tell_low_stock(); SELECT private.tell_low_stock(); "
+                "SELECT count(*) || ':' || bool_and(notice ->> 'lines' LIKE '%" + A + "%' AND notice ->> 'lines' LIKE '%" + B + "%') FROM public.report_mails WHERE kind = 'notice' AND notice ->> 'heading' LIKE '%تخلص%'; ROLLBACK;").split()[-1]
+    sql(f"UPDATE private.mail_server SET host = '{old_host}'; UPDATE public.spare_parts SET reorder_level = 2, low_told_at = NULL WHERE part_code IN ('{A}', '{B}')")
+    check("P10: parts running low go to the admin in one message, once, and wait while no mail server is set", quiet == "0:" and first == "1:true", (quiet, first))
+
     # ---- plans ----
     today = sql("SELECT (now() AT TIME ZONE 'Africa/Cairo')::date")
     plan = {"name": TAG + " weekly", "department": "drawing", "machine_ids": machines[:2], "every_count": 1, "every_unit": "week", "starts_on": today, "lead_days": 2, "minutes": 30,

@@ -56,17 +56,6 @@ const Map<String, String> arRedesignAssetsStrings = {
   'sm_days': '{n} يوم',
   'sm_today': 'اليوم',
   'sm_log_downtime': 'تسجيل توقف',
-  'sm_update_production': 'تحديث السرعة والإنتاج',
 
   // Production / speed update form
-  'pu_title': 'تحديث السرعة والإنتاج',
-  'pu_speed': 'السرعة الحالية (م/د)',
-  'pu_meters': 'الأمتار المنتجة منذ آخر تسجيل',
-  'pu_notes_hint': 'ملاحظات (اختياري)...',
-  'pu_invalid': 'أدخل سرعة صحيحة وأمتارًا غير سالبة',
-  'pu_saved_snack': 'تم تسجيل السرعة والإنتاج',
-  'pu_failed_snack': 'تعذر حفظ القراءة',
-  'pu_local_note':
-      'تُحفظ القراءة على هذا الجهاز.',
-  'pu_save': 'حفظ القراءة',
 };

@@ -13,10 +13,6 @@ const Map<String, String> arPartsRepairStrings = {
   'parts_over_stock_warn': 'أكثر من المتاح ({qty})',
   'parts_add_count_btn': 'إضافة {n} قطع',
   'parts_add_btn': 'إضافة قطع',
-  'parts_confirm_title': 'تأكيد صرف قطع الغيار',
-  'parts_confirm_body':
-      'تسجيل صرف قطع الغيار نهائي ولا يمكن التراجع عنه، وسيتم خصم الكمية من المخزون.',
-  'parts_confirm_btn': 'تأكيد الصرف',
   'parts_err_empty': 'اختر قطعة غيار واحدة على الأقل.',
   'parts_err_qty': 'يجب أن تكون الكمية أكبر من صفر.',
   'parts_err_integer': 'القطع بالعدد تقبل أرقاماً صحيحة فقط.',
@@ -37,12 +33,7 @@ const Map<String, String> arPartsRepairStrings = {
   'repair_missing_actions': 'أدخل الإجراءات المتخذة',
   'repair_missing_failure_code': 'اختر كود العطل',
   'repair_missing_checklist': 'أكمل بنود الفحص الإجبارية',
-  'repair_completion_title': 'تأكيد إنهاء الإصلاح',
-  'repair_completion_subtitle':
-      'راجع ملخص الإصلاح قبل إنهاء العمل وتحويله للتشغيل التجريبي.',
   'repair_downtime_label': 'وقت التوقف (بالدقائق)',
-  'repair_confirm_complete_btn': 'تأكيد وإنهاء الإصلاح',
-  'repair_no_parts_selected': 'لم تُضف قطع غيار',
   'repair_photos_coming_soon': 'الصور والتعليقات متاحة هنا.',
   'fc_label': 'كود العطل',
   'fc_hint': 'اختر كود العطل...',

@@ -94,6 +94,11 @@ class AppConfig extends ChangeNotifier {
   bool get requireFailureCode => _map('order_flow')['require_failure_code'] != false;
   bool get reviewerMustDiffer => _map('order_flow')['reviewer_must_differ'] != false;
 
+  bool get allowPendingParts => _map('order_flow')['allow_pending_parts'] != false;
+
+  /// More than the book says is in the store is refused.
+  bool get stockStopsAtZero => _map('stock')['over_issue'] == 'block';
+
   /// The admin's own name for a step of the report, or null.
   String? stepName(String status, bool isArabic) {
     final name = ((_map('order_flow')['names'] as Map?)?[status] as Map?)?[isArabic ? 'ar' : 'en'];

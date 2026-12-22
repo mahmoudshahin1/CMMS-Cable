@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/di/service_locator.dart';
 import '../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../core/sync/outbox/outbox_sync_engine.dart';
+import '../../../core/utils/digits.dart';
 import 'datasources/work_order_outbox_factory.dart';
 
 enum PmItemType { numeric, passFail }
@@ -22,6 +23,9 @@ class PmItem {
   final double? maxValue;
   final bool isRequired;
 
+  /// Taken off the plan later. Orders that already answered it still show it.
+  final bool isArchived;
+
   const PmItem({
     required this.id,
     required this.templateId,
@@ -33,6 +37,7 @@ class PmItem {
     this.minValue,
     this.maxValue,
     this.isRequired = true,
+    this.isArchived = false,
   });
 
   String label(bool isArabic) => isArabic ? labelAr : labelEn;
@@ -50,6 +55,7 @@ class PmItem {
       minValue: (json['min_value'] as num?)?.toDouble(),
       maxValue: (json['max_value'] as num?)?.toDouble(),
       isRequired: json['is_required'] as bool? ?? true,
+      isArchived: json['archived_at'] != null || json['is_archived'] == true,
     );
   }
 
@@ -64,6 +70,7 @@ class PmItem {
     'min_value': minValue,
     'max_value': maxValue,
     'is_required': isRequired,
+    'is_archived': isArchived,
   };
 }
 
@@ -113,30 +120,8 @@ class PmReading {
 
 /// Normalizes Arabic-Indic (`٠-٩`), Eastern Arabic (`۰-۹`) digits and
 /// Arabic decimal separator (`٫`) or comma (`,`) into standard ASCII numeric text.
-String normalizeNumericInput(String raw) {
-  const arabicIndic = '٠١٢٣٤٥٦٧٨٩';
-  const persian = '۰۱۲۳۴۵۶۷۸۹';
-  final buf = StringBuffer();
-  for (final rune in raw.trim().runes) {
-    final ch = String.fromCharCode(rune);
-    final idxAr = arabicIndic.indexOf(ch);
-    if (idxAr != -1) {
-      buf.write(idxAr);
-      continue;
-    }
-    final idxFa = persian.indexOf(ch);
-    if (idxFa != -1) {
-      buf.write(idxFa);
-      continue;
-    }
-    if (ch == '٫' || ch == ',') {
-      buf.write('.');
-      continue;
-    }
-    buf.write(ch);
-  }
-  return buf.toString();
-}
+String normalizeNumericInput(String raw) =>
+    normalizeDigits(raw).replaceAll(',', '.');
 
 /// Returns true if the given reading value/pass is an exception for [item].
 /// Inclusive bounds `[minValue, maxValue]` are NOT exceptions.
@@ -151,6 +136,11 @@ bool isPmException(PmItem item, {double? value, bool? pass}) {
   }
   return pass == false;
 }
+
+/// The checks this order asks for: those on the plan now, and those taken off
+/// it that were already answered here.
+List<PmItem> pmItemsFor(List<PmItem> items, Map<String, PmReading> readings) =>
+    items.where((i) => !i.isArchived || readings.containsKey(i.id)).toList();
 
 /// Counts recorded items vs total items in a PM checklist.
 ({int done, int total}) pmProgress(

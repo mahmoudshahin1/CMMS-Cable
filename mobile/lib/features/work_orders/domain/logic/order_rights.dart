@@ -3,6 +3,7 @@ import '../../../assets/domain/models/machine_model.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../enums/work_order_status.dart';
+import '../enums/work_order_type.dart';
 import '../models/work_order_model.dart';
 
 /// Who may review a repaired order: the admin's rule, in the person's own
@@ -19,23 +20,33 @@ bool canReviewOrder(WorkOrderModel wo, UserModel user, MachineModel? machine) {
   }
   final tested = wo.status == WorkOrderStatus.verified;
   if (!tested && wo.status != WorkOrderStatus.completed) return false;
-  if (config.testRun == 'required' && !tested) return false;
+  if (config.testRun == 'required' && !tested && _needsTest(wo)) return false;
   if (!role.isProductionSide) return true;
   // Production tries the machine first, then closes.
-  return (tested || config.testRun == 'off') &&
-      user.allDepartments.isNotEmpty &&
+  return (tested || config.testRun == 'off' || !_needsTest(wo)) &&
       machine != null &&
-      user.ownsDepartment(machine.department);
+      user.ownsDepartmentCode(machine.effectiveDepartmentCode);
 }
+
+/// Only a machine that broke is tried after the repair; a maintenance plan is not.
+bool _needsTest(WorkOrderModel wo) => wo.type == WorkOrderType.breakdown || wo.type == WorkOrderType.corrective;
 
 /// Who confirms the machine works after the repair.
 bool canConfirmTest(WorkOrderModel wo, UserModel user, MachineModel? machine) {
   final config = AppConfig.instance;
-  if (wo.status != WorkOrderStatus.completed || config.testRun == 'off') return false;
+  if (wo.status != WorkOrderStatus.completed || config.testRun == 'off' || !_needsTest(wo)) return false;
   if (!config.can('order_test', orElse: user.role.isProductionSide)) return false;
-  if (!user.role.isProductionSide || (user.role == UserRole.operator && user.allDepartments.isEmpty)) return true;
-  return machine != null && user.ownsDepartment(machine.department);
+  if (!user.role.isProductionSide || (user.role == UserRole.operator && user.allDepartmentCodes.isEmpty)) return true;
+  return machine != null && user.ownsDepartmentCode(machine.effectiveDepartmentCode);
 }
+
+/// Who may report a breakdown at all; the machine is checked on its own.
+bool canCreateOrders(UserModel? user) =>
+    user != null &&
+    AppConfig.instance.can(
+      'order_create',
+      orElse: user.role.isProductionSide || user.role.isMaintenanceLead || user.role == UserRole.plantManager,
+    );
 
 bool canAssignOrders(UserModel user) =>
     AppConfig.instance.can('order_assign', orElse: user.role.isMaintenanceLead);

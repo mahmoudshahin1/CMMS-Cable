@@ -5,7 +5,7 @@ import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/scope/department_scope_cubit.dart';
+import '../../../../../core/scope/person_scope.dart';
 import '../../../../../core/widgets/machine_status_style.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cubit/machine_cubit.dart';
@@ -21,12 +21,7 @@ class PlantFactoryKpiBar extends StatelessWidget {
     final colors = CmmsColors.of(context);
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
-        final scope = DepartmentScopeCubit.maybeOf(context);
-        final currentUser = context.watch<AuthCubit>().currentUser;
-        final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
-          currentUser,
-          showOther: scope?.state ?? false,
-        );
+        final scope = PersonScope.of(context, context.watch<AuthCubit>().currentUser);
 
         var counts = const MachineStatusCounts(
           running: 0,
@@ -36,13 +31,7 @@ class PlantFactoryKpiBar extends StatelessWidget {
         );
 
         if (state is MachineLoaded) {
-          final scoped = (hasDeptScope &&
-                  currentUser != null &&
-                  currentUser.allDepartments.isNotEmpty)
-              ? state.allMachines
-                  .where((m) => currentUser.ownsDepartment(m.department))
-              : state.allMachines;
-          counts = MachineStatusCounts.fromMachines(scoped);
+          counts = MachineStatusCounts.fromMachines(state.allMachines.where(scope.seesMachine));
         }
 
         final items = [

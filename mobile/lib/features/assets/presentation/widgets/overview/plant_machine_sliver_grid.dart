@@ -5,10 +5,8 @@ import '../../../../../core/departments/department_catalog.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/scope/department_scope_cubit.dart';
-import '../../../../../core/scope/factory_scope_cubit.dart';
+import '../../../../../core/scope/person_scope.dart';
 import '../../../../../core/widgets/machine_card.dart';
-import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../domain/models/machine_model.dart';
@@ -32,15 +30,9 @@ class PlantMachineSliverGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<MachineCubit, MachineState>(
       builder: (context, state) {
-        final scope = DepartmentScopeCubit.maybeOf(context);
-        final factoryScope = FactoryScopeCubit.maybeOf(context);
         final currentUser = context.watch<AuthCubit>().currentUser;
-        final isOperator = currentUser?.role == UserRole.operator;
-        final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
-          currentUser,
-          showOther: scope?.state ?? false,
-        );
-        final activeFactory = factoryScope?.state;
+        final scope = PersonScope.of(context, currentUser);
+        final hasDeptScope = scope.lockedToOwnDepartments;
 
         if (state is MachineLoading) {
           return const SliverToBoxAdapter(child: LoadingView(itemCount: 4));
@@ -49,41 +41,18 @@ class PlantMachineSliverGrid extends StatelessWidget {
           return SliverFillRemaining(
             hasScrollBody: false,
             child: ErrorView(
-              message: state.message,
+              message: context.isArabic ? 'الماكينات مظهرتش. جرّب تاني.' : 'The machines did not load. Try again.',
               onRetry: () => context.read<MachineCubit>().loadMachines(),
             ),
           );
         }
         if (state is MachineLoaded) {
-          bool matchesFactory(MachineModel m) {
-            if (currentUser != null && !currentUser.canAccessFactory(m.effectiveFactoryCode)) {
-              return false;
-            }
-            if (activeFactory == null ||
-                activeFactory == FactoryScopeCubit.allFactories) {
-              return true;
-            }
-            return m.effectiveFactoryCode == activeFactory;
-          }
-
-          final List<MachineModel> machines;
-          if (currentUser != null && currentUser.scopeLevel == 'machine') {
-            machines = state.allMachines
-                .where((m) => matchesFactory(m) && currentUser.canActOnMachine(m))
-                .toList();
-          } else if (hasDeptScope &&
-              currentUser != null &&
-              currentUser.allDepartmentCodes.isNotEmpty) {
-            machines = state.allMachines
-                .where(
-                  (m) => matchesFactory(m) && currentUser.canActOnMachine(m),
-                )
-                .toList();
-          } else {
-            machines = (isOperator ? state.allMachines : state.filteredMachines)
-                .where(matchesFactory)
-                .toList();
-          }
+          // The chips only count where the person can choose between departments.
+          final owned = currentUser?.allDepartmentCodes ?? const <String>[];
+          final chosen = (state.selectedDepartmentCode ?? '').toLowerCase();
+          final noChoice = currentUser?.scopeLevel == 'machine' ||
+              (hasDeptScope && (owned.length <= 1 || !owned.contains(chosen)));
+          final machines = (noChoice ? state.allMachines : state.filteredMachines).where(scope.seesMachine).toList();
 
           if (machines.isEmpty) {
             return SliverFillRemaining(

@@ -126,7 +126,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
     final isAr = context.isArabic;
     final showOther = DepartmentScopeCubit.maybeOf(context)?.state ?? false;
     final owned = context.read<AuthCubit>().currentUser?.allDepartmentCodes ?? const <String>[];
-    bool mine(String department) => owned.isEmpty || showOther || owned.contains(department);
+    bool mine(String department) => owned.isEmpty || showOther || owned.contains(department.toLowerCase());
 
     final all = _data?.report.where((r) => mine(r.department));
     final departments = all?.departments ?? const <String>[];

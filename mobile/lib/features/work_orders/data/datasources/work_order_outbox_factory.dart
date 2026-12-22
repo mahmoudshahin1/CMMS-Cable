@@ -24,7 +24,14 @@ class WorkOrderOutboxFactory {
     'confirm_test_run',
     'close_work_order',
     'reopen_work_order',
+    'acknowledge_work_order',
   };
+
+  /// Comments and photos hang on the order without changing it.
+  static bool changesOrder(String commandType) =>
+      commandTypes.contains(commandType) &&
+      commandType != 'add_comment' &&
+      commandType != 'add_attachment';
 
   static OutboxCommand create(WorkOrderModel wo, {String? voiceNoteUrl}) {
     return OutboxCommand(
@@ -82,7 +89,6 @@ class WorkOrderOutboxFactory {
     WorkOrderModel wo,
     SparePartModel part, {
     String? sparePartId,
-    double? exactQuantity,
   }) {
     return OutboxCommand(
       commandId: _uuid.v4(),
@@ -93,7 +99,7 @@ class WorkOrderOutboxFactory {
         if (sparePartId != null) 'spare_part_id': sparePartId,
         'part_code': part.partNumber,
         'part_name': part.name,
-        'quantity': exactQuantity ?? part.quantityUsed,
+        'quantity': part.quantityUsed,
         'unit_cost': part.unitCost ?? 0.0,
       },
       occurredAt: DateTime.now(),
@@ -107,6 +113,7 @@ class WorkOrderOutboxFactory {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     int? expectedVersion,
   }) {
@@ -129,6 +136,8 @@ class WorkOrderOutboxFactory {
         },
         if (failureCode != null && failureCode.trim().isNotEmpty)
           'failure_code': failureCode.trim(),
+        if (failureCategories != null && failureCategories.isNotEmpty)
+          'failure_categories': failureCategories,
         if (downtimeMinutes != null) 'downtime_minutes': downtimeMinutes,
       },
       occurredAt: DateTime.now(),

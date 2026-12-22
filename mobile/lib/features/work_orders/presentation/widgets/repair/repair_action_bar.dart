@@ -10,7 +10,9 @@ import '../../../../../core/localization/app_strings.dart';
 class RepairActionBar extends StatelessWidget {
   final bool readyToComplete;
   final bool loading;
-  final VoidCallback onCompletePressed;
+
+  /// Null when each trade finishes its own half instead.
+  final VoidCallback? onCompletePressed;
   final VoidCallback? onPendingPartsPressed;
   final String? secondaryLabel;
 
@@ -25,10 +27,9 @@ class RepairActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StickyActionBar(
-      secondary: onPendingPartsPressed == null
-          ? null
-          : AppButton.outline(
+    final pendingParts = onPendingPartsPressed == null
+        ? null
+        : AppButton.outline(
               key: const Key('cwo_pending_parts_btn'),
               label:
                   secondaryLabel ?? context.tr('repair_pending_parts_bar_btn'),
@@ -39,7 +40,14 @@ class RepairActionBar extends StatelessWidget {
               expanded: true,
               fitLabel: true,
               onPressed: loading ? null : onPendingPartsPressed,
-            ),
+            );
+    if (onCompletePressed == null) {
+      return pendingParts == null
+          ? const SizedBox.shrink()
+          : StickyActionBar(primary: pendingParts);
+    }
+    return StickyActionBar(
+      secondary: pendingParts,
       primary: Opacity(
         opacity: readyToComplete ? 1.0 : 0.72,
         child: AppButton.primary(

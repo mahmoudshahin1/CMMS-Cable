@@ -20,6 +20,7 @@ class WorkOrderFilterBar extends StatelessWidget {
     WorkOrderStatus.open,
     WorkOrderStatus.assigned,
     WorkOrderStatus.inProgress,
+    WorkOrderStatus.pendingParts,
     WorkOrderStatus.completed,
     WorkOrderStatus.verified,
     WorkOrderStatus.verifiedClosed,

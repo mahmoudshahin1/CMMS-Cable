@@ -56,17 +56,6 @@ const Map<String, String> enRedesignAssetsStrings = {
   'sm_days': '{n} d',
   'sm_today': 'Today',
   'sm_log_downtime': 'Log downtime',
-  'sm_update_production': 'Update speed & output',
 
   // Production / speed update form
-  'pu_title': 'Update speed & output',
-  'pu_speed': 'Current speed (m/min)',
-  'pu_meters': 'Meters produced since last entry',
-  'pu_notes_hint': 'Notes (optional)...',
-  'pu_invalid': 'Enter a valid speed and a non-negative meter count',
-  'pu_saved_snack': 'Speed and output recorded',
-  'pu_failed_snack': 'Could not save the reading',
-  'pu_local_note':
-      'The reading is stored on this device.',
-  'pu_save': 'Save reading',
 };

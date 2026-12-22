@@ -12,11 +12,7 @@ class LoginHelpLinks extends StatelessWidget {
   const LoginHelpLinks({super.key});
 
   void _showForgotHelp(BuildContext context) {
-    showContactAdminSheet(
-      context,
-      titleOverride: context.tr('c_login_help_title'),
-      bodyOverride: context.tr('c_login_help_body'),
-    );
+    showContactAdminSheet(context, topic: ContactTopic.password);
   }
 
   void _showContactAdmin(BuildContext context) {

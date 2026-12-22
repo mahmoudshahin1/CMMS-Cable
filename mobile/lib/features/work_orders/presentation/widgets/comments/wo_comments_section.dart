@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../../core/auth/people_names.dart';
 import '../../../../../core/di/service_locator.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
@@ -12,6 +13,7 @@ import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../../core/sync/outbox/outbox_sync_engine.dart';
 import '../../../../../core/utils/bidi_text.dart';
+import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../data/datasources/work_order_outbox_factory.dart';
 
@@ -167,38 +169,18 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       final list = (rows as List)
           .map((r) => Map<String, dynamic>.from(r as Map))
           .toList();
-      final authorIds = list
-          .map((r) => r['author_id'] as String?)
-          .whereType<String>()
-          .toSet()
-          .toList();
-
-      final profiles = <String, Map<String, String>>{};
-      if (authorIds.isNotEmpty) {
-        final pRows = await client
-            .from('user_profiles')
-            .select('id, full_name, role')
-            .inFilter('id', authorIds);
-        for (final p in (pRows as List)) {
-          final m = Map<String, dynamic>.from(p as Map);
-          profiles[m['id'] as String] = {
-            'name': (m['full_name'] as String?) ?? '',
-            'role': (m['role'] as String?) ?? '',
-          };
-        }
-      }
+      final people = await PeopleNames.instance.lookup(list.map((r) => r['author_id'] as String?));
 
       if (!mounted) return;
+      final unknown = PeopleNames.unknown(context.isArabic);
       final loaded = list.map((r) {
         final authorId = (r['author_id'] as String?) ?? '';
-        final prof = profiles[authorId];
+        final author = people[authorId];
         return WoCommentItem(
           id: r['id'] as String,
           authorId: authorId,
-          authorName: (prof?['name']?.isNotEmpty ?? false)
-              ? prof!['name']!
-              : (authorId.length > 8 ? authorId.substring(0, 8) : authorId),
-          authorRole: prof?['role'] ?? '',
+          authorName: author?.name ?? unknown,
+          authorRole: author?.role ?? '',
           body: (r['body'] as String?) ?? '',
           createdAt:
               DateTime.tryParse((r['created_at'] as String?) ?? '') ??
@@ -217,28 +199,6 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       _scrollToBottom();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  String _roleLabel(BuildContext context, String rawRole) {
-    final isAr = context.isArabic;
-    switch (rawRole.toUpperCase()) {
-      case 'ADMIN':
-        return isAr ? 'مدير النظام' : 'Admin';
-      case 'PLANT_MANAGER':
-        return isAr ? 'مدير المصنع' : 'Plant Manager';
-      case 'MAINTENANCE_SUPERVISOR':
-      case 'SUPERVISOR':
-        return isAr ? 'مشرف الصيانة' : 'Maintenance Supervisor';
-      case 'PRODUCTION_SUPERVISOR':
-        return isAr ? 'مشرف الإنتاج' : 'Production Supervisor';
-      case 'MAINTENANCE_TECH':
-      case 'TECHNICIAN':
-        return isAr ? 'فني صيانة' : 'Maintenance Tech';
-      case 'OPERATOR':
-        return isAr ? 'مشغل' : 'Operator';
-      default:
-        return rawRole;
     }
   }
 
@@ -305,7 +265,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       if (user != null) {
         authorId = user.id;
         authorName = user.name;
-        authorRole = user.role.name;
+        authorRole = user.role.code;
       }
     } catch (_) {}
 
@@ -370,7 +330,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
   Widget _buildCommentBubble(BuildContext ctx, WoCommentItem c) {
     final colors = CmmsColors.of(ctx);
     final isAr = ctx.isArabic;
-    final roleLabel = _roleLabel(ctx, c.authorRole);
+    final roleLabel = roleCodeLabel(c.authorRole, isAr);
     return Container(
       padding: const EdgeInsets.all(AppSpace.sm + 4),
       decoration: BoxDecoration(

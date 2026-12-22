@@ -15,13 +15,11 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/auth/user_directory_helper.dart';
-import '../../../auth/data/mock_users.dart';
 import 'wo_visuals.dart';
 import '../../domain/logic/work_order_code.dart';
 
 /// "Assign technician" bottom sheet built on [AppSheet]: work order summary,
-/// speciality filter chips, selectable technician rows (initial avatar /
-/// speciality / active tasks), and a pinned "assign & notify" button.
+/// speciality filter chips and the technicians. Tapping a name gives them the work.
 ///
 /// Public API is unchanged: use [AssignTechnicianDialog.show].
 class AssignTechnicianDialog extends StatefulWidget {
@@ -47,17 +45,18 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
   String? _selectedSpeciality;
   List<UserModel> _technicians = [];
   bool _isLoading = true;
-  String? _selectedTechId;
+  bool _failed = false;
+  String? _assigningId;
 
   @override
   void initState() {
     super.initState();
-    _selectedTechId = widget.workOrder.assignedToTechnicianId;
     _loadTechnicians();
   }
 
   Future<void> _loadTechnicians() async {
     final repo = getIt<AuthRepository>();
+    final speciality = _selectedSpeciality;
 
     // 1. Cache-First: Display locally cached technicians immediately with 0ms delay
     final localTechs = repo.getLocalUsersByRole(
@@ -65,16 +64,12 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
       speciality: _selectedSpeciality,
     );
 
-    if (localTechs.isNotEmpty) {
+    UserDirectoryHelper.registerUsers(localTechs);
+    setState(() {
       _technicians = localTechs;
-      _isLoading = false;
-      UserDirectoryHelper.registerUsers(localTechs);
-      if (mounted) setState(() {});
-    } else {
-      setState(() {
-        _isLoading = true;
-      });
-    }
+      _isLoading = localTechs.isEmpty;
+      _failed = false;
+    });
 
     // 2. Background Refresh: Pull latest technician profiles from Supabase if online
     try {
@@ -82,45 +77,42 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
           .getUsersByRole('TECHNICIAN', speciality: _selectedSpeciality)
           .timeout(const Duration(seconds: 3));
 
-      if (remoteTechs.isNotEmpty && mounted) {
-        UserDirectoryHelper.registerUsers(remoteTechs);
-        setState(() {
-          _technicians = remoteTechs;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (_technicians.isEmpty) {
-        final fallbackTechs = MockUsers.getTechnicians(
-          speciality: _selectedSpeciality,
-        );
-        UserDirectoryHelper.registerUsers(fallbackTechs);
-        if (mounted) {
-          setState(() {
-            _technicians = fallbackTechs;
-            _isLoading = false;
-          });
-        }
-      }
+      if (!mounted || speciality != _selectedSpeciality) return;
+      UserDirectoryHelper.registerUsers(remoteTechs);
+      setState(() {
+        if (remoteTechs.isNotEmpty) _technicians = remoteTechs;
+        _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted || speciality != _selectedSpeciality) return;
+      setState(() {
+        _isLoading = false;
+        _failed = _technicians.isEmpty;
+      });
     }
   }
 
-  void _assign(UserModel tech, UserModel? supervisor) {
+  Future<void> _assign(UserModel tech) async {
+    final supervisor = context.read<AuthCubit>().currentUser;
+    if (supervisor == null || _assigningId != null) return;
+    // Already theirs: nothing to do.
+    if (tech.id == widget.workOrder.assignedToTechnicianId) return Navigator.of(context).pop();
+    setState(() => _assigningId = tech.id);
     UserDirectoryHelper.registerUser(tech);
-    if (supervisor != null) {
-      UserDirectoryHelper.registerUser(supervisor);
-    }
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     final snack = context.trArgs('cwo_assign_snack', {'name': tech.name});
     final colors = CmmsColors.of(context);
-    context.read<WorkOrderCubit>().assignTechnician(
+    final done = await context.read<WorkOrderCubit>().assignTechnician(
       widget.workOrder.id,
       tech.id,
-      supervisor?.id ?? 'supervisor',
+      supervisor.id,
       caller: supervisor,
       technicianName: tech.name,
     );
-    Navigator.of(context).pop();
+    if (mounted) navigator.pop();
+    // A refusal is told by the listener around the app.
+    if (!done) return;
     messenger.showSnackBar(
       SnackBar(
         content: Text(snack),
@@ -146,12 +138,7 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final supervisor = context.read<AuthCubit>().currentUser;
     final wo = widget.workOrder;
-    UserModel? selected;
-    for (final t in _technicians) {
-      if (t.id == _selectedTechId) selected = t;
-    }
 
     return AppSheet(
       title: context.trArgs('cwo_assign_title', {'no': woNumber(wo)}),
@@ -179,15 +166,6 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
           _buildTechnicianList(),
         ],
       ),
-      actions: [
-        AppButton.primary(
-          label: context.tr('cwo_assign_notify'),
-          icon: Icons.send_rounded,
-          onPressed: selected == null
-              ? null
-              : () => _assign(selected!, supervisor),
-        ),
-      ],
     );
   }
 
@@ -196,6 +174,13 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: AppSpace.xl),
         child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_failed) {
+      return ErrorView(
+        message: context.isArabic ? 'أسماء الفنيين مظهرتش. جرّب تاني.' : 'The technicians did not load. Try again.',
+        onRetry: _loadTechnicians,
       );
     }
 
@@ -225,8 +210,9 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
           _TechnicianRow(
             tech: _technicians[i],
             activeTasks: _activeTasks(woState, _technicians[i].id),
-            selected: _technicians[i].id == _selectedTechId,
-            onTap: () => setState(() => _selectedTechId = _technicians[i].id),
+            selected: _technicians[i].id == widget.workOrder.assignedToTechnicianId,
+            assigning: _technicians[i].id == _assigningId,
+            onTap: _assigningId == null ? () => _assign(_technicians[i]) : null,
           ),
         ],
       ],
@@ -258,12 +244,14 @@ class _TechnicianRow extends StatelessWidget {
   final UserModel tech;
   final int activeTasks;
   final bool selected;
-  final VoidCallback onTap;
+  final bool assigning;
+  final VoidCallback? onTap;
 
   const _TechnicianRow({
     required this.tech,
     required this.activeTasks,
     required this.selected,
+    required this.assigning,
     required this.onTap,
   });
 
@@ -291,6 +279,7 @@ class _TechnicianRow extends StatelessWidget {
       borderRadius: AppRadius.mdAll,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        key: Key('assign_${tech.id}'),
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(
@@ -344,13 +333,14 @@ class _TechnicianRow extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpace.sm),
-              Icon(
-                selected
-                    ? Icons.check_circle_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: selected ? colors.success : colors.inkMuted,
-                size: 22,
-              ),
+              if (assigning)
+                const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+              else
+                Icon(
+                  selected ? Icons.check_circle_rounded : Icons.person_add_alt_1_rounded,
+                  color: selected ? colors.success : colors.brand,
+                  size: 22,
+                ),
             ],
           ),
         ),

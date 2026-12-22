@@ -8,15 +8,16 @@ import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../data/failure_codes_repository.dart';
 
-/// Filters [codes] to those matching any category in [categories].
-/// Returns all [codes] unchanged when [categories] is empty.
-List<FailureCode> filterFailureCodesByCategories(
+/// All [codes], those of [categories] first. None is hidden: what was reported
+/// as electrical may turn out to be something else.
+List<FailureCode> sortFailureCodes(
   List<FailureCode> codes,
   List<String> categories,
-) {
-  if (categories.isEmpty) return codes;
-  return codes.where((c) => categories.contains(c.category)).toList();
-}
+) =>
+    [
+      ...codes.where((c) => categories.contains(c.category)),
+      ...codes.where((c) => !categories.contains(c.category)),
+    ];
 
 /// Searchable failure-code selector placed in repair section ① above root cause.
 /// Displays Arabic/English name with the code in LTR direction.
@@ -25,7 +26,7 @@ class FailureCodeDropdown extends StatefulWidget {
   final bool enabled;
   final ValueChanged<FailureCode> onSelected;
   final FailureCodesRepository? repository;
-  final List<String> categoryFilter;
+  final List<String> firstCategories;
 
   const FailureCodeDropdown({
     super.key,
@@ -33,7 +34,7 @@ class FailureCodeDropdown extends StatefulWidget {
     required this.enabled,
     required this.onSelected,
     this.repository,
-    this.categoryFilter = const [],
+    this.firstCategories = const [],
   });
 
   @override
@@ -71,17 +72,13 @@ class _FailureCodeDropdownState extends State<FailureCodeDropdown> {
 
   Future<void> _openPicker() async {
     if (!widget.enabled) return;
-    final visibleCodes = filterFailureCodesByCategories(
-      _codes,
-      widget.categoryFilter,
-    );
     final picked = await showModalBottomSheet<FailureCode>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _FailureCodePickerSheet(
-        codes: visibleCodes,
+        codes: sortFailureCodes(_codes, widget.firstCategories),
         selectedCode: widget.selectedCode,
       ),
     );

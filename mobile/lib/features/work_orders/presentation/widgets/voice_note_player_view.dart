@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/localization/app_strings.dart';
 import '../../../../core/design/cmms_colors.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -123,7 +125,7 @@ class VoiceNoteRecordingView extends StatelessWidget {
         ),
         const SizedBox(width: 8),
         Text(
-          'Recording: $mm:$ss',
+          '${context.isArabic ? 'بيسجل' : 'Recording'}: $mm:$ss',
           style: TextStyle(
             color: CmmsColors.of(context).danger,
             fontWeight: FontWeight.bold,
@@ -139,7 +141,7 @@ class VoiceNoteRecordingView extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           ),
           icon: const Icon(Icons.stop, size: 16),
-          label: const Text('Stop & Save', style: TextStyle(fontSize: 12)),
+          label: Text(context.isArabic ? 'وقّف واحفظ' : 'Stop & save', style: const TextStyle(fontSize: 12)),
         ),
       ],
     );

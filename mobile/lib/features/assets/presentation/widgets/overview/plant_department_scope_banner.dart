@@ -50,7 +50,7 @@ class PlantDepartmentScopeBanner extends StatelessWidget {
         );
 
         if (isTech) {
-          final isElec = currentUser?.speciality == 'Electrical';
+          final isElec = currentUser?.speciality?.toLowerCase() == 'electrical';
           return _line(
             context,
             icon: isElec ? Icons.bolt_rounded : Icons.build_circle_rounded,

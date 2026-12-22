@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/config/app_config.dart';
 import '../../../../../core/departments/department_catalog.dart';
@@ -13,15 +14,21 @@ import '../../../../assets/presentation/widgets/plant_map.dart';
 import '../../../../attendance/presentation/screens/attendance_screen.dart';
 import '../../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../../machine_reports/presentation/screens/stop_report_screen.dart';
+import '../../../../preventive/presentation/screens/preventive_screen.dart';
+import '../../../../stock/presentation/screens/stock_screen.dart';
 import '../../../../requests/presentation/screens/requests_screen.dart';
+import '../../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../../work_orders/domain/logic/my_work_filter.dart';
+import '../../../../work_orders/domain/logic/order_rights.dart';
 import '../../../../work_orders/domain/logic/work_order_code.dart';
 import '../../../../work_orders/domain/models/work_order_model.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../../../work_orders/presentation/screens/work_orders_list_screen.dart';
-import 'home_kit.dart';
+import '../../../../work_orders/presentation/widgets/assign_technician_dialog.dart';
 import '../../../../work_orders/presentation/widgets/wo_visuals.dart';
+import '../../cubit/auth_cubit.dart';
+import 'home_kit.dart';
 
 void homeOpen(BuildContext context, Widget screen) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
@@ -31,7 +38,10 @@ void homeOpen(BuildContext context, Widget screen) =>
 class WorkStageTiles extends StatelessWidget {
   /// The breakdowns of the user's machines; null while loading.
   final List<WorkOrderModel>? breakdowns;
-  const WorkStageTiles({super.key, required this.breakdowns});
+
+  /// The home counts the person's own departments only, so the lists do too.
+  final bool ownDepartmentsOnly;
+  const WorkStageTiles({super.key, required this.breakdowns, this.ownDepartmentsOnly = false});
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +65,10 @@ class WorkStageTiles extends StatelessWidget {
                   : '${filterMyWork(breakdowns!, tab: tab, query: '', now: now, isSupervisor: true).length}',
               label: workStageLabel(context, tab),
               tone: tone,
-              onTap: () => homeOpen(context, WorkOrdersListScreen(initialTab: tab, breakdownsOnly: true)),
+              onTap: () => homeOpen(
+                context,
+                WorkOrdersListScreen(initialTab: tab, breakdownsOnly: true, ownDepartmentsOnly: ownDepartmentsOnly),
+              ),
             ),
           ),
         ],
@@ -72,7 +85,10 @@ class LeadActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final isAr = context.isArabic;
     final config = AppConfig.instance;
-    final report = config.can('order_create', orElse: true), read = config.can('page_report', orElse: true);
+    return ListenableBuilder(listenable: config, builder: (context, _) {
+    final report = canCreateOrders(context.watch<AuthCubit>().currentUser);
+    final read = config.can('page_report', orElse: true);
+    if (!report && !read) return const SizedBox.shrink();
     return Row(children: [
       if (report) Expanded(
         child: AppButton.danger(
@@ -98,6 +114,7 @@ class LeadActions extends StatelessWidget {
         ),
       ),
     ]);
+    });
   }
 }
 
@@ -196,18 +213,24 @@ class HomeWorkOrderList extends StatelessWidget {
   final List<WorkOrderModel> orders;
   final Map<String, MachineModel> machineById;
   final MyWorkTab tab;
+  final Set<WorkOrderStatus>? statuses;
+  final bool ownDepartmentsOnly;
   const HomeWorkOrderList({
     super.key,
     required this.title,
     required this.orders,
     required this.machineById,
     required this.tab,
+    this.statuses,
+    this.ownDepartmentsOnly = false,
   });
 
   @override
   Widget build(BuildContext context) {
     if (orders.isEmpty) return const SizedBox.shrink();
     final brightness = Theme.of(context).brightness;
+    final user = context.watch<AuthCubit>().currentUser;
+    final mayAssign = user != null && canAssignOrders(user);
     final sorted = [...orders]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -217,7 +240,15 @@ class HomeWorkOrderList extends StatelessWidget {
           count: orders.length,
           actionLabel: orders.length > _maxRows ? (context.isArabic ? 'عرض الكل' : 'View all') : null,
           onAction: orders.length > _maxRows
-              ? () => homeOpen(context, WorkOrdersListScreen(initialTab: tab, breakdownsOnly: true))
+              ? () => homeOpen(
+                    context,
+                    WorkOrdersListScreen(
+                      initialTab: tab,
+                      breakdownsOnly: true,
+                      statuses: statuses,
+                      ownDepartmentsOnly: ownDepartmentsOnly,
+                    ),
+                  )
               : null,
         ),
         for (final wo in sorted.take(_maxRows))
@@ -231,6 +262,13 @@ class HomeWorkOrderList extends StatelessWidget {
               titleMaxLines: 1,
               accentColor: PriorityStyle.of(wo.priority, brightness: brightness).fg,
               badges: [StatusChip.workOrder(context, wo.status, compact: true)],
+              trailing: tab == MyWorkTab.requests && mayAssign
+                  ? AppButton.tonal(
+                      key: Key('home_assign_${wo.id}'),
+                      label: context.isArabic ? 'وزّع' : 'Assign',
+                      onPressed: () => AssignTechnicianDialog.show(context, wo),
+                    )
+                  : null,
               onTap: () => homeOpen(context, WorkOrderDetailScreen(workOrder: wo)),
             ),
           ),
@@ -244,7 +282,10 @@ class HomeWorkOrderList extends StatelessWidget {
 class HomeUpcomingRow extends StatelessWidget {
   /// The built-in rule for internal stops, used until the admin's settings arrive.
   final bool internalStops;
-  const HomeUpcomingRow({super.key, required this.internalStops});
+
+  /// For a home without the big report button.
+  final bool stopReport;
+  const HomeUpcomingRow({super.key, required this.internalStops, this.stopReport = false});
 
   @override
   Widget build(BuildContext context) {
@@ -264,6 +305,27 @@ class HomeUpcomingRow extends StatelessWidget {
               tag: stops == 'trial' ? (isAr ? 'تجريبي' : 'Trial') : null,
               tone: colors.warning,
               onTap: () => homeOpen(context, const InternalStopScreen()),
+            ),
+          if (stopReport && config.can('page_report', orElse: true))
+            HomeShortcut(
+              key: const Key('home_stop_report_btn'),
+              icon: Icons.bar_chart_rounded,
+              label: isAr ? 'التقرير' : 'Report',
+              onTap: () => homeOpen(context, const StopReportScreen()),
+            ),
+          if (config.can('page_pm', orElse: false))
+            HomeShortcut(
+              key: const Key('home_preventive_btn'),
+              icon: Icons.event_rounded,
+              label: isAr ? 'الوقائية' : 'Preventive',
+              onTap: () => homeOpen(context, const PreventiveScreen()),
+            ),
+          if (config.can('page_parts', orElse: false))
+            HomeShortcut(
+              key: const Key('home_store_btn'),
+              icon: Icons.inventory_2_rounded,
+              label: isAr ? 'المخزن' : 'Store',
+              onTap: () => homeOpen(context, const StockScreen()),
             ),
           if (config.requestsOpen && config.can('page_requests', orElse: false))
             HomeShortcut(

@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../cubit/auth_cubit.dart';
 
@@ -42,11 +44,24 @@ class _ForceChangePasswordScreenState extends State<ForceChangePasswordScreen> {
       await context.read<AuthCubit>().changeInitialPassword(_newCtrl.text);
     } catch (e) {
       if (mounted) {
-        setState(() => _error = e.toString());
+        setState(() => _error = _plainError(e, context.isArabic));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  String _plainError(Object error, bool isAr) {
+    final code = error is AuthException ? '${error.code}' : '';
+    return switch (code) {
+      'same_password' => isAr
+          ? 'دي نفس كلمة السر القديمة. اختار واحدة جديدة.'
+          : 'This is the old password. Choose a new one.',
+      'weak_password' => isAr
+          ? 'كلمة السر دي سهلة. اختار واحدة أصعب.'
+          : 'This password is too easy. Choose a stronger one.',
+      _ => friendlyError(error, isAr),
+    };
   }
 
   @override

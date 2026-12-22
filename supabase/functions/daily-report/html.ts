@@ -63,10 +63,10 @@ export function reportHtml(d: ReportData, siteUrl = ''): string {
 }
 
 /** A short message for the admin: who wrote and what. */
-export type Notice = { subject: string; lines: [string, string][] }
+export type Notice = { subject: string; lines: [string, string][]; heading?: string; button?: string }
 export const noticeHtml = (n: Notice, siteUrl = '') =>
-  page('رسالة جديدة', `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #E2E8F0">${n.lines
-    .map(([k, v]) => `<tr><td style="${cell};width:90px;color:${GREY}">${esc(k)}</td><td style="${cell};white-space:pre-wrap">${esc(v)}</td></tr>`).join('')}</table>`, siteUrl, 'افتح الرسايل على السيستم')
+  page(esc(n.heading ?? 'رسالة جديدة'), `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #E2E8F0">${n.lines
+    .map(([k, v]) => `<tr><td style="${cell};min-width:90px;color:${GREY}">${esc(k)}</td><td style="${cell};white-space:pre-wrap">${esc(v)}</td></tr>`).join('')}</table>`, siteUrl, esc(n.button ?? 'افتح الرسايل على السيستم'))
 
 function page(heading: string, content: string, siteUrl: string, button: string): string {
   const link = /^https?:\/\/[^\s"<>]+$/.test(siteUrl) ? `<p style="margin:26px 0 0"><a href="${esc(siteUrl)}" style="display:inline-block;background:#0C4595;color:#ffffff;text-decoration:none;padding:11px 22px;font-size:14px;font-weight:bold">${button}</a></p>` : ''

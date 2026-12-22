@@ -55,7 +55,7 @@ void main() {
     await cubit.close();
   });
 
-  testWidgets('tapping c_login_contact_admin shows admin email from fallback', (tester) async {
+  testWidgets('tapping c_login_contact_admin opens the message form', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         locale: Locale('ar'),
@@ -68,6 +68,7 @@ void main() {
     await tester.tap(find.byKey(const Key('c_login_contact_admin')));
     await tester.pumpAndSettle();
 
-    expect(find.text(SupportConfig.adminEmailFallback), findsOneWidget);
+    expect(find.byKey(const Key('contact_name')), findsOneWidget);
+    expect(find.byKey(const Key('contact_send')), findsOneWidget);
   });
 }

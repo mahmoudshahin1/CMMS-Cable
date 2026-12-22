@@ -8,7 +8,6 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
@@ -25,8 +24,6 @@ import 'wo_visuals.dart';
 /// "Current step" panel orchestrating the 5-Step Maintenance Handshake.
 class InteractiveWorkOrderActionCard extends StatefulWidget {
   final WorkOrderModel workOrder;
-  final VoidCallback? onRepairStarted;
-  final VoidCallback? onCompleteRepairRequested;
   final bool hideSupervisorReviewButtons;
   final bool hideActionButtons;
   final String? testRunOutcome;
@@ -37,8 +34,6 @@ class InteractiveWorkOrderActionCard extends StatefulWidget {
   const InteractiveWorkOrderActionCard({
     super.key,
     required this.workOrder,
-    this.onRepairStarted,
-    this.onCompleteRepairRequested,
     this.hideSupervisorReviewButtons = false,
     this.hideActionButtons = false,
     this.testRunOutcome,
@@ -123,7 +118,6 @@ class _InteractiveWorkOrderActionCardState
     WorkOrderStatus status,
     UserModel user,
   ) {
-    final role = user.role;
     final controller = HandshakeActionController(
       context: context,
       workOrder: widget.workOrder,
@@ -139,26 +133,13 @@ class _InteractiveWorkOrderActionCardState
       );
     }
 
-    // Step 3: Tech (or self-assigned Maintenance Lead) Starts or Completes Repair
-    if ((status == WorkOrderStatus.assigned ||
-            status == WorkOrderStatus.inProgress) &&
-        (role == UserRole.maintenanceTech ||
-            (role.isMaintenanceLead &&
-                widget.workOrder.assignedToTechnicianId == user.id))) {
+    // Step 3: whoever it was given to starts the repair
+    if (status == WorkOrderStatus.assigned &&
+        widget.workOrder.assignedToTechnicianId == user.id) {
       return ActionCardTechRepairSection(
-        workOrder: widget.workOrder,
-        user: user,
         isProcessing: _isProcessing,
         hideActionButtons: widget.hideActionButtons,
-        onStartRepair: () => _handleAction(
-          () => controller.startRepair(user, onStarted: widget.onRepairStarted),
-        ),
-        onCompleteRepair: () => _handleAction(
-          () => controller.completeRepair(
-            user,
-            onCompleteRequested: widget.onCompleteRepairRequested,
-          ),
-        ),
+        onStartRepair: () => _handleAction(() => controller.startRepair(user)),
       );
     }
 

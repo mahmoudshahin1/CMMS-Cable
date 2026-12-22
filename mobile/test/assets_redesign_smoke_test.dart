@@ -11,13 +11,11 @@ import 'package:orning_and_evening_remembrances/features/analytics/presentation/
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/machine_status.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/models/machine_model.dart';
-import 'package:orning_and_evening_remembrances/features/assets/domain/models/process_log_model.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/repositories/machine_repository.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/cubit/machine_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/machine_detail_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/plant_overview_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/qr_machine_scanner_screen.dart';
-import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/production_update_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/auth/data/mock_users.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/downtime/domain/repositories/downtime_repository.dart';
@@ -30,18 +28,12 @@ import 'helpers/fake_machine_report_repository.dart';
 
 class _FakeMachineRepo implements MachineRepository {
   final List<MachineModel> machines;
-  final List<ProcessLogModel> logs = [];
   _FakeMachineRepo(this.machines);
 
   @override
   Future<List<MachineModel>> getAllMachines() async => machines;
   @override
   Future<List<MachineModel>> refreshFromRemote() async => machines;
-  @override
-  Future<void> saveProcessLog(ProcessLogModel log) async => logs.add(log);
-  @override
-  Future<List<ProcessLogModel>> getProcessLogsForMachine(String id) async =>
-      logs.where((l) => l.machineId == id).toList();
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -92,8 +84,6 @@ const _machines = [
   ),
 ];
 
-_FakeMachineRepo? _lastRepo;
-
 Future<void> _pump(
   WidgetTester tester,
   Widget child, {
@@ -108,7 +98,6 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
 
   final repo = _FakeMachineRepo(List.of(_machines));
-  _lastRepo = repo;
   final machineCubit = MachineCubit(repo);
   await machineCubit.loadMachines();
   final auth = AuthCubit(FakeAuthRepository())
@@ -149,19 +138,6 @@ Future<void> _pump(
     ),
   );
   await tester.pump(const Duration(milliseconds: 300));
-}
-
-Widget _sheetHost(void Function(BuildContext) open) {
-  return Builder(
-    builder: (context) => Scaffold(
-      body: Center(
-        child: ElevatedButton(
-          onPressed: () => open(context),
-          child: const Text('open'),
-        ),
-      ),
-    ),
-  );
 }
 
 Future<void> _loadRoboto() async {
@@ -211,18 +187,6 @@ void main() {
         await t.pump(const Duration(milliseconds: 500));
         expect(find.byType(MachineDetailScreen), findsOneWidget);
       });
-
-      testWidgets('production sheet renders [$tag]', (t) async {
-        await _pump(
-          t,
-          _sheetHost((c) => ProductionUpdateSheet.show(c, _machines[1])),
-          lang: lang,
-          brightness: brightness,
-        );
-        await t.tap(find.text('open'));
-        await t.pump(const Duration(milliseconds: 500));
-        expect(find.byType(ProductionUpdateSheet), findsOneWidget);
-      });
     }
   }
 
@@ -243,33 +207,4 @@ void main() {
       expect(find.byType(MachineDetailScreen), findsOneWidget);
     });
   }
-
-  testWidgets('production sheet persists a process log', (t) async {
-    await _pump(
-      t,
-      _sheetHost((c) => ProductionUpdateSheet.show(c, _machines[1])),
-      lang: 'en',
-      brightness: Brightness.light,
-    );
-    await t.tap(find.text('open'));
-    await t.pumpAndSettle();
-
-    // Invalid input is rejected and nothing is stored.
-    await t.enterText(find.byType(TextField).at(0), 'abc');
-    await t.tap(find.text('Save reading'));
-    await t.pump();
-    expect(_lastRepo!.logs, isEmpty);
-
-    await t.enterText(find.byType(TextField).at(0), '150');
-    await t.enterText(find.byType(TextField).at(1), '500');
-    await t.tap(find.text('Save reading'));
-    await t.pumpAndSettle();
-
-    expect(_lastRepo!.logs, hasLength(1));
-    final log = _lastRepo!.logs.single;
-    expect(log.machineId, 'm2');
-    expect(log.speedMpm, 150);
-    expect(log.meterCount, 500);
-    expect(find.byType(ProductionUpdateSheet), findsNothing);
-  });
 }

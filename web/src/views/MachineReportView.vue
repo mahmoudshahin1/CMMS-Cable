@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Bolt, ChevronDown, CircleCheck, FileSpreadsheet, HelpCircle, Layers, Printer, Settings2, TimerReset, TriangleAlert, Zap } from 'lucide-vue-next'
+import { friendlyError } from '../lib/adminUi'
+import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
@@ -58,12 +60,14 @@ const ofScope = computed(() => {
 const shownEvents = computed(() => ofScope.value.filter((e) => !kind.value || e.kind === kind.value))
 const hoursOf = (list: StopEvent[]) => hoursText(mergedHours(list, period.value.from, period.value.to), locale.locale)
 
+const seesInternal = computed(() => !['SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'TECHNICIAN', 'MAINTENANCE_TECH', 'STOREKEEPER'].includes(useAuthStore().role.toUpperCase()))
 const kindIcons = { mechanical: Settings2, electrical: Zap, mechanical_electrical: Bolt, internal: TimerReset, unspecified: HelpCircle }
 const kindTones = { mechanical: 'brand', electrical: 'amber', mechanical_electrical: 'violet', internal: 'emerald', unspecified: 'red' } as const
 const tiles = computed(() => [
   { key: '' as const, label: tx('كل التوقفات', 'All stops'), icon: Layers, tone: 'brand' as const, list: ofScope.value },
   ...STOP_KINDS.map((k) => ({ key: k.key, label: k[locale.locale], icon: kindIcons[k.key], tone: kindTones[k.key], list: ofScope.value.filter((e) => e.kind === k.key) })),
-].filter((tile) => tile.key !== 'unspecified' || tile.list.length > 0)
+  // Internal stops belong to production: for whoever may not see them a zero would be untrue.
+].filter((tile) => tile.list.length > 0 || (tile.key !== 'unspecified' && (tile.key !== 'internal' || seesInternal.value)))
   .map((tile) => ({ ...tile, value: tile.list.length, hint: hoursOf(tile.list) })))
 
 const summary = computed(() => summarize(visible.value))
@@ -99,7 +103,7 @@ async function load() {
     events.value = list
     stopDays.value = perDay
   } catch (e) {
-    if (mine === request) error.value = e instanceof Error ? e.message : String(e)
+    if (mine === request) error.value = friendlyError(e, locale.locale === 'ar')
   } finally {
     if (mine === request) loading.value = false
   }
@@ -122,7 +126,7 @@ async function exportExcel() {
     const sheets = reportSheets({ events: shownEvents.value, machines: visible.value, period: period.value, scope: scopeText.value, locale: locale.locale, departmentName: label })
     await downloadExcel(sheets, `stops-${period.value.fromDate}_${period.value.toDate}.xlsx`, locale.locale === 'ar')
   } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
+    error.value = friendlyError(e, locale.locale === 'ar')
   } finally {
     exporting.value = false
   }

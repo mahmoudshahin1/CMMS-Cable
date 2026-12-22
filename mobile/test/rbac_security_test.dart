@@ -19,6 +19,9 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
   final Map<String, WorkOrderModel> _storage = {};
 
   @override
+  Future<WorkOrderModel?> refreshWorkOrder(String id) => getWorkOrderById(id);
+
+  @override
   Future<List<WorkOrderModel>> getAllWorkOrders() async =>
       _storage.values.toList();
 
@@ -167,7 +170,6 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
     SparePartModel sparePart, {
     UserModel? caller,
     String? sparePartId,
-    double? exactQuantity,
   }) async {
     if (caller != null && caller.role != UserRole.maintenanceTech) {
       throw UnauthorizedRoleException(
@@ -197,6 +199,7 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     UserModel? caller,
   }) async {
@@ -381,12 +384,15 @@ void main() {
 
     test('SECURITY LAYER 2 & 3: Operator attempting startRepair() is strictly rejected', () async {
       // Operator attempts to bypass UI and call startRepair directly
-      await cubit.startRepair('wo-test-01', caller: MockUsers.operatorUser);
+      final told = cubit.stream.firstWhere((s) => s is WorkOrderError);
+      final done = await cubit.startRepair('wo-test-01', caller: MockUsers.operatorUser);
+      expect(done, isFalse);
 
       // Business logic caught UnauthorizedRoleException and emitted WorkOrderError
-      expect(cubit.state, isA<WorkOrderError>());
-      final errorState = cubit.state as WorkOrderError;
-      expect(errorState.message, contains('UNAUTHORIZED'));
+      // and brought the orders back right after.
+      final errorState = await told as WorkOrderError;
+      expect(errorState.message, contains('lack permission'));
+      expect(cubit.state, isA<WorkOrderLoaded>());
 
       // Verify ticket state remains untouched in data layer
       final wo = await repo.getWorkOrderById('wo-test-01');
@@ -403,11 +409,14 @@ void main() {
       );
 
       // Mechanical Tech (Samir) attempts to start Tariq\'s ticket
-      await cubit.startRepair('wo-test-01', caller: MockUsers.mechanicalTech);
+      final told = cubit.stream.firstWhere((s) => s is WorkOrderError);
+      final done = await cubit.startRepair('wo-test-01', caller: MockUsers.mechanicalTech);
+      expect(done, isFalse);
 
-      expect(cubit.state, isA<WorkOrderError>());
-      final errorState = cubit.state as WorkOrderError;
-      expect(errorState.message, contains('UNAUTHORIZED'));
+      // and brought the orders back right after.
+      final errorState = await told as WorkOrderError;
+      expect(errorState.message, contains('lack permission'));
+      expect(cubit.state, isA<WorkOrderLoaded>());
 
       // Verify ticket is still in assigned state
       final wo = await repo.getWorkOrderById('wo-test-01');

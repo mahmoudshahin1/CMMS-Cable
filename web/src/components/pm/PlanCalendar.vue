@@ -37,7 +37,7 @@ const all = (day: string) => [...new Set((cells.value[day] ?? []).flatMap((g) =>
 
 <template>
   <div class="surface-card overflow-hidden">
-    <header class="flex items-center gap-2 p-3">
+    <header class="flex flex-wrap items-center gap-2 p-3">
       <button type="button" class="btn-outline !px-2.5" :aria-label="tx('الشهر اللي فات', 'Previous month')" @click="month = addEvery(month, -1, 'month')"><component :is="ar ? ChevronRight : ChevronLeft" :size="16" /></button>
       <h2 class="min-w-32 text-center font-extrabold text-brand-navy">{{ title }}</h2>
       <button type="button" class="btn-outline !px-2.5" :aria-label="tx('الشهر الجاي', 'Next month')" @click="month = addEvery(month, 1, 'month')"><component :is="ar ? ChevronLeft : ChevronRight" :size="16" /></button>

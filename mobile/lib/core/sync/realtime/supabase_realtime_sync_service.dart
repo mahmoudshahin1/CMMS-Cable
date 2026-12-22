@@ -169,10 +169,11 @@ class SupabaseRealtimeSyncService {
       final box = Hive.box<WorkOrderModel>(HiveBoxes.workOrdersBox);
       final existing = box.get(id);
 
-      final updated = WorkOrderRemoteMapper.fromSupabaseRow(
-        record,
-        partsRows: existing?.spareParts.map((p) => p.toJson()).toList() ?? [],
-        eventsRows: existing?.activityLogs.map((a) => a.toJson()).toList() ?? [],
+      // The live row has no parts and no history; the phone keeps its own.
+      final updated = WorkOrderRemoteMapper.fromSupabaseRow(record).copyWith(
+        spareParts: existing?.spareParts,
+        activityLogs: existing?.activityLogs,
+        voiceNoteLocalPath: existing?.voiceNoteLocalPath,
       );
 
       await box.put(id, updated);

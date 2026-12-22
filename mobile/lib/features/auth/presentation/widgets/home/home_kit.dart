@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../../../../core/config/app_config.dart';
@@ -7,10 +5,8 @@ import '../../../../../core/chronology/plant_shift.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
-import '../../../../../core/design/status_styles.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
-import '../../../../../core/widgets/c_kit.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
 import '../../../../work_orders/presentation/widgets/global_open_forms_strip.dart';
 import '../../../domain/enums/user_role.dart';
@@ -20,45 +16,6 @@ import '../../../../support/presentation/screens/support_screen.dart';
 
 /// Shared building blocks for the Concept C role home dashboards
 /// (operator / technician / supervisor) and the settings header.
-
-// ---------------------------------------------------------------------------
-// Tab switching bridge between the navigation shell and the home screens
-// ---------------------------------------------------------------------------
-
-/// Lets a home screen ask the navigation shell to switch to another tab.
-/// The shell provides it; when absent (e.g. in tests) callers fall back to
-/// pushing a route instead.
-class HomeNavScope extends InheritedWidget {
-  final ValueChanged<int> selectTab;
-
-  const HomeNavScope({
-    super.key,
-    required this.selectTab,
-    required super.child,
-  });
-
-  static ValueChanged<int>? maybeOf(BuildContext context) => context
-      .getInheritedWidgetOfExactType<HomeNavScope>()
-      ?.selectTab;
-
-  @override
-  bool updateShouldNotify(HomeNavScope oldWidget) => false;
-}
-
-/// Switches to [tabIndex] through the shell, or pushes [fallback] when there
-/// is no shell around.
-void homeGoToTab(
-  BuildContext context,
-  int tabIndex,
-  Widget Function() fallback,
-) {
-  final select = HomeNavScope.maybeOf(context);
-  if (select != null) {
-    select(tabIndex);
-  } else {
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => fallback()));
-  }
-}
 
 // ---------------------------------------------------------------------------
 // Text / data helpers
@@ -113,9 +70,6 @@ String homeShiftLabel(BuildContext context) {
   return context.isArabic ? shift.shiftNameAr : shift.shiftNameEn;
 }
 
-Color homeMachineStatusColor(MachineStatus status) =>
-    MachineStatusStyle.of(status).fg;
-
 String homeMachineStatusLabel(
   BuildContext context,
   MachineStatus status, {
@@ -140,34 +94,9 @@ String homeMachineStatusLabel(
   }
 }
 
-/// Formats minutes as "12 د" / "3 س".
-String homeFormatMinutes(BuildContext context, double minutes) {
-  if (minutes >= 120) {
-    return context.trArgs('home_hours_short', {
-      'h': (minutes / 60).toStringAsFixed(1),
-    });
-  }
-  return context.trArgs('home_minutes_short', {
-    'm': minutes.round().toString(),
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Layout widgets
 // ---------------------------------------------------------------------------
-
-/// Pulls its child up so it overlaps the gradient header above it.
-class COverlap extends StatelessWidget {
-  final double amount;
-  final Widget child;
-
-  const COverlap({super.key, required this.amount, required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.translate(offset: Offset(0, -amount), child: child);
-  }
-}
 
 /// Page frame for the role home screens: gradient greeting header on top and a
 /// scrollable, refreshable body below.
@@ -281,31 +210,6 @@ class HomeHeader extends StatelessWidget {
   }
 }
 
-/// Row of three equal stat tiles.
-class HomeStatRow extends StatelessWidget {
-  final List<({String value, String label, Color color})> stats;
-
-  const HomeStatRow({super.key, required this.stats});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (var i = 0; i < stats.length; i++) ...[
-          if (i > 0) const SizedBox(width: 10),
-          Expanded(
-            child: CStatTile(
-              value: stats[i].value,
-              label: stats[i].label,
-              valueColor: stats[i].color,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 class HomeShortcut {
   final Key? key;
   final IconData icon;
@@ -406,125 +310,6 @@ class _ShortcutTile extends StatelessWidget {
             Text(item.tag!, style: AppText.caption(context, color: tone).copyWith(fontSize: 11)),
         ],
       ),
-    );
-  }
-}
-
-/// Centered muted text with an icon, used for empty / loading states in cards.
-class HomeEmptyHint extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  final String? subtext;
-
-  const HomeEmptyHint({
-    super.key,
-    required this.icon,
-    required this.text,
-    this.subtext,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Column(
-        children: [
-          if (isoForIcon(icon) case final drawing?)
-            IsoIcon(drawing, size: 72)
-          else
-            Icon(icon, color: cMutedColor(context), size: 30),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: cTitleColor(context),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          if (subtext != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              subtext!,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: cMutedColor(context), fontSize: 12),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Stat tile showing a live ticking elapsed time since [since]
-/// ("--:--" when null).
-class HomeElapsedStatTile extends StatefulWidget {
-  final DateTime? since;
-  final String label;
-  final Color color;
-
-  const HomeElapsedStatTile({
-    super.key,
-    required this.since,
-    required this.label,
-    required this.color,
-  });
-
-  @override
-  State<HomeElapsedStatTile> createState() => _HomeElapsedStatTileState();
-}
-
-class _HomeElapsedStatTileState extends State<HomeElapsedStatTile> {
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _syncTimer();
-  }
-
-  @override
-  void didUpdateWidget(covariant HomeElapsedStatTile oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _syncTimer();
-  }
-
-  void _syncTimer() {
-    if (widget.since == null) {
-      _timer?.cancel();
-      _timer = null;
-    } else {
-      _timer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) setState(() {});
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  String _format() {
-    final since = widget.since;
-    if (since == null) return '--:--';
-    var d = DateTime.now().difference(since);
-    if (d.isNegative) d = Duration.zero;
-    String two(int n) => n.toString().padLeft(2, '0');
-    if (d.inHours > 0) {
-      return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
-    }
-    return '${two(d.inMinutes)}:${two(d.inSeconds % 60)}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return CStatTile(
-      value: _format(),
-      label: widget.label,
-      valueColor: widget.color,
     );
   }
 }

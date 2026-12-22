@@ -5,6 +5,7 @@ import '../domain/models/catalog_part.dart';
 
 typedef FetchPartsRemote = Future<List<Map<String, dynamic>>> Function();
 typedef FetchBomRemote = Future<List<String>> Function(String machineId);
+typedef ReturnPartRemote = Future<void> Function(String orderPartId, double quantity);
 
 class SparePartsCatalogRepository {
   static const String boxName = 'spare_parts_catalog';
@@ -12,12 +13,15 @@ class SparePartsCatalogRepository {
 
   final FetchPartsRemote? _fetchPartsRemote;
   final FetchBomRemote? _fetchBomRemote;
+  final ReturnPartRemote? _returnPartRemote;
 
   SparePartsCatalogRepository({
     FetchPartsRemote? fetchPartsRemote,
     FetchBomRemote? fetchBomRemote,
+    ReturnPartRemote? returnPartRemote,
   }) : _fetchPartsRemote = fetchPartsRemote,
-       _fetchBomRemote = fetchBomRemote;
+       _fetchBomRemote = fetchBomRemote,
+       _returnPartRemote = returnPartRemote;
 
   Future<Box<dynamic>> _openBox() async {
     if (Hive.isBoxOpen(boxName)) {
@@ -44,7 +48,8 @@ class SparePartsCatalogRepository {
   Future<List<Map<String, dynamic>>> _defaultFetchParts() async {
     final rows = await Supabase.instance.client
         .from('spare_parts')
-        .select('id, part_code, name, unit, quantity_on_hand, reorder_level, unit_cost')
+        .select('id, part_code, name, unit, quantity_on_hand, reorder_level, unit_cost, location, is_active')
+        .eq('is_active', true)
         .order('name');
     return (rows as List<dynamic>)
         .map((e) => Map<String, dynamic>.from(e as Map))
@@ -69,7 +74,8 @@ class SparePartsCatalogRepository {
     }
     try {
       final rows = await (_fetchPartsRemote ?? _defaultFetchParts)();
-      final parts = rows.map(CatalogPart.fromJson).toList();
+      final parts =
+          rows.map(CatalogPart.fromJson).where((p) => p.isActive).toList();
       await _writeCachedParts(parts);
       return parts;
     } catch (_) {
@@ -92,6 +98,17 @@ class SparePartsCatalogRepository {
       return cached;
     }
   }
+
+  /// Gives back what was taken for an order and not used. Needs the server.
+  Future<void> returnPart(String orderPartId, double quantity) =>
+      (_returnPartRemote ?? _defaultReturnPart)(orderPartId, quantity);
+
+  Future<void> _defaultReturnPart(String orderPartId, double quantity) =>
+      Supabase.instance.client.rpc('rpc_return_order_part', params: {
+        'p_order_part_id': orderPartId,
+        'p_quantity': quantity,
+        'p_note': '',
+      }).timeout(const Duration(seconds: 10));
 
   List<CatalogPart> search(
     List<CatalogPart> all,

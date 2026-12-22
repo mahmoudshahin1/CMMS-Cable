@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'work_order_state.dart';
 import '../../data/repositories/hive_work_order_repository.dart';
@@ -11,10 +12,12 @@ import '../../domain/models/repair_step_model.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
-import '../../../../core/errors/security_exceptions.dart';
+import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/sync/models/sync_status.dart';
 import '../../../../core/sync/realtime/supabase_realtime_sync_service.dart';
 import '../../../../core/sync/delta/delta_sync_coordinator.dart';
+import '../../../../core/sync/outbox/command_error_classifier.dart';
+import '../../../../core/sync/outbox/outbox_command.dart';
 import '../../../../core/sync/outbox/outbox_sync_engine.dart';
 
 class WorkOrderCubit extends Cubit<WorkOrderState> {
@@ -26,6 +29,7 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
   StreamSubscription<String>? _realtimeSub;
   StreamSubscription<SyncStatus>? _deltaSub;
   StreamSubscription<OutboxTerminalFailure>? _terminalFailureSub;
+  StreamSubscription<int>? _pendingSub;
 
   WorkOrderCubit(
     this.repository, {
@@ -50,401 +54,279 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
     });
 
     _terminalFailureSub = syncEngine?.terminalFailureStream.listen((failure) {
-      if (failure.command.commandType.endsWith('_work_order') ||
-          failure.command.commandType.endsWith('_part') ||
-          failure.command.commandType.contains('test_run')) {
-        emit(
-          WorkOrderError(
-            failure.userMessage,
-            previousWorkOrders: _currentOrders,
-          ),
-        );
-        loadWorkOrders(silent: true);
-      }
+      emit(
+        WorkOrderError(
+          failure.message(false),
+          messageAr: failure.message(true),
+          unsent: failure.canRetry ? failure.command : null,
+          previousWorkOrders: _currentOrders,
+        ),
+      );
+      loadWorkOrders(silent: true);
     });
+
+    // Something may have been queued or gone through: the order may look different now.
+    _pendingSub = syncEngine?.pendingCountStream.listen(
+      (_) => loadWorkOrders(silent: true),
+    );
+  }
+
+  /// Sends a change again that never reached the server.
+  Future<void> sendAgain(OutboxCommand command) async =>
+      syncEngine?.retry(command);
+
+  /// Reads one order from the server, for changes that did not go through the queue.
+  Future<void> refreshOrder(String workOrderId) async {
+    await repository.refreshWorkOrder(workOrderId);
+    await loadWorkOrders(silent: true);
   }
 
   Future<void> loadWorkOrders({bool silent = false}) async {
-    final previousOrders = state is WorkOrderLoaded
-        ? (state as WorkOrderLoaded).allWorkOrders
-        : <WorkOrderModel>[];
-
-    if (!silent) {
-      emit(WorkOrderLoading());
-    }
+    if (isClosed) return;
+    final previousOrders = _currentOrders;
+    if (!silent) emit(WorkOrderLoading());
     try {
       final all = await repository.getAllWorkOrders();
+      if (isClosed) return;
       final active = all.where((w) => w.status.isActive).toList();
       emit(WorkOrderLoaded(allWorkOrders: all, activeWorkOrders: active));
     } catch (e) {
+      debugPrint('⚠️ Failed to load work orders: $e');
+      if (isClosed) return;
       emit(
         WorkOrderError(
-          'Failed to load work orders: ${e.toString()}',
+          'The work orders could not be read. Try again.',
+          messageAr: 'مقدرناش نفتح البلاغات. جرّب تاني.',
           previousWorkOrders: previousOrders,
         ),
       );
     }
   }
 
-  List<WorkOrderModel> get _currentOrders {
-    if (state is WorkOrderLoaded) {
-      return (state as WorkOrderLoaded).allWorkOrders;
-    } else if (state is WorkOrderError) {
-      return (state as WorkOrderError).previousWorkOrders;
-    }
-    return const [];
-  }
+  List<WorkOrderModel> get _currentOrders => switch (state) {
+        WorkOrderLoaded(:final allWorkOrders) => allWorkOrders,
+        WorkOrderError(:final previousWorkOrders) => previousWorkOrders,
+        _ => const [],
+      };
 
-  Future<void> createWorkOrder(
-    WorkOrderModel workOrder, {
-    UserModel? caller,
-  }) async {
+  /// Does [action] and says whether it went through (sent, or waiting in the
+  /// queue). A refusal is told in plain words and the orders stay on screen.
+  Future<bool> _run(Future<void> Function() action) async {
     try {
-      await repository.createWorkOrder(workOrder, caller: caller);
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
+      await action();
     } catch (e) {
+      debugPrint('⚠️ Work order action refused: $e');
+      if (isClosed) return false;
+      final known = CommandErrorClassifier.classify(e);
+      String text(bool isArabic) =>
+          known.isRetryable ? friendlyError(e, isArabic) : known.message(isArabic);
       emit(
         WorkOrderError(
-          'Failed to create work order: ${e.toString()}',
+          text(false),
+          messageAr: text(true),
           previousWorkOrders: _currentOrders,
         ),
       );
+      await loadWorkOrders(silent: true);
+      return false;
     }
+    await loadWorkOrders(silent: true);
+    return true;
   }
 
-  Future<void> updateWorkOrderStatus(
+  Future<bool> createWorkOrder(
+    WorkOrderModel workOrder, {
+    UserModel? caller,
+  }) =>
+      _run(
+        () => repository.createWorkOrder(workOrder, caller: caller),
+      );
+
+  Future<bool> updateWorkOrderStatus(
     String workOrderId,
     WorkOrderStatus status, {
     UserModel? caller,
-  }) async {
-    try {
-      await repository.updateWorkOrderStatus(
-        workOrderId,
-        status,
-        caller: caller,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to update status: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.updateWorkOrderStatus(
+          workOrderId,
+          status,
+          caller: caller,
         ),
       );
-    }
-  }
 
-  Future<void> assignTechnician(
+  Future<bool> assignTechnician(
     String workOrderId,
     String technicianId,
     String supervisorId, {
     UserModel? caller,
     String? technicianName,
-  }) async {
-    try {
-      await repository.assignTechnician(
-        workOrderId,
-        technicianId,
-        supervisorId,
-        caller: caller,
-        technicianName: technicianName,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to assign technician: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.assignTechnician(
+          workOrderId,
+          technicianId,
+          supervisorId,
+          caller: caller,
+          technicianName: technicianName,
         ),
       );
-    }
-  }
 
-  Future<void> startRepair(
+  Future<bool> startRepair(
     String workOrderId, {
     required UserModel caller,
-  }) async {
-    try {
-      await repository.startRepair(workOrderId, caller: caller);
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to start repair: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
-        ),
+  }) =>
+      _run(
+        () => repository.startRepair(workOrderId, caller: caller),
       );
-    }
-  }
 
   /// Self-assigns a maintenance lead and starts repair in one tap (two
   /// sequential outbox commands: assign_work_order then start_work_order).
-  Future<void> selfAssignAndStart(
+  Future<bool> selfAssignAndStart(
     String workOrderId, {
     required UserModel caller,
-  }) async {
-    try {
-      await repository.assignTechnician(
-        workOrderId,
-        caller.id,
-        caller.id,
-        caller: caller,
-        technicianName: caller.name,
-      );
-      await repository.startRepair(workOrderId, caller: caller);
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to self-assign and start: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
-        ),
-      );
-    }
-  }
+  }) =>
+      _run(() async {
+        await repository.assignTechnician(
+          workOrderId,
+          caller.id,
+          caller.id,
+          caller: caller,
+          technicianName: caller.name,
+        );
+        await repository.startRepair(workOrderId, caller: caller);
+      });
 
-  Future<void> addSparePart(
+  Future<bool> addSparePart(
     String workOrderId,
     SparePartModel sparePart, {
     UserModel? caller,
     String? sparePartId,
-    double? exactQuantity,
-  }) async {
-    try {
-      await repository.addSparePart(
-        workOrderId,
-        sparePart,
-        caller: caller,
-        sparePartId: sparePartId,
-        exactQuantity: exactQuantity,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to add spare part: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.addSparePart(
+          workOrderId,
+          sparePart,
+          caller: caller,
+          sparePartId: sparePartId,
         ),
       );
-    }
-  }
 
-  Future<void> addSpareParts(
+  Future<bool> addSpareParts(
     String workOrderId,
     List<({CatalogPart part, double qty})> items, {
     UserModel? caller,
-  }) async {
-    if (items.isEmpty) return;
-    try {
-      const uuid = Uuid();
-      for (final item in items) {
-        final model = SparePartModel(
-          id: uuid.v4(),
-          partNumber: item.part.code,
-          name: item.part.name,
-          quantityUsed: item.qty.ceil(),
-          unitCost: item.part.unitCost,
-        );
-        await repository.addSparePart(
-          workOrderId,
-          model,
-          caller: caller,
-          sparePartId: item.part.id,
-          exactQuantity: item.qty,
-        );
-      }
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to add spare parts: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
-        ),
-      );
-    }
-  }
+  }) =>
+      _run(() async {
+        const uuid = Uuid();
+        for (final item in items) {
+          await repository.addSparePart(
+            workOrderId,
+            SparePartModel(
+              id: uuid.v4(),
+              partNumber: item.part.code,
+              name: item.part.name,
+              quantityUsed: item.qty,
+              unitCost: item.part.unitCost,
+            ),
+            caller: caller,
+            sparePartId: item.part.id,
+          );
+        }
+      });
 
-  Future<void> completeWorkOrder(
+  Future<bool> completeWorkOrder(
     String workOrderId, {
     required String rootCause,
     required String actionsTaken,
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     UserModel? caller,
-  }) async {
-    try {
-      await repository.completeWorkOrder(
-        workOrderId,
-        rootCause: rootCause,
-        actionsTaken: actionsTaken,
-        repairSteps: repairSteps,
-        repairVoiceUrl: repairVoiceUrl,
-        failureCode: failureCode,
-        downtimeMinutes: downtimeMinutes,
-        caller: caller,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to complete work order: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.completeWorkOrder(
+          workOrderId,
+          rootCause: rootCause,
+          actionsTaken: actionsTaken,
+          repairSteps: repairSteps,
+          repairVoiceUrl: repairVoiceUrl,
+          failureCode: failureCode,
+          failureCategories: failureCategories,
+          downtimeMinutes: downtimeMinutes,
+          caller: caller,
         ),
       );
-    }
-  }
 
-  Future<void> setPendingParts(
+  Future<bool> setPendingParts(
     String workOrderId, {
     required String note,
     required UserModel caller,
-  }) async {
-    try {
-      await repository.setPendingParts(workOrderId, note: note, caller: caller);
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to set pending parts: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
-        ),
+  }) =>
+      _run(
+        () => repository.setPendingParts(workOrderId, note: note, caller: caller),
       );
-    }
-  }
 
-  Future<void> resumeWorkOrder(
+  Future<bool> resumeWorkOrder(
     String workOrderId, {
     required UserModel caller,
-  }) async {
-    try {
-      await repository.resumeWorkOrder(workOrderId, caller: caller);
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to resume work order: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
-        ),
+  }) =>
+      _run(
+        () => repository.resumeWorkOrder(workOrderId, caller: caller),
       );
-    }
-  }
 
-  Future<void> rejectCompletion(
+  Future<bool> rejectCompletion(
     String workOrderId, {
     required String reason,
     required UserModel caller,
-  }) async {
-    try {
-      await repository.rejectCompletion(
-        workOrderId,
-        reason: reason,
-        caller: caller,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to reject completion: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.rejectCompletion(
+          workOrderId,
+          reason: reason,
+          caller: caller,
         ),
       );
-    }
-  }
 
-  Future<void> reopenWorkOrder(
+  Future<bool> reopenWorkOrder(
     String workOrderId, {
     required String reason,
     required UserModel caller,
-  }) async {
-    try {
-      await repository.reopenWorkOrder(
-        workOrderId,
-        reason: reason,
-        caller: caller,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to reopen work order: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.reopenWorkOrder(
+          workOrderId,
+          reason: reason,
+          caller: caller,
         ),
       );
-    }
-  }
 
-  Future<void> confirmTestRun(
+  Future<bool> confirmTestRun(
     String workOrderId, {
     required UserModel caller,
     String outcome = 'fixed',
     String? comments,
     int? confirmedDowntimeMinutes,
-  }) async {
-    try {
-      await repository.confirmTestRun(
-        workOrderId,
-        caller: caller,
-        outcome: outcome,
-        comments: comments,
-        confirmedDowntimeMinutes: confirmedDowntimeMinutes,
-      );
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to confirm test run: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
+  }) =>
+      _run(
+        () => repository.confirmTestRun(
+          workOrderId,
+          caller: caller,
+          outcome: outcome,
+          comments: comments,
+          confirmedDowntimeMinutes: confirmedDowntimeMinutes,
         ),
       );
-    }
-  }
 
-  Future<void> approveAndClose(
+  Future<bool> approveAndClose(
     String workOrderId, {
     required UserModel caller,
-  }) async {
-    try {
-      await repository.approveAndClose(workOrderId, caller: caller);
-      await loadWorkOrders(silent: true);
-    } on SecurityException catch (e) {
-      emit(WorkOrderError(e.message, previousWorkOrders: _currentOrders));
-    } catch (e) {
-      emit(
-        WorkOrderError(
-          'Failed to approve and close: ${e.toString()}',
-          previousWorkOrders: _currentOrders,
-        ),
+  }) =>
+      _run(
+        () => repository.approveAndClose(workOrderId, caller: caller),
       );
-    }
-  }
 
   Future<void> acknowledgeWorkOrder(
     String workOrderId, {
@@ -467,6 +349,7 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
     _realtimeSub?.cancel();
     _deltaSub?.cancel();
     _terminalFailureSub?.cancel();
+    _pendingSub?.cancel();
     return super.close();
   }
 }

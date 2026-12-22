@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/design/cmms_colors.dart';
 
+import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../data/pm_repository.dart';
 import 'pm_item_tile.dart';
@@ -35,8 +36,10 @@ class PmChecklistSection extends StatefulWidget {
 
 class _PmChecklistSectionState extends State<PmChecklistSection> {
   late final PmRepository _repo;
-  List<PmItem> _items = const [];
+  List<PmItem> _allItems = const [];
   Map<String, PmReading> _readings = {};
+
+  List<PmItem> get _items => pmItemsFor(_allItems, _readings);
   bool _loading = true;
   PmChecklistFilter _filter = PmChecklistFilter.all;
 
@@ -45,7 +48,7 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
     super.initState();
     _repo = widget.repository ?? PmRepository();
     if (widget.initialItems != null) {
-      _items = widget.initialItems!;
+      _allItems = widget.initialItems!;
       _readings = Map<String, PmReading>.from(widget.initialReadings ?? {});
       _loading = false;
       WidgetsBinding.instance.addPostFrameCallback((_) => _notifyCompletion());
@@ -59,7 +62,7 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
     final cachedReadings = await _repo.getCachedReadings(widget.workOrderId);
     if (mounted && cachedItems.isNotEmpty) {
       setState(() {
-        _items = cachedItems;
+        _allItems = cachedItems;
         _readings = cachedReadings;
         _loading = false;
       });
@@ -70,7 +73,7 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
     final freshReadings = await _repo.fetchReadings(widget.workOrderId);
     if (!mounted) return;
     setState(() {
-      _items = freshItems;
+      _allItems = freshItems;
       _readings = {...cachedReadings, ...freshReadings};
       _loading = false;
     });
@@ -118,11 +121,14 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
 
     if (_items.isEmpty) {
       return Text(
-        'لا توجد بنود فحص مسجلة لهذا القالب.',
+        context.isArabic
+            ? 'مفيش بنود فحص في الخطة دي.'
+            : 'This plan has no checks.',
         style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
       );
     }
 
+    final isAr = context.isArabic;
     final prog = pmProgress(_items, _readings);
     final ratio = prog.total == 0 ? 0.0 : prog.done / prog.total;
     final exceptionCount = _readings.values.where((r) => r.isException).length;
@@ -164,29 +170,30 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
           child: Row(
             children: [
               CChip(
-                label: 'الكل',
+                label: isAr ? 'الكل' : 'All',
                 selected: _filter == PmChecklistFilter.all,
                 onTap: () => setState(() => _filter = PmChecklistFilter.all),
               ),
               const SizedBox(width: 6),
               CChip(
-                label: 'غير مكتمل',
+                label: isAr ? 'غير مكتمل' : 'Not done',
                 selected: _filter == PmChecklistFilter.incomplete,
                 onTap: () =>
                     setState(() => _filter = PmChecklistFilter.incomplete),
               ),
               const SizedBox(width: 6),
               CChip(
-                label: 'إجباري',
+                label: isAr ? 'إجباري' : 'Required',
                 selected: _filter == PmChecklistFilter.requiredOnly,
                 onTap: () =>
                     setState(() => _filter = PmChecklistFilter.requiredOnly),
               ),
               const SizedBox(width: 6),
               CChip(
-                label: exceptionCount > 0
-                    ? 'استثناءات ($exceptionCount)'
-                    : 'استثناءات',
+                label: [
+                  isAr ? 'استثناءات' : 'Out of limits',
+                  if (exceptionCount > 0) '($exceptionCount)',
+                ].join(' '),
                 selected: _filter == PmChecklistFilter.exceptions,
                 onTap: () =>
                     setState(() => _filter = PmChecklistFilter.exceptions),
@@ -200,7 +207,7 @@ class _PmChecklistSectionState extends State<PmChecklistSection> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Text(
-              'لا توجد بنود تطابق هذا الفلتر.',
+              isAr ? 'مفيش بنود هنا.' : 'Nothing here.',
               textAlign: TextAlign.center,
               style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
             ),

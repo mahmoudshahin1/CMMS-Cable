@@ -100,7 +100,7 @@ class WorkOrderHandshakeMutator {
       stepName: 'SPARE_PART_ADDED',
       caller: caller,
       actionSummary:
-          'Installed spare part: ${sparePart.name} (x${sparePart.quantityUsed})',
+          'Installed spare part: ${sparePart.name} (x${formatQuantity(sparePart.quantityUsed)})',
       details: {
         'partNumber': sparePart.partNumber,
         'name': sparePart.name,
@@ -126,6 +126,7 @@ class WorkOrderHandshakeMutator {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     UserModel? caller,
   }) {
@@ -173,6 +174,7 @@ class WorkOrderHandshakeMutator {
       repairSteps: resolvedSteps,
       repairVoiceUrl: repairVoiceUrl ?? wo.repairVoiceUrl,
       failureCode: failureCode?.trim() ?? wo.failureCode,
+      failureCategories: failureCategories,
       downtimeMinutes: downtimeMinutes ?? wo.downtimeMinutes,
       activityLogs: [...wo.activityLogs, log],
     );
@@ -243,7 +245,8 @@ class WorkOrderHandshakeMutator {
     UserModel caller,
   ) {
     WorkOrderSecurityGuard.validateApproveAndClose(caller);
-    if (caller.id == wo.assignedToTechnicianId) {
+    if (AppConfig.instance.reviewerMustDiffer &&
+        caller.id == wo.assignedToTechnicianId) {
       throw UnauthorizedRoleException(
         requiredRole: 'Supervisor (different from assignee)',
         actualRole: caller.role.name,
@@ -302,8 +305,8 @@ class WorkOrderHandshakeMutator {
 
     return wo.copyWith(
       status: WorkOrderStatus.open,
+      backToOpen: true,
       reviewNote: trimmed,
-      version: wo.version + 1,
       activityLogs: [...wo.activityLogs, log],
     );
   }
@@ -368,7 +371,8 @@ class WorkOrderHandshakeMutator {
     UserModel caller,
   ) {
     WorkOrderSecurityGuard.validateApproveAndClose(caller);
-    if (caller.id == wo.assignedToTechnicianId) {
+    if (AppConfig.instance.reviewerMustDiffer &&
+        caller.id == wo.assignedToTechnicianId) {
       throw UnauthorizedRoleException(
         requiredRole: 'Supervisor (different from assignee)',
         actualRole: caller.role.name,

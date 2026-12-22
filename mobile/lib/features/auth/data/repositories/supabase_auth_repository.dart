@@ -257,7 +257,7 @@ class SupabaseAuthRepository implements AuthRepository {
       // Column name in DB is 'specialty' (not 'speciality')
       if (speciality != null && speciality.isNotEmpty) {
         // Technicians with 'ALL' or matching speciality should appear
-        query = query.or('specialty.ilike.%$speciality%,specialty.ilike.%ALL%');
+        query = query.or('specialty.ilike.%$speciality%,specialty.ilike.%ALL%,specialty.ilike.%BOTH%');
       }
 
       final response = await query.timeout(const Duration(seconds: 4));
@@ -267,17 +267,11 @@ class SupabaseAuthRepository implements AuthRepository {
           .map((row) => UserModel.fromSupabaseProfile(row as Map<String, dynamic>, email: ''))
           .toList();
 
-      if (users.isNotEmpty) {
-        UserDirectoryHelper.registerUsers(users);
-        for (final u in users) {
-          _persistUserLocally(u);
-        }
-        return users;
+      UserDirectoryHelper.registerUsers(users);
+      for (final u in users) {
+        _persistUserLocally(u);
       }
-
-      // If remote returned 0 users (e.g. RLS blocked anon, table empty, or mismatch), fallback to local/seed
-      debugPrint('⚠️ Supabase returned 0 users for role=$role. Using local/seed fallback.');
-      return getLocalUsersByRole(role, speciality: speciality);
+      return users;
     } catch (e) {
       debugPrint('❌ SupabaseAuthRepository getUsersByRole error: $e');
       return getLocalUsersByRole(role, speciality: speciality);
@@ -342,7 +336,10 @@ class SupabaseAuthRepository implements AuthRepository {
           if (speciality != null && speciality.isNotEmpty && user.speciality != null) {
             final userSpec = user.speciality!.toLowerCase();
             final targetSpec = speciality.toLowerCase();
-            return userSpec.contains(targetSpec) || userSpec.contains('all') || targetSpec == 'all';
+            return userSpec.contains(targetSpec) ||
+                userSpec.contains('all') ||
+                userSpec.contains('both') ||
+                targetSpec == 'all';
           }
           return true;
         }).toList();
@@ -356,7 +353,8 @@ class SupabaseAuthRepository implements AuthRepository {
       debugPrint('⚠️ SupabaseAuthRepository: _getLocalUsersByRole error: $e');
     }
 
-    if (isTechRole) {
+    // Made-up technicians are for working on the app, never for a real phone.
+    if (isTechRole && !kReleaseMode) {
       final seedTechs = MockUsers.getTechnicians(speciality: speciality);
       UserDirectoryHelper.registerUsers(seedTechs);
       return seedTechs;

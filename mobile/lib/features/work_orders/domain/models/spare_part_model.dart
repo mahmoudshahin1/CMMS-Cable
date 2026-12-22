@@ -13,10 +13,14 @@ class SparePartModel extends Equatable {
   final String name;
 
   @HiveField(3)
-  final int quantityUsed;
+  final double quantityUsed;
 
   @HiveField(4)
   final double? unitCost;
+
+  /// Given back to the store, out of [quantityUsed].
+  @HiveField(5)
+  final double returnedQuantity;
 
   const SparePartModel({
     required this.id,
@@ -24,16 +28,19 @@ class SparePartModel extends Equatable {
     required this.name,
     required this.quantityUsed,
     this.unitCost,
+    this.returnedQuantity = 0,
   });
 
-  double get totalPrice => (unitCost ?? 0.0) * quantityUsed;
+  /// What stayed in the machine.
+  double get keptQuantity => quantityUsed - returnedQuantity;
 
   SparePartModel copyWith({
     String? id,
     String? partNumber,
     String? name,
-    int? quantityUsed,
+    double? quantityUsed,
     double? unitCost,
+    double? returnedQuantity,
   }) {
     return SparePartModel(
       id: id ?? this.id,
@@ -41,6 +48,7 @@ class SparePartModel extends Equatable {
       name: name ?? this.name,
       quantityUsed: quantityUsed ?? this.quantityUsed,
       unitCost: unitCost ?? this.unitCost,
+      returnedQuantity: returnedQuantity ?? this.returnedQuantity,
     );
   }
 
@@ -51,6 +59,7 @@ class SparePartModel extends Equatable {
       'name': name,
       'quantityUsed': quantityUsed,
       'unitCost': unitCost,
+      'returnedQuantity': returnedQuantity,
     };
   }
 
@@ -59,11 +68,21 @@ class SparePartModel extends Equatable {
       id: json['id'] as String,
       partNumber: json['partNumber'] as String,
       name: json['name'] as String,
-      quantityUsed: json['quantityUsed'] as int,
+      quantityUsed: (json['quantityUsed'] as num).toDouble(),
       unitCost: (json['unitCost'] as num?)?.toDouble(),
+      returnedQuantity: (json['returnedQuantity'] as num?)?.toDouble() ?? 0,
     );
   }
 
   @override
-  List<Object?> get props => [id, partNumber, name, quantityUsed, unitCost];
+  List<Object?> get props =>
+      [id, partNumber, name, quantityUsed, unitCost, returnedQuantity];
+}
+
+/// `3` for a whole number, `2.5` otherwise.
+String formatQuantity(double value) {
+  final rounded = double.parse(value.toStringAsFixed(2));
+  return rounded == rounded.truncateToDouble()
+      ? '${rounded.toInt()}'
+      : '$rounded';
 }

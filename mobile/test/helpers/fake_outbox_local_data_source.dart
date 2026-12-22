@@ -5,6 +5,9 @@ import 'package:orning_and_evening_remembrances/core/sync/outbox/outbox_local_da
 class FakeOutboxLocalDataSource implements OutboxLocalDataSource {
   final Map<String, OutboxCommand> _storage = {};
 
+  /// Commands that left the queue, so a test can still ask how they ended.
+  final Map<String, OutboxCommand> _left = {};
+
   @override
   Future<void> enqueue(OutboxCommand command) async {
     _storage[command.commandId] = command;
@@ -121,8 +124,13 @@ class FakeOutboxLocalDataSource implements OutboxLocalDataSource {
 
   @override
   Future<void> clearCompleted() async {
-    _storage.removeWhere((k, v) => v.status == OutboxCommandStatus.completed);
+    _storage.removeWhere((k, v) {
+      final done = v.status == OutboxCommandStatus.completed;
+      if (done) _left[k] = v;
+      return done;
+    });
   }
 
-  OutboxCommand? getCommand(String commandId) => _storage[commandId];
+  OutboxCommand? getCommand(String commandId) =>
+      _storage[commandId] ?? _left[commandId];
 }

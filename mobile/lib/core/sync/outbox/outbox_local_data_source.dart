@@ -45,16 +45,18 @@ class HiveOutboxLocalDataSource implements OutboxLocalDataSource {
   @override
   Future<List<OutboxCommand>> getPendingCommands() async {
     final now = DateTime.now();
-    final list = _box.values.where((c) {
-      if (c.status != OutboxCommandStatus.pending &&
-          c.status != OutboxCommandStatus.inFlight) {
-        return false;
-      }
-      if (c.nextRetryAt != null && c.nextRetryAt!.isAfter(now)) {
-        return false;
-      }
-      return true;
-    }).toList();
+    final unsent = _box.values.where(
+      (c) =>
+          c.status == OutboxCommandStatus.pending ||
+          c.status == OutboxCommandStatus.inFlight,
+    );
+    // While one command waits for its next try, what comes after it waits too.
+    final waiting = {
+      for (final c in unsent)
+        if (c.nextRetryAt?.isAfter(now) ?? false) c.aggregateId,
+    };
+    final list =
+        unsent.where((c) => !waiting.contains(c.aggregateId)).toList();
     list.sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
     return list;
   }

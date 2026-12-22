@@ -9,6 +9,7 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/scope/person_scope.dart';
 import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
@@ -36,7 +37,7 @@ import '../../../work_orders/presentation/widgets/wo_visuals.dart';
 /// 1. Hero greeting header with inline open-forms pill, QR scan, support, settings.
 /// 2. Hero "Next work order" card with machine code, WO#, status, priority edge,
 ///    live downtime timer, and a single state-aware primary action.
-/// 3. Three compact tappable stat tiles (switch to My Work / Alerts).
+/// 3. Three compact tappable stat tiles, each opening exactly what it counts.
 /// 4. "My queue" (next 3 assigned/active work orders as compact [RecordRow]s).
 class TechnicianHomeScreen extends StatelessWidget {
   const TechnicianHomeScreen({super.key});
@@ -53,13 +54,10 @@ class TechnicianHomeScreen extends StatelessWidget {
       m.status == MachineStatus.downtimeMaintenance ||
       m.status == MachineStatus.underRepair;
 
-  void _goToMyWork(BuildContext context) {
-    homeGoToTab(
-      context,
-      1,
-      () => const WorkOrdersListScreen(assignedOnly: true),
-    );
-  }
+  void _openMyWork(BuildContext context) => homeOpen(
+        context,
+        const WorkOrdersListScreen(assignedOnly: true, statuses: repairWaitingStatuses),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -71,49 +69,34 @@ class TechnicianHomeScreen extends StatelessWidget {
     final woState = context.watch<WorkOrderCubit>().state;
     final machineState = context.watch<MachineCubit>().state;
 
-    final loaded = woState is WorkOrderLoaded;
-    final mine = woState is WorkOrderLoaded && user != null
-        ? woState.allWorkOrders
-            .where((w) => w.assignedToTechnicianId == user.id)
-            .toList()
-        : <WorkOrderModel>[];
-
-    final assigned =
-        mine.where((w) => w.status == WorkOrderStatus.assigned).toList();
-    final inProgress = mine
-        .where(
-          (w) =>
-              w.status == WorkOrderStatus.inProgress ||
-              w.status == WorkOrderStatus.pendingParts,
-        )
-        .toList();
-    final totalActiveWorkOrders = assigned.length + inProgress.length;
-    final nextWorkOrder = pickNextWorkOrder(mine);
-
-    final queueOrders = mine
-        .where(
-          (w) =>
-              (w.status == WorkOrderStatus.assigned ||
-                  w.status == WorkOrderStatus.inProgress ||
-                  w.status == WorkOrderStatus.pendingParts) &&
-              w.id != nextWorkOrder?.id,
-        )
-        .take(3)
-        .toList();
-
+    final scope = PersonScope.of(context, user);
     final allMachines = machineState is MachineLoaded
         ? machineState.allMachines
         : const <MachineModel>[];
-    final scopedMachines = user?.department != null
-        ? allMachines.where((m) => m.department == user!.department).toList()
-        : allMachines;
+    final machineById = <String, MachineModel>{
+      for (final m in allMachines) m.id: m,
+    };
+    final scopedMachines = allMachines.where((m) => scope.seesMachine(m, ownOnly: true)).toList();
     final downMachinesCount = scopedMachines
         .where(_isDown)
         .length;
 
-    final machineById = <String, MachineModel>{
-      for (final m in allMachines) m.id: m,
+    final known = switch (woState) {
+      WorkOrderLoaded(:final allWorkOrders) => allWorkOrders,
+      WorkOrderError(:final previousWorkOrders) when previousWorkOrders.isNotEmpty => previousWorkOrders,
+      _ => null,
     };
+    final loaded = known != null;
+    final mine = known != null && user != null
+        ? scope.orders(
+            known.where((w) => repairWaitingStatuses.contains(w.status)),
+            machineById,
+            assignedOnly: true,
+          )
+        : <WorkOrderModel>[];
+    final assigned = mine.where((w) => w.status == WorkOrderStatus.assigned).length;
+    final nextWorkOrder = pickNextWorkOrder(mine);
+    final queueOrders = mine.where((w) => w.id != nextWorkOrder?.id).take(3).toList();
 
     String num(int n) => loaded ? '$n' : '—';
     String mNum(int n) => machineState is MachineLoaded ? '$n' : '—';
@@ -146,7 +129,15 @@ class TechnicianHomeScreen extends StatelessWidget {
       onRefresh: () => _refresh(context),
       children: [
         // 1. Hero "Next work order" card
-        if (nextWorkOrder != null)
+        if (!loaded && woState is! WorkOrderError)
+          const LoadingView(itemCount: 1)
+        else if (!loaded)
+          ErrorView(
+            key: const Key('tech_home_error'),
+            message: context.isArabic ? 'شغلك مظهرش. جرّب تاني.' : 'Your work did not load. Try again.',
+            onRetry: () => context.read<WorkOrderCubit>().loadWorkOrders(),
+          )
+        else if (nextWorkOrder != null)
           _NextWorkOrderHeroCard(
             key: const Key('tech_next_wo_card'),
             workOrder: nextWorkOrder,
@@ -173,18 +164,18 @@ class TechnicianHomeScreen extends StatelessWidget {
               Expanded(
                 child: StatTile(
                   key: const Key('tech_stat_work_orders'),
-                  value: num(totalActiveWorkOrders),
+                  value: num(mine.length),
                   label: context.tr('home_stat_work_orders'),
                   icon: Icons.assignment_outlined,
                   tone: colors.brand,
-                  onTap: () => _goToMyWork(context),
+                  onTap: () => _openMyWork(context),
                 ),
               ),
               const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
                   key: const Key('tech_stat_requests'),
-                  value: num(assigned.length),
+                  value: num(assigned),
                   label: context.tr('home_stat_requests'),
                   icon: Icons.notifications_active_outlined,
                   tone: colors.accent,
@@ -226,9 +217,9 @@ class TechnicianHomeScreen extends StatelessWidget {
           const SizedBox(height: AppSpace.sm),
           SectionHeader(
             title: context.isArabic ? 'قائمتي' : 'My queue',
-            count: totalActiveWorkOrders,
+            count: mine.length,
             actionLabel: context.isArabic ? 'عرض الكل' : 'View all',
-            onAction: () => _goToMyWork(context),
+            onAction: () => _openMyWork(context),
           ),
           const SizedBox(height: AppSpace.xs),
           for (var i = 0; i < queueOrders.length; i++) ...[
@@ -285,6 +276,7 @@ class _NextWorkOrderHeroCard extends StatefulWidget {
 
 class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
   Timer? _timer;
+  bool _starting = false;
 
   @override
   void initState() {
@@ -308,20 +300,18 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
     );
   }
 
-  void _acceptAndStart(BuildContext context) {
+  Future<void> _acceptAndStart(BuildContext context) async {
     final u = widget.user;
-    if (u == null) return;
+    if (u == null || _starting) return;
+    final order = widget.workOrder;
     final navigator = Navigator.of(context);
-    context.read<WorkOrderCubit>().startRepair(widget.workOrder.id, caller: u);
-    context.read<MachineCubit>().updateMachineStatus(
-          widget.workOrder.machineId,
-          MachineStatus.underRepair,
-        );
-    navigator.push(
-      MaterialPageRoute(
-        builder: (_) => WorkOrderDetailScreen(workOrder: widget.workOrder),
-      ),
-    );
+    final machines = context.read<MachineCubit>();
+    setState(() => _starting = true);
+    final started = await context.read<WorkOrderCubit>().startRepair(order.id, caller: u);
+    if (mounted) setState(() => _starting = false);
+    if (!started) return;
+    machines.updateMachineStatus(order.machineId, MachineStatus.underRepair);
+    navigator.push(MaterialPageRoute(builder: (_) => WorkOrderDetailScreen(workOrder: order)));
   }
 
   String _elapsedLabel(BuildContext context) {
@@ -436,6 +426,7 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
             icon: canStart ? Icons.play_arrow_rounded : Icons.build_rounded,
             expanded: true,
             large: true,
+            loading: _starting,
             onPressed: canStart
                 ? () => _acceptAndStart(context)
                 : () => _openDetails(context),

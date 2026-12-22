@@ -9,6 +9,7 @@ import '../../../features/auth/domain/enums/user_role.dart';
 import '../../../features/auth/domain/models/user_model.dart';
 import '../../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../../features/auth/presentation/screens/settings_screen.dart';
+import '../../../features/auth/presentation/widgets/home/home_kit.dart';
 
 class SidebarFooter extends StatelessWidget {
   final UserModel? currentUser;
@@ -63,7 +64,7 @@ class SidebarFooter extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      currentRole.badgeTitle,
+                      homeRoleLabel(context, currentUser),
                       style: TextStyle(
                         color: currentRole.roleColor,
                         fontSize: 10,
@@ -122,23 +123,24 @@ class SidebarFooter extends StatelessWidget {
                   color: Colors.redAccent,
                   size: 18,
                 ),
-                tooltip: 'تسجيل الخروج',
+                tooltip: context.isArabic ? 'تسجيل الخروج' : 'Sign out',
                 onPressed: () async {
+                  final isAr = context.isArabic;
                   final confirm = await showDialog<bool>(
                     context: context,
                     builder: (ctx) => AlertDialog(
-                      title: const Text('تسجيل الخروج'),
-                      content: const Text('هل تريد تسجيل الخروج من حسابك؟'),
+                      title: Text(isAr ? 'تسجيل الخروج' : 'Sign out'),
+                      content: Text(isAr ? 'عايز تخرج من حسابك؟' : 'Do you want to sign out?'),
                       actions: [
                         TextButton(
                           onPressed: () => Navigator.of(ctx).pop(false),
-                          child: const Text('إلغاء'),
+                          child: Text(isAr ? 'إلغاء' : 'Cancel'),
                         ),
                         TextButton(
                           onPressed: () => Navigator.of(ctx).pop(true),
-                          child: const Text(
-                            'تسجيل الخروج',
-                            style: TextStyle(color: Colors.red),
+                          child: Text(
+                            isAr ? 'تسجيل الخروج' : 'Sign out',
+                            style: const TextStyle(color: Colors.red),
                           ),
                         ),
                       ],

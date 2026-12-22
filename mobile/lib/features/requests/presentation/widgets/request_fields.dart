@@ -4,6 +4,7 @@ import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/digits.dart';
 import '../../domain/models/request_models.dart';
 
 IconData requestIcon(String name) => switch (name) {
@@ -95,7 +96,7 @@ class RequestFieldInputs extends StatelessWidget {
               minLines: f.type == 'long' ? 2 : 1,
               maxLines: f.type == 'long' ? 4 : 1,
               keyboardType: f.type == 'number' ? const TextInputType.numberWithOptions(decimal: true) : null,
-              onChanged: (v) => onChanged(f.key, v),
+              onChanged: (v) => onChanged(f.key, f.type == 'number' ? normalizeDigits(v).replaceAll(',', '.') : v),
             ),
         ],
       );

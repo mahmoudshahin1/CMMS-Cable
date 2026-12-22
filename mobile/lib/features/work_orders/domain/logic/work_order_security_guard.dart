@@ -1,7 +1,6 @@
 import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/security_exceptions.dart';
 import '../../../assets/domain/models/machine_model.dart';
-import '../../../assets/domain/enums/department_type.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../models/work_order_model.dart';
@@ -28,9 +27,9 @@ class WorkOrderSecurityGuard {
         !caller.canActOnMachine(machine)) {
       throw UnauthorizedRoleException(
         requiredRole:
-            '${caller.role.displayName} of ${machine.department.displayName}',
+            '${caller.role.displayName} of ${machine.effectiveDepartmentCode}',
         actualRole:
-            '${caller.role.displayName} of ${caller.department?.displayName ?? caller.effectiveDepartmentCode ?? ''}',
+            '${caller.role.displayName} of ${caller.effectiveDepartmentCode ?? ''}',
         message:
             'SECURITY ERROR: Production roles can only create work orders for authorized machines in their own factory/scope.',
       );
@@ -80,14 +79,8 @@ class WorkOrderSecurityGuard {
       );
     }
 
-    if (caller != null &&
-        wo.assignedToTechnicianId != null &&
-        wo.assignedToTechnicianId != caller.id) {
-      throw UnassignedTechnicianException(
-        expectedTechId: wo.assignedToTechnicianId!,
-        actualTechId: caller.id,
-      );
-    }
+    // Who is on the job (the technician, the second trade, or a lead) is known
+    // to the server; its refusal is shown to the person.
   }
 
   static void validateComplete(UserModel? caller, WorkOrderModel wo) {
@@ -122,12 +115,12 @@ class WorkOrderSecurityGuard {
     }
 
     if (caller.role.isProductionSide &&
-        caller.allDepartments.isNotEmpty &&
+        caller.allDepartmentCodes.isNotEmpty &&
         machine != null &&
-        !caller.ownsDepartment(machine.department)) {
+        !caller.ownsDepartmentCode(machine.effectiveDepartmentCode)) {
       throw UnauthorizedRoleException(
-        requiredRole: '${caller.role.displayName} of ${machine.department.displayName}',
-        actualRole: '${caller.role.displayName} of ${caller.department!.displayName}',
+        requiredRole: '${caller.role.displayName} of ${machine.effectiveDepartmentCode}',
+        actualRole: '${caller.role.displayName} of ${caller.effectiveDepartmentCode ?? ''}',
         message:
             'SECURITY ERROR: ${caller.role.displayName}s can only confirm field test runs for machines in their own department.',
       );
@@ -157,14 +150,14 @@ class WorkOrderSecurityGuard {
       );
     }
     if (caller.role.isProductionSide &&
-        caller.allDepartments.isNotEmpty &&
+        caller.allDepartmentCodes.isNotEmpty &&
         machine != null &&
-        !caller.ownsDepartment(machine.department)) {
+        !caller.ownsDepartmentCode(machine.effectiveDepartmentCode)) {
       throw UnauthorizedRoleException(
         requiredRole:
-            '${caller.role.displayName} of ${machine.department.displayName}',
+            '${caller.role.displayName} of ${machine.effectiveDepartmentCode}',
         actualRole:
-            '${caller.role.displayName} of ${caller.department?.displayName ?? ''}',
+            '${caller.role.displayName} of ${caller.effectiveDepartmentCode ?? ''}',
         message:
             'SECURITY ERROR: Production roles can only reopen work orders for machines in their own department.',
       );

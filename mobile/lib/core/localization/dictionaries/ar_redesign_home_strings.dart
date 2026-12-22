@@ -91,8 +91,6 @@ const Map<String, String> arRedesignHomeStrings = {
   'home_no_pending': 'لا توجد طلبات بانتظار التحقق',
   'home_active_techs': 'الفنيون النشطون: {n}',
   'home_avg_response': 'متوسط الاستجابة: {t}',
-  'home_minutes_short': '{m} د',
-  'home_hours_short': '{h} س',
   'home_shortcut_orders': 'الأوامر',
   'home_shortcut_analytics': 'التحليلات',
 };

@@ -120,23 +120,26 @@ class WorkOrderModel extends Equatable {
   Map<String, dynamic>? get latestCheck =>
       checks.isNotEmpty ? checks.last : null;
 
+  /// Why the last finished repair came back, whoever sent it back.
   String? get latestRejectionNotes {
     if (status != WorkOrderStatus.inProgress) return null;
-    if (reviewNote != null && reviewNote!.trim().isNotEmpty) {
-      return reviewNote!.trim();
+    const sentBack = {'TEST_RUN_REJECTED', 'COMPLETION_REJECTED', 'REOPENED'};
+    WorkOrderActivityLog? last;
+    for (final log in activityLogs) {
+      if (sentBack.contains(log.stepName) && (last == null || !log.recordedAt.isBefore(last.recordedAt))) last = log;
     }
-    for (final check in checks.reversed) {
-      final outcome = check['outcome'] as String?;
-      if (outcome == 'needs_followup' || outcome == 'not_fixed') {
-        final notes = check['notes'] as String?;
-        if (notes != null && notes.trim().isNotEmpty) return notes;
+    if (last != null) {
+      for (final key in ['reason', 'comments', 'note', 'notes']) {
+        final text = '${last.details?[key] ?? ''}'.trim();
+        if (text.isNotEmpty) return text;
       }
     }
-    for (final log in activityLogs.reversed) {
-      if (log.stepName == 'TEST_RUN_REJECTED') {
-        final c = log.details?['comments'] as String?;
-        if (c != null && c.trim().isNotEmpty) return c;
-        return log.actionSummary;
+    final note = reviewNote?.trim() ?? '';
+    if (note.isNotEmpty) return note;
+    for (final check in checks.reversed) {
+      if (check['outcome'] == 'needs_followup' || check['outcome'] == 'not_fixed') {
+        final notes = '${check['notes'] ?? ''}'.trim();
+        if (notes.isNotEmpty) return notes;
       }
     }
     return null;
@@ -176,6 +179,8 @@ class WorkOrderModel extends Equatable {
     DateTime? acknowledgedAt,
     String? acknowledgedById,
     String? code,
+    // Opened again: nobody has it and nothing is finished yet.
+    bool backToOpen = false,
   }) {
     return WorkOrderModel(
       id: id ?? this.id,
@@ -186,13 +191,14 @@ class WorkOrderModel extends Equatable {
       type: type ?? this.type,
       status: status ?? this.status,
       priority: priority ?? this.priority,
-      assignedToTechnicianId:
-          assignedToTechnicianId ?? this.assignedToTechnicianId,
+      assignedToTechnicianId: backToOpen
+          ? null
+          : assignedToTechnicianId ?? this.assignedToTechnicianId,
       assignedBySupervisorId:
           assignedBySupervisorId ?? this.assignedBySupervisorId,
       createdAt: createdAt ?? this.createdAt,
       startedAt: startedAt ?? this.startedAt,
-      completedAt: completedAt ?? this.completedAt,
+      completedAt: backToOpen ? null : completedAt ?? this.completedAt,
       rootCause: rootCause ?? this.rootCause,
       actionsTaken: actionsTaken ?? this.actionsTaken,
       spareParts: spareParts ?? this.spareParts,
@@ -205,7 +211,8 @@ class WorkOrderModel extends Equatable {
       repairVoiceUrl: repairVoiceUrl ?? this.repairVoiceUrl,
       voiceNoteLocalPath: voiceNoteLocalPath ?? this.voiceNoteLocalPath,
       failureCode: failureCode ?? this.failureCode,
-      downtimeMinutes: downtimeMinutes ?? this.downtimeMinutes,
+      downtimeMinutes:
+          backToOpen ? null : downtimeMinutes ?? this.downtimeMinutes,
       reviewNote: reviewNote ?? this.reviewNote,
       dueAt: dueAt ?? this.dueAt,
       pmTemplateId: pmTemplateId ?? this.pmTemplateId,

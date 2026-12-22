@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/widgets/c_kit.dart';
-import '../../../assets/domain/enums/department_type.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 
@@ -14,14 +14,12 @@ import '../../../auth/domain/models/user_model.dart';
 class WorkOrderScopeBanner extends StatelessWidget {
   final UserModel? currentUser;
   final int scopedCount;
-  final int allCount;
   final int pendingAssignmentsCount;
 
   const WorkOrderScopeBanner({
     super.key,
     required this.currentUser,
     required this.scopedCount,
-    required this.allCount,
     required this.pendingAssignmentsCount,
   });
 
@@ -30,21 +28,20 @@ class WorkOrderScopeBanner extends StatelessWidget {
     final scope = DepartmentScopeCubit.maybeOf(context);
     final isTech = currentUser?.role == UserRole.maintenanceTech;
     final isPlantManager = currentUser?.role == UserRole.plantManager;
-    final userDept = currentUser?.department;
     final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
       currentUser,
       showOther: scope?.state ?? false,
     );
 
     final children = <Widget>[
-      if (hasDeptScope && userDept != null)
+      if (hasDeptScope && currentUser!.allDepartmentCodes.isNotEmpty)
         _scopeCard(
           context: context,
           icon: Icons.shield_outlined,
           color: CmmsColors.of(context).brand,
           title: context.trArgs('dept_scope_label', {
-            'dept': currentUser!.allDepartments
-                .map((d) => d.localizedName(context.isArabic))
+            'dept': currentUser!.allDepartmentCodes
+                .map((c) => DepartmentCatalog.labelFor(c, isArabic: context.isArabic))
                 .join(context.isArabic ? '، ' : ', '),
           }),
           badgeText: context.trArgs('ticket_count', {
@@ -58,7 +55,7 @@ class WorkOrderScopeBanner extends StatelessWidget {
           color: CmmsColors.of(context).success,
           title: context.tr('plant_mgr_scope'),
           badgeText: context.trArgs('ticket_count', {
-            'count': allCount.toString(),
+            'count': scopedCount.toString(),
           }),
         ),
       if (isTech) _buildTechnicianCard(context),
@@ -102,7 +99,7 @@ class WorkOrderScopeBanner extends StatelessWidget {
   }
 
   Widget _buildTechnicianCard(BuildContext context) {
-    final isElectrical = currentUser?.speciality == 'Electrical';
+    final isElectrical = currentUser?.speciality?.toLowerCase() == 'electrical';
     return _scopeCard(
       context: context,
       icon: isElectrical ? Icons.bolt_rounded : Icons.build_circle_rounded,

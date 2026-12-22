@@ -141,7 +141,7 @@ class _PlantAnalyticsScreenState extends State<PlantAnalyticsScreen> {
   /// People with departments of their own see those, unless they ask for the rest.
   bool _inScope(UserModel? user, String department, bool showOther) {
     final owned = user?.allDepartmentCodes ?? const <String>[];
-    return owned.isEmpty || showOther || owned.contains(department);
+    return owned.isEmpty || showOther || owned.contains(department.toLowerCase());
   }
 
   Widget _body(BuildContext context, MachineReport all, List<StopDay> days) {

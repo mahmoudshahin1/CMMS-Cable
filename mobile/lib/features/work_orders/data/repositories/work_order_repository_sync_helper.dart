@@ -34,7 +34,7 @@ class WorkOrderRepositorySyncHelper {
     await localDataSource.cacheWorkOrder(updated);
     remoteDataSource?.syncWorkOrder(updated);
     if (command != null) {
-      syncEngine?.enqueueAndTrigger(command);
+      await syncEngine?.enqueueAndTrigger(command);
     }
   }
 }

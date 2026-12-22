@@ -40,7 +40,7 @@ class HiveMachineLocalDataSource implements MachineLocalDataSource {
   Future<List<MachineModel>> getMachinesByDepartment(
       DepartmentType department) async {
     return _machinesBox.values
-        .where((m) => m.department == department)
+        .where((m) => m.effectiveDepartmentCode == department.code)
         .toList();
   }
 

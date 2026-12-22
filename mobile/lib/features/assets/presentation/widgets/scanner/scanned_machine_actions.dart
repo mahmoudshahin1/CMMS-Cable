@@ -10,21 +10,15 @@ import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/domain/models/user_model.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../../auth/presentation/cubit/auth_state.dart';
+import '../../../../work_orders/domain/logic/order_rights.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../../domain/models/machine_model.dart';
-import '../production_update_sheet.dart';
 
-/// Shared permission rule for reporting a breakdown on [machine]: production
-/// (their own department only), maintenance leads and the plant manager. Reused across QR scanner, Factory Overview, and Machine Detail.
-bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
-  final isReporter = user != null &&
-      (user.role.isProductionSide ||
-          user.role.isMaintenanceLead ||
-          user.role == UserRole.plantManager);
-  if (!isReporter) return false;
-  return user.canActOnMachine(machine);
-}
+/// Whoever the admin lets report, on a machine of theirs. Used by the scanner,
+/// the plant floor and the machine page.
+bool canReportMachineBreakdown(UserModel? user, MachineModel machine) =>
+    canCreateOrders(user) && user!.canActOnMachine(machine);
 
 /// Action buttons for a scanned machine, shared by the scanner screen's
 /// post-scan area and any machine action sheet.
@@ -34,14 +28,10 @@ class ScannedMachineActions extends StatelessWidget {
   /// Pop the enclosing bottom sheet before navigating (used inside sheets).
   final bool closeSheetFirst;
 
-  /// Only the two primary buttons (scanner screen).
-  final bool compact;
-
   const ScannedMachineActions({
     super.key,
     required this.machine,
     this.closeSheetFirst = false,
-    this.compact = false,
   });
 
   void _push(BuildContext context, WidgetBuilder builder) {
@@ -58,8 +48,7 @@ class ScannedMachineActions extends StatelessWidget {
         final user = state is Authenticated ? state.user : null;
         final isOtherDept = user != null &&
             user.role.isProductionSide &&
-            user.allDepartments.isNotEmpty &&
-            !user.ownsDepartment(machine.department);
+            !user.canActOnMachine(machine);
         final canReport = canReportMachineBreakdown(user, machine);
 
         final maintenanceLog = AppButton.tonal(
@@ -85,18 +74,6 @@ class ScannedMachineActions extends StatelessWidget {
             maintenanceLog,
           ],
         );
-
-        final canProduce = !compact && canRecordProduction(context, machine);
-        final secondary = <Widget>[
-          if (canProduce)
-            AppButton.tonal(
-              label: context.tr('sm_update_production'),
-              icon: Icons.speed_rounded,
-              expanded: true,
-              fitLabel: true,
-              onPressed: () => ProductionUpdateSheet.show(context, machine),
-            ),
-        ];
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -128,10 +105,6 @@ class ScannedMachineActions extends StatelessWidget {
               const SizedBox(height: AppSpace.sm + 2),
             ],
             primary,
-            if (secondary.isNotEmpty) ...[
-              const SizedBox(height: AppSpace.sm + 2),
-              ScannerButtonRow(children: secondary),
-            ],
           ],
         );
       },

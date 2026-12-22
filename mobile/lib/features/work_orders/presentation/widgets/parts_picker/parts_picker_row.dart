@@ -4,6 +4,7 @@ import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../domain/models/catalog_part.dart';
+import '../../../domain/models/spare_part_model.dart';
 import 'localized_unit.dart';
 import 'quantity_stepper.dart';
 
@@ -30,9 +31,6 @@ class PartsPickerRow extends StatelessWidget {
     if (part.onHand <= part.reorderLevel) return CmmsColors.light.info;
     return CmmsColors.light.success;
   }
-
-  String _formatQty(double v) =>
-      v == v.truncateToDouble() ? v.toInt().toString() : v.toString();
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +75,11 @@ class PartsPickerRow extends StatelessWidget {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          part.code,
+                          [
+                            part.code,
+                            if (part.location?.trim().isNotEmpty ?? false)
+                              part.location!.trim(),
+                          ].join(' · '),
                           textDirection: TextDirection.ltr,
                           style: TextStyle(
                             color: cMutedColor(context),
@@ -89,10 +91,12 @@ class PartsPickerRow extends StatelessWidget {
                     ),
                   ),
                   CStatusPill(
-                    label: context.trArgs('parts_stock_label', {
-                      'qty': _formatQty(part.onHand),
-                      'unit': localizedUnit(context, part.unit),
-                    }),
+                    label: part.onHand <= 0
+                        ? (context.isArabic ? 'خلصت' : 'None left')
+                        : context.trArgs('parts_stock_label', {
+                            'qty': formatQuantity(part.onHand),
+                            'unit': localizedUnit(context, part.unit),
+                          }),
                     color: _stockColor,
                   ),
                 ],
@@ -106,7 +110,7 @@ class PartsPickerRow extends StatelessWidget {
                       Expanded(
                         child: Text(
                           context.trArgs('parts_over_stock_warn', {
-                            'qty': _formatQty(part.onHand),
+                            'qty': formatQuantity(part.onHand),
                           }),
                           style: TextStyle(
                             color: CmmsColors.light.danger,

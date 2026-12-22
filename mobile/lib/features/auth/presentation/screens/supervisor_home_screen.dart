@@ -4,9 +4,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/scope/department_scope_toggle.dart';
-import '../../../assets/domain/models/machine_model.dart';
+import '../../../../core/scope/person_scope.dart';
+import '../../../../core/widgets/factory_selector_bar.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
@@ -37,24 +37,21 @@ class SupervisorHomeScreen extends StatelessWidget {
     final isAr = context.isArabic;
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
-    final scope = DepartmentScopeCubit.maybeOf(context);
-    final lockToOwn = DepartmentScopeCubit.evalLockedToOwnDept(
-      user,
-      showOther: scope?.state ?? false,
-    );
+    final scope = PersonScope.of(context, user);
 
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
     final machines = machineState is MachineLoaded
         ? machineState.allMachines
-            .where((m) => !lockToOwn || (user != null && user.ownsDepartment(m.department)))
+            .where(scope.seesMachine)
             .toList()
         : null;
-    final byId = {for (final m in machines ?? const <MachineModel>[]) m.id: m};
+    final byId = {
+      if (machineState is MachineLoaded)
+        for (final m in machineState.allMachines) m.id: m,
+    };
     final breakdowns = woState is WorkOrderLoaded
-        ? woState.allWorkOrders
-            .where((w) => w.type == WorkOrderType.breakdown && (!lockToOwn || byId.containsKey(w.machineId)))
-            .toList()
+        ? scope.orders(woState.allWorkOrders.where((w) => w.type == WorkOrderType.breakdown), byId)
         : null;
     List<WorkOrderModel> stage(MyWorkTab tab) => breakdowns == null
         ? const []
@@ -65,6 +62,7 @@ class SupervisorHomeScreen extends StatelessWidget {
       onRefresh: () => _refresh(context),
       children: [
         const DepartmentScopeToggle(),
+        const FactorySelectorBar(padding: EdgeInsets.only(bottom: AppSpace.xs)),
         const LeadActions(),
         const HomeUpcomingRow(internalStops: false),
         const SizedBox(height: AppSpace.sm),

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/storage/attachment_service.dart';
 import '../../domain/models/work_order_model.dart';
+import '../../../../core/sync/outbox/outbox_aggregate_reconciler.dart';
 import '../../../../core/sync/outbox/outbox_command.dart';
 import 'work_order_remote_data_source.dart';
 import 'work_order_remote_mapper.dart';
@@ -134,6 +135,12 @@ class SupabaseWorkOrderRemoteDataSource
 
     final rpcName = _resolveRpcName(outboxCmd.commandType);
     final params = _buildRpcParams(outboxCmd);
+    if (outboxCmd.commandType == 'complete_work_order') {
+      params['p_repair_voice_url'] = await _uploadRepairVoice(
+        outboxCmd.aggregateId,
+        params['p_repair_voice_url'] as String?,
+      );
+    }
 
     debugPrint(
       '📡 Supabase RPC Call: $rpcName [cmdId: ${outboxCmd.commandId}]',
@@ -301,33 +308,10 @@ class SupabaseWorkOrderRemoteDataSource
   }
 
   Future<void> _uploadAndAttachVoiceNoteOrThrow(OutboxCommand command) async {
-    final localPath = command.payload['voice_note_local_path'] as String;
-    final file = File(localPath);
-    if (!await file.exists()) {
-      throw VoiceNoteSkipped('local file is missing ($localPath)');
-    }
-    final fileName = Uri.file(localPath).pathSegments.last;
-    final storagePath = '${command.aggregateId}/voice-notes/$fileName';
-    final attachmentService = AttachmentService(client: _client);
-    final String uploadedPath;
-    try {
-      uploadedPath = await attachmentService.uploadVoiceNote(
-        workOrderId: command.aggregateId,
-        bytes: await file.readAsBytes(),
-        fileName: fileName,
-        storagePath: storagePath,
-        upsert: true,
-      );
-    } on AttachmentValidationException catch (e) {
-      throw VoiceNoteSkipped('rejected by client validation: ${e.message}');
-    } on StorageException catch (e) {
-      if (isPermanentStorageRejection(e.statusCode)) {
-        throw VoiceNoteSkipped(
-          'rejected by storage (${e.statusCode}): ${e.message}',
-        );
-      }
-      rethrow;
-    }
+    final uploadedPath = await _uploadVoiceFile(
+      command.aggregateId,
+      command.payload['voice_note_local_path'] as String,
+    );
     final attachCommandId = command.payload['voice_note_command_id'] as String?;
     if (attachCommandId == null || attachCommandId.isEmpty) {
       throw VoiceNoteSkipped('missing idempotency key');
@@ -347,6 +331,47 @@ class SupabaseWorkOrderRemoteDataSource
       // 5xx / unknown -> retry; any application rejection is permanent.
       if (code.isNotEmpty && !code.startsWith('5') && !code.startsWith('08')) {
         throw VoiceNoteSkipped('link rejected ($code): ${e.message}');
+      }
+      rethrow;
+    }
+  }
+
+  /// The voice note of the repair is still a file on the phone when the repair
+  /// is finished; the server gets the path of the uploaded copy. A recording
+  /// that can never be uploaded does not stop the repair from being finished.
+  Future<String?> _uploadRepairVoice(String orderId, String? recording) async {
+    if (recording == null || !isRecordingOnPhone(orderId, recording)) {
+      return recording;
+    }
+    try {
+      return await _uploadVoiceFile(orderId, recording);
+    } on VoiceNoteSkipped catch (skip) {
+      debugPrint('⚠️ Repair voice skipped for WO $orderId: ${skip.reason}');
+      return null;
+    }
+  }
+
+  Future<String> _uploadVoiceFile(String orderId, String localPath) async {
+    final file = File(localPath);
+    if (!await file.exists()) {
+      throw VoiceNoteSkipped('local file is missing ($localPath)');
+    }
+    final service = _attachmentService ?? AttachmentService(client: _client);
+    try {
+      return await service.uploadVoiceNote(
+        workOrderId: orderId,
+        bytes: await file.readAsBytes(),
+        fileName: Uri.file(localPath).pathSegments.last,
+        storagePath: voiceNoteStoragePath(orderId, localPath),
+        upsert: true,
+      );
+    } on AttachmentValidationException catch (e) {
+      throw VoiceNoteSkipped('rejected by client validation: ${e.message}');
+    } on StorageException catch (e) {
+      if (isPermanentStorageRejection(e.statusCode)) {
+        throw VoiceNoteSkipped(
+          'rejected by storage (${e.statusCode}): ${e.message}',
+        );
       }
       rethrow;
     }
@@ -445,6 +470,8 @@ class SupabaseWorkOrderRemoteDataSource
           'p_repair_voice_url':
               p['p_repair_voice_url'] ?? p['repair_voice_url'],
           'p_failure_code': p['failure_code'],
+          if (p['failure_categories'] != null)
+            'p_failure_categories': p['failure_categories'],
           'p_downtime_minutes': p['downtime_minutes'],
           'p_occurred_at': occurredIso,
         };
@@ -507,6 +534,13 @@ class SupabaseWorkOrderRemoteDataSource
     }
   }
 }
+
+/// Whether [recording] is a file on this phone and not already on the server.
+@visibleForTesting
+bool isRecordingOnPhone(String orderId, String recording) =>
+    !recording.startsWith('$orderId/') &&
+    !recording.startsWith('voice-notes/') &&
+    !recording.startsWith('http');
 
 /// Raised internally when a queued voice note can never be uploaded/linked.
 /// Caught inside the data source; never escapes to the outbox engine.

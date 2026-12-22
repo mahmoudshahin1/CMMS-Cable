@@ -13,5 +13,9 @@ class OutboxTerminalFailure {
     required this.rawError,
   });
 
-  String get userMessage => classification.localizedMessage;
+  /// Nothing was refused; it just never went through and can be sent again.
+  bool get canRetry =>
+      classification.type == CommandFailureType.retryableTransport;
+
+  String message(bool isArabic) => classification.message(isArabic);
 }

@@ -11,7 +11,9 @@ import '../../domain/enums/work_order_type.dart';
 import '../../domain/models/failure_category.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
+import '../../domain/models/spare_part_model.dart';
 import 'repair/repair_section_card.dart';
+import 'repair/used_part_row.dart';
 import 'structured_repair_steps_section.dart';
 import 'voice_note_recorder_widget.dart';
 
@@ -31,11 +33,18 @@ class WorkOrderRepairFormSection extends StatelessWidget {
   final TextEditingController rootCauseController;
   final TextEditingController actionsTakenController;
   final VoidCallback onOpenPartsPicker;
+
+  /// Null when nothing may go back to the store any more.
+  final ValueChanged<SparePartModel>? onReturnPart;
+
+  /// Two trades: each finishes its own half, so this form asks nothing.
+  final bool finishedByTrades;
   final List<RepairStepModel> repairSteps;
   final ValueChanged<List<RepairStepModel>> onStepsChanged;
   final String? repairVoiceUrl;
   final ValueChanged<String?> onRepairVoiceUrlChanged;
   final Widget? diagnosisHeaderSlot;
+  final Widget? downtimeSlot;
   final Widget? checklistSlot;
   final Widget? photosSlot;
   final Widget? commentsSlot;
@@ -50,11 +59,14 @@ class WorkOrderRepairFormSection extends StatelessWidget {
     required this.rootCauseController,
     required this.actionsTakenController,
     required this.onOpenPartsPicker,
+    this.onReturnPart,
+    this.finishedByTrades = false,
     required this.repairSteps,
     required this.onStepsChanged,
     required this.repairVoiceUrl,
     required this.onRepairVoiceUrlChanged,
     this.diagnosisHeaderSlot,
+    this.downtimeSlot,
     this.checklistSlot,
     this.photosSlot,
     this.commentsSlot,
@@ -83,6 +95,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
             (workOrder.status == WorkOrderStatus.inProgress ||
                 workOrder.status == WorkOrderStatus.pendingParts) &&
             isTech);
+    final asksAnswers = canEdit && !finishedByTrades;
     final textStyle = AppText.body(context).copyWith(
       color: colors.ink,
       fontSize: 13.5,
@@ -105,7 +118,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
       children: [
         // 1. Diagnosis — editable for assigned tech; read-only KeyValueRows if
         // populated for others; hidden if empty for non-editors.
-        if (canEdit)
+        if (asksAnswers)
           RepairSectionCard(
             number: sec++,
             title: context.tr('repair_sec_diagnosis'),
@@ -196,7 +209,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
 
         // 2. Actions — editable for assigned tech; read-only if populated for
         // others; hidden if empty for non-editors.
-        if (canEdit)
+        if (asksAnswers)
           RepairSectionCard(
             number: sec++,
             title: context.tr('repair_sec_actions'),
@@ -248,6 +261,10 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                   isEditable: true,
                   onStepsChanged: onStepsChanged,
                 ),
+                if (downtimeSlot != null) ...[
+                  const SizedBox(height: AppSpace.sm + 4),
+                  downtimeSlot!,
+                ],
               ],
             ),
           )
@@ -305,65 +322,13 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                     ),
                   )
                 else
-                  Column(
-                    children: workOrder.spareParts.map((part) {
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: AppSpace.sm),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpace.sm + 4,
-                          vertical: AppSpace.sm + 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surfaceAlt,
-                          borderRadius: AppRadius.mdAll,
-                          border: Border.all(color: colors.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.settings_suggest_rounded,
-                              size: 18,
-                              color: colors.brand,
-                            ),
-                            const SizedBox(width: AppSpace.sm + 2),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    part.name,
-                                    style: AppText.label(context).copyWith(
-                                      color: colors.ink,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                  if (part.partNumber.isNotEmpty)
-                                    Text(
-                                      part.partNumber,
-                                      textDirection: TextDirection.ltr,
-                                      style: AppText.caption(context).copyWith(
-                                        color: colors.inkMuted,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: AppSpace.sm),
-                            Directionality(
-                              textDirection: TextDirection.ltr,
-                              child: StatusChip(
-                                label: '× ${part.quantityUsed}',
-                                bg: colors.brand.withValues(alpha: 0.14),
-                                fg: colors.brand,
-                                icon: Icons.tag_rounded,
-                                compact: true,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                  ),
+                  for (final part in workOrder.spareParts)
+                    UsedPartRow(
+                      part: part,
+                      onReturn: onReturnPart == null
+                          ? null
+                          : () => onReturnPart!(part),
+                    ),
                 if (canEdit) ...[
                   const SizedBox(height: AppSpace.sm + 4),
                   AppButton.tonal(
@@ -412,12 +377,12 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpace.sm + 4),
               ],
-              if (canEdit || effectiveRepairVoice != null) ...[
+              if (asksAnswers || effectiveRepairVoice != null) ...[
                 VoiceNoteRecorderWidget(
                   label: context.tr('cwo_voice_repair_label'),
                   workOrderId: workOrder.id,
                   initialAudioUrl: effectiveRepairVoice,
-                  isEditable: canEdit,
+                  isEditable: asksAnswers,
                   bare: true,
                   onAudioUrlChanged: onRepairVoiceUrlChanged,
                 ),

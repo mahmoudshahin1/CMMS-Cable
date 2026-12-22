@@ -28,12 +28,16 @@ class PmItemTile extends StatefulWidget {
 class _PmItemTileState extends State<PmItemTile> {
   late final TextEditingController _numController;
   late final TextEditingController _commentController;
+  final FocusNode _numFocus = FocusNode();
   final FocusNode _commentFocus = FocusNode();
 
   bool? _localPass;
   double? _localNumeric;
   bool _isException = false;
   bool _needsCommentError = false;
+
+  /// What was saved last, so leaving a field unchanged saves nothing.
+  late PmReading? _saved = widget.reading;
 
   @override
   void initState() {
@@ -47,12 +51,20 @@ class _PmItemTileState extends State<PmItemTile> {
     _commentController = TextEditingController(
       text: widget.reading?.comment ?? '',
     );
+    // Saved once, when the person leaves the field, not at every key.
+    _numFocus.addListener(() {
+      if (!_numFocus.hasFocus) _save();
+    });
+    _commentFocus.addListener(() {
+      if (!_commentFocus.hasFocus) _save();
+    });
   }
 
   @override
   void didUpdateWidget(covariant PmItemTile oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.reading != widget.reading && widget.reading != null) {
+      _saved = widget.reading;
       _localNumeric = widget.reading!.numericValue;
       _localPass = widget.reading!.pass;
       _isException = widget.reading!.isException;
@@ -71,6 +83,7 @@ class _PmItemTileState extends State<PmItemTile> {
   void dispose() {
     _numController.dispose();
     _commentController.dispose();
+    _numFocus.dispose();
     _commentFocus.dispose();
     super.dispose();
   }
@@ -88,67 +101,57 @@ class _PmItemTileState extends State<PmItemTile> {
     return '${_formatNum(min)}–${_formatNum(max)}$unit';
   }
 
-  void _emitIfValid({bool requestCommentFocusIfException = false}) {
+  void _save({bool askForComment = false}) {
+    if (!mounted || !widget.enabled) return;
+    final isNumber = widget.item.itemType == PmItemType.numeric;
+    if (isNumber ? _localNumeric == null : _localPass == null) return;
     final comment = _commentController.text.trim();
-    if (widget.item.itemType == PmItemType.numeric) {
-      if (_localNumeric == null) return;
-      final exc = isPmException(widget.item, value: _localNumeric);
-      setState(() {
-        _isException = exc;
-        _needsCommentError = exc && comment.isEmpty;
-      });
-      if (exc && comment.isEmpty) {
-        if (requestCommentFocusIfException) {
-          _commentFocus.requestFocus();
-        }
-        return;
-      }
-      widget.onSaved(
-        PmReading(
-          workOrderId: widget.workOrderId,
-          itemId: widget.item.id,
-          numericValue: _localNumeric,
-          comment: comment.isEmpty ? null : comment,
-          isException: exc,
-          recordedAt: DateTime.now(),
-        ),
-      );
-    } else {
-      if (_localPass == null) return;
-      final exc = isPmException(widget.item, pass: _localPass);
-      setState(() {
-        _isException = exc;
-        _needsCommentError = exc && comment.isEmpty;
-      });
-      if (exc && comment.isEmpty) {
-        if (requestCommentFocusIfException) {
-          _commentFocus.requestFocus();
-        }
-        return;
-      }
-      widget.onSaved(
-        PmReading(
-          workOrderId: widget.workOrderId,
-          itemId: widget.item.id,
-          pass: _localPass,
-          comment: comment.isEmpty ? null : comment,
-          isException: exc,
-          recordedAt: DateTime.now(),
-        ),
-      );
+    final exception =
+        isPmException(widget.item, value: _localNumeric, pass: _localPass);
+    final missing = exception && comment.isEmpty;
+    // Moving on to the comment is not leaving it empty.
+    if (missing && _commentFocus.hasFocus) return;
+    setState(() {
+      _isException = exception;
+      _needsCommentError = missing;
+    });
+    if (missing) {
+      if (askForComment) _focusCommentWhenShown();
+      return;
     }
+    final saved = _saved;
+    if (saved != null &&
+        saved.numericValue == _localNumeric &&
+        saved.pass == _localPass &&
+        (saved.comment ?? '') == comment) {
+      return;
+    }
+    widget.onSaved(
+      _saved = PmReading(
+        workOrderId: widget.workOrderId,
+        itemId: widget.item.id,
+        numericValue: isNumber ? _localNumeric : null,
+        pass: isNumber ? null : _localPass,
+        comment: comment.isEmpty ? null : comment,
+        isException: exception,
+        recordedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  /// The comment field only appears with the exception itself.
+  void _focusCommentWhenShown() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _commentFocus.requestFocus();
+    });
   }
 
   void _onNumericChanged(String raw) {
-    final normalized = normalizeNumericInput(raw);
-    final parsed = double.tryParse(normalized);
+    final parsed = double.tryParse(normalizeNumericInput(raw));
     setState(() {
       _localNumeric = parsed;
       _isException = parsed != null && isPmException(widget.item, value: parsed);
     });
-    if (parsed != null) {
-      _emitIfValid(requestCommentFocusIfException: _isException);
-    }
   }
 
   void _onPassSelected(bool pass) {
@@ -157,7 +160,7 @@ class _PmItemTileState extends State<PmItemTile> {
       _localPass = pass;
       _isException = !pass;
     });
-    _emitIfValid(requestCommentFocusIfException: !pass);
+    _save(askForComment: true);
   }
 
   @override
@@ -213,7 +216,7 @@ class _PmItemTileState extends State<PmItemTile> {
                 ),
               ),
               if (_isException)
-                CStatusPill(label: 'استثناء', color: CmmsColors.of(context).danger)
+                CStatusPill(label: isArabic ? 'استثناء' : 'Out of limits', color: CmmsColors.of(context).danger)
               else if (hasReading)
                 Icon(
                   Icons.check_circle_rounded,
@@ -236,7 +239,11 @@ class _PmItemTileState extends State<PmItemTile> {
                 ),
                 textDirection: TextDirection.ltr,
                 textAlign: isArabic ? TextAlign.end : TextAlign.start,
+                focusNode: _numFocus,
+                textInputAction: TextInputAction.done,
                 onChanged: _onNumericChanged,
+                onSubmitted: (_) => _save(askForComment: true),
+                onTapOutside: (_) => _numFocus.unfocus(),
                 style: TextStyle(
                   color: _isException ? CmmsColors.of(context).danger : cTitleColor(context),
                   fontSize: 14,
@@ -285,7 +292,7 @@ class _PmItemTileState extends State<PmItemTile> {
                 Expanded(
                   child: _PassFailButton(
                     key: Key('pm_pass_${widget.item.id}'),
-                    label: 'سليم',
+                    label: isArabic ? 'سليم' : 'OK',
                     icon: Icons.check_circle_outline_rounded,
                     selected: _localPass == true,
                     activeColor: CmmsColors.of(context).success,
@@ -297,7 +304,7 @@ class _PmItemTileState extends State<PmItemTile> {
                 Expanded(
                   child: _PassFailButton(
                     key: Key('pm_fail_${widget.item.id}'),
-                    label: 'عيب',
+                    label: isArabic ? 'عيب' : 'Defect',
                     icon: Icons.warning_amber_rounded,
                     selected: _localPass == false,
                     activeColor: CmmsColors.of(context).danger,
@@ -318,15 +325,19 @@ class _PmItemTileState extends State<PmItemTile> {
               textDirection: textDirectionFor(_commentController.text),
               minLines: 1,
               maxLines: 3,
-              onChanged: (_) => _emitIfValid(),
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _save(),
+              onTapOutside: (_) => _commentFocus.unfocus(),
               style: TextStyle(color: cTitleColor(context), fontSize: 13),
               decoration: cInputDecoration(
                 context,
-                label: _isException ? 'ملاحظة الاستثناء (إجباري)' : 'ملاحظة',
-                hint: 'اشرح سبب الخروج عن الحد المسموح…',
+                label: _isException
+                    ? (isArabic ? 'اكتب إيه المشكلة (لازم)' : 'What is wrong (required)')
+                    : (isArabic ? 'ملاحظة' : 'Note'),
+                hint: isArabic ? 'لقيت إيه بالظبط؟' : 'What did you find?',
               ).copyWith(
                 errorText: _needsCommentError
-                    ? 'الملاحظة مطلوبة لتسجيل الاستثناء'
+                    ? (isArabic ? 'اكتب إيه المشكلة' : 'Write what is wrong')
                     : null,
               ),
             ),

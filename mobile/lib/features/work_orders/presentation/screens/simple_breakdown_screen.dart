@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
@@ -43,6 +44,9 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
     _reason.dispose();
     super.dispose();
   }
+
+  bool get _mayLogInternalStop =>
+      AppConfig.instance.internalStops != 'off' && AppConfig.instance.can('stop_log', orElse: true);
 
   Future<void> _submit() async {
     final type = _type;
@@ -117,6 +121,7 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
               onPhotosChanged: (photos) => setState(() => _photos = photos),
               onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
             ),
+            if (_mayLogInternalStop) ...[
             const SizedBox(height: AppSpace.xs),
             TextButton.icon(
               key: const Key('simple_breakdown_internal_stop'),
@@ -125,10 +130,12 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
                   : () => Navigator.of(context)
                       .push(MaterialPageRoute(builder: (_) => InternalStopScreen(initialMachine: m))),
               icon: const Icon(Icons.timer_outlined, size: AppIconSize.sm),
-              label: Text(isAr
-                  ? 'مش عطل صيانة؟ سجّله توقف داخلي (تجريبي)'
-                  : 'Not for maintenance? Log an internal stop (trial)'),
+              label: Text([
+                isAr ? 'مش عطل صيانة؟ سجّله توقف داخلي' : 'Not for maintenance? Log an internal stop',
+                if (AppConfig.instance.internalStops == 'trial') isAr ? '(تجريبي)' : '(trial)',
+              ].join(' ')),
             ),
+            ],
           ]),
         ),
       ]),

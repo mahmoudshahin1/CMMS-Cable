@@ -23,6 +23,9 @@ import 'package:orning_and_evening_remembrances/features/assets/domain/enums/mac
 
 class _FakeWorkOrderRepository implements WorkOrderRepository {
   @override
+  Future<WorkOrderModel?> refreshWorkOrder(String id) => getWorkOrderById(id);
+
+  @override
   Future<List<WorkOrderModel>> getAllWorkOrders() async => [];
   @override
   Future<WorkOrderModel?> getWorkOrderById(String id) async => null;
@@ -44,7 +47,6 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
     SparePartModel sp, {
     dynamic caller,
     String? sparePartId,
-    double? exactQuantity,
   }) async {}
   @override
   Future<void> completeWorkOrder(
@@ -54,6 +56,7 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     dynamic caller,
   }) async {}
@@ -181,16 +184,13 @@ void main() {
       // Verified English active tab appears
       expect(find.text('My Tasks'), findsOneWidget);
 
-      // Switch to notifications tab
-      await tester.tap(find.byIcon(Icons.notifications_active_rounded));
+      // Toggle back to Arabic while on the tasks tab
+      await tester.tap(find.byIcon(Icons.assignment_turned_in_rounded));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Alerts'), findsOneWidget);
-
-      // Toggle back to Arabic while on notifications tab
       localeCubit.toggleLanguage();
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('التنبيهات'), findsOneWidget);
+      expect(find.text('مهامي المسندة'), findsOneWidget);
     });
   });
 }

@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../../core/auth/people_names.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
@@ -10,6 +13,7 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../data/request_repository.dart';
 import '../../domain/models/request_models.dart';
 import '../widgets/request_fields.dart';
@@ -35,6 +39,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
   String? _error;
   String? _route;
   final _note = TextEditingController();
+  final _comment = TextEditingController();
   Map<String, String> _data = {};
 
   @override
@@ -46,6 +51,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
   @override
   void dispose() {
     _note.dispose();
+    _comment.dispose();
     super.dispose();
   }
 
@@ -96,6 +102,35 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     _run(() => widget.repository.act(_item!, action, note: _note.text, route: _route, data: _data));
   }
 
+  Future<void> _sendComment() async {
+    final text = _comment.text.trim();
+    if (text.isEmpty) return;
+    await _run(() async {
+      await widget.repository.act(_item!, 'comment', note: text);
+      _comment.clear();
+    });
+  }
+
+  Future<void> _cancel() async {
+    final isAr = context.isArabic;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isAr ? 'تلغي الطلب؟' : 'Cancel this request?'),
+        content: Text(isAr ? 'مش هينفع يرجع تاني.' : 'It cannot be brought back.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: Text(isAr ? 'لأ' : 'No')),
+          TextButton(
+            key: const Key('request_cancel_yes'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(isAr ? 'أيوه، الغيه' : 'Yes, cancel it'),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) await _run(() => widget.repository.act(_item!, 'cancel'));
+  }
+
   Future<void> _addPhoto() async {
     final photo = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 70, maxWidth: 1600);
     if (photo != null) await _run(() => widget.repository.addPhoto(_item!.id, photo.path));
@@ -139,6 +174,9 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
     final steps = flow.stepsFor(item.route);
     final at = item.status == 'done' ? steps.length : steps.indexWhere((s) => s.id == item.stepId);
     final step = item.isOpen && at >= 0 ? steps[at] : null;
+    final sender = item.createdBy;
+    final canCancel = item.isOpen &&
+        (AppConfig.instance.isAdmin || (sender != null && sender == context.read<AuthCubit>().currentUser?.id));
     final asked = [for (final f in flow.fields) if (step != null && f.step == step.code) f];
     String when(DateTime t) => '${t.day}/${t.month}  ${TimeOfDay.fromDateTime(t).format(context)}';
     String actionText(RequestEvent e) => switch (e.action) {
@@ -269,13 +307,40 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: AppSpace.xxs),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('${e.actor} ${actionText(e)}', style: AppText.label(context)),
+                        Text('${e.actor.isEmpty ? PeopleNames.unknown(isAr) : e.actor} ${actionText(e)}', style: AppText.label(context)),
                         Text(when(e.at), style: AppText.caption(context, color: colors.inkMuted)),
                         if (e.note.isNotEmpty) Text(e.note, style: AppText.body(context)),
                       ]),
                     ),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('request_comment'),
+                        controller: _comment,
+                        minLines: 1,
+                        maxLines: 3,
+                        decoration: InputDecoration(hintText: isAr ? 'اكتب رد' : 'Write a comment'),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('request_comment_send'),
+                      tooltip: isAr ? 'ابعت' : 'Send',
+                      onPressed: _busy ? null : _sendComment,
+                      icon: Icon(Icons.send_rounded, color: colors.brand),
+                    ),
+                  ]),
                 ]),
               ),
+              if (canCancel)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppButton.text(
+                    key: const Key('request_cancel'),
+                    label: isAr ? 'الغي الطلب' : 'Cancel the request',
+                    icon: Icons.close_rounded,
+                    onPressed: _busy ? null : _cancel,
+                  ),
+                ),
             ]),
           ),
         ),

@@ -9,6 +9,7 @@ import 'timeline/cross_shift_breakdown_banner.dart';
 import 'timeline/timeline_header_bar.dart';
 import 'timeline/timeline_log_content_box.dart';
 import 'timeline/timeline_log_item_node.dart';
+import 'timeline/timeline_people.dart';
 
 /// Industrial certified, tamper-proof activity audit trail timeline widget.
 class WorkOrderActivityTimelineWidget extends StatefulWidget {
@@ -30,6 +31,25 @@ class _WorkOrderActivityTimelineWidgetState
     extends State<WorkOrderActivityTimelineWidget> {
   bool _ascending =
       false; // default newest first for fast operational field access
+  TimelinePeople _people = const TimelinePeople();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPeople();
+  }
+
+  @override
+  void didUpdateWidget(covariant WorkOrderActivityTimelineWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activityLogs.length != oldWidget.activityLogs.length) _loadPeople();
+  }
+
+  Future<void> _loadPeople() async {
+    if (widget.activityLogs.isEmpty) return;
+    final people = await TimelinePeople.load(widget.workOrder?.id, widget.activityLogs);
+    if (mounted) setState(() => _people = people);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +130,7 @@ class _WorkOrderActivityTimelineWidgetState
                   children: [
                     TimelineLogItemNode(stepName: log.stepName),
                     const SizedBox(width: 12),
-                    Expanded(child: TimelineLogContentBox(log: log)),
+                    Expanded(child: TimelineLogContentBox(log: log, people: _people)),
                   ],
                 );
               },

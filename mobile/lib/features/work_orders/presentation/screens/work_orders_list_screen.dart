@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../auth/presentation/widgets/role_guard.dart';
-import '../../../../core/scope/factory_scope_cubit.dart';
+import '../../../../core/scope/person_scope.dart';
 import '../../../../core/widgets/factory_selector_bar.dart';
 import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/design/app_typography.dart';
@@ -11,9 +10,7 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/scope/department_scope_toggle.dart';
-import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
@@ -25,12 +22,14 @@ import '../../../auth/presentation/screens/settings_screen.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/logic/my_work_filter.dart';
+import '../../domain/logic/order_rights.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
 import '../widgets/global_open_forms_strip.dart';
 import '../widgets/work_order_filter_bar.dart';
 import '../widgets/work_order_list_card.dart';
+import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_scope_banner.dart';
 import 'create_repair_request_screen.dart';
 
@@ -59,12 +58,20 @@ class WorkOrdersListScreen extends StatefulWidget {
   /// Opened from a number that counts breakdowns: leave maintenance plans out.
   final bool breakdownsOnly;
 
+  /// Opened from a number that counts these statuses only.
+  final Set<WorkOrderStatus>? statuses;
+
+  /// Opened from a home that counts the person's own departments only.
+  final bool ownDepartmentsOnly;
+
   const WorkOrdersListScreen({
     super.key,
     this.assignedOnly = false,
     this.initialMachineCode,
     this.initialTab = MyWorkTab.all,
     this.breakdownsOnly = false,
+    this.statuses,
+    this.ownDepartmentsOnly = false,
   });
 
   @override
@@ -75,6 +82,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   final TextEditingController _searchController = TextEditingController();
   late MyWorkTab _selectedTab = widget.initialTab;
   late bool _breakdownsOnly = widget.breakdownsOnly;
+  late Set<WorkOrderStatus>? _statuses = widget.statuses;
+  late bool _ownDepartmentsOnly = widget.ownDepartmentsOnly;
 
   /// 'mechanical' or 'electrical'; a breakdown that is both shows under each.
   String? _specialtyFilter;
@@ -250,17 +259,11 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
-    final scope = DepartmentScopeCubit.maybeOf(context);
-    final factoryScope = FactoryScopeCubit.maybeOf(context);
-    final activeFactory = factoryScope?.state;
     final authState = context.watch<AuthCubit>().state;
     final currentUser = authState is Authenticated ? authState.user : null;
     final isTech = currentUser?.role == UserRole.maintenanceTech;
-    final hasDeptScope = DepartmentScopeCubit.evalLockedToOwnDept(
-      currentUser,
-      showOther: scope?.state ?? false,
-    );
-    final userDept = currentUser?.department;
+    final scope = PersonScope.of(context, currentUser);
+    final hasDeptScope = scope.lockedToOwnDepartments;
     final hasActiveFilters =
         _statusFilter != null || _departmentCodeFilter != null || _breakdownsOnly;
 
@@ -268,9 +271,13 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
       backgroundColor: colors.bg,
       body: BlocBuilder<WorkOrderCubit, WorkOrderState>(
         builder: (context, state) {
-          final allOrders = state is WorkOrderLoaded
-              ? state.allWorkOrders
-              : <WorkOrderModel>[];
+          // A refused action keeps the list on screen.
+          final known = switch (state) {
+            WorkOrderLoaded(:final allWorkOrders) => allWorkOrders,
+            WorkOrderError(:final previousWorkOrders) when previousWorkOrders.isNotEmpty => previousWorkOrders,
+            _ => null,
+          };
+          final allOrders = known ?? const <WorkOrderModel>[];
 
           final machineState = context.watch<MachineCubit>().state;
           final machineMap = <String, MachineModel>{};
@@ -280,34 +287,12 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
             }
           }
 
-          // Strict Scoping: Factory + Tech / Dept / Machine
-          bool matchesActiveFactory(WorkOrderModel wo) {
-            final m = machineMap[wo.machineId];
-            if (m == null) return true;
-            if (currentUser != null &&
-                !currentUser.canAccessFactory(m.effectiveFactoryCode)) {
-              return false;
-            }
-            if (activeFactory == null ||
-                activeFactory == FactoryScopeCubit.allFactories) {
-              return true;
-            }
-            return m.effectiveFactoryCode == activeFactory;
-          }
-
-          final List<WorkOrderModel> scopedOrders = ((isTech || _onlyMyTasks)
-              ? allOrders
-                  .where((wo) => wo.assignedToTechnicianId == currentUser?.id)
-                  .toList()
-              : (hasDeptScope && currentUser != null
-                  ? allOrders.where((wo) {
-                      final m = machineMap[wo.machineId];
-                      if (m == null) return false;
-                      return currentUser.canActOnMachine(m);
-                    }).toList()
-                  : allOrders))
-              .where(matchesActiveFactory)
-              .toList();
+          final scopedOrders = scope.orders(
+            allOrders,
+            machineMap,
+            assignedOnly: _onlyMyTasks,
+            ownOnly: _ownDepartmentsOnly,
+          );
 
           final pendingAssignments = isTech
               ? scopedOrders
@@ -315,10 +300,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   .toList()
               : <WorkOrderModel>[];
 
-          final isSupervisor =
-              (currentUser?.role.isMaintenanceLead ?? false) ||
-              (currentUser?.role.isProductionLead ?? false) ||
-              currentUser?.role == UserRole.plantManager;
+          // A technician waits for "assigned to me"; everyone else for the new reports.
+          final isSupervisor = !isTech;
           final machineLookup = <String, ({String code, String name})>{
             for (final entry in machineMap.entries)
               entry.key: (code: entry.value.code, name: entry.value.name),
@@ -326,13 +309,14 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           final now = DateTime.now();
 
           List<WorkOrderModel> filteredList = [];
-          if (state is WorkOrderLoaded) {
+          if (known != null) {
             filteredList = filterMyWork(
               scopedOrders,
               tab: _selectedTab,
               query: _searchQuery,
               now: now,
               isSupervisor: isSupervisor,
+              statuses: _statuses,
               machinesById: machineLookup,
             );
 
@@ -385,17 +369,12 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                     compact: true,
                     onDarkHeader: false,
                   ),
-                  RoleGuard(
-                    allowedRoles: const [
-                      UserRole.operator,
-                      // Production supervisors report from their machine
-                      // list on Home (one tap on the machine).
-                      UserRole.productionEngineer,
-                      UserRole.maintenanceSupervisor,
-                      UserRole.maintenanceEngineer,
-                      UserRole.plantManager,
-                    ],
-                    child: IconButton(
+                  // Production supervisors report from their machine list on
+                  // Home (one tap on the machine).
+                  if (canCreateOrders(currentUser) &&
+                      currentUser?.role != UserRole.productionSupervisor)
+                    IconButton(
+                      key: const Key('wo_list_report_btn'),
                       icon: Icon(Icons.add_rounded, color: colors.brand),
                       tooltip: context.tr('new_breakdown_tooltip'),
                       constraints: const BoxConstraints(
@@ -410,7 +389,6 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                         );
                       },
                     ),
-                  ),
                   _buildMenu(context),
                 ],
               ),
@@ -519,30 +497,37 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                         ),
                       ],
                     ),
-                    if (_breakdownsOnly) ...[
+                    if (_breakdownsOnly || _statuses != null || _ownDepartmentsOnly) ...[
                       const SizedBox(height: AppSpace.xs),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: InputChip(
-                          key: const Key('my_work_type_chip'),
-                          visualDensity: VisualDensity.compact,
-                          label: Text(
+                      Wrap(spacing: AppSpace.xs, children: [
+                        if (_breakdownsOnly)
+                          _chip(
+                            'my_work_type_chip',
                             switch (_specialtyFilter) {
                               'mechanical' => context.isArabic ? 'أعطال ميكانيكا' : 'Mechanical breakdowns',
                               'electrical' => context.isArabic ? 'أعطال كهرباء' : 'Electrical breakdowns',
                               _ => context.isArabic ? 'أعطال بس' : 'Breakdowns only',
                             },
-                            style: AppText.caption(context, color: colors.brand),
+                            () {
+                              _breakdownsOnly = false;
+                              _specialtyFilter = null;
+                            },
                           ),
-                          backgroundColor: colors.brand.withValues(alpha: 0.1),
-                          deleteIconColor: colors.brand,
-                          side: BorderSide.none,
-                          onDeleted: () => setState(() {
-                            _breakdownsOnly = false;
-                            _specialtyFilter = null;
-                          }),
-                        ),
-                      ),
+                        if (_statuses != null)
+                          _chip(
+                            'my_work_open_chip',
+                            _statuses!.length == 1
+                                ? woStatusLabel(context, _statuses!.first)
+                                : (context.isArabic ? 'اللي لسه مفتوحة' : 'Still open'),
+                            () => _statuses = null,
+                          ),
+                        if (_ownDepartmentsOnly && (currentUser?.allDepartmentCodes.isNotEmpty ?? false))
+                          _chip(
+                            'my_work_departments_chip',
+                            context.isArabic ? 'أقسامي' : 'My departments',
+                            () => _ownDepartmentsOnly = false,
+                          ),
+                      ]),
                     ],
                     if (_machineCodeFilter != null &&
                         _machineCodeFilter!.isNotEmpty) ...[
@@ -580,15 +565,12 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   child: _buildBody(
                     context,
                     state: state,
+                    loaded: known != null,
                     currentUser: currentUser,
                     scopedOrders: scopedOrders,
-                    allOrders: allOrders,
                     pendingAssignments: pendingAssignments,
                     filteredList: filteredList,
                     machineMap: machineMap,
-                    isTech: isTech,
-                    hasDeptScope: hasDeptScope,
-                    userDept: userDept,
                   ),
                 ),
               ),
@@ -599,31 +581,38 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     );
   }
 
+  /// A filter that came with the page; its cross takes it away.
+  Widget _chip(String key, String label, VoidCallback clear) {
+    final colors = CmmsColors.of(context);
+    return InputChip(
+      key: Key(key),
+      visualDensity: VisualDensity.compact,
+      label: Text(label, style: AppText.caption(context, color: colors.brand)),
+      backgroundColor: colors.brand.withValues(alpha: 0.1),
+      deleteIconColor: colors.brand,
+      side: BorderSide.none,
+      onDeleted: () => setState(clear),
+    );
+  }
+
   Widget _buildBody(
     BuildContext context, {
     required WorkOrderState state,
+    required bool loaded,
     required dynamic currentUser,
     required List<WorkOrderModel> scopedOrders,
-    required List<WorkOrderModel> allOrders,
     required List<WorkOrderModel> pendingAssignments,
     required List<WorkOrderModel> filteredList,
     required Map<String, MachineModel> machineMap,
-    required bool isTech,
-    required bool hasDeptScope,
-    required DepartmentType? userDept,
   }) {
-    if (state is WorkOrderLoading) {
-      return const LoadingView(itemCount: 5);
-    }
-
-    if (state is WorkOrderError) {
+    if (state is WorkOrderError && !loaded) {
       return ErrorView(
-        message: state.message,
+        message: state.text(context.isArabic),
         onRetry: () => context.read<WorkOrderCubit>().loadWorkOrders(),
       );
     }
 
-    if (state is! WorkOrderLoaded) {
+    if (!loaded) {
       return const LoadingView(itemCount: 4);
     }
 
@@ -636,7 +625,6 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           WorkOrderScopeBanner(
             currentUser: currentUser,
             scopedCount: scopedOrders.length,
-            allCount: allOrders.length,
             pendingAssignmentsCount: pendingAssignments.length,
           ),
           const SizedBox(height: AppSpace.lg),
@@ -672,7 +660,6 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                 WorkOrderScopeBanner(
                   currentUser: currentUser,
                   scopedCount: scopedOrders.length,
-                  allCount: allOrders.length,
                   pendingAssignmentsCount: pendingAssignments.length,
                 ),
               ],

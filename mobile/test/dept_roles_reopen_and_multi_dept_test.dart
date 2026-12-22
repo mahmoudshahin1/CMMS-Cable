@@ -168,6 +168,7 @@ void main() {
       status: WorkOrderStatus.verifiedClosed,
       createdAt: DateTime(2026, 12, 8, 8, 0),
       completedAt: completedAt,
+      assignedToTechnicianId: 'tech-1',
       version: 4,
     );
 
@@ -219,7 +220,7 @@ void main() {
       );
     });
 
-    test('mutator transitions to open, preserves completedAt, appends REOPENED log', () {
+    test('mutator transitions to open like a new report, appends REOPENED log', () {
       final reopened = WorkOrderHandshakeMutator.applyReopen(
         closedWo,
         'Fault recurred after 2 hours',
@@ -227,8 +228,11 @@ void main() {
         machine: machineExtrusion,
       );
       expect(reopened.status, WorkOrderStatus.open);
-      expect(reopened.completedAt, completedAt);
-      expect(reopened.version, 5);
+      expect(reopened.completedAt, isNull);
+      expect(reopened.assignedToTechnicianId, isNull);
+      // The server raises the version, not the phone.
+      expect(reopened.version, 4);
+      expect(WorkOrderOutboxFactory.reopen(reopened, reason: 'x').expectedVersion, 4);
       expect(reopened.reviewNote, 'Fault recurred after 2 hours');
       expect(reopened.activityLogs.last.stepName, 'REOPENED');
     });

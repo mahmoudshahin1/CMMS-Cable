@@ -137,7 +137,7 @@ void main() {
       expect(reconciled.status, equals(WorkOrderStatus.inProgress));
       expect(mockRemote.fetchCallCount, equals(1));
       expect(captured?.classification.type, equals(CommandFailureType.terminalConflict));
-      expect(captured?.userMessage, contains('updated by someone else'));
+      expect(captured?.message(false), contains('updated by someone else'));
 
       // Assert no automatic retry on subsequent syncNow()
       final execCount = mockRemote.executedCommands.length;
@@ -169,7 +169,7 @@ void main() {
       final saved = fakeOutbox.getCommand('cmd-unauth-1')!;
       expect(saved.status, equals(OutboxCommandStatus.failedRejected));
       expect(captured?.classification.type, equals(CommandFailureType.terminalUnauthorized));
-      expect(captured?.userMessage, contains('not assigned'));
+      expect(captured?.message(false), contains('not assigned'));
 
       await engine.syncNow();
       expect(mockRemote.executedCommands.length, equals(1));
@@ -198,7 +198,7 @@ void main() {
       final saved = fakeOutbox.getCommand('cmd-illegal-1')!;
       expect(saved.status, equals(OutboxCommandStatus.failedRejected));
       expect(captured?.classification.type, equals(CommandFailureType.terminalIllegalState));
-      expect(captured?.userMessage, contains('no longer in a state'));
+      expect(captured?.message(false), contains('no longer in a state'));
 
       await engine.syncNow();
       expect(mockRemote.executedCommands.length, equals(1));
@@ -222,7 +222,7 @@ void main() {
       final saved = fakeOutbox.getCommand('cmd-notfound-1')!;
       expect(saved.status, equals(OutboxCommandStatus.failedRejected));
       expect(captured?.classification.type, equals(CommandFailureType.terminalNotFound));
-      expect(captured?.userMessage, contains('not found'));
+      expect(captured?.message(false), contains('not found'));
 
       await engine.syncNow();
       expect(mockRemote.executedCommands.length, equals(1));

@@ -26,17 +26,7 @@ Future<void> showAccountLockedDialog(BuildContext context, AuthLocked lock, {req
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(
-                child: Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    color: colors.danger.withValues(alpha: 0.12),
-                    borderRadius: AppRadius.mdAll,
-                  ),
-                  child: Icon(Icons.lock_person_rounded, color: colors.danger, size: 30),
-                ),
-              ),
+              Center(child: IsoIcon(IsoIcons.lock, tone: colors.danger, size: 92)),
               const SizedBox(height: AppSpace.md),
               Text(isAr ? 'الحساب اتقفل' : 'Account locked', textAlign: TextAlign.center, style: AppText.title(dialog)),
               const SizedBox(height: AppSpace.xs),
@@ -65,10 +55,5 @@ Future<void> showAccountLockedDialog(BuildContext context, AuthLocked lock, {req
     },
   );
   if (contact != true || !context.mounted) return;
-  await showContactAdminSheet(
-    context,
-    note: isAr
-        ? 'حسابي اتقفل بعد محاولات دخول غلط، ومحتاج أفتحه.\nكود الموظف أو الإيميل: $loginId\nالاسم:'
-        : 'My account was locked after wrong sign-in attempts and I need it opened.\nEmployee code or email: $loginId\nName:',
-  );
+  await showContactAdminSheet(context, topic: ContactTopic.locked, login: loginId);
 }

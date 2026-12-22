@@ -1,100 +1,66 @@
 import 'package:flutter/material.dart';
+
 import '../../../../../core/design/cmms_colors.dart';
-import '../../../../../core/auth/user_directory_helper.dart';
+import '../../../../../core/localization/app_strings.dart';
+import 'timeline_people.dart';
 import 'timeline_step_helper.dart';
 
-/// Table displaying operational key-value details of an audit log entry.
+/// The facts of one step in words; what only the system needs stays out.
 class TimelineDetailsTable extends StatelessWidget {
   final Map<String, dynamic>? details;
+  final TimelinePeople people;
 
-  const TimelineDetailsTable({super.key, required this.details});
+  const TimelineDetailsTable({super.key, required this.details, this.people = const TimelinePeople()});
+
+  static const _people = {
+    'technician', 'technicianId', 'technician_id', 'assignee_id', 'supervisor', 'supervisorId', 'supervisor_id',
+  };
 
   @override
   Widget build(BuildContext context) {
-    final rawDetails = details ?? {};
-    final operationalEntries = rawDetails.entries.where((entry) {
-      final k = entry.key.toLowerCase();
-      if (k.contains('time') ||
-          k.contains('date') ||
-          k == 'closedat' ||
-          k == 'startedat' ||
-          k == 'createdat') {
-        return false;
-      }
-      final valStr = entry.value.toString();
-      if (valStr.length >= 19 &&
-          valStr.contains('T') &&
-          DateTime.tryParse(valStr) != null) {
-        return false;
-      }
-      if ((k == 'technicianid' || k == 'technician_id') &&
-          (rawDetails.containsKey('technician') ||
-              rawDetails.containsKey('technicianName'))) {
-        return false;
-      }
-      if ((k == 'supervisorid' || k == 'supervisor_id') &&
-          (rawDetails.containsKey('supervisor') ||
-              rawDetails.containsKey('supervisorName'))) {
-        return false;
-      }
-      return true;
-    }).toList();
+    final colors = CmmsColors.of(context);
+    final raw = details ?? const <String, dynamic>{};
+    final rows = <String, String>{};
+    // Names come before ids, so an id never replaces the name next to it.
+    final keys = raw.keys.toList()
+      ..sort((a, b) => (a.toLowerCase().endsWith('id') ? 1 : 0) - (b.toLowerCase().endsWith('id') ? 1 : 0));
+    for (final key in keys) {
+      final label = TimelineStepHelper.detailLabel(context, key);
+      final value = '${raw[key] ?? ''}'.trim();
+      if (label == null || value.isEmpty || rows.containsKey(label)) continue;
+      rows[label] = _people.contains(key)
+          ? people.nameOf(value, isArabic: context.isArabic)
+          : TimelineStepHelper.detailValue(context, value);
+    }
+    if (rows.isEmpty) return const SizedBox.shrink();
 
-    if (operationalEntries.isEmpty) return const SizedBox.shrink();
-
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: isDark ? CmmsColors.of(context).surface : Colors.white,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: CmmsColors.of(context).border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: operationalEntries.map((entry) {
-            String displayValue = '${entry.value}';
-            final kLower = entry.key.toLowerCase();
-            if (kLower.contains('technician') ||
-                kLower.contains('supervisor') ||
-                kLower.contains('user')) {
-              final resolved = UserDirectoryHelper.resolveName(displayValue);
-              if (resolved != null) {
-                displayValue = resolved;
-              }
-            }
-
-            return Padding(
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final row in rows.entries)
+            Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${TimelineStepHelper.formatDetailKey(context, entry.key)}: ',
-                    style: TextStyle(
-                      color: CmmsColors.of(context).inkMuted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    '${row.key}: ',
+                    style: TextStyle(color: colors.inkMuted, fontSize: 11, fontWeight: FontWeight.w600),
                   ),
-                  Expanded(
-                    child: Text(
-                      displayValue,
-                      style: TextStyle(
-                        color: CmmsColors.of(context).ink,
-                        fontSize: 11,
-                      ),
-                    ),
-                  ),
+                  Expanded(child: Text(row.value, style: TextStyle(color: colors.ink, fontSize: 11))),
                 ],
               ),
-            );
-          }).toList(),
-        ),
+            ),
+        ],
       ),
     );
   }

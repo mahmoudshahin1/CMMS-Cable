@@ -91,9 +91,12 @@ class UserModel extends Equatable {
       final clean = c.trim().toLowerCase();
       if (clean.isNotEmpty && !list.contains(clean)) list.add(clean);
     }
-    for (final d in extraDepartments) {
-      final clean = d.code.toLowerCase();
-      if (!list.contains(clean)) list.add(clean);
+    // The enum is only a guess for departments it does not know, so the codes win.
+    if (extraDepartmentCodes.isEmpty) {
+      for (final d in extraDepartments) {
+        final clean = d.code.toLowerCase();
+        if (!list.contains(clean)) list.add(clean);
+      }
     }
     return list;
   }
@@ -412,6 +415,11 @@ class UserModel extends Equatable {
     employeeCode,
     extraDepartments,
     mustChangePassword,
+    allDepartmentCodes,
+    factoryCode,
+    factoryAccess,
+    scopeLevel,
+    assignedMachineIds,
   ];
 }
 

@@ -8,7 +8,9 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../domain/enums/department_type.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/models/machine_model.dart';
@@ -77,13 +79,11 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
     super.dispose();
   }
 
-  void _openMachineDetail(MachineModel machine) {
+  void _openMachineDetail(MachineModel machine) => _open(MachineDetailScreen(machineCode: machine.code));
+
+  void _open(Widget screen) {
     Navigator.of(context)
-        .push(
-          MaterialPageRoute(
-            builder: (_) => MachineDetailScreen(machineCode: machine.code),
-          ),
-        )
+        .push(MaterialPageRoute(builder: (_) => screen))
         .whenComplete(() {
           Future.delayed(const Duration(milliseconds: 600), () {
             if (mounted) setState(() => _isProcessingCode = false);
@@ -208,7 +208,9 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
         return;
       }
       setState(() => _lastScanned = matched);
-      _openMachineDetail(matched);
+      // An operator scans to report; the machine's page is one tap away below.
+      final reports = currentUser?.role == UserRole.operator && canReportMachineBreakdown(currentUser, matched);
+      reports ? _open(CreateRepairRequestScreen(initialMachine: matched)) : _openMachineDetail(matched);
     } else {
       _showUnknownMachineSheet(trimmed);
     }
@@ -337,7 +339,7 @@ class _QrMachineScannerScreenState extends State<QrMachineScannerScreen>
                       onTap: () => _openMachineDetail(last!),
                     ),
                     const SizedBox(height: AppSpace.sm + 4),
-                    ScannedMachineActions(machine: last, compact: true),
+                    ScannedMachineActions(machine: last),
                   ],
                 ],
               ),

@@ -7,6 +7,10 @@ class CatalogPart {
   final double reorderLevel;
   final double? unitCost;
 
+  /// Where it lies in the store.
+  final String? location;
+  final bool isActive;
+
   const CatalogPart({
     required this.id,
     required this.code,
@@ -15,6 +19,8 @@ class CatalogPart {
     required this.onHand,
     required this.reorderLevel,
     this.unitCost,
+    this.location,
+    this.isActive = true,
   });
 
   bool get isPiece => unit == 'piece';
@@ -29,6 +35,8 @@ class CatalogPart {
       reorderLevel:
           _toDouble(json['reorder_level'] ?? json['reorderLevel']) ?? 0,
       unitCost: _toDouble(json['unit_cost'] ?? json['unitCost']),
+      location: json['location'] as String?,
+      isActive: json['is_active'] as bool? ?? true,
     );
   }
 
@@ -40,6 +48,8 @@ class CatalogPart {
         'quantity_on_hand': onHand,
         'reorder_level': reorderLevel,
         'unit_cost': unitCost,
+        'location': location,
+        'is_active': isActive,
       };
 
   static double? _toDouble(dynamic value) {

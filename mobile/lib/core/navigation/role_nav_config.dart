@@ -9,7 +9,6 @@ import '../../features/auth/presentation/screens/production_supervisor_home_scre
 import '../../features/auth/presentation/screens/technician_home_screen.dart';
 import '../../features/assets/presentation/screens/plant_overview_screen.dart';
 import '../../features/work_orders/presentation/screens/work_orders_list_screen.dart';
-import '../../features/work_orders/presentation/screens/technician_notifications_screen.dart';
 import '../../features/analytics/presentation/screens/plant_analytics_screen.dart';
 import '../localization/app_strings.dart';
 
@@ -84,7 +83,6 @@ class RoleNavConfig {
           screens: const [
             TechnicianHomeScreen(),
             WorkOrdersListScreen(assignedOnly: true),
-            TechnicianNotificationsScreen(),
           ],
           tabs: [
             RoleNavTab(
@@ -94,10 +92,6 @@ class RoleNavConfig {
             RoleNavTab(
               icon: Icons.assignment_turned_in_rounded,
               label: context.tr('tab_my_tasks'),
-            ),
-            RoleNavTab(
-              icon: Icons.notifications_active_rounded,
-              label: context.tr('tab_notifications'),
               badgeCount: assignedCount,
             ),
           ],
@@ -127,23 +121,6 @@ class RoleNavConfig {
         )._allowed(const {1: 'page_plant'});
 
       case UserRole.productionSupervisor:
-        return RoleNavConfig(
-          screens: const [
-            ProductionSupervisorHomeScreen(),
-            WorkOrdersListScreen(),
-          ],
-          tabs: [
-            RoleNavTab(
-              icon: Icons.home_rounded,
-              label: context.tr('tab_home'),
-            ),
-            RoleNavTab(
-              icon: Icons.build_rounded,
-              label: context.tr('tab_work_orders'),
-            ),
-          ],
-        );
-
       case UserRole.maintenanceSupervisor:
       case UserRole.maintenanceEngineer:
       case UserRole.productionEngineer:
@@ -152,6 +129,8 @@ class RoleNavConfig {
           screens: [
             if (role == UserRole.maintenanceSupervisor)
               const SupervisorHomeScreen()
+            else if (role == UserRole.productionSupervisor)
+              const ProductionSupervisorHomeScreen()
             else
               const EngineerHomeScreen(),
             const PlantOverviewScreen(),

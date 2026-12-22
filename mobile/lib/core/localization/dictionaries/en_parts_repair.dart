@@ -13,10 +13,6 @@ const Map<String, String> enPartsRepairStrings = {
   'parts_over_stock_warn': 'Exceeds available stock ({qty})',
   'parts_add_count_btn': 'Add {n} Parts',
   'parts_add_btn': 'Add Spare Parts',
-  'parts_confirm_title': 'Confirm Spare Parts Consumption',
-  'parts_confirm_body':
-      'Consumed spare parts are immutable and will be deducted from stock immediately.',
-  'parts_confirm_btn': 'Confirm & Deduct',
   'parts_err_empty': 'Select at least one spare part.',
   'parts_err_qty': 'Quantity must be greater than 0.',
   'parts_err_integer': 'Whole numbers only for piece items.',
@@ -37,12 +33,7 @@ const Map<String, String> enPartsRepairStrings = {
   'repair_missing_actions': 'Enter actions taken',
   'repair_missing_failure_code': 'Select failure code',
   'repair_missing_checklist': 'Complete required PM checklist items',
-  'repair_completion_title': 'Confirm Repair Completion',
-  'repair_completion_subtitle':
-      'Review the summary before marking this repair as completed.',
   'repair_downtime_label': 'Downtime (minutes)',
-  'repair_confirm_complete_btn': 'Confirm & Complete',
-  'repair_no_parts_selected': 'No spare parts added',
   'repair_photos_coming_soon': 'Photos & comments will be available here.',
   'fc_label': 'Failure Code',
   'fc_hint': 'Select failure code...',

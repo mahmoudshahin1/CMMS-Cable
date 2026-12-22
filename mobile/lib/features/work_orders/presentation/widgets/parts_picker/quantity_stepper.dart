@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import 'package:flutter/services.dart';
 
+import '../../../../../core/utils/digits.dart';
 import '../../../../../core/widgets/c_kit.dart';
+import '../../../domain/models/spare_part_model.dart';
 
 class QuantityStepper extends StatefulWidget {
   final double value;
@@ -23,11 +25,7 @@ class QuantityStepper extends StatefulWidget {
 class _QuantityStepperState extends State<QuantityStepper> {
   late final TextEditingController _controller;
 
-  String _format(double v) {
-    if (v.isNaN) return '';
-    if (v == v.truncateToDouble()) return v.toInt().toString();
-    return v.toString();
-  }
+  String _format(double v) => v.isNaN ? '' : formatQuantity(v);
 
   @override
   void initState() {
@@ -38,7 +36,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
   @override
   void didUpdateWidget(covariant QuantityStepper oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final parsed = double.tryParse(_controller.text.trim());
+    final parsed = double.tryParse(normalizeDigits(_controller.text));
     if (parsed != widget.value && !widget.value.isNaN) {
       _controller.text = _format(widget.value);
     }
@@ -79,7 +77,9 @@ class _QuantityStepperState extends State<QuantityStepper> {
             ),
             inputFormatters: [
               FilteringTextInputFormatter.allow(
-                widget.isPiece ? RegExp(r'[0-9]') : RegExp(r'[0-9.]'),
+                widget.isPiece
+                    ? RegExp(r'[0-9٠-٩۰-۹]')
+                    : RegExp(r'[0-9٠-٩۰-۹.٫]'),
               ),
             ],
             style: TextStyle(
@@ -100,7 +100,7 @@ class _QuantityStepperState extends State<QuantityStepper> {
               ),
             ),
             onChanged: (raw) {
-              final trimmed = raw.trim();
+              final trimmed = normalizeDigits(raw);
               if (trimmed.isEmpty) {
                 widget.onChanged(0);
                 return;

@@ -14,24 +14,26 @@ import '../../../downtime/domain/models/downtime_log_model.dart';
 import '../../../downtime/presentation/cubit/downtime_cubit.dart';
 import '../../../downtime/presentation/cubit/downtime_state.dart';
 import '../../../work_orders/data/failure_codes_repository.dart';
+import '../../../work_orders/domain/enums/priority.dart';
+import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
+import '../../../work_orders/presentation/widgets/wo_visuals.dart';
 import '../../../work_orders/presentation/widgets/work_order_list_card.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/logic/breakdown_history.dart';
 import '../../domain/models/machine_model.dart';
 import '../cubit/machine_cubit.dart';
 import '../cubit/machine_state.dart';
-import '../widgets/production_update_sheet.dart';
 import '../widgets/scanner/scanned_machine_actions.dart';
 
 /// Machine detail page opened from Plant Overview or by scanning a machine QR.
 /// Uses [NestedScrollView] so the header, reliability chips, secondary actions,
 /// and tabs scroll cleanly together. Report & secondary actions are strictly
-/// permission-gated via [canReportMachineBreakdown] and [canRecordProduction].
+/// permission-gated via [canReportMachineBreakdown].
 class MachineDetailScreen extends StatefulWidget {
   final String machineCode;
   final MachineReliability? initialReliability;
@@ -175,7 +177,6 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         .firstOrNull;
 
     final canReport = canReportMachineBreakdown(user, machine);
-    final canProduce = user != null && canRecordProduction(context, machine);
 
     if (widget.initialReliability == null &&
         _loadedReliabilityMachineId != machine.id) {
@@ -343,17 +344,6 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                       ],
                     ),
                   ),
-                  if (canProduce) ...[
-                    const SizedBox(height: AppSpace.sm + 2),
-                    AppButton.tonal(
-                      label: context.tr('sm_update_production'),
-                      icon: Icons.speed_rounded,
-                      expanded: true,
-                      fitLabel: true,
-                      onPressed: () =>
-                          ProductionUpdateSheet.show(context, machine),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -651,9 +641,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
               Expanded(
                 child: _periodKpiTile(
                   context,
-                  label: 'MTBF',
+                  label: isAr ? 'بين كل عطلين' : 'Between breakdowns',
                   value: report.mtbfHours != null
-                      ? '${report.mtbfHours!.toStringAsFixed(1)}h'
+                      ? '${report.mtbfHours!.toStringAsFixed(1)} ${isAr ? 'س' : 'h'}'
                       : '—',
                 ),
               ),
@@ -661,9 +651,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
               Expanded(
                 child: _periodKpiTile(
                   context,
-                  label: 'MTTR',
+                  label: isAr ? 'متوسط الإصلاح' : 'Average repair',
                   value: report.mttrMinutes != null
-                      ? '${report.mttrMinutes!.toStringAsFixed(0)}m'
+                      ? '${report.mttrMinutes!.toStringAsFixed(0)} ${isAr ? 'د' : 'min'}'
                       : '—',
                 ),
               ),
@@ -697,7 +687,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                       ),
                     ),
                     subtitle: Text(
-                      '${wo.status} • ${wo.priority}'
+                      '${_statusText(context, wo.status)} • ${_priorityText(context, wo.priority)}'
                       '${wo.closedAt != null ? ' • ${_formatDate(wo.closedAt!)}' : ''}',
                       style: AppText.caption(context).copyWith(
                         color: colors.inkMuted,
@@ -735,7 +725,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                           child: Align(
                             alignment: AlignmentDirectional.centerStart,
                             child: Text(
-                              '${isAr ? 'التوقف' : 'Downtime'}: ${wo.downtimeMinutes}m',
+                              '${isAr ? 'التوقف' : 'Downtime'}: ${wo.downtimeMinutes} ${isAr ? 'دقيقة' : 'min'}',
                               style: AppText.caption(context).copyWith(
                                 color: colors.inkMuted,
                               ),
@@ -749,6 +739,17 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         ],
       ],
     );
+  }
+
+  /// The report sends codes; people read words.
+  String _statusText(BuildContext context, String code) {
+    final status = WorkOrderStatus.values.where((s) => s.name == code).firstOrNull;
+    return status == null ? code : woStatusLabel(context, status);
+  }
+
+  String _priorityText(BuildContext context, String code) {
+    final priority = Priority.values.where((p) => p.name == code.toLowerCase()).firstOrNull;
+    return priority == null ? code : woPriorityLabel(context, priority);
   }
 
   Widget _periodKpiTile(

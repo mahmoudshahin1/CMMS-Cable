@@ -6,9 +6,11 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/scope/person_scope.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
+import '../../../assets/presentation/screens/machine_detail_screen.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/enums/work_order_type.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
@@ -17,6 +19,7 @@ import '../../../work_orders/presentation/screens/simple_breakdown_screen.dart';
 import '../../domain/models/user_model.dart';
 import '../../../assets/presentation/screens/machine_list_screen.dart';
 import '../../../work_orders/domain/logic/my_work_filter.dart';
+import '../../../work_orders/domain/logic/order_rights.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
@@ -40,7 +43,7 @@ class ProductionSupervisorHomeScreen extends StatefulWidget {
     return all.where((m) {
       if (!user.canActOnMachine(m)) return false;
       if (assigned.isNotEmpty) return assigned.contains(m.id);
-      return user.ownsDepartment(m.department);
+      return user.ownsDepartmentCode(m.effectiveDepartmentCode);
     }).toList()
       ..sort((a, b) => a.code.compareTo(b.code));
   }
@@ -85,15 +88,18 @@ class _ProductionSupervisorHomeScreenState
             .toSet()
         : const <String>{};
 
-    final ids = machines.map((m) => m.id).toSet();
-    final toConfirm = woState is WorkOrderLoaded
-        ? woState.allWorkOrders
-            .where((w) =>
-                w.type == WorkOrderType.breakdown &&
-                w.status == WorkOrderStatus.completed &&
-                ids.contains(w.machineId))
-            .toList()
+    final byId = {
+      if (machineState is MachineLoaded)
+        for (final m in machineState.allMachines) m.id: m,
+    };
+    final toConfirm = woState is WorkOrderLoaded && user != null
+        ? PersonScope(user: user).orders(
+            woState.allWorkOrders.where((w) =>
+                w.type == WorkOrderType.breakdown && canConfirmTest(w, user, byId[w.machineId])),
+            byId,
+            ownOnly: true)
         : const <WorkOrderModel>[];
+    final canReport = canCreateOrders(user);
 
     final running = machines.where(isMachineRunning).length;
     final shown = switch (_filter) {
@@ -110,14 +116,16 @@ class _ProductionSupervisorHomeScreenState
         HomeWorkOrderList(
           title: isAr ? 'اتصلحت: جرّبها وأكّد' : 'Repaired: try it and confirm',
           orders: toConfirm,
-          machineById: {for (final m in machines) m.id: m},
+          machineById: byId,
           tab: MyWorkTab.review,
+          statuses: const {WorkOrderStatus.completed},
+          ownDepartmentsOnly: true,
         ),
         SectionHeader(title: isAr ? 'ماكيناتي' : 'My machines'),
         Text(
-          isAr
-              ? 'دوس على الماكينة علشان تبلّغ عن عطل'
-              : 'Tap a machine to report a breakdown',
+          canReport
+              ? (isAr ? 'دوس على الماكينة علشان تبلّغ عن عطل' : 'Tap a machine to report a breakdown')
+              : (isAr ? 'دوس على الماكينة علشان تشوف تفاصيلها' : 'Tap a machine to see its details'),
           style: AppText.caption(context, color: colors.inkMuted),
         ),
         const SizedBox(height: AppSpace.xs),
@@ -172,11 +180,11 @@ class _ProductionSupervisorHomeScreenState
               child: SupervisorMachineRow(
                 machine: m,
                 hasOpenReport: reported.contains(m.id),
-                onTap: () => _open(SimpleBreakdownScreen(machine: m)),
+                onTap: () => _open(canReport ? SimpleBreakdownScreen(machine: m) : MachineDetailScreen(machineCode: m.code)),
               ),
             ),
         const SizedBox(height: AppSpace.xs),
-        const HomeUpcomingRow(internalStops: true),
+        const HomeUpcomingRow(internalStops: true, stopReport: true),
       ],
     );
   }

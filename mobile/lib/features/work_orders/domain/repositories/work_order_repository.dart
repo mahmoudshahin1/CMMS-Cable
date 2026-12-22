@@ -7,6 +7,10 @@ import '../../../auth/domain/models/user_model.dart';
 abstract class WorkOrderRepository {
   Future<List<WorkOrderModel>> getAllWorkOrders();
   Future<WorkOrderModel?> getWorkOrderById(String id);
+
+  /// Reads the order from the server into the phone. Unsent changes are kept,
+  /// and without a connection the phone's own copy is the answer.
+  Future<WorkOrderModel?> refreshWorkOrder(String id);
   Future<List<WorkOrderModel>> getWorkOrdersByStatus(WorkOrderStatus status);
   Future<List<WorkOrderModel>> getWorkOrdersForTechnician(String technicianId);
   Future<WorkOrderModel> createWorkOrder(WorkOrderModel workOrder, {UserModel? caller});
@@ -24,7 +28,6 @@ abstract class WorkOrderRepository {
     SparePartModel sparePart, {
     UserModel? caller,
     String? sparePartId,
-    double? exactQuantity,
   });
   Future<void> completeWorkOrder(
     String workOrderId, {
@@ -33,6 +36,7 @@ abstract class WorkOrderRepository {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     UserModel? caller,
   });

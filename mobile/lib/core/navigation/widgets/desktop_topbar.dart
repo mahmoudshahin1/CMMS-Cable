@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../design/cmms_colors.dart';
 import '../../localization/app_strings.dart';
-import '../../../features/auth/domain/enums/user_role.dart';
-import '../../../features/auth/presentation/widgets/role_guard.dart';
+import '../../../features/auth/presentation/cubit/auth_cubit.dart';
+import '../../../features/work_orders/domain/logic/order_rights.dart';
 import '../../../features/work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../sync/presentation/sync_status_badge.dart';
 
@@ -60,15 +61,8 @@ class DesktopTopbar extends StatelessWidget {
           const Spacer(),
           const SyncStatusBadge(),
           const SizedBox(width: 16),
-          RoleGuard(
-            allowedRoles: const [
-              UserRole.operator,
-              UserRole.productionSupervisor,
-              UserRole.productionEngineer,
-              UserRole.maintenanceSupervisor,
-              UserRole.maintenanceEngineer,
-            ],
-            child: ElevatedButton.icon(
+          if (canCreateOrders(context.watch<AuthCubit>().currentUser))
+            ElevatedButton.icon(
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -96,7 +90,6 @@ class DesktopTopbar extends StatelessWidget {
                 ),
               ),
             ),
-          ),
         ],
       ),
     );

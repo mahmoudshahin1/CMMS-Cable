@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'hive_boxes.dart';
 import 'adapters/enum_adapters.dart';
@@ -57,10 +58,12 @@ class HiveService {
       }
     }
 
-    // Ensure all standard users & technicians exist in usersBox
-    final initialUsers = FactorySeedData.getInitialUsers();
-    for (final user in initialUsers) {
-      if (!usersBox.containsKey(user.id)) {
+    // Sample people are only for working on the app. Earlier versions stored
+    // them on every phone, where they could be given real work.
+    for (final user in FactorySeedData.getInitialUsers()) {
+      if (kReleaseMode) {
+        if (usersBox.get(user.id) == user) await usersBox.delete(user.id);
+      } else if (!usersBox.containsKey(user.id)) {
         await usersBox.put(user.id, user);
       }
     }

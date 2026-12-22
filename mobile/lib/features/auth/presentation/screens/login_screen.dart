@@ -49,17 +49,17 @@ class _LoginScreenState extends State<LoginScreen> {
       _formKey.currentState?.validate();
       return;
     }
-    if (!rawEmail.contains('@') && !rawEmail.contains(' ')) {
-      final isNumericCode = RegExp(r'^\d+$').hasMatch(rawEmail);
-      _emailController.text =
-          isNumericCode ? '$rawEmail@energya.local' : '$rawEmail@cable.com';
-    }
     if (_formKey.currentState?.validate() ?? false) {
-      final email = _emailController.text.trim();
-      final password = _passwordController.text;
-      context.read<AuthCubit>().signIn(email: email, password: password);
+      context.read<AuthCubit>().signIn(email: _loginEmail(rawEmail), password: _passwordController.text);
     }
   }
+
+  /// What was typed stays on the screen; the sign-in service gets an e-mail.
+  static String _loginEmail(String typed) => typed.contains('@')
+      ? typed
+      : RegExp(r'^\d+$').hasMatch(typed)
+          ? '$typed@energya.local'
+          : '$typed@cable.com';
 
   Widget _buildFormSheet(
     BuildContext context, {

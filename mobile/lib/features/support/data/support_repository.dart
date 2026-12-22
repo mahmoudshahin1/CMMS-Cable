@@ -69,23 +69,42 @@ class SupportRepository {
     }
   }
 
-  Future<String> fetchAdminEmail() async {
-    final client = _client;
-    if (client == null) return SupportConfig.adminEmailFallback;
+  Future<String> fetchAdminEmail() async => (await fetchContact()).email;
+
+  /// The admin's e-mail and WhatsApp number, as far as they are set.
+  Future<({String email, String whatsapp})> fetchContact() async {
     try {
-      final row = await client
-          .from('app_settings')
-          .select('value')
-          .eq('key', 'admin_contact_email')
-          .maybeSingle();
-      final value = (row?['value'] as String?)?.trim();
-      if (value != null && value.isNotEmpty) {
-        return value;
-      }
-      return SupportConfig.adminEmailFallback;
+      final rows = await _client!.from('app_settings').select('key, value').inFilter('key', ['admin_contact_email', 'admin_whatsapp']);
+      final values = {for (final r in rows) '${r['key']}': '${r['value'] ?? ''}'.trim()};
+      final email = values['admin_contact_email'] ?? '';
+      return (
+        email: email.isEmpty ? SupportConfig.adminEmailFallback : email,
+        whatsapp: (values['admin_whatsapp'] ?? '').replaceAll(RegExp(r'[^0-9]'), ''),
+      );
     } catch (_) {
-      return SupportConfig.adminEmailFallback;
+      return (email: SupportConfig.adminEmailFallback, whatsapp: '');
     }
+  }
+
+  /// A message from someone who cannot sign in. [id] is made once, so pressing twice sends one.
+  Future<void> contactAdmin({
+    required String id,
+    required String name,
+    required String login,
+    required String message,
+    required String phone,
+    required String topic,
+  }) async {
+    final client = _client;
+    if (client == null) throw StateError('Supabase client unavailable');
+    await client.rpc('rpc_contact_admin', params: {
+      'p_id': id,
+      'p_name': name.trim(),
+      'p_login': login.trim(),
+      'p_message': message.trim(),
+      'p_phone': phone.trim(),
+      'p_topic': topic,
+    }).timeout(const Duration(seconds: 12));
   }
 
   Future<List<SupportTicket>> myTickets() async {

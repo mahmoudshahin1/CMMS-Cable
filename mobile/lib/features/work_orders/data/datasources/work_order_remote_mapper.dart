@@ -96,7 +96,8 @@ class WorkOrderRemoteMapper {
       id: row['id'] as String? ?? '',
       partNumber: row['part_code'] as String? ?? '',
       name: row['part_name'] as String? ?? '',
-      quantityUsed: (row['quantity'] as num?)?.toInt() ?? 1,
+      quantityUsed: (row['quantity'] as num?)?.toDouble() ?? 1,
+      returnedQuantity: (row['returned_quantity'] as num?)?.toDouble() ?? 0,
       unitCost: (row['unit_cost'] as num?)?.toDouble(),
     );
   }
@@ -172,7 +173,7 @@ class WorkOrderRemoteMapper {
       performedByRole: resolvedRole,
       recordedAt: occurred,
       actionSummary: formattedSummary,
-      details: payload != null ? Map<String, dynamic>.from(payload) : null,
+      details: {...?payload, if (actorId != null) 'actor_id': actorId},
       chronology: chrono,
     );
   }

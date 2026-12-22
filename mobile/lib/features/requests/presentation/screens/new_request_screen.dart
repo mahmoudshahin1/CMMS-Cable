@@ -45,7 +45,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   @override
   void initState() {
     super.initState();
-    _department = context.read<AuthCubit>().currentUser?.allDepartmentCodes.firstOrNull;
+    _department = context.read<AuthCubit>().currentUser?.effectiveDepartmentCode;
   }
 
   @override

@@ -155,6 +155,28 @@ void main() {
     expect(repo.acts, [('next', 'outside')]);
   });
 
+  testWidgets('anyone who sees a request can answer, and only its sender can cancel it', (tester) async {
+    final repo = _FakeRequests('s1');
+    await tester.pumpWidget(_app(RequestDetailScreen(requestId: 'r', repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('request_comment_send')), 200, scrollable: find.byType(Scrollable).first);
+    expect(find.byKey(const Key('request_cancel')), findsNothing);
+    await tester.enterText(find.byKey(const Key('request_comment')), 'when will it be ready?');
+    await tester.tap(find.byKey(const Key('request_comment_send')));
+    await tester.pumpAndSettle();
+    expect(repo.acts, [('comment', null)]);
+
+    AppConfig.instance.setForTest({'is_admin': true, 'permissions': <String>[]});
+    await tester.pumpWidget(_app(RequestDetailScreen(key: UniqueKey(), requestId: 'r', repository: repo)));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.byKey(const Key('request_cancel')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const Key('request_cancel')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('request_cancel_yes')));
+    await tester.pumpAndSettle();
+    expect(repo.acts.last, ('cancel', null));
+  });
+
   testWidgets('one tap records the rest of the team, without touching who is already recorded', (tester) async {
     AppConfig.instance.setForTest({
       'attendance': true,

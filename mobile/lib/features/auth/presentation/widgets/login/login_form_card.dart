@@ -5,6 +5,7 @@ import 'package:orning_and_evening_remembrances/core/design/app_typography.dart'
 import 'package:orning_and_evening_remembrances/core/design/cmms_colors.dart';
 import 'package:orning_and_evening_remembrances/core/design/components/components.dart';
 import 'package:orning_and_evening_remembrances/core/design/tokens.dart';
+import 'package:orning_and_evening_remembrances/core/errors/login_error_text.dart';
 import 'package:orning_and_evening_remembrances/core/localization/app_strings.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_state.dart';
@@ -81,7 +82,7 @@ class _LoginFormCardState extends State<LoginFormCard> {
                         const SizedBox(width: AppSpace.sm),
                         Expanded(
                           child: Text(
-                            state.message,
+                            loginErrorText(state.message, context.isArabic),
                             style: AppText.label(context).copyWith(
                               color: colors.danger,
                               fontWeight: FontWeight.w700,
@@ -104,6 +105,7 @@ class _LoginFormCardState extends State<LoginFormCard> {
               enableSuggestions: false,
               autofillHints: const [AutofillHints.email],
               textInputAction: TextInputAction.next,
+              textDirection: TextDirection.ltr,
               style: fieldTextStyle,
               decoration: InputDecoration(
                 labelText: context.tr('login_email_label'),
@@ -117,7 +119,7 @@ class _LoginFormCardState extends State<LoginFormCard> {
                   return context.tr('login_email_required');
                 }
                 final trimmed = value.trim();
-                if (!trimmed.contains('@') || !trimmed.contains('.')) {
+                if (trimmed.contains(' ') || (trimmed.contains('@') && !trimmed.contains('.'))) {
                   return context.tr('login_email_invalid');
                 }
                 return null;

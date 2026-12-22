@@ -37,8 +37,7 @@ class CreateRequestController {
   }) async {
     final currentUser = context.read<AuthCubit>().currentUser;
     if (currentUser != null && currentUser.role.isProductionSide) {
-      if (currentUser.allDepartments.isNotEmpty &&
-          !currentUser.ownsDepartment(machine.department)) {
+      if (!currentUser.canActOnMachine(machine)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: CmmsColors.of(context).danger,
@@ -91,7 +90,12 @@ class CreateRequestController {
       'code': machine.code,
     });
 
-    await workOrderCubit.createWorkOrder(newWorkOrder, caller: currentUser);
+    final sent = await workOrderCubit.createWorkOrder(
+      newWorkOrder,
+      caller: currentUser,
+    );
+    // The refusal is already on screen; what was written stays in the form.
+    if (!sent) return false;
 
     if (photoLocalPaths.isNotEmpty &&
         getIt.isRegistered<OutboxLocalDataSource>()) {

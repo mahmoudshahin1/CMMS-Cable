@@ -94,9 +94,7 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
   Future<void> _startRecording() async {
     try {
       if (!await _recorder.hasPermission()) {
-        _showMessage(
-          'Microphone permission is required to record a voice note.',
-        );
+        _showMessage('اسمح للتطبيق يستخدم المايك عشان تسجل', 'Allow the microphone to record a voice note');
         return;
       }
       final directory = await getApplicationDocumentsDirectory();
@@ -123,7 +121,8 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
         }
       });
     } catch (error) {
-      _showMessage('Could not start recording: $error');
+      debugPrint('Voice note: recording did not start: $error');
+      _showMessage('التسجيل مبدأش. جرّب تاني', 'Recording did not start. Try again');
     }
   }
 
@@ -163,7 +162,8 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
     } catch (error) {
       if (mounted) {
         setState(() => _isRecording = false);
-        _showMessage('Could not save the voice note: $error');
+        debugPrint('Voice note: not saved: $error');
+        _showMessage('التسجيل متحفظش. جرّب تاني', 'The voice note was not saved. Try again');
       }
     } finally {
       if (mounted) setState(() => _isUploading = false);
@@ -188,7 +188,8 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       }
       await _player.play();
     } catch (error) {
-      _showMessage('Could not play the voice note: $error');
+      debugPrint('Voice note: not played: $error');
+      _showMessage('التسجيل مش شغال دلوقتي. جرّب تاني', 'The voice note could not be played. Try again');
     }
   }
 
@@ -207,11 +208,9 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
     widget.onAudioUrlChanged(null);
   }
 
-  void _showMessage(String message) {
+  void _showMessage(String ar, String en) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.isArabic ? ar : en)));
   }
 
   @override
@@ -285,7 +284,7 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
   Widget _buildIdleRecordPrompt(BuildContext context) {
     if (!widget.isEditable) {
       return Text(
-        'No voice note attached.',
+        context.isArabic ? 'مفيش تسجيل صوت' : 'No voice note',
         style: TextStyle(
           color: cMutedColor(context),
           fontSize: 12,

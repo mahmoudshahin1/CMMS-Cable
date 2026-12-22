@@ -17,6 +17,9 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
   _FakeWorkOrderRepository(this.orders);
 
   @override
+  Future<WorkOrderModel?> refreshWorkOrder(String id) => getWorkOrderById(id);
+
+  @override
   Future<List<WorkOrderModel>> getAllWorkOrders() async => orders;
   @override
   Future<WorkOrderModel?> getWorkOrderById(String id) async => null;
@@ -38,7 +41,6 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
     SparePartModel sp, {
     dynamic caller,
     String? sparePartId,
-    double? exactQuantity,
   }) async {}
   @override
   Future<void> completeWorkOrder(
@@ -48,6 +50,7 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     dynamic caller,
   }) async {}

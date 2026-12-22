@@ -2,7 +2,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive/hive.dart';
 
-import '../../features/assets/domain/enums/department_type.dart';
 import '../../features/auth/domain/enums/user_role.dart';
 import '../../features/auth/domain/models/user_model.dart';
 import '../database/hive_boxes.dart';
@@ -30,24 +29,15 @@ class DepartmentScopeCubit extends Cubit<bool> {
   }
 
   static bool evalHasToggle(UserModel? user) =>
-      user != null && user.role.isProductionLead && user.department != null;
+      user != null && user.role.isProductionLead && user.allDepartmentCodes.isNotEmpty;
 
   static bool evalLockedToOwnDept(UserModel? user, {bool showOther = false}) {
     if (user == null) return false;
     if (user.role == UserRole.operator) return true;
-    if (user.role.isProductionLead && user.department != null) {
+    if (user.role.isProductionLead && user.allDepartmentCodes.isNotEmpty) {
       return !showOther;
     }
     return false;
-  }
-
-  static bool evalOtherDept(
-    UserModel? user,
-    DepartmentType? itemDept, {
-    bool showOther = false,
-  }) {
-    if (!evalHasToggle(user) || !showOther || itemDept == null) return false;
-    return !user!.ownsDepartment(itemDept);
   }
 
   static bool _readInitial() {
@@ -70,18 +60,6 @@ class DepartmentScopeCubit extends Cubit<bool> {
   /// True when the user's views should be filtered to their own department.
   bool isLockedToOwnDept(UserModel? user) =>
       evalLockedToOwnDept(user, showOther: state);
-
-  /// Whether an item belonging to [itemDept] should be visible to [user].
-  bool isVisible(UserModel? user, DepartmentType? itemDept) {
-    if (!isLockedToOwnDept(user)) return true;
-    if (user?.department == null) return false;
-    return user!.ownsDepartment(itemDept);
-  }
-
-  /// Whether an item belonging to [itemDept] is from another department while
-  /// the scoped user has enabled "Show other departments".
-  bool isOtherDept(UserModel? user, DepartmentType? itemDept) =>
-      evalOtherDept(user, itemDept, showOther: state);
 
   Future<void> setShowOtherDepartments(bool value) async {
     emit(value);

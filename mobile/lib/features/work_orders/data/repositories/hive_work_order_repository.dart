@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../domain/repositories/work_order_repository.dart';
 import '../../domain/models/work_order_model.dart';
 import '../../domain/models/spare_part_model.dart';
@@ -12,6 +13,7 @@ import '../../../auth/domain/enums/user_role.dart';
 import '../../../../core/chronology/event_chronology.dart';
 import '../../../../core/auth/user_directory_helper.dart';
 import '../../../../core/sync/outbox/outbox_command.dart';
+import '../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../core/sync/outbox/outbox_sync_engine.dart';
 import '../datasources/work_order_local_data_source.dart';
 import '../datasources/hive_work_order_local_data_source.dart';
@@ -24,14 +26,17 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
   final WorkOrderLocalDataSource _localDataSource;
   final WorkOrderRemoteDataSource? _remoteDataSource;
   final OutboxSyncEngine? _syncEngine;
+  final OutboxLocalDataSource? _outboxLocal;
 
   HiveWorkOrderRepository({
     WorkOrderLocalDataSource? localDataSource,
     WorkOrderRemoteDataSource? remoteDataSource,
     OutboxSyncEngine? syncEngine,
+    OutboxLocalDataSource? outboxLocal,
   })  : _localDataSource = localDataSource ?? HiveWorkOrderLocalDataSource(),
         _remoteDataSource = remoteDataSource,
-        _syncEngine = syncEngine;
+        _syncEngine = syncEngine,
+        _outboxLocal = outboxLocal;
 
   Future<void> _save(WorkOrderModel updated, [OutboxCommand? cmd]) =>
       WorkOrderRepositorySyncHelper.persistAndSync(
@@ -49,6 +54,25 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
   @override
   Future<WorkOrderModel?> getWorkOrderById(String id) =>
       _localDataSource.getWorkOrderById(id);
+
+  @override
+  Future<WorkOrderModel?> refreshWorkOrder(String id) async {
+    final remote = _remoteDataSource;
+    if (remote != null) {
+      try {
+        final fresh = await remote.fetchWorkOrderById(id);
+        final unsent =
+            await _outboxLocal?.hasPendingForAggregate(id) ?? false;
+        if (fresh != null && !unsent) {
+          await _localDataSource.cacheWorkOrder(fresh);
+          return fresh;
+        }
+      } catch (e) {
+        debugPrint('⚠️ Could not read work order $id: $e');
+      }
+    }
+    return _localDataSource.getWorkOrderById(id);
+  }
 
   @override
   Future<List<WorkOrderModel>> getWorkOrdersByStatus(WorkOrderStatus status) =>
@@ -157,7 +181,6 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
     SparePartModel sparePart, {
     UserModel? caller,
     String? sparePartId,
-    double? exactQuantity,
   }) async {
     final wo = await _localDataSource.getWorkOrderById(workOrderId);
     if (wo == null) return;
@@ -169,7 +192,6 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
         updated,
         sparePart,
         sparePartId: sparePartId,
-        exactQuantity: exactQuantity,
       ),
     );
   }
@@ -182,6 +204,7 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
     List<RepairStepModel>? repairSteps,
     String? repairVoiceUrl,
     String? failureCode,
+    List<String>? failureCategories,
     int? downtimeMinutes,
     UserModel? caller,
   }) async {
@@ -195,6 +218,7 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
       repairSteps: repairSteps,
       repairVoiceUrl: repairVoiceUrl,
       failureCode: failureCode,
+      failureCategories: failureCategories,
       downtimeMinutes: downtimeMinutes,
       caller: caller,
     );
@@ -207,6 +231,7 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
         repairSteps: repairSteps,
         repairVoiceUrl: repairVoiceUrl,
         failureCode: failureCode,
+        failureCategories: failureCategories,
         downtimeMinutes: downtimeMinutes,
       ),
     );

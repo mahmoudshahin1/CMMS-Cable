@@ -80,6 +80,7 @@ void main() {
         WorkOrderOutboxFactory.confirmTestRun(wo),
         WorkOrderOutboxFactory.close(wo),
         WorkOrderOutboxFactory.reopen(wo, reason: 'Fault recurred'),
+        WorkOrderOutboxFactory.acknowledge(wo),
       ];
 
       final allDtCmds = <OutboxCommand>[

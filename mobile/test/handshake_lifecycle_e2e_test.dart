@@ -154,7 +154,8 @@ void main() {
     expect(current.activityLogs.last.stepName, 'CLOSED');
 
     // VERIFY OUTBOX: All handshake transitions generated queued OutboxCommands
-    final commands = await fakeOutbox.getCommandsForAggregate(woId);
+    await syncEngine.syncNow();
+    final commands = mockRemote.executedCommands;
     expect(commands.length, 7);
     expect(commands.map((c) => c.commandType).toList(), [
       'create_work_order',

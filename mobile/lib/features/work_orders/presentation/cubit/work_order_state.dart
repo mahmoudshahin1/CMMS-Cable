@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/sync/outbox/outbox_command.dart';
 import '../../domain/models/work_order_model.dart';
 
 abstract class WorkOrderState extends Equatable {
@@ -25,12 +26,25 @@ class WorkOrderLoaded extends WorkOrderState {
   List<Object?> get props => [allWorkOrders, activeWorkOrders];
 }
 
+/// Something was refused, here or by the server. It is told once (see
+/// RefusalListener) and the orders come back right after.
 class WorkOrderError extends WorkOrderState {
   final String message;
+  final String? messageAr;
+
+  /// Never reached the server, so it can be sent again as it is.
+  final OutboxCommand? unsent;
   final List<WorkOrderModel> previousWorkOrders;
 
-  const WorkOrderError(this.message, {this.previousWorkOrders = const []});
+  const WorkOrderError(
+    this.message, {
+    this.messageAr,
+    this.unsent,
+    this.previousWorkOrders = const [],
+  });
+
+  String text(bool isArabic) => isArabic ? messageAr ?? message : message;
 
   @override
-  List<Object?> get props => [message, previousWorkOrders];
+  List<Object?> get props => [message, messageAr, unsent, previousWorkOrders];
 }

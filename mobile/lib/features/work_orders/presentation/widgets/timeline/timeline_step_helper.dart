@@ -1,116 +1,112 @@
 import 'package:flutter/material.dart';
+
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/localization/app_strings.dart';
 
-/// Helper utilities for timeline step icons, colors, localized titles, and field keys.
+/// The words, colour and picture of each step in an order's history.
 class TimelineStepHelper {
   const TimelineStepHelper._();
 
-  static Color getStepColor(String stepName) {
-    switch (stepName) {
-      case 'REPORTED':
-        return CmmsColors.light.accent;
-      case 'ASSIGNED':
-        return CmmsColors.light.brand;
-      case 'REPAIR_STARTED':
-        return const Color(0xFF6D28D9);
-      case 'SPARE_PART_ADDED':
-        return CmmsColors.light.warning;
-      case 'REPAIR_COMPLETED':
-        return CmmsColors.light.success;
-      case 'TEST_RUN_PASSED':
-        return CmmsColors.light.info;
-      case 'CLOSED':
-        return CmmsColors.light.success;
-      default:
-        return CmmsColors.light.inkMuted;
-    }
-  }
+  static Color getStepColor(String stepName) => switch (stepName) {
+        'REPORTED' || 'WORK_ORDER_CREATED' || 'REOPENED' => CmmsColors.light.accent,
+        'ASSIGNED' || 'TRACK_ASSIGNED' || 'TRACK_REASSIGNED' => CmmsColors.light.brand,
+        'REPAIR_STARTED' || 'TRACK_STARTED' || 'PARTS_RECEIVED' => const Color(0xFF6D28D9),
+        'SPARE_PART_ADDED' || 'SPARE_PART_RETURNED' || 'WAITING_FOR_PARTS' => CmmsColors.light.warning,
+        'REPAIR_COMPLETED' || 'TRACK_COMPLETED' || 'CLOSED' || 'AUTO_CLOSED' || 'STEP_APPROVED' => CmmsColors.light.success,
+        'TEST_RUN_REJECTED' || 'COMPLETION_REJECTED' || 'REVIEW_REJECTED' => CmmsColors.light.danger,
+        'TEST_RUN_PASSED' || 'ACKNOWLEDGED' => CmmsColors.light.info,
+        _ => CmmsColors.light.inkMuted,
+      };
 
-  static IconData getStepIcon(String stepName) {
-    switch (stepName) {
-      case 'REPORTED':
-        return Icons.report_problem_rounded;
-      case 'ASSIGNED':
-        return Icons.assignment_ind_rounded;
-      case 'REPAIR_STARTED':
-        return Icons.build_circle_rounded;
-      case 'SPARE_PART_ADDED':
-        return Icons.inventory_2_rounded;
-      case 'REPAIR_COMPLETED':
-        return Icons.check_circle_outline_rounded;
-      case 'TEST_RUN_PASSED':
-        return Icons.fact_check_rounded;
-      case 'CLOSED':
-        return Icons.verified_rounded;
-      default:
-        return Icons.history_rounded;
-    }
-  }
+  static IconData getStepIcon(String stepName) => switch (stepName) {
+        'REPORTED' || 'WORK_ORDER_CREATED' => Icons.report_problem_rounded,
+        'ACKNOWLEDGED' => Icons.visibility_rounded,
+        'ASSIGNED' || 'TRACK_ASSIGNED' || 'TRACK_REASSIGNED' => Icons.assignment_ind_rounded,
+        'REPAIR_STARTED' || 'TRACK_STARTED' || 'PARTS_RECEIVED' => Icons.build_circle_rounded,
+        'SPARE_PART_ADDED' || 'WAITING_FOR_PARTS' => Icons.inventory_2_rounded,
+        'SPARE_PART_RETURNED' => Icons.assignment_return_rounded,
+        'REPAIR_COMPLETED' || 'TRACK_COMPLETED' => Icons.check_circle_outline_rounded,
+        'TEST_RUN_PASSED' => Icons.fact_check_rounded,
+        'TEST_RUN_REJECTED' || 'COMPLETION_REJECTED' || 'REVIEW_REJECTED' => Icons.undo_rounded,
+        'CLOSED' || 'AUTO_CLOSED' || 'STEP_APPROVED' => Icons.verified_rounded,
+        'REOPENED' => Icons.replay_rounded,
+        'ADMIN_EDITED' => Icons.edit_rounded,
+        'PHOTO_ATTACHED' => Icons.photo_camera_rounded,
+        'VOICE_NOTE_ATTACHED' => Icons.mic_rounded,
+        _ => Icons.history_rounded,
+      };
 
   static String getLocalizedStepTitle(BuildContext context, String stepName) {
-    switch (stepName) {
-      case 'REPORTED':
-        return context.tr('timeline_reported');
-      case 'ASSIGNED':
-        return context.tr('timeline_assigned');
-      case 'REPAIR_STARTED':
-        return context.tr('timeline_started');
-      case 'SPARE_PART_ADDED':
-        return context.tr('timeline_spare_part');
-      case 'REPAIR_COMPLETED':
-        return context.tr('timeline_completed');
-      case 'TEST_RUN_PASSED':
-        return context.tr('timeline_test_run');
-      case 'CLOSED':
-        return context.tr('timeline_closed');
-      default:
-        return stepName;
-    }
+    final (ar, en) = switch (stepName) {
+      'REPORTED' => ('اتبلّغ عن العطل', 'Reported'),
+      'WORK_ORDER_CREATED' => ('الأمر اتعمل', 'Order created'),
+      'ACKNOWLEDGED' => ('الصيانة شافت البلاغ', 'Seen by maintenance'),
+      'ASSIGNED' => ('اتوزع على فني', 'Given to a technician'),
+      'REPAIR_STARTED' => ('التصليح بدأ', 'Repair started'),
+      'SPARE_PART_ADDED' => ('اتصرفت قطعة غيار', 'Spare part used'),
+      'SPARE_PART_RETURNED' => ('قطعة غيار رجعت المخزن', 'Spare part returned'),
+      'WAITING_FOR_PARTS' => ('مستني قطع غيار', 'Waiting for parts'),
+      'PARTS_RECEIVED' => ('القطع وصلت والتصليح كمل', 'Parts arrived, repair resumed'),
+      'REPAIR_COMPLETED' => ('التصليح خلص', 'Repair finished'),
+      'TEST_RUN_PASSED' => ('التجربة نجحت', 'Test passed'),
+      'TEST_RUN_REJECTED' => ('التجربة منجحتش ورجع للفني', 'Test failed, sent back'),
+      'COMPLETION_REJECTED' || 'REVIEW_REJECTED' => ('المراجعة رجّعته للفني', 'Review sent it back'),
+      'CLOSED' => ('اتقفل', 'Closed'),
+      'AUTO_CLOSED' => ('اتقفل لوحده', 'Closed automatically'),
+      'REOPENED' => ('اتفتح تاني', 'Opened again'),
+      'STEP_APPROVED' => ('خطوة اتوافق عليها', 'Step approved'),
+      'ADMIN_EDITED' => ('مدير النظام عدّله', 'Edited by the admin'),
+      'TRACK_ASSIGNED' => ('نص الشغل اتوزع على فني', 'One trade given to a technician'),
+      'TRACK_REASSIGNED' => ('نص الشغل اتنقل لفني تاني', 'One trade moved to another technician'),
+      'TRACK_STARTED' => ('تخصص بدأ شغله', 'One trade started'),
+      'TRACK_COMPLETED' => ('تخصص خلّص شغله', 'One trade finished'),
+      'PHOTO_ATTACHED' => ('صورة اتضافت', 'Photo added'),
+      'VOICE_NOTE_ATTACHED' => ('تسجيل صوت اتضاف', 'Voice note added'),
+      _ => ('تحديث', 'Update'),
+    };
+    return context.isArabic ? ar : en;
   }
 
   static Color getRoleBadgeColor(String role) {
     if (role.contains('OPERATOR')) return CmmsColors.light.accent;
     if (role.contains('TECH')) return CmmsColors.light.brand;
-    if (role.contains('SUPERVISOR')) return const Color(0xFF6D28D9);
+    if (role.contains('SUPERVISOR') || role.contains('ENGINEER')) return const Color(0xFF6D28D9);
     if (role.contains('MANAGER')) return CmmsColors.light.success;
     return CmmsColors.light.inkMuted;
   }
 
-  static String formatDetailKey(BuildContext context, String key) {
-    switch (key) {
-      case 'machineId':
-        return context.tr('field_machine_code');
-      case 'priority':
-        return context.tr('field_priority');
-      case 'type':
-        return context.tr('field_type');
-      case 'technicianId':
-        return context.tr('field_technician');
-      case 'supervisorId':
-        return context.tr('field_supervisor');
-      case 'startedAt':
-        return context.tr('field_start_time');
-      case 'rootCause':
-        return context.tr('field_root_cause');
-      case 'actionsTaken':
-        return context.tr('field_actions_taken');
-      case 'partNumber':
-        return context.tr('field_part_no');
-      case 'name':
-        return context.tr('field_part_name');
-      case 'quantity':
-        return context.tr('field_qty');
-      case 'unitCost':
-        return context.tr('field_unit_price');
-      case 'totalSparePartsUsed':
-        return context.tr('field_spare_parts');
-      case 'testRunResult':
-        return context.tr('field_test_run');
-      case 'closedAt':
-        return context.tr('field_close_date');
-      default:
-        return key;
-    }
+  /// The name of a detail people understand, or null for what only the system needs.
+  static String? detailLabel(BuildContext context, String key) {
+    final isAr = context.isArabic;
+    return switch (key) {
+      'priority' => context.tr('field_priority'),
+      'technician' || 'technicianId' || 'technician_id' || 'assignee_id' => context.tr('field_technician'),
+      'supervisor' || 'supervisorId' || 'supervisor_id' => context.tr('field_supervisor'),
+      'specialty' => isAr ? 'التخصص' : 'Trade',
+      'rootCause' || 'root_cause' => context.tr('field_root_cause'),
+      'actionsTaken' || 'actions_taken' => context.tr('field_actions_taken'),
+      'failureCode' || 'failure_code' => isAr ? 'كود العطل' : 'Failure code',
+      'partNumber' || 'part_code' => context.tr('field_part_no'),
+      'name' || 'part_name' => context.tr('field_part_name'),
+      'quantity' => context.tr('field_qty'),
+      'totalSparePartsUsed' => context.tr('field_spare_parts'),
+      'outcome' => context.tr('field_test_run'),
+      'duration_minutes' || 'confirmedDowntimeMinutes' || 'confirmed_downtime_minutes' || 'downtimeMinutes' =>
+        isAr ? 'مدة التوقف (دقيقة)' : 'Stopped (minutes)',
+      _ => null,
+    };
+  }
+
+  static String detailValue(BuildContext context, String value) {
+    final isAr = context.isArabic;
+    return switch (value) {
+      'mechanical' => isAr ? 'ميكانيكا' : 'Mechanical',
+      'electrical' => isAr ? 'كهرباء' : 'Electrical',
+      'fixed' => isAr ? 'اتصلحت' : 'Fixed',
+      'needs_followup' => isAr ? 'محتاجة متابعة' : 'Needs follow-up',
+      'not_fixed' => isAr ? 'متصلحتش' : 'Not fixed',
+      'low' || 'medium' || 'high' || 'critical' => context.tr('cwo_pr_$value'),
+      _ => value,
+    };
   }
 }

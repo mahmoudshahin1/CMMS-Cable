@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../errors/friendly_error.dart';
+import '../../errors/security_exceptions.dart';
 import 'outbox_command.dart';
 
 /// Semantic classification of outbox command dispatch failures.
@@ -33,7 +34,16 @@ class CommandClassification {
     required this.userMessageAr,
   });
 
-  String get localizedMessage => userMessageEn;
+  /// Tried many times without an answer.
+  static const gaveUp = CommandClassification(
+    type: CommandFailureType.retryableTransport,
+    isRetryable: false,
+    terminalStatus: OutboxCommandStatus.deadLetter,
+    userMessageEn: 'Your change could not be sent. Try again.',
+    userMessageAr: 'التعديل بتاعك متبعتش. جرّب تاني.',
+  );
+
+  String message(bool isArabic) => isArabic ? userMessageAr : userMessageEn;
 }
 
 /// Classifies RPC / transport failures into retryable vs. terminal rejections.
@@ -50,6 +60,42 @@ class CommandErrorClassifier {
     '23514', // Check constraint violation
   };
 
+  static const _refused = CommandClassification(
+    type: CommandFailureType.terminalOther,
+    isRetryable: false,
+    terminalStatus: OutboxCommandStatus.failedRejected,
+    userMessageEn: 'The server did not accept this change.',
+    userMessageAr: 'السيرفر مقبلش التعديل ده.',
+  );
+
+  static const _notAllowed = CommandClassification(
+    type: CommandFailureType.terminalUnauthorized,
+    isRetryable: false,
+    terminalStatus: OutboxCommandStatus.failedRejected,
+    userMessageEn: 'You are not assigned to this ticket or lack permission.',
+    userMessageAr: 'البلاغ ده مش معاك، أو الصلاحية بتاعتك متسمحش بكده.',
+  );
+
+  static const _wrongStep = CommandClassification(
+    type: CommandFailureType.terminalIllegalState,
+    isRetryable: false,
+    terminalStatus: OutboxCommandStatus.failedRejected,
+    userMessageEn:
+        'This work order is no longer in a state where this action is possible.',
+    userMessageAr: 'البلاغ اتنقل لخطوة تانية، فمينفعش تعمل كده دلوقتي.',
+  );
+
+  static const _noAnswer = CommandClassification(
+    type: CommandFailureType.retryableTransport,
+    isRetryable: true,
+    terminalStatus: OutboxCommandStatus.failed,
+    userMessageEn: 'Network error. Will retry automatically.',
+    userMessageAr: 'فيه مشكلة في الشبكة. هنجرّب تاني لوحدنا.',
+  );
+
+  /// The session ran out or the database is out of reach: worth another try.
+  static final _passing = RegExp(r'^(PGRST(00|30)|08|5)');
+
   static CommandClassification classify(Object error) {
     if (isRateLimited(error)) {
       return const CommandClassification(
@@ -57,11 +103,14 @@ class CommandErrorClassifier {
         isRetryable: true,
         terminalStatus: OutboxCommandStatus.failed,
         userMessageEn: 'Rate limit exceeded. Retrying shortly...',
-        userMessageAr: 'تم تجاوز معدل الطلبات. ستتم إعادة المحاولة قريباً...',
+        userMessageAr: 'فيه ضغط على السيرفر. هنجرّب تاني لوحدنا.',
       );
     }
 
     final code = extractErrorCode(error);
+    if (error is PostgrestException && _passing.hasMatch(code ?? '')) {
+      return _noAnswer;
+    }
     final str = error.toString().toLowerCase();
 
     // 1. Version conflict (40001)
@@ -74,26 +123,11 @@ class CommandErrorClassifier {
         isRetryable: false,
         terminalStatus: OutboxCommandStatus.failedConflict,
         userMessageEn: 'This work order was already updated by someone else.',
-        userMessageAr: 'تم تحديث أمر العمل هذا بالفعل من قبل مستخدم آخر.',
+        userMessageAr: 'حد غيّر البلاغ ده قبلك. راجعه وجرّب تاني.',
       );
     }
 
-    // 2. Unauthorized / Forbidden (42501)
-    if (code == '42501' ||
-        str.contains('42501') ||
-        str.contains('unauthorized') ||
-        str.contains('forbidden') ||
-        str.contains('not assigned')) {
-      return const CommandClassification(
-        type: CommandFailureType.terminalUnauthorized,
-        isRetryable: false,
-        terminalStatus: OutboxCommandStatus.failedRejected,
-        userMessageEn: 'You are not assigned to this ticket or lack permission.',
-        userMessageAr: 'لست الفني المعين لهذا التذكرة أو لا تملك الصلاحية.',
-      );
-    }
-
-    // 3. A rule of the path the admin set (approval first, photo needed...).
+    // 2. A rule of the path the admin set (approval first, photo needed...).
     final rule = friendlyRule(error.toString(), true);
     if (rule != null) {
       return CommandClassification(
@@ -103,6 +137,19 @@ class CommandErrorClassifier {
         userMessageEn: friendlyRule(error.toString(), false)!,
         userMessageAr: rule,
       );
+    }
+
+    // The phone's own checks, before anything is sent.
+    if (error is IllegalStateTransitionException) return _wrongStep;
+    if (error is SecurityException) return _notAllowed;
+
+    // 3. Unauthorized / Forbidden (42501)
+    if (code == '42501' ||
+        str.contains('42501') ||
+        str.contains('unauthorized') ||
+        str.contains('forbidden') ||
+        str.contains('not assigned')) {
+      return _notAllowed;
     }
 
     // 3a. Server-side validation: required repair data missing
@@ -116,24 +163,17 @@ class CommandErrorClassifier {
         userMessageEn:
             'Required repair data is missing (failure code, downtime or root cause). Open the work order and finish it again.',
         userMessageAr:
-            'بيانات الإصلاح المطلوبة ناقصة (كود العطل أو وقت التوقف أو السبب الجذري). افتح أمر الصيانة وأنهِه مرة أخرى.',
+            'فيه بيانات ناقصة (كود العطل أو وقت التوقف أو السبب). افتح البلاغ وكمّلها.',
       );
     }
 
-    // 3. Illegal state transition (P0001)
+    // 3b. Illegal state transition (P0001)
     if (code == 'P0001' ||
         str.contains('p0001') ||
         str.contains('illegal state') ||
         str.contains('invalid state') ||
         str.contains('invalid_transition')) {
-      return const CommandClassification(
-        type: CommandFailureType.terminalIllegalState,
-        isRetryable: false,
-        terminalStatus: OutboxCommandStatus.failedRejected,
-        userMessageEn:
-            'This work order is no longer in a state where this action is possible.',
-        userMessageAr: 'أمر العمل لم يعد في حالة تسمح بهذا الإجراء.',
-      );
+      return _wrongStep;
     }
 
     // 4. Not found (P0002)
@@ -146,7 +186,7 @@ class CommandErrorClassifier {
         isRetryable: false,
         terminalStatus: OutboxCommandStatus.failedRejected,
         userMessageEn: 'This work order was not found on the server.',
-        userMessageAr: 'لم يتم العثور على أمر العمل هذا في الخادم.',
+        userMessageAr: 'البلاغ ده مش موجود على السيرفر.',
       );
     }
 
@@ -161,22 +201,16 @@ class CommandErrorClassifier {
         type: CommandFailureType.terminalConstraint,
         isRetryable: false,
         terminalStatus: OutboxCommandStatus.failedRejected,
-        userMessageEn: 'Data constraint error: rejected by server.',
-        userMessageAr: 'خطأ في قيود البيانات: تم رفض الطلب من الخادم.',
+        userMessageEn: 'The server did not accept this data. Check it and try again.',
+        userMessageAr: 'السيرفر مقبلش البيانات دي. راجعها وجرّب تاني.',
       );
     }
 
     // 6. Generic PostgrestException with application error code
     if (error is PostgrestException) {
       final c = error.code ?? '';
-      if (c.isNotEmpty && !c.startsWith('5')) {
-        return CommandClassification(
-          type: CommandFailureType.terminalOther,
-          isRetryable: false,
-          terminalStatus: OutboxCommandStatus.failedRejected,
-          userMessageEn: 'Server rejected command: ${error.message}',
-          userMessageAr: 'رفض الخادم الأمر: ${error.message}',
-        );
+      if (c.isNotEmpty) {
+        return _refused;
       }
     }
 
@@ -195,32 +229,14 @@ class CommandErrorClassifier {
         str.contains('502') ||
         str.contains('503') ||
         str.contains('504')) {
-      return const CommandClassification(
-        type: CommandFailureType.retryableTransport,
-        isRetryable: true,
-        terminalStatus: OutboxCommandStatus.failed,
-        userMessageEn: 'Network error. Will retry automatically.',
-        userMessageAr: 'خطأ في الشبكة. ستتم إعادة المحاولة تلقائياً.',
-      );
+      return _noAnswer;
     }
 
     if (code != null && code.isNotEmpty) {
-      return CommandClassification(
-        type: CommandFailureType.terminalOther,
-        isRetryable: false,
-        terminalStatus: OutboxCommandStatus.failedRejected,
-        userMessageEn: 'Command rejected ($code).',
-        userMessageAr: 'تم رفض الأمر ($code).',
-      );
+      return _refused;
     }
 
-    return const CommandClassification(
-      type: CommandFailureType.retryableTransport,
-      isRetryable: true,
-      terminalStatus: OutboxCommandStatus.failed,
-      userMessageEn: 'Connection error. Retrying...',
-      userMessageAr: 'خطأ في الاتصال. جاري إعادة المحاولة...',
-    );
+    return _noAnswer;
   }
 
   static String? extractErrorCode(Object error) {
@@ -238,9 +254,7 @@ class CommandErrorClassifier {
     if (error is PostgrestException) {
       final code = error.code ?? '';
       final msg = error.message.toUpperCase();
-      if (code == 'P0429' || code == '429' || msg.contains('RATE_LIMIT')) {
-        return true;
-      }
+      return code == 'P0429' || code == '429' || msg.contains('RATE_LIMIT');
     }
     final str = error.toString().toUpperCase();
     return str.contains('P0429') ||

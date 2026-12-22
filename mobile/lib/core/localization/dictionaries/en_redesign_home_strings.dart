@@ -91,8 +91,6 @@ const Map<String, String> enRedesignHomeStrings = {
   'home_no_pending': 'Nothing is waiting for verification',
   'home_active_techs': 'Active technicians: {n}',
   'home_avg_response': 'Avg. response: {t}',
-  'home_minutes_short': '{m} min',
-  'home_hours_short': '{h} h',
   'home_shortcut_orders': 'Orders',
   'home_shortcut_analytics': 'Analytics',
 };

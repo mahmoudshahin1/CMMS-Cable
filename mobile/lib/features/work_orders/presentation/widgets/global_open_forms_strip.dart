@@ -144,10 +144,12 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
 
     final hasDeptScope = user.role.isProductionSide;
 
-    if (hasDeptScope && user.allDepartments.isNotEmpty) {
-      return active
-          .where((wo) => user.ownsDepartment(machineMap[wo.machineId]?.department))
-          .toList();
+    if (hasDeptScope &&
+        (user.allDepartmentCodes.isNotEmpty || user.effectiveAssignedMachineIds.isNotEmpty)) {
+      return active.where((wo) {
+        final machine = machineMap[wo.machineId];
+        return machine != null && user.canActOnMachine(machine);
+      }).toList();
     }
     if (hasDeptScope) {
       return const [];

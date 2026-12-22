@@ -68,7 +68,7 @@ void main() {
   });
 
   testWidgets(
-    'selecting 2 parts with over-stock shows warning, stays enabled, and returns 2 items on confirm',
+    'selecting 2 parts with over-stock shows warning, stays enabled, and returns 2 items in one tap',
     (tester) async {
       final repo = _FakeCatalogRepo(
         const [piecePart, meterPart],
@@ -120,12 +120,8 @@ void main() {
 
       expect(find.textContaining('أكثر من المتاح (2)'), findsOneWidget);
 
-      // Submit button is enabled -> goes to confirm step
+      // One tap adds them: no second question
       await tester.tap(find.byKey(const Key('parts_picker_submit_btn')));
-      await tester.pumpAndSettle();
-
-      // Confirm deduction -> pops with 2 items
-      await tester.tap(find.byKey(const Key('parts_picker_confirm_btn')));
       await tester.pumpAndSettle();
 
       expect(result, isNotNull);

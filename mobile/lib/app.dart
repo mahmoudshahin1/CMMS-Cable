@@ -17,6 +17,7 @@ import 'core/theme/theme_state.dart';
 import 'core/theme/app_theme.dart';
 import 'core/navigation/main_navigation_shell.dart';
 import 'core/sync/manager/sync_manager.dart';
+import 'core/sync/presentation/refusal_listener.dart';
 
 import 'features/assets/presentation/cubit/machine_cubit.dart';
 import 'features/downtime/presentation/cubit/downtime_cubit.dart';
@@ -307,7 +308,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
           if (state.user.mustChangePassword) {
             return const ForceChangePasswordScreen();
           }
-          return const MainNavigationShell();
+          return const RefusalListener(child: MainNavigationShell());
         }
 
         if (state is AuthInitial) {

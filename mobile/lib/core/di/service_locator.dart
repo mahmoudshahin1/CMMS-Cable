@@ -152,6 +152,7 @@ Future<void> setupServiceLocator() async {
       localDataSource: getIt<WorkOrderLocalDataSource>(),
       remoteDataSource: getIt<WorkOrderRemoteDataSource>(),
       syncEngine: getIt<OutboxSyncEngine>(),
+      outboxLocal: getIt<OutboxLocalDataSource>(),
     ),
   );
 

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/auth/people_names.dart';
 import '../domain/models/request_models.dart';
 
 /// Reads and moves requests. Who sees and does what is decided by the server.
@@ -47,7 +48,7 @@ class RequestRepository {
     ]).timeout(_timeout);
     if (results[0] == null) return null;
     final events = [for (final e in results[1] as List) _row(e)];
-    final names = await _names({for (final e in events) '${e['actor_id']}'});
+    final names = await PeopleNames.instance.lookup([for (final e in events) e['actor_id'] as String?]);
     return (
       item: RequestItem.fromJson(_row(results[0])),
       events: [
@@ -56,19 +57,13 @@ class RequestRepository {
             action: '${e['action']}',
             stepName: '${e['step_name'] ?? ''}',
             note: '${e['note'] ?? ''}',
-            actor: names['${e['actor_id']}'] ?? '',
+            actor: names['${e['actor_id']}']?.name ?? '',
             at: DateTime.parse('${e['created_at']}').toLocal(),
           ),
       ],
       files: [for (final f in results[2] as List) '${(f as Map)['storage_path']}'],
       mine: (results[3] as List).contains(id),
     );
-  }
-
-  Future<Map<String, String>> _names(Set<String> ids) async {
-    if (ids.isEmpty) return const {};
-    final rows = await _db.from('user_profiles').select('id, full_name').inFilter('id', ids.toList()).timeout(_timeout);
-    return {for (final r in rows) '${r['id']}': '${r['full_name']}'};
   }
 
   /// [id] is made on the phone, so sending twice on a weak connection is still one request.

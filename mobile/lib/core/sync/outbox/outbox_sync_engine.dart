@@ -11,14 +11,14 @@ import '../../../features/work_orders/data/datasources/work_order_outbox_factory
 import '../../../features/work_orders/data/datasources/work_order_remote_data_source.dart';
 import '../../../features/downtime/data/datasources/downtime_outbox_factory.dart';
 import '../../../features/downtime/data/datasources/downtime_remote_data_source.dart';
+import 'order_versions.dart';
 import 'outbox_aggregate_reconciler.dart';
 
 export 'outbox_terminal_failure.dart';
 
 enum SyncEngineState { idle, syncing, offline, error }
 
-/// Orchestrator for processing offline outbox mutations with FIFO ordering
-/// per aggregate, jittered exponential backoff, and terminal error reconciliation.
+/// Sends queued changes in order per aggregate, with backoff and reconciliation.
 class OutboxSyncEngine {
   final OutboxLocalDataSource _outboxLocal;
   final WorkOrderRemoteDataSource _workOrderRemote;
@@ -30,7 +30,8 @@ class OutboxSyncEngine {
   final _terminalFailureController =
       StreamController<OutboxTerminalFailure>.broadcast();
 
-  bool _isSyncing = false;
+  late final _versions = OrderVersions(_outboxLocal);
+  Future<int>? _running;
   bool _needsResync = false;
   DateTime? _lastBackgroundSyncAt;
   final Random _random = Random();
@@ -62,11 +63,8 @@ class OutboxSyncEngine {
     _netSub = _networkChecker?.onConnectivityChanged.listen((isOnline) {
       if (isOnline) {
         final now = DateTime.now();
-        if (_lastBackgroundSyncAt != null &&
-            now.difference(_lastBackgroundSyncAt!) <
-                const Duration(seconds: 2)) {
-          return;
-        }
+        final last = _lastBackgroundSyncAt;
+        if (last != null && now.difference(last).inSeconds < 2) return;
         _lastBackgroundSyncAt = now;
         debugPrint('🌐 Network restored: triggering OutboxSyncEngine');
         syncNow();
@@ -77,7 +75,7 @@ class OutboxSyncEngine {
   void _initPeriodicSync(Duration interval) {
     if (interval > Duration.zero) {
       _periodicTimer = Timer.periodic(interval, (_) {
-        if (!_isSyncing) syncNow();
+        if (_running == null) syncNow();
       });
     }
   }
@@ -88,154 +86,156 @@ class OutboxSyncEngine {
     unawaited(syncNow());
   }
 
-  Future<int> syncNow() async {
-    if (_isSyncing) {
-      _needsResync = true;
-      return _outboxLocal.getPendingCount();
-    }
-    if (_networkChecker != null && !(await _networkChecker.isOnline)) {
-      _stateController.add(SyncEngineState.offline);
-      return _outboxLocal.getPendingCount();
-    }
-    try {
-      if (Supabase.instance.client.auth.currentSession == null) {
-        return await _outboxLocal.getPendingCount();
-      }
-    } catch (_) {}
+  /// Sends a command again that was given up after too many tries.
+  Future<void> retry(OutboxCommand command) => enqueueAndTrigger(
+        command.copyWith(status: OutboxCommandStatus.pending, attempts: 0),
+      );
 
-    _isSyncing = true;
-    _stateController.add(SyncEngineState.syncing);
-    try {
-      do {
-        _needsResync = false;
-        final pendingList = await _outboxLocal.getPendingCommands();
-        if (pendingList.isEmpty) break;
-        final grouped = <String, List<OutboxCommand>>{};
-        for (final cmd in pendingList) {
-          grouped.putIfAbsent(cmd.aggregateId, () => []).add(cmd);
-        }
-        for (final entry in grouped.entries) {
-          await _processAggregateCommands(entry.value);
-        }
-      } while (_needsResync);
-      _stateController.add(SyncEngineState.idle);
-    } catch (e) {
-      debugPrint('❌ OutboxSyncEngine unhandled sync error: $e');
-      _stateController.add(SyncEngineState.error);
-    } finally {
-      _isSyncing = false;
-      await _updateCount();
+  /// Sends what is waiting. While that runs, every caller waits for the same
+  /// run, which also takes what was queued in the meantime.
+  Future<int> syncNow() {
+    final running = _running;
+    if (running != null) {
+      _needsResync = true;
+      return running;
     }
-    return _outboxLocal.getPendingCount();
+    return _running = _drain().whenComplete(() => _running = null);
+  }
+
+  Future<int> _drain() async {
+    int left;
+    do {
+      _needsResync = false;
+      try {
+        await _sendPending();
+      } catch (e) {
+        debugPrint('❌ OutboxSyncEngine unhandled sync error: $e');
+        _show(SyncEngineState.error);
+      }
+      left = await _updateCount();
+    } while (_needsResync);
+    return left;
+  }
+
+  Future<void> _sendPending() async {
+    if (_networkChecker != null && !(await _networkChecker.isOnline)) {
+      _show(SyncEngineState.offline);
+      return;
+    }
+    if (!_isSignedIn) return;
+    _show(SyncEngineState.syncing);
+    final grouped = <String, List<OutboxCommand>>{};
+    for (final cmd in await _outboxLocal.getPendingCommands()) {
+      grouped.putIfAbsent(cmd.aggregateId, () => []).add(cmd);
+    }
+    for (final commands in grouped.values) {
+      await _processAggregateCommands(commands);
+    }
+    await _outboxLocal.clearCompleted();
+    _show(SyncEngineState.idle);
+  }
+
+  bool get _isSignedIn {
+    try {
+      return Supabase.instance.client.auth.currentSession != null;
+    } catch (_) {
+      return true; // Supabase is not set up in tests.
+    }
   }
 
   Future<void> _processAggregateCommands(List<OutboxCommand> commands) async {
-    for (final cmd in commands) {
-      if (cmd.status == OutboxCommandStatus.deadLetter ||
-          cmd.status == OutboxCommandStatus.completed ||
-          cmd.status == OutboxCommandStatus.failedConflict ||
-          cmd.status == OutboxCommandStatus.failedRejected) {
-        continue;
-      }
+    final aggregateId = commands.first.aggregateId;
+    var orderChanged = false;
+    OutboxTerminalFailure? failure;
+    for (final queued in commands) {
+      final cmd = _versions.apply(queued);
       await _outboxLocal.markInFlight(cmd.commandId);
       try {
-        await _dispatchCommand(cmd);
+        final result = await _dispatchCommand(cmd);
+        await _versions.handOver(cmd, result);
         await _outboxLocal.markCompleted(cmd.commandId);
-        await _updateCount();
-        if (cmd.commandType == 'create_work_order') {
-          await OutboxAggregateReconciler.reconcile(
-            aggregateId: cmd.aggregateId,
-            commandType: cmd.commandType,
-            workOrderRemote: _workOrderRemote,
-          );
-        }
+        orderChanged |= WorkOrderOutboxFactory.changesOrder(cmd.commandType);
       } catch (e) {
-        final errStr = e.toString();
-        final classification = CommandErrorClassifier.classify(e);
-        if (!classification.isRetryable) {
-          debugPrint(
-            '🛑 Terminal rejection [${classification.type.name}] on ${cmd.commandId}: $errStr',
-          );
-          await _outboxLocal.markTerminalFailure(
-            cmd.commandId,
-            errStr,
-            status: classification.terminalStatus,
-          );
-          await OutboxAggregateReconciler.reconcile(
-            aggregateId: cmd.aggregateId,
-            commandType: cmd.commandType,
-            workOrderRemote: _workOrderRemote,
-          );
-          _terminalFailureController.add(
-            OutboxTerminalFailure(
-              command: cmd,
-              classification: classification,
-              rawError: errStr,
-            ),
-          );
-          break;
-        }
-        if (cmd.attempts >= 10) {
-          debugPrint('☠️ Max attempts reached on ${cmd.commandId}: $errStr');
+        final known = CommandErrorClassifier.classify(e);
+        final gaveUp = known.isRetryable && cmd.attempts >= 10;
+        debugPrint('⚠️ ${cmd.commandType} ${cmd.commandId} [${known.type.name}]: $e');
+        if (known.isRetryable) {
           await _outboxLocal.markFailed(
             cmd.commandId,
-            errStr,
-            isDeadLetter: true,
+            '$e',
+            isDeadLetter: gaveUp,
+            nextRetryAt: gaveUp ? null : _nextTry(cmd, known),
           );
+          if (!gaveUp) break;
         } else {
-          final isRateLimit =
-              classification.type == CommandFailureType.retryableRateLimit;
-          final backoffSec = _calculateBackoff(
-            cmd.attempts,
-            isRateLimited: isRateLimit,
-          );
-          final nextRetry = DateTime.now().add(Duration(seconds: backoffSec));
-          debugPrint(
-            '⏳ Transient failure on ${cmd.commandId}: $errStr. Backoff: ${backoffSec}s',
-          );
-          await _outboxLocal.markFailed(
-            cmd.commandId,
-            errStr,
-            isDeadLetter: false,
-            nextRetryAt: nextRetry,
-          );
+          await _outboxLocal.markTerminalFailure(cmd.commandId, '$e',
+              status: known.terminalStatus);
         }
+        failure = OutboxTerminalFailure(
+          command: cmd,
+          classification: gaveUp ? CommandClassification.gaveUp : known,
+          rawError: '$e',
+        );
         break;
       }
     }
+    final refused = failure != null &&
+        WorkOrderOutboxFactory.changesOrder(failure.command.commandType);
+    if (orderChanged || refused) {
+      await OutboxAggregateReconciler.reconcile(
+        aggregateId: aggregateId,
+        workOrderRemote: _workOrderRemote,
+        // After a refusal the phone always goes back to what the server has.
+        outboxLocal: refused ? null : _outboxLocal,
+      );
+    }
+    if (orderChanged && !refused) await _versions.forgetRefused(aggregateId);
+    await _updateCount();
+    if (failure != null && !_terminalFailureController.isClosed) {
+      _terminalFailureController.add(failure);
+    }
   }
 
-  Future<void> _dispatchCommand(OutboxCommand cmd) async {
+  Future<Map<String, dynamic>> _dispatchCommand(OutboxCommand cmd) async {
     if (WorkOrderOutboxFactory.commandTypes.contains(cmd.commandType)) {
-      await _workOrderRemote.executeCommand(cmd);
-    } else if (DowntimeOutboxFactory.commandTypes.contains(cmd.commandType)) {
-      await _downtimeRemote.executeCommand(cmd);
-    } else {
-      throw ArgumentError('Unknown commandType: ${cmd.commandType}');
+      return _workOrderRemote.executeCommand(cmd);
     }
+    if (DowntimeOutboxFactory.commandTypes.contains(cmd.commandType)) {
+      return _downtimeRemote.executeCommand(cmd);
+    }
+    throw ArgumentError('Unknown commandType: ${cmd.commandType}');
   }
 
   bool isPermanentRejection(Object error) =>
       CommandErrorClassifier.isTerminal(error);
   bool isRateLimited(Object error) =>
       CommandErrorClassifier.isRateLimited(error);
-  int calculateBackoff(int attempts, {bool isRateLimited = false}) =>
-      _calculateBackoff(attempts, isRateLimited: isRateLimited);
 
-  int _calculateBackoff(int attempts, {bool isRateLimited = false}) {
-    if (isRateLimited) {
-      final jitter = _random.nextInt(6);
-      return min(60, 30 + (attempts * 5) + jitter);
-    }
-    final exp = min(5, attempts);
-    final base = pow(2, exp).toInt();
-    final jitter = _random.nextInt(3);
-    return min(60, base + jitter);
+  DateTime _nextTry(OutboxCommand cmd, CommandClassification known) =>
+      DateTime.now().add(
+        Duration(
+          seconds: calculateBackoff(
+            cmd.attempts,
+            isRateLimited: known.type == CommandFailureType.retryableRateLimit,
+          ),
+        ),
+      );
+
+  int calculateBackoff(int attempts, {bool isRateLimited = false}) => min(
+        60,
+        isRateLimited
+            ? 30 + attempts * 5 + _random.nextInt(6)
+            : pow(2, min(5, attempts)).toInt() + _random.nextInt(3),
+      );
+
+  void _show(SyncEngineState state) {
+    if (!_stateController.isClosed) _stateController.add(state);
   }
 
-  Future<void> _updateCount() async {
+  Future<int> _updateCount() async {
     final count = await _outboxLocal.getPendingCount();
-    _countController.add(count);
+    if (!_countController.isClosed) _countController.add(count);
+    return count;
   }
 
   void dispose() {

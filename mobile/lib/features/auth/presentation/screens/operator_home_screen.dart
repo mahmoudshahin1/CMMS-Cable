@@ -5,15 +5,17 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../assets/domain/enums/department_type.dart';
+import '../../../../core/scope/person_scope.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../assets/presentation/screens/machine_detail_screen.dart';
-import '../../../assets/presentation/screens/plant_overview_screen.dart';
 import '../../../assets/presentation/screens/qr_machine_scanner_screen.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
+import '../../../work_orders/domain/logic/my_work_filter.dart';
+import '../../../work_orders/domain/logic/order_rights.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
@@ -30,9 +32,9 @@ import '../widgets/home/home_sections.dart';
 /// Layout hierarchy:
 /// 1. Hero greeting header with inline department-scoped open-forms pill.
 /// 2. Two prominent top actions: "Report breakdown" (danger) + "Scan QR" (tonal).
-/// 3. Three tappable stat tiles (open reports → WO tab; running/idle → Factory).
+/// 3. Three tappable stat tiles, each opening exactly what it counts.
 /// 4. Department machines as compact [RecordRow]s (tap → MachineDetailScreen),
-///    up to 6 rows plus "Show all machines" button switching to the Factory tab.
+///    up to 6 rows plus "Show all machines".
 class OperatorHomeScreen extends StatelessWidget {
   static const int _maxRows = 6;
 
@@ -45,21 +47,14 @@ class OperatorHomeScreen extends StatelessWidget {
     ]);
   }
 
-  void _goToFactory(BuildContext context) {
-    homeGoToTab(context, 1, () => const PlantOverviewScreen());
-  }
-
-  void _goToOrders(BuildContext context) {
-    homeGoToTab(context, 2, () => const WorkOrdersListScreen());
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final brightness = Theme.of(context).brightness;
     final authState = context.watch<AuthCubit>().state;
     final user = authState is Authenticated ? authState.user : null;
-    final dept = user?.department;
+    final departments = user?.allDepartmentCodes ?? const <String>[];
+    final scope = PersonScope.of(context, user);
 
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
@@ -67,17 +62,14 @@ class OperatorHomeScreen extends StatelessWidget {
     final machinesLoaded = machineState is MachineLoaded;
     final List<MachineModel> machines = machineState is MachineLoaded
         ? machineState.allMachines
-            .where((m) => dept == null || m.department == dept)
+            .where(scope.seesMachine)
             .toList()
         : const [];
     final machineIds = machines.map((m) => m.id).toSet();
 
-    final List<WorkOrderModel> deptOrders = woState is WorkOrderLoaded
-        ? woState.allWorkOrders
-            .where((w) => machineIds.contains(w.machineId))
-            .toList()
-        : const [];
-    final openOrders = deptOrders.where((w) => w.status.isActive).toList();
+    final openOrders = woState is WorkOrderLoaded
+        ? scope.orders(woState.allWorkOrders.where((w) => w.status.isActive), {for (final m in machines) m.id: m})
+        : const <WorkOrderModel>[];
     final machinesWithReport = openOrders.map((w) => w.machineId).toSet();
 
     final dataReady = machinesLoaded && woState is WorkOrderLoaded;
@@ -87,6 +79,13 @@ class OperatorHomeScreen extends StatelessWidget {
 
     final shown = machines.take(_maxRows).toList();
     final hasMore = machines.length > shown.length;
+    void showAll() => homeOpen(
+          context,
+          MachineListScreen(
+            title: context.isArabic ? 'الماكينات' : 'Machines',
+            where: (m) => machineIds.contains(m.id),
+          ),
+        );
 
     return HomeScaffold(
       header: HomeHeader(user: user),
@@ -95,6 +94,7 @@ class OperatorHomeScreen extends StatelessWidget {
         // 1. Two big actions at top: Report breakdown + Scan QR
         Row(
           children: [
+            if (canCreateOrders(user)) ...[
             Expanded(
               flex: 3,
               child: AppButton.danger(
@@ -111,6 +111,7 @@ class OperatorHomeScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: AppSpace.xs),
+            ],
             Expanded(
               flex: 2,
               child: AppButton.tonal(
@@ -141,7 +142,7 @@ class OperatorHomeScreen extends StatelessWidget {
                   label: context.tr('home_stat_open_reports'),
                   icon: Icons.report_problem_outlined,
                   tone: colors.danger,
-                  onTap: () => _goToOrders(context),
+                  onTap: () => homeOpen(context, WorkOrdersListScreen(statuses: notClosedStatuses)),
                 ),
               ),
               const SizedBox(width: AppSpace.xs),
@@ -186,16 +187,18 @@ class OperatorHomeScreen extends StatelessWidget {
 
         // 3. Department machines as compact status RecordRows
         SectionHeader(
-          title: dept == null
+          title: departments.isEmpty
               ? context.tr('home_shortcut_factory')
               : context.trArgs('home_my_lines', {
-                  'dept': dept.localizedName(context.isArabic),
+                  'dept': departments
+                      .map((c) => DepartmentCatalog.labelFor(c, isArabic: context.isArabic))
+                      .join(context.isArabic ? '، ' : ', '),
                 }),
           count: machines.length,
           actionLabel: hasMore
               ? (context.isArabic ? 'عرض الكل' : 'View all')
               : null,
-          onAction: hasMore ? () => _goToFactory(context) : null,
+          onAction: hasMore ? showAll : null,
         ),
         const SizedBox(height: AppSpace.xs),
         if (!machinesLoaded)
@@ -252,7 +255,7 @@ class OperatorHomeScreen extends StatelessWidget {
                   : 'Show all machines (${machines.length})',
               icon: Icons.factory_outlined,
               expanded: true,
-              onPressed: () => _goToFactory(context),
+              onPressed: showAll,
             ),
           ],
         ],

@@ -1,18 +1,19 @@
 import 'package:flutter/material.dart';
-import '../../../../../core/design/cmms_colors.dart';
-import '../../../../../core/localization/app_strings.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/localization/app_strings.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
 import '../../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../../auth/domain/models/user_model.dart';
-import '../../../domain/models/work_order_model.dart';
-import '../../../domain/enums/work_order_type.dart';
 import '../../../domain/enums/work_order_status.dart';
+import '../../../domain/enums/work_order_type.dart';
+import '../../../domain/models/work_order_model.dart';
 import '../../cubit/work_order_cubit.dart';
 import '../../cubit/work_order_state.dart';
 
-/// Handles async operations and user feedback for the 5-Step Handshake.
+/// Moves an order to its next step and says so, only when it really went
+/// through. A refusal is told by RefusalListener.
 class HandshakeActionController {
   final BuildContext context;
   final WorkOrderModel workOrder;
@@ -22,91 +23,98 @@ class HandshakeActionController {
     required this.workOrder,
   });
 
-  Future<void> startRepair(UserModel user, {VoidCallback? onStarted}) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final workOrderCubit = context.read<WorkOrderCubit>();
-    final machineCubit = context.read<MachineCubit>();
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
+  WorkOrderCubit get _orders => context.read<WorkOrderCubit>();
 
-    await workOrderCubit.startRepair(workOrder.id, caller: user);
-    await machineCubit.updateMachineStatus(
+  Future<void> startRepair(UserModel user) async {
+    final say = _speaker();
+    final machines = context.read<MachineCubit>();
+    if (!await _orders.startRepair(workOrder.id, caller: user)) return;
+    await machines.updateMachineStatus(
       workOrder.machineId,
       MachineStatus.underRepair,
     );
-    onStarted?.call();
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Repair started! Machine set to UNDER REPAIR and MTTR timer activated.',
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark
-            ? CmmsColors.of(context).surface
-            : CmmsColors.of(context).brandStrong,
-      ),
-    );
-  }
-
-  Future<void> completeRepair(
-    UserModel user, {
-    VoidCallback? onCompleteRequested,
-  }) async {
-    if (onCompleteRequested != null) {
-      onCompleteRequested();
-      return;
-    }
-
-    final messenger = ScaffoldMessenger.of(context);
-    final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
-
-    await workOrderCubit.completeWorkOrder(
-      workOrder.id,
-      rootCause: 'Maintenance fix completed',
-      actionsTaken: 'Field repair completed',
-      caller: user,
-    );
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Repair completed! Waiting for Operator field test run.',
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark
-            ? CmmsColors.of(context).surface
-            : CmmsColors.of(context).brandStrong,
-      ),
-    );
+    say('بدأت التصليح.', 'Repair started.');
   }
 
   Future<void> confirmTestRun(
     UserModel user, {
     String outcome = 'fixed',
     String? comments,
-    int? confirmedDowntimeMinutes,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final workOrderCubit = context.read<WorkOrderCubit>();
-    final machineCubit = context.read<MachineCubit>();
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
+    final say = _speaker();
+    if (!await _test(user, outcome, comments)) return;
+    if (outcome == 'fixed') {
+      say(
+        'تمام، الماكينة شغالة. فاضل قفل البلاغ.',
+        'The machine works. The report is waiting to be closed.',
+      );
+    } else {
+      say('البلاغ رجع للفني.', 'The report went back to the technician.');
+    }
+  }
 
-    await workOrderCubit.confirmTestRun(
+  /// "It works, close the report" in one go.
+  Future<void> confirmAndClose(UserModel user) async {
+    final say = _speaker();
+    final orders = _orders;
+    if (!await _test(user, 'fixed', null)) return;
+    if (!await orders.approveAndClose(workOrder.id, caller: user)) return;
+    say('الماكينة شغالة والبلاغ اتقفل.', 'The machine works and the report is closed.');
+  }
+
+  Future<void> approveAndClose(UserModel user) async {
+    final say = _speaker();
+    if (!await _orders.approveAndClose(workOrder.id, caller: user)) return;
+    say('البلاغ اتقفل.', 'The report is closed.');
+  }
+
+  Future<void> rejectCompletion(UserModel user, String reason) async {
+    final say = _speaker();
+    final sent = await _orders.rejectCompletion(
+      workOrder.id,
+      reason: reason,
+      caller: user,
+    );
+    if (sent) say('البلاغ رجع للفني.', 'The report went back to the technician.');
+  }
+
+  Future<void> reopenWorkOrder(UserModel user, String reason) async {
+    final say = _speaker();
+    final sent = await _orders.reopenWorkOrder(
+      workOrder.id,
+      reason: reason,
+      caller: user,
+    );
+    if (sent) say('البلاغ اتفتح تاني.', 'The report is open again.');
+  }
+
+  Future<bool> _test(UserModel user, String outcome, String? comments) async {
+    final orders = _orders;
+    final machines = context.read<MachineCubit>();
+    final sent = await orders.confirmTestRun(
       workOrder.id,
       caller: user,
       outcome: outcome,
       comments: comments,
-      confirmedDowntimeMinutes: confirmedDowntimeMinutes,
     );
+    if (!sent) return false;
+    if (outcome != 'fixed') {
+      await machines.updateMachineStatus(
+        workOrder.machineId,
+        MachineStatus.underRepair,
+      );
+    } else if (!_hasAnotherBreakdown(orders.state)) {
+      await machines.updateMachineStatus(
+        workOrder.machineId,
+        MachineStatus.running,
+      );
+    }
+    return true;
+  }
 
-    if (outcome == 'fixed') {
-      final currentState = workOrderCubit.state;
-      final allList = currentState is WorkOrderLoaded
-          ? currentState.allWorkOrders
-          : <WorkOrderModel>[];
-
-      final hasOtherActiveBreakdown = allList.any(
+  bool _hasAnotherBreakdown(WorkOrderState state) =>
+      state is WorkOrderLoaded &&
+      state.allWorkOrders.any(
         (w) =>
             w.machineId == workOrder.machineId &&
             w.id != workOrder.id &&
@@ -114,114 +122,17 @@ class HandshakeActionController {
             w.status != WorkOrderStatus.verifiedClosed,
       );
 
-      if (!hasOtherActiveBreakdown) {
-        await machineCubit.updateMachineStatus(
-          workOrder.machineId,
-          MachineStatus.running,
+  /// Taken before the first wait: the page may be gone when the answer comes.
+  void Function(String ar, String en) _speaker() {
+    final messenger = ScaffoldMessenger.of(context);
+    final isAr = context.isArabic;
+    final color = CmmsColors.of(context).success;
+    return (ar, en) => messenger.showSnackBar(
+          SnackBar(
+            content: Text(isAr ? ar : en),
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: color,
+          ),
         );
-      }
-
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            !hasOtherActiveBreakdown
-                ? 'Test run confirmed! Machine is now RUNNING. Ticket forwarded for Supervisor sign-off.'
-                : 'Test run confirmed! Machine remains under maintenance due to concurrent active ticket.',
-          ),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: isDark
-              ? CmmsColors.of(context).surface
-              : CmmsColors.of(context).brandStrong,
-        ),
-      );
-    } else {
-      await machineCubit.updateMachineStatus(
-        workOrder.machineId,
-        MachineStatus.underRepair,
-      );
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            outcome == 'needs_followup'
-                ? 'Ticket bounced back to technician for follow-up repairs.'
-                : 'Test run failed. Ticket returned to technician as not fixed.',
-          ),
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: isDark
-              ? CmmsColors.of(context).surface
-              : CmmsColors.of(context).brandStrong,
-        ),
-      );
-    }
-  }
-
-  Future<void> approveAndClose(UserModel user) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
-
-    await workOrderCubit.approveAndClose(workOrder.id, caller: user);
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Work order approved and closed successfully. Archive updated.',
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark
-            ? CmmsColors.of(context).surface
-            : CmmsColors.of(context).brandStrong,
-      ),
-    );
-  }
-
-  Future<void> rejectCompletion(UserModel user, String reason) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
-
-    await workOrderCubit.rejectCompletion(
-      workOrder.id,
-      reason: reason,
-      caller: user,
-    );
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: const Text(
-          'Work order returned to technician for revision.',
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark
-            ? CmmsColors.of(context).surface
-            : CmmsColors.of(context).brandStrong,
-      ),
-    );
-  }
-
-  Future<void> reopenWorkOrder(UserModel user, String reason) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final workOrderCubit = context.read<WorkOrderCubit>();
-    final isDark = (Theme.of(context).brightness == Brightness.dark);
-
-    await workOrderCubit.reopenWorkOrder(
-      workOrder.id,
-      reason: reason,
-      caller: user,
-    );
-
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          context.isArabic
-              ? 'تمت إعادة فتح البلاغ وإضافته للسجل.'
-              : 'Work order reopened and appended to history.',
-        ),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: isDark
-            ? CmmsColors.of(context).surface
-            : CmmsColors.of(context).brandStrong,
-      ),
-    );
   }
 }

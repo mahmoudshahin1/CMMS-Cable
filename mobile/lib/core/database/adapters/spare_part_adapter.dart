@@ -16,15 +16,16 @@ class SparePartModelAdapter extends TypeAdapter<SparePartModel> {
       id: fields[0] as String,
       partNumber: fields[1] as String,
       name: fields[2] as String,
-      quantityUsed: fields[3] as int,
+      quantityUsed: (fields[3] as num).toDouble(),
       unitCost: (fields[4] as num?)?.toDouble(),
+      returnedQuantity: (fields[5] as num?)?.toDouble() ?? 0,
     );
   }
 
   @override
   void write(BinaryWriter writer, SparePartModel obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(6)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -34,6 +35,8 @@ class SparePartModelAdapter extends TypeAdapter<SparePartModel> {
       ..writeByte(3)
       ..write(obj.quantityUsed)
       ..writeByte(4)
-      ..write(obj.unitCost);
+      ..write(obj.unitCost)
+      ..writeByte(5)
+      ..write(obj.returnedQuantity);
   }
 }

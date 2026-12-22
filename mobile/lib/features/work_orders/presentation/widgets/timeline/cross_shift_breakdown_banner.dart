@@ -47,7 +47,7 @@ class CrossShiftBreakdownBanner extends StatelessWidget {
         : Duration.zero;
     final hours = duration.inHours;
     final minutes = duration.inMinutes % 60;
-    final durationFormatted = '${hours}h ${minutes}m';
+    final durationFormatted = context.isArabic ? '$hours س $minutes د' : '${hours}h ${minutes}m';
 
     final startTimeFormatted = originChrono.plantTimeFormatted.length >= 16
         ? originChrono.plantTimeFormatted.substring(11, 16)

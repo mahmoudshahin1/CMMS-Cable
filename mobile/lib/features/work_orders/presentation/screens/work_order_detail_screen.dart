@@ -1,9 +1,9 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/config/app_config.dart';
+import '../../../../core/di/service_locator.dart';
+import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -18,13 +18,16 @@ import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/logic/order_rights.dart';
 import '../../domain/logic/work_order_security_guard.dart';
+import '../../domain/logic/repair_rights.dart';
 import '../../domain/models/repair_step_model.dart';
+import '../../domain/models/spare_part_model.dart';
+import '../../domain/models/specialty_track_item.dart';
 import '../../domain/models/work_order_model.dart';
+import '../../data/spare_parts_catalog_repository.dart';
 import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
 import '../widgets/assign_technician_dialog.dart';
 import '../widgets/specialty_tracks_card.dart';
-import '../widgets/failure_category_selector.dart';
 import '../widgets/comments/wo_comments_section.dart';
 import '../widgets/handshake/action_card_supervisor_review_section.dart';
 import '../widgets/handshake/handshake_action_controller.dart';
@@ -33,11 +36,13 @@ import '../widgets/live_downtime_counter_widget.dart';
 import '../widgets/parts_picker/spare_parts_picker_sheet.dart';
 import '../widgets/photos/photo_picker_row.dart';
 import '../widgets/pm/pm_checklist_section.dart';
-import '../widgets/repair/completion_sheet.dart';
+import '../widgets/repair/downtime_field.dart';
 import '../widgets/repair/failure_code_dropdown.dart';
 import '../widgets/repair/pending_parts_sheet.dart';
 import '../widgets/repair/repair_action_bar.dart';
 import '../widgets/repair/repair_progress.dart';
+import '../widgets/repair/repair_timer.dart';
+import '../widgets/repair/used_part_row.dart';
 import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
@@ -61,8 +66,6 @@ class WorkOrderDetailScreen extends StatefulWidget {
 }
 
 class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
-  Timer? _timer;
-  int _elapsedSeconds = 0;
   final TextEditingController _rootCauseController = TextEditingController();
   final TextEditingController _actionsTakenController = TextEditingController();
   final TextEditingController _testRunNotesController = TextEditingController();
@@ -71,7 +74,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
   String? _failureCode;
-  List<String> _repairCategories = const [];
+
+  /// The category of [_failureCode], when it was chosen here.
+  String? _failureCategory;
+  int? _downtimeMinutes;
+  List<SpecialtyTrackItem> _tracks = const [];
   bool _showAuditLog = false;
   bool _isSubmitting = false;
   bool _pmChecklistComplete = false;
@@ -86,15 +93,6 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     _repairSteps = widget.workOrder.repairSteps;
     _repairVoiceUrl = widget.workOrder.repairVoiceUrl;
     _failureCode = widget.workOrder.failureCode;
-    _repairCategories = List<String>.from(widget.workOrder.failureCategories);
-
-    if (widget.workOrder.status == WorkOrderStatus.inProgress &&
-        widget.workOrder.startedAt != null) {
-      _elapsedSeconds = DateTime.now()
-          .difference(widget.workOrder.startedAt!)
-          .inSeconds;
-      _startTimer();
-    }
 
     // Automatically stamp maintenance receipt the first time a maintenance
     // supervisor or maintenance engineer opens this fault report.
@@ -116,29 +114,14 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     if (mounted) setState(() {});
   }
 
-  void _startTimer() {
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _elapsedSeconds++);
-    });
-  }
-
   @override
   void dispose() {
-    _timer?.cancel();
     _rootCauseController.removeListener(_onFormChanged);
     _actionsTakenController.removeListener(_onFormChanged);
     _rootCauseController.dispose();
     _actionsTakenController.dispose();
     _testRunNotesController.dispose();
     super.dispose();
-  }
-
-  String get _formattedTimer {
-    final hours = _elapsedSeconds ~/ 3600;
-    final minutes = (_elapsedSeconds % 3600) ~/ 60;
-    final seconds = _elapsedSeconds % 60;
-    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
   Future<void> _openPartsPicker(WorkOrderModel wo) async {
@@ -154,6 +137,41 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           caller: currentUser,
         );
   }
+
+  /// Straight to the server: the store must know at once that it is back.
+  Future<void> _returnPart(WorkOrderModel wo, SparePartModel part) async {
+    final quantity = await showReturnPartSheet(context, part);
+    if (quantity == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final orders = context.read<WorkOrderCubit>();
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    String text;
+    var color = colors.success;
+    try {
+      await getIt<SparePartsCatalogRepository>().returnPart(part.id, quantity);
+      await orders.refreshOrder(wo.id);
+      text = isAr ? 'القطعة رجعت للمخزن.' : 'The part is back in the store.';
+    } catch (e) {
+      color = colors.danger;
+      text = friendlyError(e, isAr);
+    }
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(text),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: color,
+      ),
+    );
+  }
+
+  /// Whoever has the repair, or a half of it, gives parts back until it is closed.
+  bool _canReturnParts(WorkOrderModel wo, UserModel? user) =>
+      user != null &&
+      wo.status != WorkOrderStatus.verifiedClosed &&
+      (AppConfig.instance.can('parts_manage', orElse: false) ||
+          canExecuteRepairs(user) &&
+              (user.role.isMaintenanceLead || didRepair(user, wo, _tracks)));
 
   void _showMissingFieldsSheet(List<String> missingKeys) {
     showAppSheet<void>(
@@ -235,41 +253,35 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       return;
     }
 
-    final downtimeMinutes = DateTime.now()
-        .difference(wo.createdAt)
-        .inMinutes
-        .clamp(0, 999999);
-
-    final confirmed = await showCompletionSheet(
-      context,
-      workOrder: wo,
-      rootCause: _rootCauseController.text.trim(),
-      actionsTaken: _actionsTakenController.text.trim(),
-      failureCode: _failureCode,
-      initialDowntimeMinutes: downtimeMinutes,
-    );
-    if (!mounted || confirmed == null) return;
-
     setState(() => _isSubmitting = true);
     try {
       final currentUser = context.read<AuthCubit>().currentUser;
-      await context.read<WorkOrderCubit>().completeWorkOrder(
+      final done = await context.read<WorkOrderCubit>().completeWorkOrder(
             wo.id,
             rootCause: _rootCauseController.text.trim(),
             actionsTaken: _actionsTakenController.text.trim(),
             repairSteps: _repairSteps,
             repairVoiceUrl: _repairVoiceUrl,
             failureCode: _failureCode,
-            downtimeMinutes: confirmed.downtimeMinutes,
+            failureCategories: _categoriesFor(wo),
+            downtimeMinutes: _downtimeMinutes,
             caller: currentUser,
           );
-      if (!mounted) return;
+      if (!mounted || !done) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('cwo_snack_repair_done'))),
       );
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  /// The chosen code says what kind of fault it really was, next to what was
+  /// reported. Null leaves the reported kind as it is.
+  List<String>? _categoriesFor(WorkOrderModel wo) {
+    final category = _failureCategory ??
+        FailureCodesRepository.findDefaultByCode(_failureCode)?.category;
+    return category == null ? null : {...wo.failureCategories, category}.toList();
   }
 
   Future<void> _onSupervisorApprove(WorkOrderModel wo, UserModel user) async {
@@ -400,11 +412,57 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       await HandshakeActionController(
         context: context,
         workOrder: wo,
-      ).startRepair(user, onStarted: _startTimer);
+      ).startRepair(user);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
   }
+
+  Future<void> _onConfirmAndClose(WorkOrderModel wo, UserModel user) async {
+    final isAr = context.isArabic;
+    final sure = await showAppSheet<bool>(
+      context,
+      title: isAr ? 'الماكينة شغالة؟' : 'Does the machine work?',
+      body: (sheet) => Text(
+        isAr
+            ? 'هنسجل إنها اتجربت وشغالة، والبلاغ هيتقفل.'
+            : 'It is recorded as tried and working, and the report is closed.',
+        style: AppText.body(sheet),
+      ),
+      actions: [
+        AppButton.primary(
+          key: const Key('test_and_close_confirm'),
+          label: isAr ? 'أيوه، اقفل البلاغ' : 'Yes, close the report',
+          expanded: true,
+          onPressed: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    );
+    if (sure != true || !mounted) return;
+    setState(() => _isSubmitting = true);
+    try {
+      await HandshakeActionController(
+        context: context,
+        workOrder: wo,
+      ).confirmAndClose(user);
+    } finally {
+      if (mounted) setState(() => _isSubmitting = false);
+    }
+  }
+
+  /// Both rights in one hand: trying the machine and closing are one step.
+  bool _canTestAndClose(
+    WorkOrderModel wo,
+    UserModel user,
+    MachineModel? machine,
+  ) =>
+      canConfirmTest(wo, user, machine) &&
+      !didRepair(user, wo, _tracks) &&
+      canReviewOrder(
+        wo.copyWith(status: WorkOrderStatus.verified),
+        user,
+        machine,
+      );
 
   Future<void> _onConfirmTestRun(WorkOrderModel wo, UserModel user) async {
     final notes = _testRunNotesController.text.trim();
@@ -438,7 +496,6 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             wo.id,
             caller: user,
           );
-      if (mounted) _startTimer();
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -515,6 +572,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     final colors = CmmsColors.of(context);
 
     return BlocBuilder<WorkOrderCubit, WorkOrderState>(
+      // A refusal or a reload does not take the order off the page.
+      buildWhen: (_, next) => next is WorkOrderLoaded,
       builder: (context, state) {
         WorkOrderModel wo = widget.workOrder;
         if (state is WorkOrderLoaded) {
@@ -539,11 +598,15 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         final isTechStart = _canStartRepair(wo, currentUser);
         final machine = woFindMachine(context, wo.machineId);
         final isOperatorTestRun = currentUser != null && canConfirmTest(wo, currentUser, machine);
-        final isSupervisorReview = _canSupervisorReview(
-          wo,
-          currentUser,
-          machine,
-        );
+        final byTrades = finishedByTrades(_tracks);
+        final canTestAndClose = isOperatorTestRun &&
+            _testRunOutcome == 'fixed' &&
+            _canTestAndClose(wo, currentUser, machine);
+        final isSupervisorReview = _tracks.every((t) => t.isDone) &&
+            _canSupervisorReview(wo, currentUser, machine);
+        final canChangeTechnician = wo.status == WorkOrderStatus.assigned &&
+            currentUser != null &&
+            canAssignOrders(currentUser);
         final canReopenWo = _canReopen(wo, currentUser, machine);
         final isPreventive = wo.type == WorkOrderType.preventive;
 
@@ -559,20 +622,19 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               !isPreventive || wo.pmTemplateId == null || _pmChecklistComplete,
         );
 
-        final partsCount = wo.spareParts.fold<int>(
-          0,
-          (sum, p) => sum + p.quantityUsed,
-        );
-
+        final partsCount = wo.spareParts.length;
         final timerChips = <Widget>[
           if (!isCompleted && wo.type == WorkOrderType.breakdown)
             LiveDowntimeCounterWidget.fromWorkOrder(wo),
-          if (wo.status == WorkOrderStatus.inProgress)
-            _timerPill(
-              context,
-              icon: Icons.build_outlined,
-              label: _formattedTimer,
-              color: colors.brand,
+          if (wo.status == WorkOrderStatus.inProgress && wo.startedAt != null)
+            RepairTimer(
+              startedAt: wo.startedAt!,
+              builder: (context, elapsed) => _timerPill(
+                context,
+                icon: Icons.build_outlined,
+                label: elapsed,
+                color: colors.brand,
+              ),
             ),
           if (partsCount > 0)
             _timerPill(
@@ -582,23 +644,37 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             ),
         ];
 
+        final changeTechnician = AppButton.outline(
+          key: const Key('change_technician_btn'),
+          label: context.isArabic ? 'غيّر الفني' : 'Change technician',
+          icon: Icons.swap_horiz_rounded,
+          large: true,
+          expanded: true,
+          fitLabel: true,
+          onPressed: _isSubmitting
+              ? null
+              : () => AssignTechnicianDialog.show(context, wo),
+        );
+
         Widget? bottomBar;
         if (isSupervisorAssign) {
           bottomBar = StickyActionBar(
-            secondary: AppButton.tonal(
-              key: const Key('cwo_hs_self_assign_btn'),
-              label: context.isArabic
-                  ? 'استلام الإصلاح بنفسي'
-                  : 'Take & Start Repair',
-              icon: Icons.handyman_rounded,
-              loading: _isSubmitting,
-              large: true,
-              expanded: true,
-              fitLabel: true,
-              onPressed: _isSubmitting
-                  ? null
-                  : () => _onSelfAssignAndStart(wo, currentUser),
-            ),
+            secondary: !canExecuteRepairs(currentUser)
+                ? null
+                : AppButton.tonal(
+                    key: const Key('cwo_hs_self_assign_btn'),
+                    label: context.isArabic
+                        ? 'استلام الإصلاح بنفسي'
+                        : 'Take & Start Repair',
+                    icon: Icons.handyman_rounded,
+                    loading: _isSubmitting,
+                    large: true,
+                    expanded: true,
+                    fitLabel: true,
+                    onPressed: _isSubmitting
+                        ? null
+                        : () => _onSelfAssignAndStart(wo, currentUser),
+                  ),
             primary: AppButton.primary(
               key: const Key('cwo_hs_assign_btn'),
               label: context.tr('cwo_hs_assign_btn'),
@@ -613,6 +689,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           );
         } else if (isTechStart && currentUser != null) {
           bottomBar = StickyActionBar(
+            secondary: canChangeTechnician ? changeTechnician : null,
             primary: AppButton.primary(
               key: const Key('cwo_hs_start_btn'),
               label: _isSubmitting
@@ -628,16 +705,39 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                   : () => _onStartRepair(wo, currentUser),
             ),
           );
+        } else if (canChangeTechnician) {
+          bottomBar = StickyActionBar(primary: changeTechnician);
         } else if (isTechActiveRepair) {
           bottomBar = RepairActionBar(
             readyToComplete: progress.missingKeys.isEmpty,
             loading: _isSubmitting,
-            onCompletePressed: () =>
-                _onFinishRepairPressed(wo, progress.missingKeys),
-            onPendingPartsPressed: () => _onPendingPartsOrResume(wo),
+            onCompletePressed: byTrades
+                ? null
+                : () => _onFinishRepairPressed(wo, progress.missingKeys),
+            onPendingPartsPressed: wo.status == WorkOrderStatus.pendingParts ||
+                    AppConfig.instance.allowPendingParts
+                ? () => _onPendingPartsOrResume(wo)
+                : null,
             secondaryLabel: wo.status == WorkOrderStatus.pendingParts
                 ? context.tr('pp_resume_btn')
                 : context.tr('repair_pending_parts_bar_btn'),
+          );
+        } else if (canTestAndClose) {
+          bottomBar = StickyActionBar(
+            primary: AppButton.primary(
+              key: const Key('test_and_close_btn'),
+              label: context.isArabic
+                  ? 'شغالة، اقفل البلاغ'
+                  : 'It works, close the report',
+              icon: Icons.verified_rounded,
+              loading: _isSubmitting,
+              large: true,
+              expanded: true,
+              fitLabel: true,
+              onPressed: _isSubmitting
+                  ? null
+                  : () => _onConfirmAndClose(wo, currentUser),
+            ),
           );
         } else if (isOperatorTestRun) {
           bottomBar = StickyActionBar(
@@ -725,6 +825,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
                     isTech,
                     isTechActiveRepair,
                     isSupervisorReview,
+                    byTrades,
                   ),
                 ),
               ),
@@ -742,6 +843,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     bool isTech,
     bool isTechActiveRepair,
     bool isSupervisorReview,
+    bool byTrades,
   ) {
     final colors = CmmsColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -755,22 +857,21 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         OrderApprovalsCard(
           workOrderId: wo.id,
           revision: (wo.status, wo.version),
-          onApproved: () => context.read<WorkOrderCubit>().loadWorkOrders(silent: true),
+          onApproved: () => context.read<WorkOrderCubit>().refreshOrder(wo.id),
         ),
         if (wo.type == WorkOrderType.breakdown)
           SpecialtyTracksCard(
             workOrderId: wo.id,
             currentUser: context.read<AuthCubit>().currentUser,
+            revision: (wo.status, wo.version),
+            onTracksLoaded: (tracks) => setState(() => _tracks = tracks),
             onTrackUpdated: () {
-              if (mounted) {
-                context.read<WorkOrderCubit>().loadWorkOrders();
-              }
+              if (mounted) context.read<WorkOrderCubit>().refreshOrder(wo.id);
             },
           ),
         if (!isTechActiveRepair) ...[
           InteractiveWorkOrderActionCard(
             workOrder: wo,
-            onRepairStarted: _startTimer,
             hideSupervisorReviewButtons: isSupervisorReview,
             hideActionButtons: true,
             testRunOutcome: _testRunOutcome,
@@ -833,42 +934,32 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           rootCauseController: _rootCauseController,
           actionsTakenController: _actionsTakenController,
           onOpenPartsPicker: () => _openPartsPicker(wo),
+          onReturnPart: _canReturnParts(wo, context.read<AuthCubit>().currentUser)
+              ? (part) => _returnPart(wo, part)
+              : null,
+          finishedByTrades: byTrades,
           repairSteps: _repairSteps,
           onStepsChanged: (steps) => setState(() => _repairSteps = steps),
           repairVoiceUrl: _repairVoiceUrl,
           onRepairVoiceUrlChanged: (url) =>
               setState(() => _repairVoiceUrl = url),
-          failureCategories: _repairCategories,
-          diagnosisHeaderSlot: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (wo.type == WorkOrderType.breakdown) ...[
-                FailureCategorySelector(
-                  selected: _repairCategories,
-                  onChanged: (cats) {
-                    setState(() {
-                      _repairCategories = cats;
-                      if (_failureCode != null && cats.isNotEmpty) {
-                        final fc = FailureCodesRepository.findDefaultByCode(
-                          _failureCode,
-                        );
-                        if (fc != null && !cats.contains(fc.category)) {
-                          _failureCode = null;
-                        }
-                      }
-                    });
-                  },
-                ),
-                const SizedBox(height: AppSpace.sm + 4),
-              ],
-              FailureCodeDropdown(
-                selectedCode: _failureCode ?? wo.failureCode,
-                enabled: isTechActiveRepair,
-                categoryFilter: _repairCategories,
-                onSelected: (fc) => setState(() => _failureCode = fc.code),
-              ),
-            ],
+          failureCategories: _categoriesFor(wo) ?? wo.failureCategories,
+          diagnosisHeaderSlot: FailureCodeDropdown(
+            selectedCode: _failureCode ?? wo.failureCode,
+            enabled: isTechActiveRepair,
+            firstCategories: wo.failureCategories,
+            onSelected: (fc) => setState(() {
+              _failureCode = fc.code;
+              _failureCategory = fc.category;
+            }),
           ),
+          downtimeSlot: wo.type == WorkOrderType.breakdown ||
+                  wo.type == WorkOrderType.corrective
+              ? DowntimeField(
+                  reportedAt: wo.createdAt,
+                  onChanged: (minutes) => _downtimeMinutes = minutes,
+                )
+              : null,
           checklistSlot: wo.pmTemplateId != null
               ? PmChecklistSection(
                   workOrderId: wo.id,

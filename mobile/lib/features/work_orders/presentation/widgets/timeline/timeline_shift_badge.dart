@@ -81,7 +81,7 @@ class TimelineShiftBadge extends StatelessWidget {
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    'OFFLINE',
+                    context.isArabic ? 'من غير نت' : 'OFFLINE',
                     style: TextStyle(
                       color: CmmsColors.of(context).warning,
                       fontSize: 8.5,

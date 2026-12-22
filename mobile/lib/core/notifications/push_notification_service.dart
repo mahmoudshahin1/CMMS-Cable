@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../localization/app_strings.dart';
 import '../../features/work_orders/domain/repositories/work_order_repository.dart';
 import '../../features/work_orders/presentation/screens/work_order_detail_screen.dart';
 
@@ -322,19 +323,29 @@ class PushNotificationService {
     }
 
     try {
-      // Attempt to fetch the work order by ID.
-      final workOrder =
-          await _workOrderRepository?.getWorkOrderById(workOrderId);
-
-      if (workOrder != null) {
-        navigator.push(
-          MaterialPageRoute(
-            builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
+      final orders = _workOrderRepository;
+      final onPhone = await orders?.getWorkOrderById(workOrderId);
+      // A new order is usually announced before the phone has it.
+      final workOrder = onPhone ?? await orders?.refreshWorkOrder(workOrderId);
+      final context = navigator.context;
+      if (!context.mounted) return;
+      if (workOrder == null) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(
+            content: Text(
+              context.isArabic
+                  ? 'مقدرناش نفتح البلاغ. اتأكد من الشبكة وجرّب تاني.'
+                  : 'The report could not be opened. Check the network and try again.',
+            ),
           ),
         );
-      } else {
-        debugPrint('⚠️ Work order $workOrderId not found');
+        return;
       }
+      navigator.push(
+        MaterialPageRoute(
+          builder: (_) => WorkOrderDetailScreen(workOrder: workOrder),
+        ),
+      );
     } catch (e) {
       debugPrint('⚠️ Failed to navigate to work order: $e');
     }
