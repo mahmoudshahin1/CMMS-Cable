@@ -19,45 +19,26 @@ import '../../../domain/models/work_order_model.dart';
 import '../../../../auth/domain/enums/user_role.dart';
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cubit/work_order_cubit.dart';
-import '../../screens/work_orders_list_screen.dart';
+import '../../screens/work_order_detail_screen.dart';
 
-/// Handles validation, work order creation, and navigation for repair request form.
+/// Creates the report, sends its photos, then opens it so the sender can follow it.
 class CreateRequestController {
   static Future<bool> submitRequest({
     required BuildContext context,
-    required List<MachineModel> allMachines,
-    required String? selectedMachineId,
-    required GlobalKey<FormState> formKey,
-    required TextEditingController titleController,
-    required TextEditingController descriptionController,
+    required MachineModel machine,
+    required String title,
+    String description = '',
     required WorkOrderType selectedType,
     required Priority selectedPriority,
     List<String> selectedCategories = const [],
-    String? voiceNoteUrl,
     String? voiceNoteLocalPath,
     List<String> photoLocalPaths = const [],
     String? workOrderId,
   }) async {
-    if (allMachines.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: CmmsColors.of(context).danger,
-          content: Text(context.tr('no_machines_registered')),
-        ),
-      );
-      return false;
-    }
-
-    final machineId = selectedMachineId ?? allMachines.first.id;
-    final selectedMachine = allMachines.firstWhere(
-      (m) => m.id == machineId,
-      orElse: () => allMachines.first,
-    );
-
     final currentUser = context.read<AuthCubit>().currentUser;
     if (currentUser != null && currentUser.role.isProductionSide) {
       if (currentUser.allDepartments.isNotEmpty &&
-          !currentUser.ownsDepartment(selectedMachine.department)) {
+          !currentUser.ownsDepartment(machine.department)) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: CmmsColors.of(context).danger,
@@ -80,84 +61,82 @@ class CreateRequestController {
       }
     }
 
-    if (formKey.currentState?.validate() ?? false) {
-      final chrono = EventChronology.now();
-      final effectiveId = workOrderId ?? const Uuid().v4();
-      final newWorkOrder = WorkOrderModel(
-        id: effectiveId,
-        title: titleController.text.trim(),
-        description: descriptionController.text.trim().isEmpty
-            ? context.trArgs('wo_request_desc', {'code': selectedMachine.code})
-            : descriptionController.text.trim(),
-        machineId: selectedMachine.id,
-        type: selectedType,
-        status: WorkOrderStatus.open,
-        priority: selectedPriority,
-        failureCategories: selectedType == WorkOrderType.breakdown
-            ? selectedCategories
-            : const [],
-        createdAt: chrono.recordedAtUtc,
-        chronology: chrono,
-        spareParts: const [],
-        voiceNoteUrl: voiceNoteUrl,
-        voiceNoteLocalPath: voiceNoteLocalPath,
-      );
+    final chrono = EventChronology.now();
+    final effectiveId = workOrderId ?? const Uuid().v4();
+    final newWorkOrder = WorkOrderModel(
+      id: effectiveId,
+      title: title.trim(),
+      description: description.trim().isEmpty
+          ? context.trArgs('wo_request_desc', {'code': machine.code})
+          : description.trim(),
+      machineId: machine.id,
+      type: selectedType,
+      status: WorkOrderStatus.open,
+      priority: selectedPriority,
+      failureCategories: selectedType == WorkOrderType.breakdown
+          ? selectedCategories
+          : const [],
+      createdAt: chrono.recordedAtUtc,
+      chronology: chrono,
+      spareParts: const [],
+      voiceNoteLocalPath: voiceNoteLocalPath,
+    );
 
-      final messenger = ScaffoldMessenger.of(context);
-      final navigator = Navigator.of(context);
-      final workOrderCubit = context.read<WorkOrderCubit>();
-      final machineCubit = context.read<MachineCubit>();
-      final snackMsg = context.trArgs('wo_submitted_snack', {
-        'code': selectedMachine.code,
-      });
+    final successColor = CmmsColors.of(context).success;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final workOrderCubit = context.read<WorkOrderCubit>();
+    final machineCubit = context.read<MachineCubit>();
+    final snackMsg = context.trArgs('wo_submitted_snack', {
+      'code': machine.code,
+    });
 
-      final currentUser = context.read<AuthCubit>().currentUser;
-      await workOrderCubit.createWorkOrder(newWorkOrder, caller: currentUser);
+    await workOrderCubit.createWorkOrder(newWorkOrder, caller: currentUser);
 
-      if (photoLocalPaths.isNotEmpty &&
-          getIt.isRegistered<OutboxLocalDataSource>()) {
-        final outbox = getIt<OutboxLocalDataSource>();
-        for (final path in photoLocalPaths) {
-          await outbox.enqueue(
-            WorkOrderOutboxFactory.addAttachment(effectiveId, localPath: path),
-          );
-        }
-        if (getIt.isRegistered<OutboxSyncEngine>()) {
-          getIt<OutboxSyncEngine>().syncNow();
-        }
-      }
-
-      if (selectedType == WorkOrderType.breakdown) {
-        await machineCubit.updateMachineStatus(
-          selectedMachine.id,
-          MachineStatus.downtimeMaintenance,
+    if (photoLocalPaths.isNotEmpty &&
+        getIt.isRegistered<OutboxLocalDataSource>()) {
+      final outbox = getIt<OutboxLocalDataSource>();
+      for (final path in photoLocalPaths) {
+        await outbox.enqueue(
+          WorkOrderOutboxFactory.addAttachment(effectiveId, localPath: path),
         );
       }
-
-      navigator.pushReplacement(
-        MaterialPageRoute(builder: (context) => const WorkOrdersListScreen()),
-      );
-
-      messenger.showSnackBar(
-        SnackBar(
-          backgroundColor: CmmsColors.of(context).danger,
-          duration: const Duration(seconds: 4),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  snackMsg,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-      return true;
+      if (getIt.isRegistered<OutboxSyncEngine>()) {
+        getIt<OutboxSyncEngine>().syncNow();
+      }
     }
-    return false;
+
+    if (selectedType == WorkOrderType.breakdown) {
+      await machineCubit.updateMachineStatus(
+        machine.id,
+        MachineStatus.downtimeMaintenance,
+      );
+    }
+
+    navigator.pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => WorkOrderDetailScreen(workOrder: newWorkOrder),
+      ),
+    );
+
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor: successColor,
+        duration: const Duration(seconds: 4),
+        content: Row(
+          children: [
+            const Icon(Icons.check_circle_rounded, color: Colors.white),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                snackMsg,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return true;
   }
 }

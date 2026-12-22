@@ -23,7 +23,11 @@ class PlantOverviewHeaderBar extends StatelessWidget {
         RoleGuard(
           allowedRoles: const [
             UserRole.operator,
+            UserRole.productionSupervisor,
+            UserRole.productionEngineer,
             UserRole.maintenanceSupervisor,
+            UserRole.maintenanceEngineer,
+            UserRole.plantManager,
           ],
           child: IconButton(
             tooltip: context.tr('repair_request_btn'),

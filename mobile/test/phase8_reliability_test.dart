@@ -204,7 +204,7 @@ void main() {
 
     expect(find.text('1079.5 ساعة'), findsOneWidget);
     expect(find.text('30 دقيقة'), findsOneWidget);
-    expect(find.text('MTBF (90d)'), findsOneWidget);
-    expect(find.text('MTTR (90d)'), findsOneWidget);
+    expect(find.text('تشغيل بين كل عطلين (90 يوم)'), findsOneWidget);
+    expect(find.text('متوسط الإصلاح (90 يوم)'), findsOneWidget);
   });
 }

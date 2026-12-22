@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/block_bar.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/models/machine_report.dart';
@@ -11,7 +12,7 @@ import '../report_format.dart';
 import 'hours_bar.dart';
 import 'report_widgets.dart';
 
-/// Stopped hours per day as thin stacked columns. Touching a day shows its
+/// Stopped hours per day as solid stacked columns. Touching a day shows its
 /// numbers in the line above the chart, where the legend is otherwise.
 class StopTrendChart extends StatefulWidget {
   final List<StopDay> days;
@@ -45,6 +46,11 @@ class _StopTrendChartState extends State<StopTrendChart> {
     final isAr = context.isArabic;
     final days = widget.days;
     final peak = days.fold<double>(0, (m, d) => math.max(m, d.total));
+    // "262 hours in a day" says little; "11 machines stopped all day" says it at once.
+    final machines = (peak / 24).round();
+    final peakText = machines > 0
+        ? (isAr ? 'أعلى يوم كأن $machines ماكينة واقفة 24 ساعة' : 'Peak: like $machines machines stopped all day')
+        : (isAr ? 'أعلى يوم ${context.reportNumber(peak)} س' : 'Peak day ${context.reportNumber(peak)} h');
     final muted = AppText.caption(context, color: colors.inkMuted);
     final picked = _selected == null ? null : days[_selected!];
     final unit = isAr ? 'س' : 'h';
@@ -87,7 +93,7 @@ class _StopTrendChartState extends State<StopTrendChart> {
                         padding: EdgeInsets.symmetric(horizontal: gap / 2),
                         child: Opacity(
                           opacity: _selected == null || _selected == i ? 1 : 0.4,
-                          child: _Column(day: days[i], peak: peak, height: _height - 4, tones: tones),
+                          child: _Column(day: days[i], peak: peak, height: _height - 10, tones: tones),
                         ),
                       ),
                     ),
@@ -102,7 +108,7 @@ class _StopTrendChartState extends State<StopTrendChart> {
         Text(context.dayName(days.first.day), style: muted),
         Expanded(
           child: Text(
-            isAr ? 'أعلى يوم ${context.reportNumber(peak)} س' : 'Peak day ${context.reportNumber(peak)} h',
+            peakText,
             textAlign: TextAlign.center,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -125,18 +131,18 @@ class _Column extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (peak <= 0 || day.total <= 0) return const SizedBox(width: double.infinity);
-    Widget part(double hours, Color color, {required bool top}) => Container(
-          height: math.max(hours / peak * height, 1.5),
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: top ? const BorderRadius.vertical(top: Radius.circular(3)) : null,
-          ),
-        );
-    final column = Column(mainAxisSize: MainAxisSize.min, children: [
-      if (day.other > 0) part(day.other, tones.other, top: true),
-      if (day.other > 0 && day.breakdown > 0) const SizedBox(height: 2),
-      if (day.breakdown > 0) part(day.breakdown, tones.breakdown, top: day.other <= 0),
-    ]);
+    double tall(double hours) => math.max(hours / peak * height, 1.5);
+    final column = LayoutBuilder(builder: (context, box) {
+      final depth = math.min(5.0, box.maxWidth * 0.35);
+      return Padding(
+        padding: EdgeInsets.only(right: depth),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (day.other > 0) BlockColumn(height: tall(day.other), depth: depth, color: tones.other),
+          if (day.breakdown > 0)
+            BlockColumn(height: tall(day.breakdown), depth: depth, color: tones.breakdown, lid: day.other <= 0),
+        ]),
+      );
+    });
     if (MediaQuery.disableAnimationsOf(context)) return column;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -144,7 +150,7 @@ class _Column extends StatelessWidget {
       curve: Curves.easeOutCubic,
       child: column,
       builder: (_, t, child) =>
-          ClipRect(child: Align(alignment: Alignment.bottomCenter, heightFactor: t, child: child)),
+          Transform.scale(scaleY: t, alignment: Alignment.bottomCenter, child: child),
     );
   }
 }

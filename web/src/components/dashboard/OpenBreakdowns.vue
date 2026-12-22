@@ -38,7 +38,7 @@ const allLink = computed(() => ({ path: '/work-orders', query: { type: 'breakdow
       <li v-for="wo in rows" :key="wo.id">
         <RouterLink :to="`/work-orders/${wo.id}`" class="row" :data-testid="`breakdown-${wo.id}`">
           <span class="min-w-0">
-            <span class="flex items-center gap-2"><b class="shrink-0 text-sm text-brand-navy" dir="ltr">{{ wo.machine?.code ?? '—' }}</b><span class="truncate text-sm font-semibold text-slate-700" dir="auto">{{ wo.title }}</span></span>
+            <span class="flex items-center gap-2"><b class="shrink-0 text-sm text-brand-navy" dir="ltr">{{ wo.code }}</b><span class="truncate text-sm font-semibold text-slate-700" dir="auto">{{ wo.title }}</span></span>
             <span class="mt-0.5 block truncate text-xs text-slate-500">{{ departmentLabel(wo.machine?.department, locale.locale) }} · {{ relativeTime(wo.created_at, locale.locale) }}<b v-if="isOrderOverdue(wo, nowMs)" class="text-red-700"> · {{ tx('متأخر', 'Overdue') }}</b></span>
           </span>
           <span class="flex shrink-0 items-center gap-1.5">

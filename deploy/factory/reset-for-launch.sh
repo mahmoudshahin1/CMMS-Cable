@@ -68,7 +68,8 @@ ALTER TABLE public.work_order_commands    DISABLE TRIGGER trg_wo_commands_immuta
 ALTER TABLE public.work_order_events      DISABLE TRIGGER trg_wo_events_immutable;
 ALTER TABLE public.work_order_parts       DISABLE TRIGGER trg_wo_parts_immutable;
 ALTER TABLE public.admin_audit_log        DISABLE TRIGGER trg_admin_audit_immutable;
-ALTER TABLE storage.objects               DISABLE TRIGGER protect_objects_delete;
+-- storage.objects belongs to another role here, so its delete guard is lifted by its own setting.
+SET LOCAL storage.allow_delete_query = 'true';
 
 DELETE FROM public.pm_readings;
 DELETE FROM public.pm_template_machine_state;
@@ -80,6 +81,7 @@ DELETE FROM public.work_order_commands;
 DELETE FROM public.downtime_logs;
 DELETE FROM public.machine_process_logs;
 DELETE FROM public.work_orders;
+DELETE FROM private.work_order_counters;
 DELETE FROM public.department_delegations;
 DELETE FROM public.support_tickets;
 DELETE FROM public.device_tokens;
@@ -96,7 +98,6 @@ ALTER TABLE public.work_order_commands    ENABLE TRIGGER trg_wo_commands_immutab
 ALTER TABLE public.work_order_events      ENABLE TRIGGER trg_wo_events_immutable;
 ALTER TABLE public.work_order_parts       ENABLE TRIGGER trg_wo_parts_immutable;
 ALTER TABLE public.admin_audit_log        ENABLE TRIGGER trg_admin_audit_immutable;
-ALTER TABLE storage.objects               ENABLE TRIGGER protect_objects_delete;
 
 COMMIT;
 SQL

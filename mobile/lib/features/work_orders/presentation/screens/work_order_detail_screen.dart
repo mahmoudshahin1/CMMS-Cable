@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/auth/user_directory_helper.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -41,7 +40,7 @@ import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
-import '../widgets/work_order_status_timeline_bar.dart';
+import '../widgets/work_order_tracker.dart';
 
 /// Work Order detail screen:
 /// - Compact summary header (WO#, machine, status, priority, small timer chips)
@@ -757,121 +756,6 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     );
   }
 
-  Widget _buildMaintenanceReceiptBanner(
-    BuildContext context,
-    WorkOrderModel wo,
-  ) {
-    final colors = CmmsColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final isArabic = context.isArabic;
-    final ackAt = wo.acknowledgedAt;
-
-    if (ackAt == null) {
-      if (wo.status != WorkOrderStatus.open) {
-        return const SizedBox.shrink();
-      }
-      return Container(
-        key: const Key('wo_receipt_pending_banner'),
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpace.sm + 4,
-          vertical: AppSpace.xs + 4,
-        ),
-        decoration: BoxDecoration(
-          color: colors.warning.withValues(alpha: isDark ? 0.14 : 0.08),
-          borderRadius: AppRadius.mdAll,
-          border: Border.all(color: colors.warning.withValues(alpha: 0.35)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.visibility_off_outlined, size: 16, color: colors.warning),
-            const SizedBox(width: AppSpace.xs + 2),
-            Expanded(
-              child: Text(
-                isArabic
-                    ? 'بانتظار فتح واستلام البلاغ من مشرف الصيانة'
-                    : 'Awaiting maintenance supervisor receipt',
-                style: AppText.caption(context).copyWith(
-                  color: colors.warning,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final localAck = ackAt.toLocal();
-    final timeStr =
-        '${localAck.year}-${localAck.month.toString().padLeft(2, '0')}-${localAck.day.toString().padLeft(2, '0')} '
-        '${localAck.hour.toString().padLeft(2, '0')}:${localAck.minute.toString().padLeft(2, '0')}';
-    final ackById = wo.acknowledgedById;
-    final ackByName = ackById != null
-        ? UserDirectoryHelper.resolveName(ackById)
-        : null;
-    final diffMin = localAck.difference(wo.createdAt.toLocal()).inMinutes;
-    final responseNote = diffMin >= 0
-        ? (isArabic ? 'بعد $diffMin د' : 'after ${diffMin}m')
-        : null;
-
-    final subtitleParts = <String>[
-      if (ackByName != null && ackByName.isNotEmpty) ackByName,
-      timeStr,
-      if (responseNote != null) responseNote,
-    ];
-
-    return Container(
-      key: const Key('wo_receipt_acknowledged_banner'),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.sm + 4,
-        vertical: AppSpace.xs + 4,
-      ),
-      decoration: BoxDecoration(
-        color: colors.success.withValues(alpha: isDark ? 0.16 : 0.09),
-        borderRadius: AppRadius.mdAll,
-        border: Border.all(color: colors.success.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(
-              Icons.mark_chat_read_outlined,
-              size: 16,
-              color: colors.success,
-            ),
-          ),
-          const SizedBox(width: AppSpace.xs + 2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  isArabic
-                      ? 'تم استلام البلاغ من الصيانة'
-                      : 'Received by Maintenance',
-                  style: AppText.caption(context).copyWith(
-                    color: colors.success,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitleParts.join(' · '),
-                  style: AppText.caption(context).copyWith(
-                    color: colors.ink,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildBody(
     BuildContext context,
     WorkOrderModel wo,
@@ -887,9 +771,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        WorkOrderStatusTimelineBar(currentStatus: wo.status),
-        const SizedBox(height: AppSpace.xs),
-        _buildMaintenanceReceiptBanner(context, wo),
+        WorkOrderTracker(workOrder: wo),
         const SizedBox(height: AppSpace.xs),
         if (wo.type == WorkOrderType.breakdown)
           SpecialtyTracksCard(

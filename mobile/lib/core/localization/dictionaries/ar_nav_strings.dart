@@ -88,7 +88,7 @@ const Map<String, String> arNavStrings = {
   'login_group_technicians': 'الفنيون',
   'login_group_operators': 'مشغلو خطوط الإنتاج (7 خطوط)',
   'role_plant_manager': 'مدير المصنع',
-  'role_maintenance_supervisor': 'مهندس صيانة',
+  'role_maintenance_supervisor': 'مشرف صيانة',
   'role_maintenance_engineer': 'مهندس صيانة',
   'role_production_supervisor': 'مشرف إنتاج',
   'role_production_engineer': 'مهندس إنتاج',

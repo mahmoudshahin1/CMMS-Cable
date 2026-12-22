@@ -7,7 +7,6 @@ import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../assets/domain/enums/department_type.dart';
-import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
@@ -20,9 +19,11 @@ import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../work_orders/presentation/screens/work_orders_list_screen.dart';
+import '../../../assets/presentation/screens/machine_list_screen.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
+import '../widgets/home/home_sections.dart';
 
 /// Home dashboard for line operators.
 ///
@@ -82,9 +83,7 @@ class OperatorHomeScreen extends StatelessWidget {
     final dataReady = machinesLoaded && woState is WorkOrderLoaded;
     String num(int n) => dataReady ? '$n' : '—';
 
-    final running =
-        machines.where((m) => m.status == MachineStatus.running).length;
-    final idle = machines.where((m) => m.status == MachineStatus.idle).length;
+    final running = machines.where(isMachineRunning).length;
 
     final shown = machines.take(_maxRows).toList();
     final hasMore = machines.length > shown.length;
@@ -152,17 +151,32 @@ class OperatorHomeScreen extends StatelessWidget {
                   label: context.tr('home_stat_running'),
                   icon: Icons.play_circle_outline_rounded,
                   tone: colors.success,
-                  onTap: () => _goToFactory(context),
+                  onTap: () => homeOpen(
+                    context,
+                    MachineListScreen(
+                      title: context.tr('home_stat_running'),
+                      where: (m) =>
+                          machineIds.contains(m.id) &&
+                          isMachineRunning(m),
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
-                  value: num(idle),
-                  label: context.tr('home_stat_idle'),
-                  icon: Icons.pause_circle_outline_rounded,
+                  value: num(machines.where((m) => !isMachineRunning(m)).length),
+                  label: context.isArabic ? 'واقفة' : 'Stopped',
+                  icon: Icons.warning_amber_rounded,
                   tone: colors.warning,
-                  onTap: () => _goToFactory(context),
+                  onTap: () => homeOpen(
+                    context,
+                    MachineListScreen(
+                      title: context.isArabic ? 'ماكينات واقفة' : 'Stopped machines',
+                      where: (m) =>
+                          machineIds.contains(m.id) && !isMachineRunning(m),
+                    ),
+                  ),
                 ),
               ),
             ],

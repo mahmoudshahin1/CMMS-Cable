@@ -87,6 +87,7 @@ class WorkOrderRemoteMapper {
           ? DateTime.tryParse(row['acknowledged_at'] as String)
           : null,
       acknowledgedById: row['acknowledged_by'] as String?,
+      code: row['code'] as String?,
     );
   }
 

@@ -48,6 +48,7 @@ void main() {
       late RoleNavConfig prodNav;
       late RoleNavConfig maintNav;
       late RoleNavConfig supNav;
+      late RoleNavConfig managerNav;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -63,6 +64,7 @@ void main() {
               prodNav = RoleNavConfig.build(ctx, UserRole.productionEngineer, 0);
               maintNav = RoleNavConfig.build(ctx, UserRole.maintenanceEngineer, 0);
               supNav = RoleNavConfig.build(ctx, UserRole.productionSupervisor, 0);
+              managerNav = RoleNavConfig.build(ctx, UserRole.plantManager, 0);
               return const SizedBox.shrink();
             },
           ),
@@ -75,6 +77,8 @@ void main() {
       expect(maintNav.screens.first, isA<EngineerHomeScreen>());
       expect(supNav.screens.first, isA<ProductionSupervisorHomeScreen>());
       expect(supNav.tabs.length, 2);
+      expect(managerNav.tabs.length, 4);
+      expect(managerNav.screens.first, isA<EngineerHomeScreen>());
     });
   });
 

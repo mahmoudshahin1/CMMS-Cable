@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
-import { BarChart } from 'echarts/charts'
+import { CustomChart } from 'echarts/charts'
 import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { RouterLink } from 'vue-router'
@@ -11,15 +11,17 @@ import { Activity, OctagonAlert, RefreshCw, Timer, Wrench } from 'lucide-vue-nex
 import { liveChannel, supabase } from '../api/supabase'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
+import { BLOCK, blockFaces } from '../lib/blockChart'
 import { dayKey, fillDays, fmtDuration, fmtNumber, runningPercent, stoppedHours, stoppedMachines, summarize } from '../lib/machineReportStats'
 import { departmentLabel } from '../lib/workOrders'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLocaleStore } from '../stores/locale'
+import BlockBar from '../components/reports/BlockBar.vue'
 import MachineStopList from '../components/reports/MachineStopList.vue'
 import RunSummary from '../components/reports/RunSummary.vue'
 import StatTile from '../components/StatTile.vue'
 
-use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
+use([CustomChart, GridComponent, TooltipComponent, CanvasRenderer])
 
 const PERIODS = [7, 30, 90] as const
 const TOP_MACHINES = 5
@@ -53,6 +55,8 @@ const departments = computed(() => [...new Set(scoped.value.map((r) => r.departm
 }).sort((a, b) => b.hours - a.hours || a.code.localeCompare(b.code)))
 const stoppedDepts = computed(() => departments.value.filter((d) => d.hours >= 0.1))
 const quietDepts = computed(() => departments.value.length - stoppedDepts.value.length)
+const allDeptHours = computed(() => departments.value.reduce((sum, d) => sum + d.hours, 0))
+const percentOf = (part: number, whole: number) => (!whole || !part ? '0%' : part / whole < 0.01 ? tx('أقل من 1%', '<1%') : `${Math.round((part / whole) * 100)}%`)
 const longestDept = computed(() => Math.max(1, ...departments.value.map((d) => d.hours)))
 
 const breakdownTypes = computed(() => [
@@ -71,32 +75,61 @@ const trend = computed(() => (range.value.from
 const hasTrend = computed(() => trend.value.some((d) => d.breakdown + d.other > 0))
 const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(ar.value ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
+const HOURS_IN_DAY = 24
+const peak = computed(() => trend.value.reduce((best, d) => (d.breakdown + d.other > best.breakdown + best.other ? d : best), trend.value[0]!))
+const machinesText = (n: number) => (ar.value ? (n === 1 ? 'ماكينة واحدة' : n === 2 ? 'ماكينتين' : n <= 10 ? `${n} ماكينات` : `${n} ماكينة`) : `${n} machine${n === 1 ? '' : 's'}`)
+/** 262 hours in one day says little; "11 machines stopped all day" says it at once. */
+const wholeDay = (hours: number) => {
+  const machines = Math.round(hours / HOURS_IN_DAY)
+  return machines ? tx(`زي ما ${machinesText(machines)} واقفة اليوم كله`, `like ${machinesText(machines)} stopped all day`) : ''
+}
+
 const trendOption = computed(() => {
   const list = trend.value
   const rtl = ar.value
   const names = { breakdown: tx('أعطال', 'Breakdowns'), other: tx('توقف داخلي', 'Internal stops') }
-  const bar = (key: 'breakdown' | 'other', color: string) => ({
-    type: 'bar', stack: 'stops', name: names[key], barMaxWidth: 24, barCategoryGap: '35%',
-    // The white edge is the 2px gap between the two parts of a day.
-    itemStyle: { color, borderRadius: [4, 4, 0, 0], borderColor: '#fff', borderWidth: list.length > 40 ? 0 : 1 },
-    data: list.map((d) => Number(d[key].toFixed(1))),
-  })
+  const top = list.indexOf(peak.value)
   return {
-    animationDuration: 500,
+    animationDuration: 450,
     textStyle: { fontFamily: 'Cairo Variable, Cairo, sans-serif' },
-    grid: { top: 12, bottom: 4, left: 4, right: 4, containLabel: true },
+    grid: { top: 34, bottom: 4, left: 4, right: 12, containLabel: true },
     tooltip: {
       trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(12,69,149,.06)' } }, borderColor: '#e2e8f0',
       formatter: (items: { dataIndex: number }[]) => {
         const d = list[items[0]?.dataIndex ?? 0]
         if (!d) return ''
         const unit = tx('ساعة', 'h')
-        return `<div dir="${rtl ? 'rtl' : 'ltr'}"><b>${dayLabel(d.day)}</b><br/>${names.breakdown}: <b>${fmtNumber(d.breakdown)}</b> ${unit}<br/>${names.other}: <b>${fmtNumber(d.other)}</b> ${unit}</div>`
+        const whole = wholeDay(d.breakdown + d.other)
+        return `<div dir="${rtl ? 'rtl' : 'ltr'}"><b>${dayLabel(d.day)}</b><br/>${names.breakdown}: <b>${fmtNumber(d.breakdown)}</b> ${unit}<br/>${names.other}: <b>${fmtNumber(d.other)}</b> ${unit}${whole && `<br/>${whole}`}</div>`
       },
     },
-    xAxis: { type: 'category', inverse: rtl, data: list.map((d) => dayLabel(d.day)), axisTick: { show: false }, axisLine: { lineStyle: { color: '#cbd5e1' } }, axisLabel: { color: '#64748b', fontSize: 11, hideOverlap: true } },
-    yAxis: { type: 'value', position: rtl ? 'right' : 'left', splitNumber: 4, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#64748b', fontSize: 11, formatter: (v: number) => fmtNumber(v) } },
-    series: [bar('breakdown', '#E5484D'), bar('other', '#F59E0B')],
+    xAxis: { type: 'category', inverse: rtl, data: list.map((d) => dayLabel(d.day)), axisTick: { show: false }, axisLine: { lineStyle: { color: '#94a3b8' } }, axisLabel: { color: '#475569', fontSize: 12, hideOverlap: true } },
+    yAxis: { type: 'value', position: rtl ? 'right' : 'left', splitNumber: 3, splitLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { color: '#475569', fontSize: 12, formatter: (v: number) => fmtNumber(v) } },
+    series: [{
+      type: 'custom',
+      encode: { x: 0, y: 3 },
+      data: list.map((d, day) => [day, d.breakdown, d.other, d.breakdown + d.other]),
+      renderItem: (_: unknown, api: { value: (i: number) => number; coord: (p: [number, number]) => [number, number]; size: (p: [number, number]) => [number, number] }) => {
+        const [day, breakdown, other, total] = [api.value(0), api.value(1), api.value(2), api.value(3)]
+        if (!total) return null
+        const slot = api.size([1, 0])[0]
+        const width = Math.min(26, slot * 0.62)
+        const depth = Math.min(8, width * 0.4)
+        const [center, floor] = api.coord([day, 0])
+        const x = center - (width + depth) / 2
+        const block = (from: number, hours: number, colors: { front: string; top: string; side: string }, lid: boolean) =>
+          blockFaces(x, api.coord([day, from + hours])[1], width, from ? api.coord([day, from])[1] : floor, depth, lid)
+            .map((face) => ({ type: 'polygon', shape: { points: face.points }, style: { fill: colors[face.key] } }))
+        return {
+          type: 'group',
+          children: [
+            ...(breakdown ? block(0, breakdown, BLOCK.breakdown, !other) : []),
+            ...(other ? block(breakdown, other, BLOCK.other, true) : []),
+            ...(day === top ? [{ type: 'text', style: { text: `${fmtNumber(total)} ${tx('س', 'h')}`, x: center, y: api.coord([day, total])[1] - depth - 5, textAlign: 'center', textVerticalAlign: 'bottom', fill: '#082957', font: '700 13px "Cairo Variable", Cairo, sans-serif' } }] : []),
+          ],
+        }
+      },
+    }],
   }
 })
 
@@ -177,7 +210,8 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
             <li class="flex items-center gap-1.5"><i class="fill-other h-2.5 w-2.5 rounded-sm" />{{ tx('توقف داخلي', 'Internal stops') }}</li>
           </ul>
         </div>
-        <VChart v-if="hasTrend" class="mt-3 h-64 w-full" :option="trendOption" autoresize :aria-label="tx('رسم ساعات الوقوف كل يوم', 'Chart of stopped hours per day')" />
+        <p v-if="hasTrend" class="mt-1 text-sm text-slate-600">{{ tx('أكتر يوم', 'Worst day') }}: <b class="text-brand-navy">{{ dayLabel(peak.day) }}</b><template v-if="wholeDay(peak.breakdown + peak.other)">، {{ wholeDay(peak.breakdown + peak.other) }}</template></p>
+        <VChart v-if="hasTrend" class="mt-2 h-72 w-full" :option="trendOption" autoresize :aria-label="tx('رسم ساعات الوقوف كل يوم', 'Chart of stopped hours per day')" />
         <p v-else class="grid h-40 place-items-center text-sm text-slate-500">{{ tx('مفيش توقفات متسجلة في الفترة دي.', 'No stops were recorded in this period.') }}</p>
       </article>
 
@@ -188,8 +222,8 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
             <li v-for="d in stoppedDepts" :key="d.code">
               <button type="button" class="rank" :class="{ on: dept === d.code }" :aria-pressed="dept === d.code" :title="`${tx('شغالة', 'Running')} ${d.percent}%`" @click="dept = dept === d.code ? '' : d.code">
                 <span class="truncate text-start text-sm font-semibold text-slate-700">{{ label(d.code) }}</span>
-                <span class="track"><i class="fill-brand" :style="{ width: `${(d.hours / longestDept) * 100}%` }" /></span>
-                <b class="text-end text-sm tabular-nums text-brand-navy">{{ fmtNumber(d.hours) }} {{ tx('س', 'h') }}</b>
+                <BlockBar :share="d.hours / longestDept" />
+                <span class="text-end tabular-nums"><b class="block text-base leading-tight text-brand-navy">{{ fmtNumber(d.hours) }} {{ tx('س', 'h') }}</b><small class="text-xs text-slate-500">{{ percentOf(d.hours, allDeptHours) }}</small></span>
               </button>
             </li>
           </ul>
@@ -201,8 +235,8 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
           <ul v-if="summary.breakdowns" class="mt-3 space-y-1">
             <li v-for="t in breakdownTypes" :key="t.key"><RouterLink :to="reportLink(t.key)" class="rank">
               <span class="truncate text-sm font-semibold text-slate-700">{{ t.label }}</span>
-              <span class="track"><i class="fill-brand" :style="{ width: `${(t.count / mostOfType) * 100}%` }" /></span>
-              <b class="text-end text-sm tabular-nums text-brand-navy">{{ t.count }}</b>
+              <BlockBar :share="t.count / mostOfType" />
+              <span class="text-end tabular-nums"><b class="block text-base leading-tight text-brand-navy">{{ t.count }}</b><small class="text-xs text-slate-500">{{ percentOf(t.count, summary.breakdowns) }}</small></span>
             </RouterLink></li>
           </ul>
           <p v-else class="grid h-28 place-items-center text-sm text-slate-500">{{ tx('مفيش بلاغات أعطال في الفترة دي.', 'No breakdowns in this period.') }}</p>
@@ -230,10 +264,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
 .period { border-radius: .55rem; padding: .4rem .8rem; font-size: .8rem; font-weight: 700; color: #475569; transition: background-color .15s ease, color .15s ease; }
 .period:hover { color: #0C4595; }
 .period.on { background: #082957; color: #fff; }
-.rank { display: grid; width: 100%; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 4.5rem; align-items: center; gap: .75rem; border-radius: .5rem; padding: .45rem .5rem; }
+.rank { display: grid; width: 100%; grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) 4.75rem; align-items: center; gap: .75rem; border-radius: .5rem; padding: .45rem .5rem; }
 .rank { cursor: pointer; transition: background-color .15s ease; }
 .rank:hover, .rank:focus-visible, .rank.on { background: #f1f6fd; }
-.track { display: block; height: 12px; }
-.track i { display: block; height: 100%; border-start-end-radius: 4px; border-end-end-radius: 4px; transition: width .45s cubic-bezier(.2,.75,.25,1); }
-.fill-brand { background: #1D63C4; }
 </style>

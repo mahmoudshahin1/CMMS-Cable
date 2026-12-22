@@ -88,7 +88,7 @@ const Map<String, String> enNavStrings = {
   'login_group_technicians': 'Technicians',
   'login_group_operators': 'Line Operators (7 Lines)',
   'role_plant_manager': 'Plant Manager',
-  'role_maintenance_supervisor': 'Maintenance engineer',
+  'role_maintenance_supervisor': 'Maintenance supervisor',
   'role_maintenance_engineer': 'Maintenance engineer',
   'role_production_supervisor': 'Production supervisor',
   'role_production_engineer': 'Production engineer',

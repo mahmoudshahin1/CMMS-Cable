@@ -150,7 +150,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
       </div>
 
       <div class="px-3 pb-3 pt-3 lg:px-4 lg:pt-4">
-        <nav ref="navBar" class="flex gap-1.5 overflow-x-auto pb-1 lg:flex-col lg:gap-1 lg:overflow-visible" :aria-label="locale.locale === 'ar' ? 'التنقل الرئيسي' : 'Main navigation'">
+        <nav ref="navBar" class="flex gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] lg:flex-col lg:gap-1 lg:overflow-visible" :aria-label="locale.locale === 'ar' ? 'التنقل الرئيسي' : 'Main navigation'">
           <RouterLink
             v-for="link in links" :key="link.to" :to="link.to"
             :data-tour="`nav-${link.to.slice(1).replaceAll('/', '-')}`"

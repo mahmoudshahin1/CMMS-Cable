@@ -3,6 +3,7 @@ import 'package:uuid/uuid.dart';
 
 import '../domain/models/internal_stop_category.dart';
 import '../domain/models/machine_report.dart';
+import '../domain/models/stop_event.dart';
 
 /// Reads the machine reports and writes internal stops through RPCs.
 class MachineReportRepository {
@@ -26,6 +27,20 @@ class MachineReportRepository {
       for (final row in data as List<dynamic>)
         MachineReportRow.fromJson(Map<String, dynamic>.from(row as Map)),
     ]);
+  }
+
+  /// The server returns at most this many stops; the page says so instead of hiding it.
+  static const int eventLimit = 1000;
+
+  /// Every breakdown and internal stop between two moments, newest first.
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to) async {
+    final data = await _client.rpc('rpc_stop_events', params: {
+      'p_from': from.toUtc().toIso8601String(),
+      'p_to': to.toUtc().toIso8601String(),
+    });
+    return [
+      for (final row in data as List<dynamic>) StopEvent.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
   }
 
   /// Stopped hours per day and department.

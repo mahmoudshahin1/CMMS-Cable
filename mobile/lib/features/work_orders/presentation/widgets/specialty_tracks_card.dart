@@ -53,6 +53,13 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
     }
   }
 
+  String _statusLabel(String status, bool isAr) => switch (status) {
+        'completed' => isAr ? 'خلص' : 'Done',
+        'inProgress' => isAr ? 'شغالين عليه' : 'In work',
+        'assigned' => isAr ? 'مع فني' : 'Assigned',
+        _ => isAr ? 'لسه ما بدأش' : 'Not started',
+      };
+
   bool _canManage(SpecialtyTrackItem track) {
     final user = widget.currentUser;
     if (user == null || track.status == 'completed') return false;
@@ -199,8 +206,8 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
         children: [
           Text(
             isAr
-                ? 'مسارات التخصص (ميكانيكا / كهرباء)'
-                : 'Specialty Tracks (Mechanical / Electrical)',
+                ? 'شغل الميكانيكا والكهرباء'
+                : 'Mechanical and electrical work',
             style: AppText.label(context).copyWith(fontWeight: FontWeight.w800),
           ),
           if (_error != null) ...[
@@ -235,7 +242,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                         ),
                       ),
                       Text(
-                        tr.status,
+                        _statusLabel(tr.status, isAr),
                         style: AppText.caption(context).copyWith(
                           fontWeight: FontWeight.w700,
                           color: tr.status == 'completed'
@@ -269,7 +276,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                                       widget.currentUser!.id,
                                     ),
                                   ),
-                            child: Text(isAr ? 'إسناد لي' : 'Assign to me'),
+                            child: Text(isAr ? 'هستلمه أنا' : 'Assign to me'),
                           ),
                         if (tr.status != 'inProgress')
                           ElevatedButton(

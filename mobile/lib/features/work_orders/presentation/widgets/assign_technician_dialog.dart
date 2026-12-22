@@ -17,6 +17,7 @@ import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/auth/user_directory_helper.dart';
 import '../../../auth/data/mock_users.dart';
 import 'wo_visuals.dart';
+import '../../domain/logic/work_order_code.dart';
 
 /// "Assign technician" bottom sheet built on [AppSheet]: work order summary,
 /// speciality filter chips, selectable technician rows (initial avatar /
@@ -153,7 +154,7 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
     }
 
     return AppSheet(
-      title: context.trArgs('cwo_assign_title', {'no': woNumber(wo.id)}),
+      title: context.trArgs('cwo_assign_title', {'no': woNumber(wo)}),
       subtitle: context.trArgs('cwo_assign_sub', {
         'title': wo.title,
         'p': woPriorityLabel(context, wo.priority),

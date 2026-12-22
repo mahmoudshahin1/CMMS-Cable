@@ -26,7 +26,7 @@ const COPY: Record<TourTarget, Copy> = {
     body: ['حالة كل ماكينة لحظة بلحظة: شغالة، تحت الصيانة أو واقفة، مع مدة التوقف.', 'Live status of every machine — running, under maintenance or stopped — with how long it has been down.'],
   },
   'nav-work-orders': {
-    title: ['أوامر الشغل', 'Work orders'],
+    title: ['أوامر الصيانة', 'Work orders'],
     body: ['اعرضها كقائمة أو جدول أو لوحة حسب الحالة أو تقويم حسب تاريخ الاستحقاق. من اللوحة تقدر تُسند فني أو تعتمد أو ترفض الإصلاح.', 'View them as a list, table, board by status or calendar by due date. From the board you can assign a technician, approve or reject a repair.'],
   },
   'nav-pm': {

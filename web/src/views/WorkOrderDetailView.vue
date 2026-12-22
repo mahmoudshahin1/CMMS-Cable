@@ -49,6 +49,7 @@ import {
 type Machine = { id: string; code: string; name: string; department: string }
 type WorkOrder = {
   id: string
+  code: string
   title: string
   description: string | null
   machine_id: string
@@ -217,12 +218,25 @@ const failureCodeDisplay = computed(() => {
   return { code, label: '' }
 })
 
-// Lifecycle tracker: pendingParts is a pause inside "in progress", so it keeps that step.
-const lifecycle = ['open', 'assigned', 'inProgress', 'completed', 'verified', 'verifiedClosed'] as const
-const lifecycleIndex = computed(() => {
-  const status = order.value?.status === 'pendingParts' ? 'inProgress' : order.value?.status
-  return lifecycle.indexOf(status as (typeof lifecycle)[number])
+// Followed like a parcel, with the same five steps as the phone app. Waiting for parts is still "in work".
+const trackerSteps = computed(() => {
+  const o = order.value
+  if (!o) return []
+  const done = { open: o.acknowledged_at ? 2 : 1, assigned: 2, inProgress: 3, pendingParts: 3, completed: 4, verified: 4, verifiedClosed: 5 }[o.status] ?? 1
+  const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+  return [
+    { label: tx('اتبلّغ', 'Reported'), at: o.created_at },
+    { label: tx('الصيانة شافته', 'Seen'), at: o.acknowledged_at },
+    { label: tx('شغالين', 'In work'), at: o.started_at },
+    { label: tx('اتصلح', 'Repaired'), at: o.completed_at },
+    { label: tx('اتقفل', 'Closed'), at: o.closed_at },
+  ].map((step, i) => ({ ...step, done: i < done, next: i === done, at: i < done ? step.at : null }))
 })
+const trackerTime = (iso: string) => {
+  const at = new Date(iso)
+  const today = at.toDateString() === new Date().toDateString()
+  return at.toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', today ? { hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'numeric' })
+}
 
 const machine = computed<Machine | null>(() => {
   const value = order.value?.machine
@@ -309,7 +323,7 @@ async function load(silent = false) {
   try {
     const { data, error: orderError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
+      .select('id, code, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, acknowledged_at, acknowledged_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
       .eq('id', id)
       .maybeSingle()
 
@@ -705,7 +719,7 @@ onUnmounted(() => { liveRefresh.dispose();
       <header class="page-head !mb-0 !block">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0">
-            <p class="text-sm font-semibold text-slate-500">{{ t('workOrders.workOrder') }} <span dir="ltr" class="font-mono">#{{ shortId(order.id) }}</span></p>
+            <p class="text-sm font-semibold text-slate-500">{{ t('workOrders.workOrder') }} <span dir="ltr" class="font-mono">{{ order.code }}</span></p>
             <h1 class="mt-1">{{ order.title }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
@@ -724,11 +738,15 @@ onUnmounted(() => { liveRefresh.dispose();
             <button v-if="canReopen" class="btn-outline" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
           </div>
         </div>
-        <ol class="mt-5 flex w-full items-center gap-1 overflow-x-auto pb-1" :aria-label="t('workOrders.lifecycle')">
-          <li v-for="(step, i) in lifecycle" :key="step" class="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none">
-            <span class="grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-extrabold" :class="i <= lifecycleIndex ? 'bg-brand text-white' : 'bg-slate-200 text-slate-500'"><Check v-if="i < lifecycleIndex" :size="12" :stroke-width="3" /><template v-else>{{ i + 1 }}</template></span>
-            <span class="hidden truncate text-[11px] font-semibold sm:inline" :class="i <= lifecycleIndex ? 'text-brand-navy' : 'text-slate-400'">{{ statusLabel(step, locale.locale) }}</span>
-            <span v-if="i < lifecycle.length - 1" class="h-px min-w-3 flex-1" :class="i < lifecycleIndex ? 'bg-brand' : 'bg-slate-200'"></span>
+        <ol class="mt-5 flex w-full items-start" :aria-label="t('workOrders.lifecycle')">
+          <li v-for="(step, i) in trackerSteps" :key="step.label" class="flex min-w-0 flex-1 flex-col items-center text-center" :aria-current="step.next ? 'step' : undefined">
+            <span class="flex w-full items-center">
+              <span class="h-0.5 flex-1" :class="i === 0 ? 'bg-transparent' : step.done || step.next ? 'bg-emerald-500' : 'bg-slate-200'"></span>
+              <span class="grid h-6 w-6 shrink-0 place-items-center rounded-full border-2" :class="step.done ? 'border-emerald-500 bg-emerald-500 text-white' : step.next ? 'border-brand' : 'border-slate-200'"><Check v-if="step.done" :size="14" :stroke-width="3" /><span v-else-if="step.next" class="h-2 w-2 rounded-full bg-brand"></span></span>
+              <span class="h-0.5 flex-1" :class="i === trackerSteps.length - 1 ? 'bg-transparent' : step.done ? 'bg-emerald-500' : 'bg-slate-200'"></span>
+            </span>
+            <span class="mt-1 text-xs font-semibold leading-tight" :class="step.done || step.next ? 'text-brand-navy' : 'text-slate-500'">{{ step.label }}</span>
+            <span v-if="step.at" class="text-[11px] text-slate-500">{{ trackerTime(step.at) }}</span>
           </li>
         </ol>
       </header>
@@ -740,13 +758,13 @@ onUnmounted(() => { liveRefresh.dispose();
         <div class="flex flex-wrap items-center gap-2">
           <span class="inline-flex h-2 w-2 rounded-full bg-emerald-600"></span>
           <span class="font-bold">
-            {{ locale.locale === 'ar' ? 'تم استلام البلاغ من الصيانة' : 'Received by Maintenance' }}
+            {{ locale.locale === 'ar' ? 'الصيانة استلمت البلاغ' : 'Received by Maintenance' }}
           </span>
           <span class="text-emerald-800">
             · {{ personName(order.acknowledged_by) }}
             · {{ formatDateTime(order.acknowledged_at, locale.locale) }}
             <template v-if="ackDelayMinutes !== null">
-              · {{ locale.locale === 'ar' ? `بعد ${ackDelayMinutes} د` : `after ${ackDelayMinutes}m` }}
+              · {{ locale.locale === 'ar' ? `بعد ${ackDelayMinutes} دقيقة` : `after ${ackDelayMinutes}m` }}
             </template>
           </span>
         </div>
@@ -757,7 +775,7 @@ onUnmounted(() => { liveRefresh.dispose();
       >
         <span class="inline-flex h-2 w-2 rounded-full bg-amber-500"></span>
         <span>
-          {{ locale.locale === 'ar' ? 'بانتظار فتح واستلام البلاغ من مشرف الصيانة' : 'Awaiting maintenance supervisor receipt' }}
+          {{ locale.locale === 'ar' ? 'لسه محدش من الصيانة فتح البلاغ' : 'Maintenance has not opened this report yet' }}
         </span>
       </div>
 

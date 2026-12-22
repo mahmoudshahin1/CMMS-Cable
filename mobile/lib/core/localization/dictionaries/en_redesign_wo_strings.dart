@@ -96,21 +96,14 @@ const Map<String, String> enRedesignWoStrings = {
       'Action required: review MTTR duration and spare parts consumed, then officially close the ticket.',
   'cwo_hs_close_btn': 'Approve & close order',
   'cwo_hs_closing': 'Closing...',
-  'cwo_wait_open':
-      'Step 1 complete. Awaiting Maintenance Supervisor to dispatch a technician.',
-  'cwo_wait_assigned':
-      'Step 2 complete. Awaiting assigned Maintenance Technician to accept & start repair.',
-  'cwo_wait_inProgress':
-      'Step 3 in progress. Field repair and diagnostic underway by Technician.',
-  'cwo_wait_pendingParts':
-      'Waiting on spare parts delivery before repair can proceed.',
-  'cwo_wait_completed':
-      'Step 3 complete. Awaiting Line Operator to perform test run and confirm machine readiness.',
-  'cwo_wait_verified':
-      'Step 4 complete. Awaiting Supervisor to review downtime and close order.',
-  'cwo_wait_closed': 'Work order is closed.',
-  'cwo_closed_complete':
-      'Ticket lifecycle complete: handshake verified, line operational, order closed.',
+  'cwo_wait_open': 'Waiting for maintenance to choose a technician.',
+  'cwo_wait_assigned': 'A technician was chosen and has not started yet.',
+  'cwo_wait_inProgress': 'The technician is repairing it now.',
+  'cwo_wait_pendingParts': 'Work is paused until the spare parts arrive.',
+  'cwo_wait_completed': 'Repair finished. Waiting for production to try the machine and confirm.',
+  'cwo_wait_verified': 'Production confirmed the machine runs. Waiting for a supervisor to close the report.',
+  'cwo_wait_closed': 'The report is closed.',
+  'cwo_closed_complete': 'The report is closed and the machine is running again.',
 
   // Create request
   'cwo_which_machine': 'Which machine?',

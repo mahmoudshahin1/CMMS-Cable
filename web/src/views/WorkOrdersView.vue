@@ -37,6 +37,7 @@ import { createLiveRefresh } from '../lib/liveRefresh'
 type Machine = { code: string; name: string; department: string }
 type WorkOrder = {
   id: string
+  code: string
   title: string
   description: string | null
   machine_id: string
@@ -93,6 +94,7 @@ const views = computed(() => [
 const boardRows = computed<BoardWorkOrder[]>(() => filteredRows.value.map((row) => ({
   id: row.id,
   title: row.title,
+  code: row.code,
   status: row.status,
   priority: row.priority,
   due_at: row.due_at,
@@ -223,7 +225,7 @@ function matchesSearch(row: WorkOrder) {
   const query = search.value.trim().toLowerCase()
   if (!query) return true
   const machine = machineOf(row)
-  return [row.title, row.id, machine?.code, machine?.name].some((value) => value?.toLowerCase().includes(query))
+  return [row.title, row.code, machine?.code, machine?.name].some((value) => value?.toLowerCase().includes(query))
 }
 
 function machineOf(row: WorkOrder): Machine | null {
@@ -281,7 +283,7 @@ async function refresh() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_orders')
-      .select('id, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, acknowledged_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
+      .select('id, code, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, acknowledged_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
       .order('created_at', { ascending: false })
       .limit(ROW_LIMIT)
 
@@ -307,7 +309,7 @@ function exportCsv() {
   const head = [t('workOrders.id'), t('workOrders.heading'), t('workOrders.machine'), t('workOrders.department'), t('workOrders.assignee'), t('workOrders.type'), t('workOrders.status'), t('workOrders.priority'), t('workOrders.created')]
   const body = filteredRows.value.map((row) => {
     const machine = machineOf(row)
-    return [shortId(row.id), row.title, machine?.code ?? shortId(row.machine_id), departmentLabel(machine?.department, locale.locale), technicianName(row.assigned_to_technician_id), typeLabel(row.type, locale.locale), statusLabel(row.status, locale.locale), priorityInfo(row.priority, locale.locale).label, formatDateTime(row.created_at, locale.locale)]
+    return [row.code, row.title, machine?.code ?? shortId(row.machine_id), departmentLabel(machine?.department, locale.locale), technicianName(row.assigned_to_technician_id), typeLabel(row.type, locale.locale), statusLabel(row.status, locale.locale), priorityInfo(row.priority, locale.locale).label, formatDateTime(row.created_at, locale.locale)]
   })
   const text = '\uFEFF' + [head, ...body].map((line) => line.map((cell) => csvCell(String(cell))).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
@@ -492,11 +494,11 @@ onUnmounted(() => { liveRefresh.dispose();
               class="group cursor-pointer border-t border-s-2 border-s-transparent transition duration-150 hover:border-s-accent hover:bg-brand-50/50 focus:bg-brand-50/50 focus:outline-none"
               :style="{ '--rise-delay': `${Math.min(ri, 14) * 28}ms` }"
               tabindex="0"
-              :aria-label="`${t('workOrders.openAria')} ${shortId(row.id)}: ${row.title}`"
+              :aria-label="`${t('workOrders.openAria')} ${row.code}: ${row.title}`"
               @click="openWorkOrder(row.id)"
               @keydown.enter="openWorkOrder(row.id)"
             >
-              <td class="p-3 font-mono text-xs text-brand-dark">#{{ shortId(row.id) }}</td>
+              <td class="p-3 font-mono text-xs text-brand-dark">{{ row.code }}</td>
               <td class="max-w-64 p-3 font-semibold text-slate-800">
                 <div class="flex items-center gap-2">
                   <span class="min-w-0 truncate">{{ row.title }}</span>
@@ -548,7 +550,7 @@ onUnmounted(() => { liveRefresh.dispose();
         <h2 id="board-action-title" class="mb-1 text-lg font-bold">
           {{ pending.action === 'assign' ? t('workOrders.assignTitle') : pending.action === 'close' ? t('workOrders.closeTitle') : t('workOrders.rejectTitle') }}
         </h2>
-        <p class="mb-4 text-sm text-slate-500" dir="auto">#{{ shortId(pending.row.id) }} · {{ pending.row.title }}</p>
+        <p class="mb-4 text-sm text-slate-500" dir="auto">{{ pending.row.code }} · {{ pending.row.title }}</p>
         <label v-if="pending.action === 'assign'" class="block text-sm font-medium">
           {{ t('workOrders.technician') }}
           <select v-model="selectedTechnician" class="mt-2 block w-full rounded-lg border-slate-300">

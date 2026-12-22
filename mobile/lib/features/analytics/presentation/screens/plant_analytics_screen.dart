@@ -13,12 +13,16 @@ import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/scope/department_scope_toggle.dart';
 import '../../../../core/widgets/department_chip_bar.dart';
 import '../../../../core/widgets/department_names_builder.dart';
+import '../../../assets/presentation/screens/machine_list_screen.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../machine_reports/data/machine_report_repository.dart';
 import '../../../machine_reports/domain/models/machine_report.dart';
+import '../../../machine_reports/domain/models/report_period.dart';
+import '../../../machine_reports/domain/models/stop_event.dart';
 import '../../../machine_reports/presentation/report_format.dart';
+import '../../../machine_reports/presentation/screens/stop_report_screen.dart';
 import '../../../machine_reports/presentation/widgets/hours_bar.dart';
 import '../../../machine_reports/presentation/widgets/report_widgets.dart';
 import '../../../machine_reports/presentation/widgets/stop_trend_chart.dart';
@@ -148,6 +152,16 @@ class _PlantAnalyticsScreenState extends State<PlantAnalyticsScreen> {
     final report = all.ofDepartment(department);
     final manyShown = department == null && departments.length > 1;
 
+    final data = _data!;
+    void openReport([StopKind? kind]) => Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => StopReportScreen(
+            repository: widget.repository,
+            initialPeriod: ReportPeriod.days(data.from, data.to),
+            initialDepartment: department,
+            initialKind: kind,
+          ),
+        ));
+
     final cards = report.rows.isEmpty
         ? [
             EmptyView(
@@ -162,7 +176,7 @@ class _PlantAnalyticsScreenState extends State<PlantAnalyticsScreen> {
                   ? (isAr ? 'كل الماكينات' : 'All machines')
                   : DepartmentCatalog.labelFor(department, isArabic: isAr),
             ),
-            _Facts(report: report),
+            _Facts(report: report, onBreakdowns: () => openReport()),
             _ChartCard(
               title: isAr ? 'ساعات الوقوف كل يوم' : 'Stopped hours per day',
               child: days.every((d) => d.total <= 0)
@@ -178,7 +192,11 @@ class _PlantAnalyticsScreenState extends State<PlantAnalyticsScreen> {
               title: isAr ? 'نوع الأعطال' : 'Breakdown types',
               child: report.breakdowns == 0
                   ? _Nothing(isAr ? 'مفيش بلاغات أعطال في الفترة دي.' : 'No breakdowns in this period.')
-                  : _RankedBars(items: [
+                  : _RankedBars(
+                    onTap: (i) => openReport(const [
+                      StopKind.mechanical, StopKind.electrical, StopKind.both, StopKind.unspecified,
+                    ][i]),
+                    items: [
                       (label: isAr ? 'ميكانيكا' : 'Mechanical', value: report.mechanical.toDouble()),
                       (label: isAr ? 'كهرباء' : 'Electrical', value: report.electrical.toDouble()),
                       (label: isAr ? 'ميكانيكا وكهرباء' : 'Both', value: report.both.toDouble()),
@@ -226,7 +244,8 @@ class _PlantAnalyticsScreenState extends State<PlantAnalyticsScreen> {
 /// Four plain numbers next to the headline.
 class _Facts extends StatelessWidget {
   final MachineReport report;
-  const _Facts({required this.report});
+  final VoidCallback onBreakdowns;
+  const _Facts({required this.report, required this.onBreakdowns});
 
   @override
   Widget build(BuildContext context) {
@@ -248,12 +267,22 @@ class _Facts extends StatelessWidget {
           label: isAr ? 'واقفة دلوقتي' : 'Stopped now',
           icon: Icons.warning_amber_rounded,
           tone: colors.danger,
+          onTap: () {
+            final ids = {for (final r in report.rows) if (r.isStoppedNow) r.machineId};
+            Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => MachineListScreen(
+                title: isAr ? 'واقفة دلوقتي' : 'Stopped now',
+                where: (m) => ids.contains(m.id),
+              ),
+            ));
+          },
         ),
         StatTile(
           value: '${report.breakdowns}',
           label: isAr ? 'بلاغات أعطال' : 'Breakdowns',
           icon: Icons.build_circle_outlined,
           tone: colors.warning,
+          onTap: onBreakdowns,
         ),
       ),
       const SizedBox(height: AppSpace.xs),
@@ -373,11 +402,9 @@ class _RankedBars extends StatelessWidget {
               const SizedBox(width: AppSpace.xs),
               Expanded(
                 flex: 5,
-                child: AnimatedShareBar(
-                  value: longest <= 0 ? 0 : items[i].value / longest,
-                  color: ReportColors.of(context).running,
-                  background: Colors.transparent,
-                  height: 9,
+                child: BlockBar(
+                  share: longest <= 0 ? 0 : items[i].value / longest,
+                  color: colors.brand,
                 ),
               ),
               const SizedBox(width: AppSpace.xs),

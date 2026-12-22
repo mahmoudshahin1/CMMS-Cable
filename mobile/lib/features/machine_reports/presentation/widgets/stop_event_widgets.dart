@@ -1,0 +1,208 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../../core/departments/department_catalog.dart';
+import '../../../../core/design/app_typography.dart';
+import '../../../../core/design/cmms_colors.dart';
+import '../../../../core/design/components/components.dart';
+import '../../../../core/design/tokens.dart';
+import '../../../../core/localization/app_strings.dart';
+import '../../../assets/presentation/screens/machine_detail_screen.dart';
+import '../../../work_orders/domain/enums/work_order_status.dart';
+import '../../../work_orders/domain/models/work_order_model.dart';
+import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
+import '../../../work_orders/presentation/cubit/work_order_state.dart';
+import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
+import '../../domain/models/stop_event.dart';
+import '../report_format.dart';
+
+extension StopKindStyle on StopKind {
+  IconData get icon => switch (this) {
+        StopKind.mechanical => Icons.settings_rounded,
+        StopKind.electrical => Icons.bolt_rounded,
+        StopKind.both => Icons.miscellaneous_services_rounded,
+        StopKind.internal => Icons.timer_outlined,
+        StopKind.unspecified => Icons.help_outline_rounded,
+      };
+
+  /// Two words at most: these sit four in a row.
+  String shortLabel(bool isArabic) => switch (this) {
+        StopKind.both => isArabic ? 'الاتنين' : 'Both',
+        StopKind.internal => isArabic ? 'داخلية' : 'Internal',
+        StopKind.unspecified => isArabic ? 'مش محدد' : 'Not set',
+        _ => label(isArabic),
+      };
+
+  Color tone(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    return switch (this) {
+      StopKind.mechanical => colors.brand,
+      StopKind.electrical => colors.warning,
+      StopKind.both => colors.danger,
+      StopKind.internal || StopKind.unspecified => colors.inkMuted,
+    };
+  }
+}
+
+String stopStatusLabel(StopEvent e, bool isArabic) {
+  if (e.workOrderId == null) {
+    return e.endedAt == null ? (isArabic ? 'لسه واقفة' : 'Still stopped') : (isArabic ? 'انتهى' : 'Ended');
+  }
+  for (final s in WorkOrderStatus.values) {
+    if (s.name == e.status) return s.localizedName(isArabic);
+  }
+  return e.status;
+}
+
+/// One stop type with its count and hours. Tapping it shows only that type;
+/// tapping again shows everything.
+class StopKindTile extends StatelessWidget {
+  final StopKind kind;
+  final int count;
+  final double hours;
+  final bool selected;
+  final VoidCallback onTap;
+  const StopKindTile({
+    super.key,
+    required this.kind,
+    required this.count,
+    required this.hours,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    final fg = selected ? colors.onBrand : colors.ink;
+    final muted = selected ? colors.onBrand : colors.inkMuted;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${kind.label(isAr)}: $count',
+      excludeSemantics: true,
+      child: PressableScale(
+        child: Material(
+          color: selected ? colors.brand : colors.surface,
+          borderRadius: AppRadius.mdAll,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: AppRadius.mdAll,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.xs, horizontal: AppSpace.xxs),
+              decoration: BoxDecoration(
+                borderRadius: AppRadius.mdAll,
+                border: Border.all(color: selected ? colors.brand : colors.border, width: 1.5),
+              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(kind.icon, size: AppIconSize.sm, color: selected ? fg : kind.tone(context)),
+                  const SizedBox(width: AppSpace.xxs),
+                  Text('$count', style: AppText.heading(context, color: fg)),
+                ]),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(kind.shortLabel(isAr), style: AppText.label(context, color: fg)),
+                ),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    count == 0 ? '—' : context.duration(hours),
+                    style: AppText.caption(context, color: muted),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One stop: machine, problem, when, how long. Opens the breakdown report, or
+/// the machine when the stop never became one.
+class StopEventRow extends StatelessWidget {
+  final StopEvent event;
+  final bool showDepartment;
+  const StopEventRow({super.key, required this.event, this.showDepartment = false});
+
+  void _open(BuildContext context) {
+    final state = context.read<WorkOrderCubit>().state;
+    WorkOrderModel? order;
+    if (event.workOrderId != null && state is WorkOrderLoaded) {
+      for (final w in state.allWorkOrders) {
+        if (w.id == event.workOrderId) order = w;
+      }
+    }
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => order == null
+          ? MachineDetailScreen(machineCode: event.code)
+          : WorkOrderDetailScreen(workOrder: order),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    final tone = event.kind.tone(context);
+    final started = TimeOfDay.fromDateTime(event.startedAt).format(context);
+    return RecordRow(
+      key: Key('stop_event_${event.id}'),
+      code: event.workOrderCode ?? event.code,
+      title: event.title.trim().isNotEmpty ? event.title : event.kind.label(isAr),
+      titleMaxLines: 1,
+      subtitle: [
+        '${context.dayName(event.startedAt)} $started',
+        if (showDepartment) DepartmentCatalog.labelFor(event.department, isArabic: isAr),
+        stopStatusLabel(event, isAr),
+      ].join(' · '),
+      accentColor: tone,
+      badges: [
+        StatusChip(
+          label: event.kind.label(isAr),
+          fg: tone,
+          bg: tone.withValues(alpha: 0.12),
+          icon: event.kind.icon,
+          compact: true,
+        ),
+      ],
+      trailing: Text(
+        context.duration(event.hours),
+        style: AppText.label(context, color: colors.ink).copyWith(fontWeight: FontWeight.w800),
+      ),
+      onTap: () => _open(context),
+    );
+  }
+}
+
+/// A machine with the number and length of the stops shown on the page.
+class MachineStopsRow extends StatelessWidget {
+  final StopEvent sample;
+  final int count;
+  final double hours;
+  const MachineStopsRow({super.key, required this.sample, required this.count, required this.hours});
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.isArabic;
+    return RecordRow(
+      key: Key('stop_row_${sample.code}'),
+      code: sample.code,
+      title: sample.name.isEmpty ? sample.code : sample.name,
+      titleMaxLines: 1,
+      subtitle: [
+        DepartmentCatalog.labelFor(sample.department, isArabic: isAr),
+        isAr ? 'عدد التوقفات: $count' : '$count ${count == 1 ? 'stop' : 'stops'}',
+      ].join(' · '),
+      trailing: Text(
+        context.duration(hours),
+        style: AppText.label(context).copyWith(fontWeight: FontWeight.w800),
+      ),
+      onTap: () => Navigator.of(context)
+          .push(MaterialPageRoute(builder: (_) => MachineDetailScreen(machineCode: sample.code))),
+    );
+  }
+}

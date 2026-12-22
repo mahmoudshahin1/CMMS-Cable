@@ -13,15 +13,15 @@ import '../../../../auth/presentation/cubit/auth_state.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../../domain/models/machine_model.dart';
-import '../downtime_report_sheet.dart';
 import '../production_update_sheet.dart';
 
-/// Shared permission rule for reporting a breakdown / logging downtime on
-/// [machine]: operators (for their own department only) and maintenance
-/// supervisors. Reused across QR scanner, Factory Overview, and Machine Detail.
+/// Shared permission rule for reporting a breakdown on [machine]: production
+/// (their own department only), maintenance leads and the plant manager. Reused across QR scanner, Factory Overview, and Machine Detail.
 bool canReportMachineBreakdown(UserModel? user, MachineModel machine) {
   final isReporter = user != null &&
-      (user.role.isProductionSide || user.role.isMaintenanceLead);
+      (user.role.isProductionSide ||
+          user.role.isMaintenanceLead ||
+          user.role == UserRole.plantManager);
   if (!isReporter) return false;
   return user.canActOnMachine(machine);
 }
@@ -66,7 +66,7 @@ class ScannedMachineActions extends StatelessWidget {
           label: context.tr('qs_maint_log'),
           expanded: true,
           fitLabel: true,
-          onPressed: () => _push(context, (_) => const WorkOrdersListScreen()),
+          onPressed: () => _push(context, (_) => WorkOrdersListScreen(initialMachineCode: machine.code)),
         );
 
         final primary = ScannerButtonRow(
@@ -88,18 +88,6 @@ class ScannedMachineActions extends StatelessWidget {
 
         final canProduce = !compact && canRecordProduction(context, machine);
         final secondary = <Widget>[
-          if (!compact && canReport)
-            AppButton.tonal(
-              label: context.tr('sm_log_downtime'),
-              icon: Icons.timer_outlined,
-              expanded: true,
-              fitLabel: true,
-              onPressed: () {
-                final navigator = Navigator.of(context);
-                if (closeSheetFirst) navigator.pop();
-                DowntimeReportSheet.show(navigator.context, machine);
-              },
-            ),
           if (canProduce)
             AppButton.tonal(
               label: context.tr('sm_update_production'),

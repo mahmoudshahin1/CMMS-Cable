@@ -11,7 +11,8 @@ class WorkOrderSecurityGuard {
   static void validateCreate(UserModel? caller, [MachineModel? machine]) {
     if (caller != null &&
         !caller.role.isProductionSide &&
-        !caller.role.isMaintenanceLead) {
+        !caller.role.isMaintenanceLead &&
+        caller.role != UserRole.plantManager) {
       throw UnauthorizedRoleException(
         requiredRole: 'Operator or Supervisor',
         actualRole: caller.role.name,
@@ -133,7 +134,9 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateApproveAndClose(UserModel caller) {
-    if (!caller.role.isMaintenanceLead && !caller.role.isProductionLead) {
+    if (!caller.role.isMaintenanceLead &&
+        !caller.role.isProductionLead &&
+        caller.role != UserRole.plantManager) {
       throw UnauthorizedRoleException(
         requiredRole: 'Supervisor',
         actualRole: caller.role.name,

@@ -7,28 +7,23 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../analytics/presentation/screens/plant_analytics_screen.dart';
-import '../../../facility_requests/data/facility_repository.dart';
-import '../../../facility_requests/presentation/screens/facility_request_screen.dart';
-import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
-import '../../../machine_reports/presentation/screens/machine_month_report_screen.dart';
-import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
-import '../../../assets/presentation/screens/machine_detail_screen.dart';
+import '../../../assets/presentation/screens/machine_list_screen.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/enums/work_order_type.dart';
+import '../../../work_orders/domain/logic/my_work_filter.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
-import '../../../work_orders/presentation/screens/work_orders_list_screen.dart';
+import '../../domain/enums/user_role.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
+import '../widgets/home/home_sections.dart';
 
-/// Home for production and maintenance engineers: one card per department
-/// they hold, showing running vs stopped machines. Tap a department to see
-/// its machines, tap a machine for hours / breakdown history.
+/// Home for engineers and the plant manager: report or get the report, where
+/// the breakdowns stand, then the machines of each department they hold.
 class EngineerHomeScreen extends StatelessWidget {
   const EngineerHomeScreen({super.key});
 
@@ -41,18 +36,17 @@ class EngineerHomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final user = (context.watch<AuthCubit>().state is Authenticated)
-        ? (context.watch<AuthCubit>().state as Authenticated).user
-        : null;
+    final authState = context.watch<AuthCubit>().state;
+    final user = authState is Authenticated ? authState.user : null;
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
 
     final loaded = machineState is MachineLoaded;
     final machines = loaded
         ? machineState.allMachines
-            .where((m) => user == null || user.allDepartmentCodes.isEmpty || user.ownsDepartmentCode(m.effectiveDepartmentCode))
+            .where((m) =>
+                user == null || user.allDepartmentCodes.isEmpty || user.ownsDepartmentCode(m.effectiveDepartmentCode))
             .toList()
         : <MachineModel>[];
 
@@ -67,61 +61,38 @@ class EngineerHomeScreen extends StatelessWidget {
       ...groups.keys.where((c) => !order.contains(c)),
     ];
 
-    bool isRunning(MachineModel m) => m.status == MachineStatus.running;
-    final ids = machines.map((m) => m.id).toSet();
-    final openBreakdowns = woState is WorkOrderLoaded
+    final byId = {for (final m in machines) m.id: m};
+    final breakdowns = woState is WorkOrderLoaded && loaded
         ? woState.allWorkOrders
-            .where((w) =>
-                ids.contains(w.machineId) &&
-                w.type == WorkOrderType.breakdown &&
-                w.status.isActive)
-            .length
+            .where((w) => w.type == WorkOrderType.breakdown && byId.containsKey(w.machineId))
+            .toList()
         : null;
-    final waitingReview = woState is WorkOrderLoaded
-        ? woState.allWorkOrders
-            .where((w) =>
-                ids.contains(w.machineId) &&
-                (w.status == WorkOrderStatus.completed ||
-                    w.status == WorkOrderStatus.verified))
-            .length
-        : null;
-    final stopped = machines.where((m) => !isRunning(m)).length;
+    final isProduction = user?.role.isProductionSide ?? false;
+    // Production tries the machine after a repair; maintenance and the plant manager then close.
+    final waiting = [
+      ...?breakdowns?.where((w) =>
+          w.status == WorkOrderStatus.verified || w.status == WorkOrderStatus.completed),
+    ];
 
     return HomeScaffold(
       header: HomeHeader(user: user),
       onRefresh: () => _refresh(context),
       children: [
-        Row(children: [
-          Expanded(
-            child: StatTile(
-              value: loaded ? '${machines.length - stopped}' : '—',
-              label: isAr ? 'شغالة' : 'Running',
-              icon: Icons.check_circle_rounded,
-              tone: colors.success,
-            ),
-          ),
-          const SizedBox(width: AppSpace.xs),
-          Expanded(
-            child: StatTile(
-              value: loaded ? '$stopped' : '—',
-              label: isAr ? 'واقفة' : 'Stopped',
-              icon: Icons.warning_amber_rounded,
-              tone: colors.danger,
-            ),
-          ),
-          const SizedBox(width: AppSpace.xs),
-          Expanded(
-            child: StatTile(
-              value: openBreakdowns?.toString() ?? '—',
-              label: isAr ? 'أعطال مفتوحة' : 'Open breakdowns',
-              icon: Icons.build_circle_outlined,
-              tone: colors.warning,
-              onTap: () => homeGoToTab(context, 2, () => const WorkOrdersListScreen()),
-            ),
-          ),
-        ]),
+        const LeadActions(),
         const SizedBox(height: AppSpace.sm),
-        SectionHeader(title: isAr ? 'الأقسام' : 'Departments'),
+        SectionHeader(title: isAr ? 'الأعطال' : 'Breakdowns'),
+        const SizedBox(height: AppSpace.xs),
+        WorkStageTiles(breakdowns: breakdowns),
+        const SizedBox(height: AppSpace.sm),
+        HomeWorkOrderList(
+          title: isAr ? 'مستنية منك تأكيد أو قفل' : 'Waiting for you to confirm or close',
+          orders: waiting,
+          machineById: byId,
+          tab: MyWorkTab.review,
+        ),
+        SectionHeader(title: isAr ? 'الماكينات' : 'Machines'),
+        const SizedBox(height: AppSpace.xs),
+        MachineCountTiles(machines: loaded ? machines : null),
         const SizedBox(height: AppSpace.xs),
         if (!loaded)
           const LoadingView(itemCount: 2)
@@ -134,70 +105,26 @@ class EngineerHomeScreen extends StatelessWidget {
             ),
           )
         else
-          for (final c in codes) ...[
-            _DeptCard(
-              code: c,
-              machines: groups[c]!,
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => DepartmentMachinesScreen(
-                      deptCode: c, machines: groups[c]!))),
+          for (final c in codes)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpace.xs),
+              child: _DeptCard(
+                code: c,
+                machines: groups[c]!,
+                onTap: () => homeOpen(
+                  context,
+                  MachineListScreen(
+                    title: DepartmentCatalog.labelFor(c, isArabic: isAr),
+                    where: (m) => m.effectiveDepartmentCode == c && byId.containsKey(m.id),
+                  ),
+                ),
+              ),
             ),
-            const SizedBox(height: AppSpace.xs),
-          ],
         const SizedBox(height: AppSpace.xs),
-        SectionHeader(title: isAr ? 'تقارير وطلبات' : 'Reports and requests'),
-        const SizedBox(height: AppSpace.xs),
-        HomeShortcutRow(items: [
-          HomeShortcut(
-            key: const Key('engineer_month_report_btn'),
-            icon: Icons.bar_chart_rounded,
-            label: isAr ? 'تقرير الشهر' : 'Month report',
-            tone: colors.success,
-            onTap: () => _push(context, const MachineMonthReportScreen()),
-          ),
-          HomeShortcut(
-            key: const Key('engineer_review_btn'),
-            icon: Icons.fact_check_outlined,
-            label: isAr ? 'للمراجعة' : 'To review',
-            badge: waitingReview,
-            onTap: () =>
-                homeGoToTab(context, 2, () => const WorkOrdersListScreen()),
-          ),
-          HomeShortcut(
-            key: const Key('engineer_internal_stop_btn'),
-            icon: Icons.timer_outlined,
-            label: isAr ? 'توقف داخلي' : 'Internal stop',
-            tone: colors.warning,
-            onTap: () => _push(context, const InternalStopScreen()),
-          ),
-          HomeShortcut(
-            icon: Icons.insights_rounded,
-            label: isAr ? 'تحليلات' : 'Analytics',
-            onTap: () =>
-                homeGoToTab(context, 3, () => const PlantAnalyticsScreen()),
-          ),
-          HomeShortcut(
-            key: const Key('home_forklift_btn'),
-            icon: Icons.local_shipping_rounded,
-            label: isAr ? 'فورك ليفت' : 'Forklift',
-            onTap: () => _push(context,
-                const FacilityRequestScreen(kind: FacilityKind.forklift)),
-          ),
-          HomeShortcut(
-            key: const Key('home_ac_btn'),
-            icon: Icons.ac_unit_rounded,
-            label: isAr ? 'تكييف' : 'AC',
-            tone: colors.info,
-            onTap: () =>
-                _push(context, const FacilityRequestScreen(kind: FacilityKind.ac)),
-          ),
-        ]),
+        HomeUpcomingRow(internalStops: isProduction || user?.role == UserRole.plantManager),
       ],
     );
   }
-
-  void _push(BuildContext context, Widget screen) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 }
 
 class _DeptCard extends StatelessWidget {
@@ -210,7 +137,7 @@ class _DeptCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final running = machines.where((m) => m.status == MachineStatus.running).length;
+    final running = machines.where(isMachineRunning).length;
     final stopped = machines.length - running;
     Widget count(int n, String label, Color c) => Text.rich(
           TextSpan(children: [
@@ -258,55 +185,6 @@ class _DeptCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Machines of one department: green running, red stopped.
-class DepartmentMachinesScreen extends StatelessWidget {
-  final String deptCode;
-  final List<MachineModel> machines;
-  const DepartmentMachinesScreen({super.key, required this.deptCode, required this.machines});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = CmmsColors.of(context);
-    final isAr = context.isArabic;
-    final sorted = [...machines]..sort((a, b) => a.code.compareTo(b.code));
-    return Scaffold(
-      backgroundColor: colors.bg,
-      body: Column(children: [
-        ScreenHeader.compact(
-            title: DepartmentCatalog.labelFor(deptCode, isArabic: isAr)),
-        Expanded(
-          child: ListView.separated(
-            padding: const EdgeInsets.all(AppSpace.sm),
-            itemCount: sorted.length,
-            separatorBuilder: (_, __) => const SizedBox(height: AppSpace.xs),
-            itemBuilder: (_, i) {
-              final m = sorted[i];
-              final ok = m.status == MachineStatus.running;
-              final tone = ok ? colors.success : colors.danger;
-              return RecordRow(
-                code: m.code,
-                title: m.name.isNotEmpty ? m.name : m.code,
-                accentColor: tone,
-                badges: [
-                  StatusChip(
-                    label: ok ? (isAr ? 'شغالة' : 'Running') : (isAr ? 'واقفة' : 'Stopped'),
-                    fg: tone,
-                    bg: tone.withValues(alpha: 0.12),
-                    icon: ok ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
-                    compact: true,
-                  ),
-                ],
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => MachineDetailScreen(machineCode: m.code))),
-              );
-            },
-          ),
-        ),
-      ]),
     );
   }
 }

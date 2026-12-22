@@ -108,29 +108,6 @@ class RoleNavConfig {
           ],
         );
 
-      case UserRole.plantManager:
-        return RoleNavConfig(
-          screens: const [
-            PlantAnalyticsScreen(),
-            PlantOverviewScreen(),
-            WorkOrdersListScreen(),
-          ],
-          tabs: [
-            RoleNavTab(
-              icon: Icons.insights_rounded,
-              label: context.tr('tab_executive'),
-            ),
-            RoleNavTab(
-              icon: Icons.factory_rounded,
-              label: context.tr('tab_factory'),
-            ),
-            RoleNavTab(
-              icon: Icons.inventory_2_rounded,
-              label: context.tr('tab_work_orders'),
-            ),
-          ],
-        );
-
       case UserRole.productionSupervisor:
         return RoleNavConfig(
           screens: const [
@@ -152,6 +129,7 @@ class RoleNavConfig {
       case UserRole.maintenanceSupervisor:
       case UserRole.maintenanceEngineer:
       case UserRole.productionEngineer:
+      case UserRole.plantManager:
         return RoleNavConfig(
           screens: [
             if (role == UserRole.maintenanceSupervisor)

@@ -36,6 +36,7 @@ def main():
 
         # ---- internal stops ----
         cmd = str(uuid.uuid4())
+        wo_before = sql(f"SELECT count(*) FROM public.work_orders WHERE machine_id='{draw_m}';")
         s1, id1 = rpc("rpc_log_internal_stop", ps, p_command_id=cmd, p_machine_id=draw_m, p_started_at=iso(start), p_ended_at=iso(end), p_category="internal", p_reason="wire break")
         check("IS1: supervisor logs internal stop on own department", s1 == 200 and id1, (s1, id1))
         s1b, id1b = rpc("rpc_log_internal_stop", ps, p_command_id=cmd, p_machine_id=draw_m, p_started_at=iso(start), p_ended_at=iso(end), p_category="internal", p_reason="wire break")
@@ -62,13 +63,23 @@ def main():
               (rows_eng, rows_ps, rows_eng2, rows_tech))
         s9, _ = req("POST", "/rest/v1/machine_internal_stops", ps, body={"machine_id": draw_m, "started_at": iso(start), "ended_at": iso(end), "category": "internal"})
         check("IS9: no direct insert (RPC only)", s9 in (401, 403), s9)
-        wo_before = sql(f"SELECT count(*) FROM public.work_orders WHERE machine_id='{draw_m}';")
         check("IS10: internal stop created no work order", wo_before == sql(f"SELECT count(*) FROM public.work_orders WHERE machine_id='{draw_m}';"))
+
+        # ---- the engineer's report ----
+        def events(token):
+            code, rows = rpc("rpc_stop_events", token, p_from=iso(start - timedelta(hours=1)), p_to=iso(now + timedelta(hours=1)))
+            return [r for r in rows if r["event_id"] == id1] if code == 200 else None
+        mine = events(eng)
+        check("SE1: engineer's report lists the internal stop, without a work order",
+              mine and mine[0]["kind"] == "internal" and mine[0]["work_order_id"] is None and 1.9 <= float(mine[0]["hours"]) <= 2.1, mine)
+        check("SE2: the report hides it from the technician and the other department", events(tech) == [] and events(eng2) == [], (events(tech), events(eng2)))
 
         # ---- monthly report ----
         s, rep = rpc("rpc_machine_month_report", eng)
         row = next((r for r in rep if r["machine_id"] == draw_m), None) if s == 200 else None
-        check("MR1: report returns machine with internal stop hours (~2h)", row is not None and 1.9 <= float(row["internal_stop_hours"]) <= 2.1 and row["internal_stop_count"] >= 1, (s, row))
+        # The machine may already have other internal stops this month (sample data).
+        others = float(sql(f"SELECT COALESCE(SUM(EXTRACT(epoch FROM ended_at - GREATEST(started_at, date_trunc('month', now() AT TIME ZONE 'Africa/Cairo') AT TIME ZONE 'Africa/Cairo')) / 3600), 0) FROM public.machine_internal_stops WHERE machine_id='{draw_m}' AND id <> '{id1}' AND ended_at > date_trunc('month', now() AT TIME ZONE 'Africa/Cairo') AT TIME ZONE 'Africa/Cairo'"))
+        check("MR1: report returns machine with internal stop hours (~2h)", row is not None and 1.9 <= float(row["internal_stop_hours"]) - others <= 2.1 and row["internal_stop_count"] >= 1, (s, others, row))
         check("MR2: running hours = calendar - stops", row is not None and float(row["running_hours"]) <= float(row["calendar_hours"]) - 1.9, row)
         s, rep_d = rpc("rpc_machine_month_report", eng, p_department="stranding")
         check("MR3: department filter", s == 200 and rep_d and all(r["department"] == "stranding" for r in rep_d), (s, len(rep_d) if rep_d else rep_d))

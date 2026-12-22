@@ -186,5 +186,5 @@ button.stat-tile:focus-visible, a.stat-tile:focus-visible { outline: 3px solid r
 
 /* The three ways a machine spends its time, on every report page (checked for colour-blind readers). */
 .fill-run { background: #1D63C4; }
-.fill-breakdown { background: #E5484D; }
-.fill-other { background: #F59E0B; }
+.fill-breakdown { background: #F04E37; }
+.fill-other { background: #64748B; }

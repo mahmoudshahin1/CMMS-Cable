@@ -27,15 +27,6 @@ String woStatusLabel(BuildContext context, WorkOrderStatus status) =>
 String woPriorityLabel(BuildContext context, Priority priority) =>
     context.tr(PriorityStyle.of(priority).labelKey);
 
-/// Human friendly work order number. Seeded ids already look like `WO-...`;
-/// for generated UUIDs we show a short stable prefix.
-String woNumber(String id) {
-  if (id.toUpperCase().startsWith('WO-')) return id.toUpperCase();
-  final clean = id.replaceAll('-', '').toUpperCase();
-  final short = clean.length > 6 ? clean.substring(0, 6) : clean;
-  return 'WO-$short';
-}
-
 /// "منذ 25 د" style age text.
 String woAgeText(BuildContext context, DateTime createdAt) {
   final d = DateTime.now().difference(createdAt);

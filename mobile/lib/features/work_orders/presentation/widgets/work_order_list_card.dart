@@ -16,6 +16,7 @@ import '../../domain/models/work_order_model.dart';
 import '../screens/work_order_detail_screen.dart';
 import 'live_downtime_counter_widget.dart';
 import 'wo_visuals.dart';
+import '../../domain/logic/work_order_code.dart';
 
 /// Compact scannable work-order row (max 3 lines):
 /// - Line 1: "WO-xxxx · DR01" + StatusChip
@@ -52,8 +53,7 @@ class WorkOrderListCard extends StatelessWidget {
       brightness: brightness,
     );
 
-    final machineCode = machine?.code ?? workOrder.machineId;
-    final codeLine = '${woNumber(workOrder.id)} · $machineCode';
+    final codeLine = woNumber(workOrder, machine?.code);
 
     final showLiveDowntime =
         workOrder.type == WorkOrderType.breakdown &&

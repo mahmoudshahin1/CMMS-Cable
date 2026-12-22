@@ -14,3 +14,4 @@ export 'segmented_tabs.dart';
 export 'stat_tile.dart';
 export 'status_chip.dart';
 export 'sticky_action_bar.dart';
+export 'block_bar.dart';

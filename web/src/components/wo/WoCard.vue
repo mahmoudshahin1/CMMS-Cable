@@ -2,11 +2,12 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Camera, CalendarClock, MessageSquare, MoveRight } from 'lucide-vue-next'
 import { useLocaleStore } from '../../stores/locale'
-import { formatDateTime, priorityInfo, shortId, statusLabel } from '../../lib/workOrders'
+import { formatDateTime, priorityInfo, statusLabel } from '../../lib/workOrders'
 import { isOverdue, type BoardStatus } from '../../lib/woBoard'
 
 export type BoardWorkOrder = {
   id: string
+  code: string
   title: string
   status: string
   priority: string
@@ -74,7 +75,7 @@ function pick(to: BoardStatus) {
 
     <div class="flex items-start justify-between gap-2">
       <button type="button" class="min-w-0 text-start" @click="emit('open', wo.id)">
-        <p class="font-mono text-[11px] font-semibold text-brand-dark" dir="ltr">#{{ shortId(wo.id) }} · {{ wo.machineCode }}</p>
+        <p class="font-mono text-[11px] font-semibold text-brand-dark" dir="ltr">{{ wo.code }}</p>
         <p class="mt-0.5 line-clamp-2 text-sm font-bold text-slate-800" dir="auto">{{ wo.title }}</p>
       </button>
       <div class="shrink-0">

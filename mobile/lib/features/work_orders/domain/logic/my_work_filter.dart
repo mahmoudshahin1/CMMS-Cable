@@ -1,8 +1,8 @@
-import '../../presentation/widgets/wo_visuals.dart';
 import '../enums/work_order_status.dart';
 import '../models/work_order_model.dart';
+import 'work_order_code.dart';
 
-enum MyWorkTab { all, requests, active, overdue }
+enum MyWorkTab { all, requests, active, review, overdue }
 
 const Set<WorkOrderStatus> _openWorkOrderStatuses = {
   WorkOrderStatus.open,
@@ -25,9 +25,11 @@ bool isWorkOrderOverdue(WorkOrderModel wo, DateTime now) {
 /// - [MyWorkTab.requests]:
 ///   - Technician (`isSupervisor == false`): assigned to tech and not started (`assigned`)
 ///   - Supervisor (`isSupervisor == true`): `open` and unassigned (`assignedToTechnicianId == null`)
-/// - [MyWorkTab.active]: `inProgress` or `pendingParts`
+/// - [MyWorkTab.active]: `inProgress` or `pendingParts`; for a supervisor also `assigned`,
+///   so every open report sits in exactly one stage
+/// - [MyWorkTab.review]: repaired, waiting for the test run or for closing
 /// - [MyWorkTab.overdue]: `dueAt < now` and still open/assigned/inProgress/pendingParts
-/// - [query]: case-insensitive match against title, `woNumber(id)`, machineId,
+/// - [query]: case-insensitive match against title, its code, machineId,
 ///   or machine code/name when [machinesById] is provided.
 List<WorkOrderModel> filterMyWork(
   List<WorkOrderModel> all, {
@@ -49,7 +51,14 @@ List<WorkOrderModel> filterMyWork(
             : wo.status == WorkOrderStatus.assigned,
       MyWorkTab.active =>
         wo.status == WorkOrderStatus.inProgress ||
-            wo.status == WorkOrderStatus.pendingParts,
+            wo.status == WorkOrderStatus.pendingParts ||
+            (isSupervisor &&
+                (wo.status == WorkOrderStatus.assigned ||
+                    (wo.status == WorkOrderStatus.open &&
+                        wo.assignedToTechnicianId != null))),
+      MyWorkTab.review =>
+        wo.status == WorkOrderStatus.completed ||
+            wo.status == WorkOrderStatus.verified,
       MyWorkTab.overdue => isWorkOrderOverdue(wo, now),
     };
     if (!tabMatch) return false;
@@ -57,8 +66,7 @@ List<WorkOrderModel> filterMyWork(
     if (q.isEmpty) return true;
     final m = machinesById?[wo.machineId];
     return wo.title.toLowerCase().contains(q) ||
-        wo.id.toLowerCase().contains(q) ||
-        woNumber(wo.id).toLowerCase().contains(q) ||
+        woNumber(wo, m?.code).toLowerCase().contains(q) ||
         wo.machineId.toLowerCase().contains(q) ||
         (m?.code.toLowerCase().contains(q) ?? false) ||
         (m?.name.toLowerCase().contains(q) ?? false);

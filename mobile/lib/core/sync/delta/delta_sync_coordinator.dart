@@ -71,7 +71,9 @@ class DeltaSyncCoordinator {
     ));
 
     final rawCursor = _settingsBox.get('last_pull_timestamp') as String?;
-    final isFirstRun = rawCursor == null || forceFull;
+    // Orders kept on the phone from before orders had codes are read again once.
+    final missingCodes = Hive.box<WorkOrderModel>(HiveBoxes.workOrdersBox).values.any((wo) => wo.code == null);
+    final isFirstRun = rawCursor == null || forceFull || missingCodes;
 
     try {
       if (isFirstRun) {
@@ -81,7 +83,7 @@ class DeltaSyncCoordinator {
           _fullSyncMachines(),
           _syncDepartments(),
           _syncMyMachineAssignments(),
-          _fullSyncWorkOrders(),
+          _fullSyncWorkOrders().then((_) => _dropOrdersNotOnServer(Hive.box<WorkOrderModel>(HiveBoxes.workOrdersBox))),
           _syncDowntimeDelta(DateTime.now().toUtc().subtract(const Duration(days: 60))),
         ]).timeout(const Duration(seconds: 8));
       } else {
@@ -222,8 +224,6 @@ class DeltaSyncCoordinator {
 
   Future<void> _fullSyncWorkOrders() async {
     final remoteOrders = await _workOrderRemote.fetchWorkOrders();
-    if (remoteOrders.isEmpty) return;
-
     final box = Hive.box<WorkOrderModel>(HiveBoxes.workOrdersBox);
     for (final remoteWo in remoteOrders) {
       final hasDirtyLocal =
@@ -238,8 +238,6 @@ class DeltaSyncCoordinator {
 
   Future<void> _syncWorkOrdersDelta(DateTime cursor) async {
     final deltas = await _workOrderRemote.fetchModifiedAfter(cursor);
-    if (deltas.isEmpty) return;
-
     final box = Hive.box<WorkOrderModel>(HiveBoxes.workOrdersBox);
     for (final remoteWo in deltas) {
       final hasDirtyLocal =
@@ -250,6 +248,23 @@ class DeltaSyncCoordinator {
       }
       await box.put(remoteWo.id, remoteWo);
     }
+    if (await _dropOrdersNotOnServer(box)) await _fullSyncWorkOrders();
+  }
+
+  /// Orders deleted on the server, or given to someone else, leave the phone.
+  /// Returns true when the server has orders this phone has never received.
+  Future<bool> _dropOrdersNotOnServer(Box<WorkOrderModel> box) async {
+    final source = _workOrderRemote;
+    if (source is! WorkOrderIdSource) return false;
+    final visible = await (source as WorkOrderIdSource).fetchVisibleIds();
+    // A report sent a moment ago may be newer than the list just read.
+    final settled = DateTime.now().subtract(const Duration(minutes: 5));
+    for (final wo in box.values.toList()) {
+      if (visible.contains(wo.id) || wo.createdAt.isAfter(settled)) continue;
+      if (await _outboxLocal.hasPendingForAggregate(wo.id)) continue;
+      await box.delete(wo.id);
+    }
+    return visible.any((id) => !box.containsKey(id));
   }
 
   Future<void> _syncDowntimeDelta(DateTime cursor) async {

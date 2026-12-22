@@ -13,7 +13,9 @@ import 'motion.dart';
 class StatTile extends StatelessWidget {
   final String label;
   final String value;
-  final IconData icon;
+
+  /// Without an icon the number itself takes the tone; fits four in a row.
+  final IconData? icon;
   final Color? tone;
   final String? subtitle;
   final VoidCallback? onTap;
@@ -23,7 +25,7 @@ class StatTile extends StatelessWidget {
     super.key,
     required this.label,
     required this.value,
-    required this.icon,
+    this.icon,
     this.tone,
     this.subtitle,
     this.onTap,
@@ -48,7 +50,8 @@ class StatTile extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
+              if (icon != null) ...[
+                Container(
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
@@ -56,8 +59,9 @@ class StatTile extends StatelessWidget {
                   borderRadius: AppRadius.smAll,
                 ),
                 child: Icon(icon, size: AppIconSize.sm, color: effectiveTone),
-              ),
-              const SizedBox(width: AppSpace.xs),
+                ),
+                const SizedBox(width: AppSpace.xs),
+              ],
               Expanded(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
@@ -66,14 +70,14 @@ class StatTile extends StatelessWidget {
                     value,
                     maxLines: 1,
                     style: AppText.title(context).copyWith(
-                      color: colors.ink,
+                      color: icon == null ? effectiveTone : colors.ink,
                       height: 1.2,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
                 ),
               ),
-              if (onTap != null)
+              if (onTap != null && icon != null)
                 Icon(
                   Icons.chevron_right_rounded,
                   size: AppIconSize.sm,

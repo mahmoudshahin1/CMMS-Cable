@@ -23,6 +23,7 @@ import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../auth/presentation/screens/settings_screen.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/enums/work_order_type.dart';
 import '../../domain/logic/my_work_filter.dart';
 import '../../domain/models/work_order_model.dart';
 import '../cubit/work_order_cubit.dart';
@@ -33,6 +34,18 @@ import '../widgets/work_order_list_card.dart';
 import '../widgets/work_order_scope_banner.dart';
 import 'create_repair_request_screen.dart';
 
+/// The plain word for each stage, the same on the home pages, this list and the web.
+String workStageLabel(BuildContext context, MyWorkTab tab) {
+  final isAr = context.isArabic;
+  return switch (tab) {
+    MyWorkTab.all => isAr ? 'الكل' : 'All',
+    MyWorkTab.requests => isAr ? 'جديدة' : 'New',
+    MyWorkTab.active => isAr ? 'شغالين عليها' : 'In work',
+    MyWorkTab.review => isAr ? 'مستنية تتقفل' : 'To close',
+    MyWorkTab.overdue => isAr ? 'متأخرة' : 'Late',
+  };
+}
+
 /// Work Orders list screen.
 ///
 /// Uses [ScreenHeader.compact] (list screen per Section 9.2), a content-sized
@@ -41,11 +54,17 @@ import 'create_repair_request_screen.dart';
 class WorkOrdersListScreen extends StatefulWidget {
   final bool assignedOnly;
   final String? initialMachineCode;
+  final MyWorkTab initialTab;
+
+  /// Opened from a number that counts breakdowns: leave maintenance plans out.
+  final bool breakdownsOnly;
 
   const WorkOrdersListScreen({
     super.key,
     this.assignedOnly = false,
     this.initialMachineCode,
+    this.initialTab = MyWorkTab.all,
+    this.breakdownsOnly = false,
   });
 
   @override
@@ -54,7 +73,11 @@ class WorkOrdersListScreen extends StatefulWidget {
 
 class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   final TextEditingController _searchController = TextEditingController();
-  MyWorkTab _selectedTab = MyWorkTab.all;
+  late MyWorkTab _selectedTab = widget.initialTab;
+  late bool _breakdownsOnly = widget.breakdownsOnly;
+
+  /// 'mechanical' or 'electrical'; a breakdown that is both shows under each.
+  String? _specialtyFilter;
   WorkOrderStatus? _statusFilter;
   String? _departmentCodeFilter;
   String? _machineCodeFilter;
@@ -92,6 +115,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
   void _openFilterSheet({required bool allowDepartmentFilter}) {
     WorkOrderStatus? tempStatus = _statusFilter;
     String? tempDeptCode = _departmentCodeFilter;
+    String? tempSpecialty = _specialtyFilter;
+    bool tempBreakdowns = _breakdownsOnly;
 
     showAppSheet<void>(
       context,
@@ -103,6 +128,30 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Text(
+                ctx.isArabic ? 'النوع' : 'Type',
+                style: AppText.label(ctx).copyWith(color: colors.inkMuted),
+              ),
+              const SizedBox(height: AppSpace.xs),
+              Wrap(spacing: AppSpace.xs, children: [
+                for (final (key, label, breakdowns, specialty) in [
+                  ('all', ctx.isArabic ? 'الكل' : 'All', false, null),
+                  ('breakdown', ctx.isArabic ? 'كل الأعطال' : 'All breakdowns', true, null),
+                  ('mechanical', ctx.isArabic ? 'ميكانيكا' : 'Mechanical', true, 'mechanical'),
+                  ('electrical', ctx.isArabic ? 'كهرباء' : 'Electrical', true, 'electrical'),
+                ])
+                  ChoiceChip(
+                    key: Key('wo_type_filter_$key'),
+                    label: Text(label),
+                    showCheckmark: false,
+                    selected: tempBreakdowns == breakdowns && tempSpecialty == specialty,
+                    onSelected: (_) => setSheetState(() {
+                      tempBreakdowns = breakdowns;
+                      tempSpecialty = specialty;
+                    }),
+                  ),
+              ]),
+              const SizedBox(height: AppSpace.sm),
               Text(
                 ctx.isArabic ? 'الحالة' : 'Status',
                 style: AppText.label(ctx).copyWith(color: colors.inkMuted),
@@ -153,6 +202,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
             setState(() {
               _statusFilter = null;
               _departmentCodeFilter = null;
+              _specialtyFilter = null;
+              _breakdownsOnly = false;
             });
             Navigator.of(context).pop();
           },
@@ -163,6 +214,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
             setState(() {
               _statusFilter = tempStatus;
               _departmentCodeFilter = tempDeptCode;
+              _specialtyFilter = tempSpecialty;
+              _breakdownsOnly = tempBreakdowns;
             });
             Navigator.of(context).pop();
           },
@@ -208,7 +261,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
       showOther: scope?.state ?? false,
     );
     final userDept = currentUser?.department;
-    final hasActiveFilters = _statusFilter != null || _departmentCodeFilter != null;
+    final hasActiveFilters =
+        _statusFilter != null || _departmentCodeFilter != null || _breakdownsOnly;
 
     return Scaffold(
       backgroundColor: colors.bg,
@@ -291,6 +345,15 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
               }).toList();
             }
 
+            if (_breakdownsOnly) {
+              filteredList = filteredList
+                  .where((wo) =>
+                      wo.type == WorkOrderType.breakdown &&
+                      (_specialtyFilter == null ||
+                          wo.failureCategories.contains(_specialtyFilter)))
+                  .toList();
+            }
+
             if (_statusFilter != null) {
               filteredList = filteredList
                   .where((wo) => wo.status == _statusFilter)
@@ -330,6 +393,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                       UserRole.productionEngineer,
                       UserRole.maintenanceSupervisor,
                       UserRole.maintenanceEngineer,
+                      UserRole.plantManager,
                     ],
                     child: IconButton(
                       icon: Icon(Icons.add_rounded, color: colors.brand),
@@ -434,20 +498,52 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                         SegmentedTabItem(
                           key: const Key('my_work_tab_requests'),
                           value: MyWorkTab.requests,
-                          label: context.tr('my_work_tab_requests'),
+                          label: isSupervisor
+                              ? workStageLabel(context, MyWorkTab.requests)
+                              : context.tr('my_work_tab_requests'),
                         ),
                         SegmentedTabItem(
                           key: const Key('my_work_tab_active'),
                           value: MyWorkTab.active,
-                          label: context.tr('my_work_tab_active'),
+                          label: workStageLabel(context, MyWorkTab.active),
+                        ),
+                        SegmentedTabItem(
+                          key: const Key('my_work_tab_review'),
+                          value: MyWorkTab.review,
+                          label: workStageLabel(context, MyWorkTab.review),
                         ),
                         SegmentedTabItem(
                           key: const Key('my_work_tab_overdue'),
                           value: MyWorkTab.overdue,
-                          label: context.tr('my_work_tab_overdue'),
+                          label: workStageLabel(context, MyWorkTab.overdue),
                         ),
                       ],
                     ),
+                    if (_breakdownsOnly) ...[
+                      const SizedBox(height: AppSpace.xs),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: InputChip(
+                          key: const Key('my_work_type_chip'),
+                          visualDensity: VisualDensity.compact,
+                          label: Text(
+                            switch (_specialtyFilter) {
+                              'mechanical' => context.isArabic ? 'أعطال ميكانيكا' : 'Mechanical breakdowns',
+                              'electrical' => context.isArabic ? 'أعطال كهرباء' : 'Electrical breakdowns',
+                              _ => context.isArabic ? 'أعطال بس' : 'Breakdowns only',
+                            },
+                            style: AppText.caption(context, color: colors.brand),
+                          ),
+                          backgroundColor: colors.brand.withValues(alpha: 0.1),
+                          deleteIconColor: colors.brand,
+                          side: BorderSide.none,
+                          onDeleted: () => setState(() {
+                            _breakdownsOnly = false;
+                            _specialtyFilter = null;
+                          }),
+                        ),
+                      ),
+                    ],
                     if (_machineCodeFilter != null &&
                         _machineCodeFilter!.isNotEmpty) ...[
                       const SizedBox(height: AppSpace.xs + 2),

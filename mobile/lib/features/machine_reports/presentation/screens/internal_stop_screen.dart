@@ -6,6 +6,7 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../work_orders/presentation/widgets/create_request/create_request_machine_selector.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
@@ -154,28 +155,19 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
         ),
       ),
       body: Column(children: [
-        ScreenHeader.compact(title: isAr ? 'توقف داخلي' : 'Internal stop'),
+        ScreenHeader.compact(
+          title: isAr ? 'توقف داخلي (تجريبي)' : 'Internal stop (trial)',
+          subtitle: isAr ? 'للإنتاج بس، ومبيروحش للصيانة' : 'Production only, not sent to maintenance',
+        ),
         Expanded(
           child: ListView(padding: const EdgeInsets.all(AppSpace.sm), children: [
-            Text(
-              isAr
-                  ? 'بيتسجل على الماكينة بس، ومبيروحش للصيانة.'
-                  : 'Stays on the machine only; not sent to maintenance.',
-              style: AppText.caption(context, color: colors.inkMuted),
-            ),
-            const SizedBox(height: AppSpace.sm),
             SectionHeader(title: isAr ? 'الماكينة' : 'Machine'),
             const SizedBox(height: AppSpace.xs),
-            DropdownButtonFormField<String>(
+            MachinePickerField(
               key: const Key('internal_stop_machine'),
-              initialValue: machines.any((m) => m.id == _machineId) ? _machineId : null,
-              isExpanded: true,
-              hint: Text(isAr ? 'اختار الماكينة' : 'Choose a machine'),
-              items: [
-                for (final m in machines)
-                  DropdownMenuItem(value: m.id, child: Text('${m.code} — ${m.name}', overflow: TextOverflow.ellipsis)),
-              ],
-              onChanged: _saving ? null : (v) => setState(() => _machineId = v),
+              machines: machines,
+              selectedId: _machineId,
+              onChanged: _saving ? null : (m) => setState(() => _machineId = m.id),
             ),
             const SizedBox(height: AppSpace.sm),
             SectionHeader(title: isAr ? 'نوع التوقف' : 'Type'),

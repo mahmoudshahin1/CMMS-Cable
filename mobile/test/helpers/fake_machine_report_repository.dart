@@ -1,5 +1,6 @@
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/machine_report_repository.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/machine_report.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_event.dart';
 
 /// A small plant: one long breakdown, one internal stop, one machine stopped
 /// without a report and one that never stopped.
@@ -29,4 +30,23 @@ class FakeMachineReportRepository extends MachineReportRepository {
         StopDay(day: from, department: 'drawing', other: 2),
         StopDay(day: to, department: 'stranding', breakdown: 9),
       ];
+
+  @override
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to) async {
+    if (fails) throw Exception('offline');
+    StopEvent event(String id, String code, String department, StopKind kind, int startHour, double hours,
+            {String? workOrderId}) =>
+        StopEvent(
+          id: id, workOrderId: workOrderId, machineId: code, code: code, name: '$code line', department: department,
+          kind: kind, title: 'fault $id', status: 'verifiedClosed',
+          startedAt: from.add(Duration(hours: startHour)),
+          endedAt: from.add(Duration(minutes: startHour * 60 + (hours * 60).round())),
+          hours: hours,
+        );
+    return [
+      event('m1', 'BN02', 'stranding', StopKind.mechanical, 0, 0.5, workOrderId: 'w1'),
+      event('e1', 'BN02', 'stranding', StopKind.electrical, 0, 0.25, workOrderId: 'w2'),
+      event('i1', 'DR01', 'drawing', StopKind.internal, 0, 0.5),
+    ];
+  }
 }

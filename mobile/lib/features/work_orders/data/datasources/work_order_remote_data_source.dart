@@ -21,6 +21,12 @@ abstract class WorkOrderRemoteDataSource {
   Future<List<WorkOrderModel>> fetchModifiedAfter(DateTime cursor);
 }
 
+/// Lists the ids this user can see on the server, so that a phone can drop
+/// orders that were deleted there or moved to someone else.
+abstract interface class WorkOrderIdSource {
+  Future<Set<String>> fetchVisibleIds();
+}
+
 /// Offline-first fallback / stub for [WorkOrderRemoteDataSource].
 class SupabaseWorkOrderRemoteDataSourceStub
     implements WorkOrderRemoteDataSource {

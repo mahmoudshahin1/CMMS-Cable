@@ -85,9 +85,11 @@ WorkOrderModel _wo({
   String? assignee = 'tech-1',
   DateTime? createdAt,
   DateTime? dueAt,
+  String? code,
 }) {
   return WorkOrderModel(
     id: id,
+    code: code,
     title: title,
     description: 'desc',
     machineId: machineId,
@@ -166,6 +168,11 @@ void main() {
       ).map((w) => w.id),
       ['wo-open'],
     );
+    // For a supervisor every report sits in exactly one stage.
+    List<String> stage(MyWorkTab tab) =>
+        filterMyWork(all, tab: tab, query: '', now: now, isSupervisor: true).map((w) => w.id).toList();
+    expect(stage(MyWorkTab.active), ['wo-assigned', 'wo-active', 'wo-parts']);
+    expect(stage(MyWorkTab.review), ['wo-done']);
     // Active = inProgress + pendingParts
     expect(
       filterMyWork(
@@ -205,7 +212,7 @@ void main() {
 
   test('filterMyWork searches by machine code, title, and WO number', () {
     final list = [
-      _wo(id: 'abcdef12-0000', title: 'Wire break', machineId: 'm-dr01'),
+      _wo(id: 'abcdef12-0000', title: 'Wire break', machineId: 'm-dr01', code: 'DR01-007'),
       _wo(id: '99999999-0000', title: 'Belt slip', machineId: 'm-ex02'),
     ];
     final machines = {
@@ -227,7 +234,7 @@ void main() {
       filterMyWork(
         list,
         tab: MyWorkTab.all,
-        query: 'WO-ABCDEF',
+        query: 'dr01-007',
         now: now,
         machinesById: machines,
       ).map((w) => w.id),

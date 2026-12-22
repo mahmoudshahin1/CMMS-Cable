@@ -130,7 +130,7 @@ void main() {
       );
 
       // Default is Arabic ('ar')
-      expect(find.text('لوحة المؤشرات'), findsOneWidget);
+      expect(find.text('الرئيسية'), findsOneWidget);
       expect(find.text('أرضية المصنع'), findsOneWidget);
       expect(find.text('أوامر الصيانة'), findsOneWidget);
 
@@ -138,7 +138,7 @@ void main() {
       localeCubit.setLocale(const Locale('en'));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('Executive KPI'), findsOneWidget);
+      expect(find.text('Home'), findsOneWidget);
       expect(find.text('Factory Floor'), findsOneWidget);
       expect(find.text('Work Orders'), findsOneWidget);
 
@@ -146,7 +146,7 @@ void main() {
       localeCubit.setLocale(const Locale('ar'));
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('لوحة المؤشرات'), findsOneWidget);
+      expect(find.text('الرئيسية'), findsOneWidget);
       expect(find.text('أرضية المصنع'), findsOneWidget);
       expect(find.text('أوامر الصيانة'), findsOneWidget);
     });

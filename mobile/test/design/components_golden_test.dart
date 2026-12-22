@@ -39,7 +39,7 @@ Widget _buildGallery(Brightness brightness, {Locale locale = const Locale('en')}
               children: [
                 AppSearchField(
                   hintText: isAr
-                      ? 'ابحث بأمر الشغل أو الماكينة...'
+                      ? 'ابحث بأمر الصيانة أو الماكينة...'
                       : 'Search WO or machine...',
                 ),
                 const SizedBox(height: AppSpace.sm),

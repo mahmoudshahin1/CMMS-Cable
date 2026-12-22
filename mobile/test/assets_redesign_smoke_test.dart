@@ -17,7 +17,6 @@ import 'package:orning_and_evening_remembrances/features/assets/presentation/cub
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/machine_detail_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/plant_overview_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/screens/qr_machine_scanner_screen.dart';
-import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/downtime_report_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/assets/presentation/widgets/production_update_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/auth/data/mock_users.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
@@ -211,18 +210,6 @@ void main() {
         await t.pump();
         await t.pump(const Duration(milliseconds: 500));
         expect(find.byType(MachineDetailScreen), findsOneWidget);
-      });
-
-      testWidgets('downtime sheet renders [$tag]', (t) async {
-        await _pump(
-          t,
-          _sheetHost((c) => DowntimeReportSheet.show(c, _machines.first)),
-          lang: lang,
-          brightness: brightness,
-        );
-        await t.tap(find.text('open'));
-        await t.pump(const Duration(milliseconds: 500));
-        expect(find.byType(DowntimeReportSheet), findsOneWidget);
       });
 
       testWidgets('production sheet renders [$tag]', (t) async {

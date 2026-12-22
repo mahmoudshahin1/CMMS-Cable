@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useLocaleStore } from '../../stores/locale'
-import { fmtNumber, stoppedHours, type HoursSplit } from '../../lib/machineReportStats'
+import { fmtNumber, runningPercent, stoppedHours, type HoursSplit } from '../../lib/machineReportStats'
 
 // One bar for one stretch of time: running, breakdown and other stops, with a 2px gap between the parts.
 const props = withDefaults(defineProps<{ split: HoursSplit; size?: 'thin' | 'tall' }>(), { size: 'thin' })
@@ -22,7 +22,7 @@ const text = computed(() => parts.value.map((p) => `${p.label}: ${fmtNumber(p.ho
 <template>
   <div class="hours-bar" :class="size" role="img" :aria-label="text">
     <span v-for="p in parts" :key="p.key" class="part" :class="`fill-${p.key}`" :style="{ flexGrow: Math.max(p.share, 0.6) }" :title="`${p.label}: ${fmtNumber(p.hours)} ${tx('ساعة', 'h')} (${fmtNumber(p.share)}%)`">
-      <b v-if="size === 'tall' && p.share >= 9">{{ Math.round(p.share) }}%</b>
+      <b v-if="size === 'tall' && p.share >= 9">{{ p.key === 'run' ? runningPercent(split) : Math.round(p.share) }}%</b>
     </span>
   </div>
 </template>
@@ -38,6 +38,5 @@ const text = computed(() => parts.value.map((p) => `${p.label}: ${fmtNumber(p.ho
 .tall { height: 28px; }
 .tall .part { border-radius: 4px; }
 .tall b { padding-inline-start: .55rem; font-size: .8rem; line-height: 28px; color: #fff; white-space: nowrap; }
-.tall .fill-other { color: #3b2300; }
 @keyframes grow { from { transform: scaleX(0); } }
 </style>

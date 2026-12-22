@@ -134,8 +134,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('machine_detail_report_btn')), findsNothing);
-      expect(find.text('MTBF (90d)'), findsOneWidget);
-      expect(find.text('MTTR (90d)'), findsOneWidget);
+      expect(find.text('تشغيل بين كل عطلين (90 يوم)'), findsOneWidget);
+      expect(find.text('متوسط الإصلاح (90 يوم)'), findsOneWidget);
     },
   );
 

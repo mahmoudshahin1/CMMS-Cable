@@ -15,7 +15,7 @@ import type { Machine } from '../stores/liveMonitoring'
 import { useLocaleStore } from '../stores/locale'
 
 const NOT_CLOSED = ['open', 'assigned', 'inProgress', 'pendingParts', 'completed', 'verified']
-const ORDER_FIELDS = 'id, title, status, priority, due_at, created_at, type, breakdown_type, machine:machines!work_orders_machine_id_fkey(code, name, department)'
+const ORDER_FIELDS = 'id, code, title, status, priority, due_at, created_at, type, breakdown_type, machine:machines!work_orders_machine_id_fkey(code, name, department)'
 
 const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()

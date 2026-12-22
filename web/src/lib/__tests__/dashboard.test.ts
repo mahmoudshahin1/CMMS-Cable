@@ -16,6 +16,7 @@ describe('sortOpenWorkOrders', () => {
 
   const mk = (overrides: Partial<OpenWorkOrderRow>): OpenWorkOrderRow => ({
     id: overrides.id ?? 'wo-1',
+    code: overrides.code ?? 'DR01-001',
     title: overrides.title ?? 'WO',
     status: overrides.status ?? 'open',
     priority: overrides.priority ?? 'medium',

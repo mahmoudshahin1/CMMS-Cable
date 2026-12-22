@@ -103,7 +103,7 @@ class CommandErrorClassifier {
         userMessageEn:
             'Required repair data is missing (failure code, downtime or root cause). Open the work order and finish it again.',
         userMessageAr:
-            'بيانات الإصلاح المطلوبة ناقصة (كود العطل أو وقت التوقف أو السبب الجذري). افتح أمر الشغل وأنهِه مرة أخرى.',
+            'بيانات الإصلاح المطلوبة ناقصة (كود العطل أو وقت التوقف أو السبب الجذري). افتح أمر الصيانة وأنهِه مرة أخرى.',
       );
     }
 

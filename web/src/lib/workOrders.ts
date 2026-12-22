@@ -477,7 +477,7 @@ export const workOrderTypes = [
 ] as const
 
 export const eventTypeLabels: Record<string, string> = {
-  REPORTED: 'تم تسجيل أمر الشغل',
+  REPORTED: 'تم تسجيل أمر الصيانة',
   ACKNOWLEDGED: 'تم استلام البلاغ من الصيانة',
   ASSIGNED: 'تم إسناد الفني',
   REPAIR_STARTED: 'بدأ الإصلاح',
@@ -488,7 +488,7 @@ export const eventTypeLabels: Record<string, string> = {
   REPAIR_COMPLETED: 'اكتمل الإصلاح',
   COMPLETION_REJECTED: 'تم رفض الإكمال وإرجاعه للفني',
   TEST_RUN_PASSED: 'تم اجتياز التشغيل التجريبي',
-  CLOSED: 'تم إغلاق أمر الشغل',
+  CLOSED: 'تم إغلاق أمر الصيانة',
 }
 
 const statusLabelsEn: Record<string, string> = { open: 'Open', assigned: 'Assigned', inProgress: 'In Progress', pendingParts: 'Waiting for Parts', completed: 'Completed', verified: 'Verified', verifiedClosed: 'Closed' }

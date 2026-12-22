@@ -11,7 +11,6 @@ import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/widgets/c_kit.dart';
 import '../../../../assets/domain/enums/machine_status.dart';
-import '../../../../work_orders/domain/models/work_order_model.dart';
 import '../../../../work_orders/presentation/widgets/global_open_forms_strip.dart';
 import '../../../domain/enums/user_role.dart';
 import '../../../domain/models/user_model.dart';
@@ -110,13 +109,6 @@ String homeRoleLabel(BuildContext context, UserModel? user) {
 String homeShiftLabel(BuildContext context) {
   final shift = ShiftAllocation.fromDateTime(DateTime.now());
   return context.isArabic ? shift.shiftNameAr : shift.shiftNameEn;
-}
-
-/// Short human code for a work order (the model only carries a UUID).
-String homeWoCode(WorkOrderModel wo) {
-  final id = wo.id.replaceAll('-', '');
-  final short = id.length > 6 ? id.substring(0, 6) : id;
-  return 'WO-${short.toUpperCase()}';
 }
 
 Color homeMachineStatusColor(MachineStatus status) =>
@@ -318,7 +310,12 @@ class HomeShortcut {
   final String label;
   final Color? tone;
   final int? badge;
-  final VoidCallback onTap;
+
+  /// Small word under the label, such as "trial" or "soon".
+  final String? tag;
+
+  /// Null shows the tile as not available yet.
+  final VoidCallback? onTap;
 
   const HomeShortcut({
     this.key,
@@ -326,7 +323,8 @@ class HomeShortcut {
     required this.label,
     this.tone,
     this.badge,
-    required this.onTap,
+    this.tag,
+    this.onTap,
   });
 }
 
@@ -372,7 +370,9 @@ class _ShortcutTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tone = item.tone ?? CmmsColors.of(context).brand;
+    final colors = CmmsColors.of(context);
+    final off = item.onTap == null;
+    final tone = off ? colors.inkMuted : (item.tone ?? colors.brand);
     final icon = Container(
       width: 34,
       height: 34,
@@ -384,7 +384,7 @@ class _ShortcutTile extends StatelessWidget {
     );
     return AppCard(
       onTap: item.onTap,
-      semanticsLabel: item.label,
+      semanticsLabel: [item.label, if (item.tag != null) item.tag!].join(' · '),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs, horizontal: 4),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -401,10 +401,15 @@ class _ShortcutTile extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
             style: AppText.caption(context).copyWith(
-              color: CmmsColors.of(context).ink,
+              color: off ? colors.inkMuted : colors.ink,
               fontWeight: FontWeight.w700,
             ),
           ),
+          if (item.tag != null)
+            Text(
+              item.tag!,
+              style: AppText.caption(context, color: tone).copyWith(fontSize: 11),
+            ),
         ],
       ),
     );

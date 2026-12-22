@@ -11,8 +11,8 @@ class ReportColors {
   final Color other;
   const ReportColors._(this.running, this.breakdown, this.other);
 
-  static const _light = ReportColors._(Color(0xFF1D63C4), Color(0xFFE5484D), Color(0xFFF59E0B));
-  static const _dark = ReportColors._(Color(0xFF3B82F6), Color(0xFFEF4444), Color(0xFFD98A0B));
+  static const _light = ReportColors._(Color(0xFF1D63C4), Color(0xFFF04E37), Color(0xFF64748B));
+  static const _dark = ReportColors._(Color(0xFF3B82F6), Color(0xFFF36A55), Color(0xFF94A3B8));
 
   static ReportColors of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.dark ? _dark : _light;
@@ -56,7 +56,8 @@ class HoursBar extends StatelessWidget {
                         child: Padding(
                           padding: const EdgeInsetsDirectional.only(start: 8),
                           child: Text(
-                            '${(parts[i].hours / split.total * 100).round()}%',
+                            // Running never reads 100% while anything was stopped, as in the headline.
+                            '${i == 0 && split.running >= 0.05 ? split.runningPercent : (parts[i].hours / split.total * 100).round()}%',
                             maxLines: 1,
                             style: AppText.label(context, color: parts[i].ink),
                           ),

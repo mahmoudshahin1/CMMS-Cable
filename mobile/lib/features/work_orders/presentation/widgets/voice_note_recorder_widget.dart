@@ -183,8 +183,8 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       } else if (await File(audio).exists()) {
         await _player.setFilePath(audio);
       } else {
-        final signedUrl = await AttachmentService().getSignedUrl(audio);
-        await _player.setUrl(signedUrl);
+        final file = await AttachmentService().downloadToCache(audio);
+        await _player.setFilePath(file.path);
       }
       await _player.play();
     } catch (error) {

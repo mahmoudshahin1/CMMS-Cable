@@ -10,6 +10,8 @@ export type StopKind = 'mechanical' | 'electrical' | 'mechanical_electrical' | '
 export type StopEvent = {
   event_id: string
   work_order_id: string | null
+  /** DT01-012; null for internal stops. */
+  work_order_code: string | null
   machine_id: string
   code: string
   name: string
@@ -124,8 +126,8 @@ export function reportSheets(input: {
     {
       name: tx('التفاصيل', 'Details'),
       rows: [
-        [tx('البداية', 'Start'), tx('النهاية', 'End'), tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department'), tx('النوع', 'Type'), tx('العطل', 'Problem'), tx('السبب', 'Cause'), tx('اللي اتعمل', 'Work done'), tx('الفني', 'Technician'), tx('الساعات في الفترة', 'Hours in period'), tx('الحالة', 'Status')],
-        ...events.map((e) => [when(e.started_at), when(e.ended_at), e.code, e.name, input.departmentName(e.department), kindLabel(e.kind, locale), e.title, causeText(e, locale), e.action_taken, e.technician, e.hours, eventStatus(e, locale)]),
+        [tx('كود الأمر', 'Order'), tx('البداية', 'Start'), tx('النهاية', 'End'), tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department'), tx('النوع', 'Type'), tx('العطل', 'Problem'), tx('السبب', 'Cause'), tx('اللي اتعمل', 'Work done'), tx('الفني', 'Technician'), tx('الساعات في الفترة', 'Hours in period'), tx('الحالة', 'Status')],
+        ...events.map((e) => [e.work_order_code ?? '', when(e.started_at), when(e.ended_at), e.code, e.name, input.departmentName(e.department), kindLabel(e.kind, locale), e.title, causeText(e, locale), e.action_taken, e.technician, e.hours, eventStatus(e, locale)]),
       ],
     },
     {

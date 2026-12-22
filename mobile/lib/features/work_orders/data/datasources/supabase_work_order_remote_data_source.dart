@@ -9,7 +9,8 @@ import 'work_order_remote_mapper.dart';
 import 'confirm_test_run_rpc_params.dart';
 
 /// Real Supabase-backed implementation of [WorkOrderRemoteDataSource].
-class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
+class SupabaseWorkOrderRemoteDataSource
+    implements WorkOrderRemoteDataSource, WorkOrderIdSource {
   final SupabaseClient _client;
   final AttachmentService? _attachmentService;
 
@@ -39,6 +40,22 @@ class SupabaseWorkOrderRemoteDataSource implements WorkOrderRemoteDataSource {
         eventsRows: events,
       );
     }).toList();
+  }
+
+  @override
+  Future<Set<String>> fetchVisibleIds() async {
+    // The server caps every answer, so read page by page until a short one.
+    const page = 500;
+    final ids = <String>{};
+    for (var from = 0; ; from += page) {
+      final rows = await _client
+          .from('work_orders')
+          .select('id')
+          .order('id')
+          .range(from, from + page - 1);
+      ids.addAll(rows.map((r) => r['id'] as String));
+      if (rows.length < page) return ids;
+    }
   }
 
   @override

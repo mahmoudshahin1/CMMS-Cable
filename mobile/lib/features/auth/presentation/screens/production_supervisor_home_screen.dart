@@ -6,22 +6,22 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
-import '../../../facility_requests/data/facility_repository.dart';
-import '../../../facility_requests/presentation/screens/facility_request_screen.dart';
-import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/enums/work_order_type.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/simple_breakdown_screen.dart';
 import '../../domain/models/user_model.dart';
+import '../../../assets/presentation/screens/machine_list_screen.dart';
+import '../../../work_orders/domain/logic/my_work_filter.dart';
+import '../../../work_orders/domain/models/work_order_model.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
+import '../widgets/home/home_sections.dart';
 
 enum _MachineFilter { all, stopped, running }
 
@@ -85,44 +85,34 @@ class _ProductionSupervisorHomeScreenState
             .toSet()
         : const <String>{};
 
-    bool isRunning(MachineModel m) => m.status == MachineStatus.running;
-    final running = machines.where(isRunning).length;
+    final ids = machines.map((m) => m.id).toSet();
+    final toConfirm = woState is WorkOrderLoaded
+        ? woState.allWorkOrders
+            .where((w) =>
+                w.type == WorkOrderType.breakdown &&
+                w.status == WorkOrderStatus.completed &&
+                ids.contains(w.machineId))
+            .toList()
+        : const <WorkOrderModel>[];
+
+    final running = machines.where(isMachineRunning).length;
     final shown = switch (_filter) {
       _MachineFilter.all => machines,
-      _MachineFilter.running => machines.where(isRunning).toList(),
+      _MachineFilter.running => machines.where(isMachineRunning).toList(),
       _MachineFilter.stopped =>
-        machines.where((m) => !isRunning(m)).toList(),
+        machines.where((m) => !isMachineRunning(m)).toList(),
     };
 
     return HomeScaffold(
       header: HomeHeader(user: user),
       onRefresh: _refresh,
       children: [
-        HomeShortcutRow(items: [
-          HomeShortcut(
-            key: const Key('supervisor_internal_stop_btn'),
-            icon: Icons.timer_outlined,
-            label: isAr ? 'توقف داخلي' : 'Internal stop',
-            tone: colors.warning,
-            onTap: () => _open(const InternalStopScreen()),
-          ),
-          HomeShortcut(
-            key: const Key('home_forklift_btn'),
-            icon: Icons.local_shipping_rounded,
-            label: isAr ? 'فورك ليفت' : 'Forklift',
-            onTap: () =>
-                _open(const FacilityRequestScreen(kind: FacilityKind.forklift)),
-          ),
-          HomeShortcut(
-            key: const Key('home_ac_btn'),
-            icon: Icons.ac_unit_rounded,
-            label: isAr ? 'تكييف' : 'AC',
-            tone: colors.info,
-            onTap: () =>
-                _open(const FacilityRequestScreen(kind: FacilityKind.ac)),
-          ),
-        ]),
-        const SizedBox(height: AppSpace.sm),
+        HomeWorkOrderList(
+          title: isAr ? 'اتصلحت: جرّبها وأكّد' : 'Repaired: try it and confirm',
+          orders: toConfirm,
+          machineById: {for (final m in machines) m.id: m},
+          tab: MyWorkTab.review,
+        ),
         SectionHeader(title: isAr ? 'ماكيناتي' : 'My machines'),
         Text(
           isAr
@@ -185,6 +175,8 @@ class _ProductionSupervisorHomeScreenState
                 onTap: () => _open(SimpleBreakdownScreen(machine: m)),
               ),
             ),
+        const SizedBox(height: AppSpace.xs),
+        const HomeUpcomingRow(internalStops: true),
       ],
     );
   }
@@ -208,7 +200,7 @@ class SupervisorMachineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final running = machine.status == MachineStatus.running;
+    final running = isMachineRunning(machine);
     final tone = running ? colors.success : colors.danger;
     return RecordRow(
       key: Key('my_machine_${machine.code}'),

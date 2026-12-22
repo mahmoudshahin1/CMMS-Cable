@@ -26,7 +26,6 @@ import '../../domain/logic/breakdown_history.dart';
 import '../../domain/models/machine_model.dart';
 import '../cubit/machine_cubit.dart';
 import '../cubit/machine_state.dart';
-import '../widgets/downtime_report_sheet.dart';
 import '../widgets/production_update_sheet.dart';
 import '../widgets/scanner/scanned_machine_actions.dart';
 
@@ -311,7 +310,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                               _reliability?.mtbfHours,
                               isArabic: context.isArabic,
                             ),
-                            label: 'MTBF (90d)',
+                            label: context.isArabic
+                                ? 'تشغيل بين كل عطلين (90 يوم)'
+                                : 'Run between breakdowns (90 days)',
                             subtitle: _reliability?.mtbfHours == null
                                 ? (context.isArabic
                                       ? 'لا توجد بيانات كافية'
@@ -328,7 +329,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                               _reliability?.mttrMinutes,
                               isArabic: context.isArabic,
                             ),
-                            label: 'MTTR (90d)',
+                            label: context.isArabic
+                                ? 'متوسط الإصلاح (90 يوم)'
+                                : 'Average repair (90 days)',
                             subtitle: _reliability?.mttrMinutes == null
                                 ? (context.isArabic
                                       ? 'لا توجد بيانات كافية'
@@ -341,35 +344,15 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                       ],
                     ),
                   ),
-                  if (canReport || canProduce) ...[
+                  if (canProduce) ...[
                     const SizedBox(height: AppSpace.sm + 2),
-                    Row(
-                      children: [
-                        if (canReport)
-                          Expanded(
-                            child: AppButton.tonal(
-                              label: context.tr('sm_log_downtime'),
-                              icon: Icons.timer_outlined,
-                              expanded: true,
-                              fitLabel: true,
-                              onPressed: () =>
-                                  DowntimeReportSheet.show(context, machine),
-                            ),
-                          ),
-                        if (canReport && canProduce)
-                          const SizedBox(width: AppSpace.sm),
-                        if (canProduce)
-                          Expanded(
-                            child: AppButton.tonal(
-                              label: context.tr('sm_update_production'),
-                              icon: Icons.speed_rounded,
-                              expanded: true,
-                              fitLabel: true,
-                              onPressed: () =>
-                                  ProductionUpdateSheet.show(context, machine),
-                            ),
-                          ),
-                      ],
+                    AppButton.tonal(
+                      label: context.tr('sm_update_production'),
+                      icon: Icons.speed_rounded,
+                      expanded: true,
+                      fitLabel: true,
+                      onPressed: () =>
+                          ProductionUpdateSheet.show(context, machine),
                     ),
                   ],
                 ],

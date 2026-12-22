@@ -9,7 +9,7 @@ import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/models/work_order_model.dart';
-import 'wo_visuals.dart';
+import '../../domain/logic/work_order_code.dart';
 
 /// Compact summary header for the Work Order Detail screen.
 ///
@@ -37,8 +37,8 @@ class WorkOrderPriorityHeaderCard extends StatelessWidget {
     // bidi run: identity (WO · machine) first, context (department · type)
     // second.
     final idLine = machine != null
-        ? '${woNumber(workOrder.id)} · ${machine!.code} · ${machine!.name}'
-        : '${woNumber(workOrder.id)} · ${context.trArgs('cwo_machine_fallback', {'id': workOrder.machineId})}';
+        ? '${woNumber(workOrder, machine!.code)} · ${machine!.name}'
+        : woNumber(workOrder);
     final contextLine = [
       if (machine != null) machine!.departmentLabel(isArabic),
       workOrder.type.localizedName(isArabic),

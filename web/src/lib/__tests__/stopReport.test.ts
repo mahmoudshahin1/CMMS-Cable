@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { causeText, mergedHours, periodRange, reportSheets, type StopEvent } from '../stopReport'
 
 const event = (over: Partial<StopEvent>): StopEvent => ({
-  event_id: 'e', work_order_id: 'w', machine_id: 'm1', code: 'DR01', name: 'Drawing 1', department: 'drawing', kind: 'mechanical',
+  event_id: 'e', work_order_id: 'w', work_order_code: 'DR01-007', machine_id: 'm1', code: 'DR01', name: 'Drawing 1', department: 'drawing', kind: 'mechanical',
   title: 'bearing', cause: 'worn', action_taken: 'replaced', technician: '', status: 'completed',
   started_at: '2026-12-01T08:00:00Z', ended_at: '2026-12-01T10:00:00Z', hours: 2, ...over,
 })

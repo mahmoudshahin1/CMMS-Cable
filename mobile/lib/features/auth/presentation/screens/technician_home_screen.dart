@@ -16,15 +16,18 @@ import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../assets/presentation/screens/qr_machine_scanner_screen.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
 import '../../../work_orders/domain/logic/my_work_filter.dart';
+import '../../../work_orders/domain/logic/work_order_code.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../domain/models/user_model.dart';
+import '../../../assets/presentation/screens/machine_list_screen.dart';
 import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
+import '../widgets/home/home_sections.dart';
 
 /// Home dashboard for maintenance technicians.
 ///
@@ -43,6 +46,11 @@ class TechnicianHomeScreen extends StatelessWidget {
       context.read<WorkOrderCubit>().loadWorkOrders(silent: true),
     ]);
   }
+
+  static bool _isDown(MachineModel m) =>
+      m.status == MachineStatus.downtimeProcess ||
+      m.status == MachineStatus.downtimeMaintenance ||
+      m.status == MachineStatus.underRepair;
 
   void _goToMyWork(BuildContext context) {
     homeGoToTab(
@@ -99,12 +107,7 @@ class TechnicianHomeScreen extends StatelessWidget {
         ? allMachines.where((m) => m.department == user!.department).toList()
         : allMachines;
     final downMachinesCount = scopedMachines
-        .where(
-          (m) =>
-              m.status == MachineStatus.downtimeProcess ||
-              m.status == MachineStatus.downtimeMaintenance ||
-              m.status == MachineStatus.underRepair,
-        )
+        .where(_isDown)
         .length;
 
     final machineById = <String, MachineModel>{
@@ -184,7 +187,13 @@ class TechnicianHomeScreen extends StatelessWidget {
                   label: context.tr('home_stat_requests'),
                   icon: Icons.notifications_active_outlined,
                   tone: colors.accent,
-                  onTap: () => _goToMyWork(context),
+                  onTap: () => homeOpen(
+                    context,
+                    const WorkOrdersListScreen(
+                      assignedOnly: true,
+                      initialTab: MyWorkTab.requests,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpace.xs),
@@ -195,7 +204,16 @@ class TechnicianHomeScreen extends StatelessWidget {
                   label: context.tr('home_stat_down_machines'),
                   icon: Icons.warning_amber_rounded,
                   tone: colors.danger,
-                  onTap: () => _goToMyWork(context),
+                  onTap: () {
+                    final ids = scopedMachines.map((m) => m.id).toSet();
+                    homeOpen(
+                      context,
+                      MachineListScreen(
+                        title: context.tr('home_stat_down_machines'),
+                        where: (m) => ids.contains(m.id) && _isDown(m),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -218,13 +236,12 @@ class TechnicianHomeScreen extends StatelessWidget {
               builder: (_) {
                 final wo = queueOrders[i];
                 final m = machineById[wo.machineId];
-                final mCode = m?.code ?? wo.machineId;
                 final prioStyle = PriorityStyle.of(
                   wo.priority,
                   brightness: brightness,
                 );
                 return RecordRow(
-                  code: '${homeWoCode(wo)} · $mCode',
+                  code: woNumber(wo, m?.code),
                   title: wo.title,
                   subtitle: m?.name.isNotEmpty == true ? m!.name : null,
                   accentColor: prioStyle.fg,
@@ -323,7 +340,6 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
     final wo = widget.workOrder;
     final prioStyle = PriorityStyle.of(wo.priority, brightness: brightness);
     final canStart = wo.status == WorkOrderStatus.assigned;
-    final mCode = widget.machine?.code ?? wo.machineId;
     final mName = widget.machine?.name ?? '';
 
     final primaryLabel = canStart
@@ -386,7 +402,7 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
           ),
           const SizedBox(height: AppSpace.xs + 2),
           Text(
-            '${homeWoCode(wo)} · $mCode${mName.isNotEmpty ? ' · $mName' : ''}',
+            '${woNumber(wo, widget.machine?.code)}${mName.isNotEmpty ? ' · $mName' : ''}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: AppText.caption(context).copyWith(

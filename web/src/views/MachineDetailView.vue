@@ -25,7 +25,7 @@ const downtime = ref<Downtime[]>([])
 const bom = ref<BomItem[]>([])
 const periodReport = ref<MachinePeriodReport | null>(null)
 const periodLoading = ref(false)
-const openBreakdowns = ref<{ id: string; title: string; status: string; created_at: string }[]>([])
+const openBreakdowns = ref<{ id: string; code: string; title: string; status: string; created_at: string }[]>([])
 const initialMonthly = computePresetRange('monthly')
 const periodFrom = ref(initialMonthly.fromDate)
 const periodTo = ref(initialMonthly.toDate)
@@ -49,7 +49,7 @@ async function refresh() {
   if (machineDbResult.error) error.value ||= `${t('machineDetail.errId')}: ${machineDbResult.error.message}`
   const dbMachineId = machineDbResult.data?.id ?? (isUuid.value ? machineId.value : machine.value?.id ?? machineId.value)
   const [openResult, downtimeResult, bomResult] = await Promise.all([
-    supabase.from('work_orders').select('id,title,status,created_at').eq('machine_id', dbMachineId).eq('type', 'breakdown').in('status', ['open', 'assigned', 'inProgress', 'pendingParts', 'completed', 'verified']).order('created_at', { ascending: false }),
+    supabase.from('work_orders').select('id,code,title,status,created_at').eq('machine_id', dbMachineId).eq('type', 'breakdown').in('status', ['open', 'assigned', 'inProgress', 'pendingParts', 'completed', 'verified']).order('created_at', { ascending: false }),
     supabase.from('downtime_logs').select('id,category,reason,started_at,ended_at,shift_minutes,work_order_id').eq('machine_id', dbMachineId).order('started_at', { ascending: false }).limit(20),
     supabase.from('machine_bom').select('id,machine_id,quantity_per_machine,spare_part_id'),
   ])
@@ -126,7 +126,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
       </header>
       <RouterLink v-for="wo in openBreakdowns" :key="wo.id" :to="`/work-orders/${wo.id}`" class="open-breakdown" data-testid="open-breakdown">
         <TriangleAlert :size="20" class="shrink-0 text-red-600" />
-        <span class="min-w-0 flex-1"><b class="block truncate text-sm text-red-900"><bdi>{{ wo.title }}</bdi></b><span class="text-xs text-red-800">{{ relativeTime(wo.created_at, locale.locale) }}</span></span>
+        <span class="min-w-0 flex-1"><b class="block truncate text-sm text-red-900"><bdi>{{ wo.title }}</bdi></b><span class="text-xs text-red-800"><b dir="ltr">{{ wo.code }}</b> · {{ relativeTime(wo.created_at, locale.locale) }}</span></span>
         <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold" :class="statusClass(wo.status)">{{ statusLabel(wo.status, locale.locale) }}</span>
         <component :is="locale.direction === 'rtl' ? ChevronLeft : ChevronRight" :size="16" class="shrink-0 text-red-700" />
       </RouterLink>

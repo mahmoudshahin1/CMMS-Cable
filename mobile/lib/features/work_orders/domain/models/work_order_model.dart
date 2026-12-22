@@ -76,6 +76,11 @@ class WorkOrderModel extends Equatable {
   @HiveField(31)
   final String? acknowledgedById;
 
+  /// `DT01-012`: machine code + order number. The server gives it, so it is
+  /// null until a new report has been sent.
+  @HiveField(32)
+  final String? code;
+
   const WorkOrderModel({
     required this.id,
     required this.title,
@@ -109,6 +114,7 @@ class WorkOrderModel extends Equatable {
     this.failureCategories = const [],
     this.acknowledgedAt,
     this.acknowledgedById,
+    this.code,
   });
 
   Map<String, dynamic>? get latestCheck =>
@@ -169,6 +175,7 @@ class WorkOrderModel extends Equatable {
     List<String>? failureCategories,
     DateTime? acknowledgedAt,
     String? acknowledgedById,
+    String? code,
   }) {
     return WorkOrderModel(
       id: id ?? this.id,
@@ -205,6 +212,7 @@ class WorkOrderModel extends Equatable {
       failureCategories: failureCategories ?? this.failureCategories,
       acknowledgedAt: acknowledgedAt ?? this.acknowledgedAt,
       acknowledgedById: acknowledgedById ?? this.acknowledgedById,
+      code: code ?? this.code,
     );
   }
 
@@ -242,6 +250,7 @@ class WorkOrderModel extends Equatable {
       'failure_categories': failureCategories,
       'acknowledged_at': acknowledgedAt?.toIso8601String(),
       'acknowledged_by': acknowledgedById,
+      'code': code,
     };
   }
 
@@ -324,6 +333,7 @@ class WorkOrderModel extends Equatable {
           ? DateTime.tryParse(json['acknowledged_at'] as String)
           : null,
       acknowledgedById: json['acknowledged_by'] as String?,
+      code: json['code'] as String?,
     );
   }
 
@@ -361,5 +371,6 @@ class WorkOrderModel extends Equatable {
     failureCategories,
     acknowledgedAt,
     acknowledgedById,
+    code,
   ];
 }

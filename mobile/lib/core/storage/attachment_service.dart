@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
@@ -187,6 +188,17 @@ class AttachmentService {
     return _effectiveClient.storage
         .from(bucketName)
         .createSignedUrl(storagePath, expiresInSeconds);
+  }
+
+  /// Saves a private file on the phone and returns it. Android's own media
+  /// player refuses plain-http links, which is what the factory server uses,
+  /// so sounds are fetched by the app and played from the phone.
+  Future<File> downloadToCache(String storagePath) async {
+    final directory = await getTemporaryDirectory();
+    final file = File('${directory.path}/${storagePath.replaceAll('/', '_')}');
+    if (await file.exists()) return file;
+    final bytes = await _effectiveClient.storage.from(bucketName).download(storagePath);
+    return file.writeAsBytes(bytes, flush: true);
   }
 
   /// Removes attachment from storage bucket.

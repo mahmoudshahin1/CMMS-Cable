@@ -14,6 +14,7 @@ export interface RepeatFailureRow {
 
 export interface OpenWorkOrderRow {
   id: string
+  code: string
   title: string
   status: string
   priority: string | null

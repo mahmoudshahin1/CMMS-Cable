@@ -16,11 +16,11 @@ const link = (e: StopEvent) => (e.work_order_id ? `/work-orders/${e.work_order_i
 <template>
   <div class="events">
     <div class="event head" aria-hidden="true">
-      <span>{{ tx('الوقت', 'Time') }}</span><span>{{ tx('الماكينة', 'Machine') }}</span><span>{{ tx('النوع', 'Type') }}</span><span>{{ tx('العطل والسبب', 'Problem and cause') }}</span><span>{{ tx('اللي اتعمل', 'Work done') }}</span><span>{{ tx('المدة', 'Duration') }}</span><span>{{ tx('الحالة', 'Status') }}</span>
+      <span>{{ tx('الوقت', 'Time') }}</span><span>{{ tx('الأمر / الماكينة', 'Order / machine') }}</span><span>{{ tx('النوع', 'Type') }}</span><span>{{ tx('العطل والسبب', 'Problem and cause') }}</span><span>{{ tx('اللي اتعمل', 'Work done') }}</span><span>{{ tx('المدة', 'Duration') }}</span><span>{{ tx('الحالة', 'Status') }}</span>
     </div>
     <RouterLink v-for="e in events" :key="e.event_id" :to="link(e)" class="event" :data-testid="`event-${e.event_id}`">
       <span class="when">{{ when(e.started_at) }}</span>
-      <span class="machine"><b dir="ltr">{{ e.code }}</b><small>{{ departmentLabel(e.department, locale.locale) }}</small></span>
+      <span class="machine"><b dir="ltr">{{ e.work_order_code ?? e.code }}</b><small>{{ departmentLabel(e.department, locale.locale) }}</small></span>
       <span class="kind"><i :class="`k-${e.kind}`" />{{ kindLabel(e.kind, locale.locale) }}</span>
       <span class="problem" dir="auto">{{ e.title || '—' }}<small v-if="causeText(e, locale.locale)">{{ tx('السبب', 'Cause') }}: {{ causeText(e, locale.locale) }}</small></span>
       <span class="done" dir="auto">{{ e.action_taken || '—' }}</span>

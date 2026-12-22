@@ -1,8 +1,8 @@
 const Map<String, String> arMyWorkStrings = {
-  'home_stat_work_orders': 'أوامر الشغل',
+  'home_stat_work_orders': 'أوامر الصيانة',
   'home_stat_requests': 'طلبات الصيانة',
   'home_stat_down_machines': 'ماكينات متوقفة',
-  'home_next_wo_title': 'أمر الشغل التالي',
+  'home_next_wo_title': 'أمر الصيانة التالي',
   'my_work_tab_all': 'الكل',
   'my_work_tab_requests': 'طلبات',
   'my_work_tab_active': 'نشط',
@@ -18,10 +18,10 @@ const Map<String, String> arMyWorkStrings = {
   'machine_qr_manual_search': 'بحث يدوي',
   'machine_detail_report_btn': 'تبليغ عطل',
   'machine_detail_tab_downtime': 'الأعطال',
-  'machine_detail_tab_wos': 'أوامر الشغل',
+  'machine_detail_tab_wos': 'أوامر الصيانة',
   'machine_history_standalone_stop': 'توقف مسجّل',
   'machine_history_downtime_min': '{n} دقيقة توقف',
   'machine_detail_no_downtime': 'لا توجد سجلات أعطال محفوظة لهذه الماكينة.',
-  'machine_detail_no_wos': 'لا توجد أوامر شغل لهذه الماكينة.',
+  'machine_detail_no_wos': 'لا توجد أوامر صيانة لهذه الماكينة.',
   'machine_detail_not_found': 'الماكينة غير موجودة',
 };

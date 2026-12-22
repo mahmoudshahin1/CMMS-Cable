@@ -26,7 +26,7 @@ import '../cubit/work_order_cubit.dart';
 import '../cubit/work_order_state.dart';
 import '../screens/work_order_detail_screen.dart';
 import 'open_form_chip.dart';
-import 'wo_visuals.dart';
+import '../../domain/logic/work_order_code.dart';
 
 /// Slim role-scoped pill ("جارية (N)" / "Active (N)") shown on tab roots when
 /// at least one active work order is in the current user's scope.
@@ -207,7 +207,6 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
                 builder: (_) {
                   final wo = activeOrders[i];
                   final machine = machineMap[wo.machineId];
-                  final machineCode = machine?.code ?? wo.machineId;
                   final syncStatus =
                       _formSyncMap[wo.id] ?? FormSyncStatus.syncedGreen;
                   final prioStyle = PriorityStyle.of(
@@ -216,7 +215,7 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
                   );
 
                   return RecordRow(
-                    code: '${woNumber(wo.id)} · $machineCode',
+                    code: woNumber(wo, machine?.code),
                     title: wo.title,
                     accentColor: prioStyle.fg,
                     leading: Padding(
