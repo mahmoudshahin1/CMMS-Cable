@@ -23,6 +23,7 @@ const MESSAGES: [RegExp, string, string][] = [
   [/future_present/, 'مينفعش تسجل حضور ليوم لسه مجاش', 'You cannot record presence for a day that has not come'],
   [/mail_server_missing/, 'اكتب بيانات سيرفر الإيميل الأول', 'Fill in the mail server first'],
   [/VALIDATION: (mail_server|email)/, 'راجع الإيميل وبيانات السيرفر', 'Check the e-mail address and server details'],
+  [/VALIDATION: login_lock/, 'المحاولات من 3 لـ 20، والدقايق من 1 لـ 1440', 'Tries 3 to 20, minutes 1 to 1440'],
   [/VALIDATION: shifts/, 'اكتب مواعيد الورديات صح', 'Check the shift times'],
   [/first_step/, 'دي أول خطوة، مفيش خطوة قبلها', 'This is the first step'],
   [/the request has moved on|40001|CONFLICT/, 'حد غيّر الطلب قبلك. اتحدّث، جرّب تاني', 'Someone changed it before you. It was refreshed, try again'],

@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ChevronLeft, ChevronRight, CircleAlert } from 'lucide-vue-next'
 import { supabase } from '../../api/supabase'
+import { fetchLoginLocks } from '../../api/adminUsers'
 import { countOpenTickets } from '../../api/support'
 import { ADMIN_GROUPS } from '../../lib/adminSections'
 import { useLocaleStore } from '../../stores/locale'
@@ -14,17 +15,20 @@ const todo = ref<{ to: string; text: string }[]>([])
 
 onMounted(async () => {
   const db = supabase!
-  const [departments, engineers, trial, making, members, mail, plan, tickets, locked] = await Promise.all([
+  const [departments, engineers, trial, making, members, mail, plan, tickets, firstPassword, locks] = await Promise.all([
     db.from('factory_departments').select('code, name_ar, name_en'), db.from('department_engineers').select('department'),
     db.from('request_flows').select('name_ar, name_en').eq('status', 'trial'), db.from('workshops').select('id').eq('kind', 'making'), db.from('workshop_members').select('workshop_id'),
     db.rpc('rpc_admin_mail_server'), db.from('app_settings').select('value').eq('key', 'daily_report').maybeSingle(), countOpenTickets().catch(() => 0),
     db.from('user_profiles').select('id', { count: 'exact', head: true }).eq('is_active', true).eq('must_change_password', true),
+    fetchLoginLocks().catch(() => ({})),
   ])
   const list: typeof todo.value = []
   const covered = new Set((engineers.data ?? []).map((e) => e.department))
   const without = (departments.data ?? []).filter((d) => !covered.has(d.code)).length
   if (tickets) list.push({ to: '/admin/inbox', text: tx(`${tickets} رسالة مستنية رد`, `${tickets} messages waiting for an answer`) })
-  if (locked.count) list.push({ to: '/admin/users', text: tx(`${locked.count} حساب لسه على كلمة السر الأولى`, `${locked.count} accounts still use their first password`) })
+  const blocked = Object.keys(locks).length
+  if (blocked) list.unshift({ to: '/admin/users', text: tx(`${blocked} حساب مقفول بعد محاولات دخول غلط`, `${blocked} accounts locked after wrong passwords`) })
+  if (firstPassword.count) list.push({ to: '/admin/users', text: tx(`${firstPassword.count} حساب لسه على كلمة السر الأولى`, `${firstPassword.count} accounts still use their first password`) })
   if (without) list.push({ to: '/admin/teams', text: tx(`${without} قسم من غير مهندس متحدد`, `${without} departments have no engineer`) })
   if ((making.data ?? []).every((w) => !(members.data ?? []).some((m) => m.workshop_id === w.id))) list.push({ to: '/admin/teams', text: tx('ورشة التصنيع مفيهاش حد', 'The making workshop has nobody in it') })
   for (const f of trial.data ?? []) list.push({ to: '/admin/flows', text: tx(`"${f.name_ar}" ظاهر ليك بس. افتحه لما تجهز`, `"${f.name_en || f.name_ar}" is visible to you only`) })

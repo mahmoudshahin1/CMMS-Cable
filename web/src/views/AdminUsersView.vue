@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { CircleCheck, CircleSlash, Info, KeyRound, Pencil, Plus, RefreshCw, Search, ShieldCheck, TriangleAlert, UserPlus, UsersRound, X } from 'lucide-vue-next'
+import { CircleCheck, CircleSlash, Info, KeyRound, LockKeyhole, LockKeyholeOpen, Pencil, Plus, RefreshCw, Search, ShieldCheck, TriangleAlert, UserPlus, UsersRound, X } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import {
-  AdminUsersError, createUser, fetchDepartments, fetchRoles, insertRole, listUsers, resetUserPassword, setUserActive, updateRole, updateUser,
+  AdminUsersError, createUser, fetchDepartments, fetchLoginLocks, fetchRoles, insertRole, listUsers, resetUserPassword, setUserActive, unlockLogin, updateRole, updateUser,
   type AdminUser, type FactoryDepartment, type FactoryRole,
 } from '../api/adminUsers'
 import { isDepartmentRequiredRole } from '../lib/roles'
@@ -34,6 +34,7 @@ const delDepartment = ref('')
 const delStartsAt = ref('')
 const delEndsAt = ref('')
 const delReason = ref('')
+const locks = ref<Record<string, string>>({})
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
@@ -74,12 +75,13 @@ const isSelf = (user: AdminUser) => user.id === auth.user?.id
 async function loadAll() {
   if (!supabase) { error.value = t('supabaseError'); loading.value = false; return }
   refreshing.value = !loading.value
-  const [usersResult, rolesResult, departmentsResult, delegationsResult] = await Promise.allSettled([listUsers(), fetchRoles(), fetchDepartments(), fetchDelegations()])
+  const [usersResult, rolesResult, departmentsResult, delegationsResult, locksResult] = await Promise.allSettled([listUsers(), fetchRoles(), fetchDepartments(), fetchDelegations(), fetchLoginLocks()])
   const problems: string[] = []
   if (usersResult.status === 'fulfilled') users.value = usersResult.value; else problems.push(errorMessage(usersResult.reason))
   if (rolesResult.status === 'fulfilled') { roles.value = rolesResult.value; resetDrafts() } else problems.push(errorMessage(rolesResult.reason))
   if (departmentsResult.status === 'fulfilled') departments.value = departmentsResult.value; else problems.push(errorMessage(departmentsResult.reason))
   if (delegationsResult.status === 'fulfilled') delegations.value = delegationsResult.value
+  if (locksResult.status === 'fulfilled') locks.value = locksResult.value
   error.value = [...new Set(problems)].join(' · ')
   loading.value = false
   refreshing.value = false
@@ -88,17 +90,17 @@ async function loadAll() {
 // ---------- users table ----------
 const search = ref('')
 const roleFilter = ref('')
-const statusFilter = ref<'' | 'active' | 'inactive'>('')
+const statusFilter = ref<'' | 'active' | 'inactive' | 'locked'>('')
 const departmentFilter = ref('')
 const filtering = computed(() => Boolean(search.value.trim() || roleFilter.value || statusFilter.value || departmentFilter.value))
 const filteredUsers = computed(() => {
   const query = search.value.trim().toLowerCase()
   return users.value
     .filter((user) => !roleFilter.value || user.role?.toUpperCase() === roleFilter.value)
-    .filter((user) => !statusFilter.value || (statusFilter.value === 'active') === user.is_active)
+    .filter((user) => !statusFilter.value || (statusFilter.value === 'locked' ? user.id in locks.value : (statusFilter.value === 'active') === user.is_active))
     .filter((user) => !departmentFilter.value || user.department === departmentFilter.value || (user.extra_departments ?? []).includes(departmentFilter.value))
     .filter((user) => !query || `${user.full_name} ${user.email} ${user.employee_code ?? ''}`.toLowerCase().includes(query))
-    .sort((a, b) => Number(b.is_active) - Number(a.is_active) || (a.full_name || a.email).localeCompare(b.full_name || b.email))
+    .sort((a, b) => Number(b.id in locks.value) - Number(a.id in locks.value) || Number(b.is_active) - Number(a.is_active) || (a.full_name || a.email).localeCompare(b.full_name || b.email))
 })
 const roleUsage = computed(() => users.value.reduce<Record<string, number>>((acc, user) => {
   const code = user.role?.toUpperCase() ?? ''
@@ -185,6 +187,21 @@ async function submitActive() {
   }
 }
 
+// ---------- locked after wrong passwords ----------
+async function unlock(user: AdminUser) {
+  if (busy.value) return
+  busy.value = true; error.value = ''
+  try {
+    await unlockLogin(user.id)
+    delete locks.value[user.id]
+    flash(fill(t('unlocked'), { name: user.full_name || user.email }))
+  } catch (cause) {
+    error.value = errorMessage(cause)
+  } finally {
+    busy.value = false
+  }
+}
+
 // ---------- reset password ----------
 const passwordTarget = ref<AdminUser | null>(null)
 const newPassword = ref('')
@@ -199,6 +216,7 @@ async function submitPassword() {
   busy.value = true; passwordError.value = ''
   try {
     await resetUserPassword(user.id, newPassword.value)
+    delete locks.value[user.id] // the server opens the account with the new password
     passwordTarget.value = null
     newPassword.value = ''; confirmPassword.value = ''
     flash(t('passwordReset'))
@@ -341,7 +359,7 @@ onMounted(() => { void loadAll() })
         </label>
         <select v-model="roleFilter" class="form-control !min-h-10 !w-auto !py-2 !text-sm" :aria-label="t('role')"><option value="">{{ t('allRoles') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ roleName(role.code) }}</option></select>
         <select v-model="departmentFilter" class="form-control !min-h-10 !w-auto !py-2 !text-sm" :aria-label="t('department')"><option value="">{{ t('allDepartments') }}</option><option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option></select>
-        <select v-model="statusFilter" class="form-control !min-h-10 !w-auto !py-2 !text-sm" :aria-label="t('status')"><option value="">{{ t('allStatuses') }}</option><option value="active">{{ t('active') }}</option><option value="inactive">{{ t('inactive') }}</option></select>
+        <select v-model="statusFilter" class="form-control !min-h-10 !w-auto !py-2 !text-sm" :aria-label="t('status')"><option value="">{{ t('allStatuses') }}</option><option value="active">{{ t('active') }}</option><option value="inactive">{{ t('inactive') }}</option><option value="locked">{{ t('locked') }}</option></select>
         <button v-if="filtering" type="button" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-brand-dark hover:bg-brand-50" @click="clearFilters"><X :size="14" />{{ t('clear') }}</button>
         <span class="ms-auto text-xs text-slate-500">{{ fill(t('showing'), { n: filteredUsers.length, total: users.length }) }}</span>
       </div>
@@ -359,10 +377,11 @@ onMounted(() => { void loadAll() })
                 <td class="px-5 py-3"><b class="block text-brand-navy">{{ user.full_name || '—' }} <span v-if="isSelf(user)" class="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-dark">{{ t('you') }}</span></b><small class="block text-xs text-slate-500" dir="ltr">{{ user.email }}</small><small v-if="user.employee_code || user.specialty" class="block text-[11px] text-slate-400">{{ [user.employee_code, user.specialty].filter(Boolean).join(' · ') }}</small></td>
                 <td class="px-4 py-3"><span class="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{{ roleName(user.role) }}</span></td>
                 <td class="px-4 py-3 text-xs text-slate-600"><b v-if="user.department" class="block text-slate-800">{{ departmentName(user.department) }}</b><span v-else>—</span><span v-for="x in (user.extra_departments ?? [])" :key="x" class="me-1 mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{{ departmentName(x) }}</span></td>
-                <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="user.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-600'"><i class="h-1.5 w-1.5 rounded-full" :class="user.is_active ? 'bg-emerald-500' : 'bg-slate-400'"></i>{{ user.is_active ? t('active') : t('inactive') }}</span></td>
+                <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="user.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-600'"><i class="h-1.5 w-1.5 rounded-full" :class="user.is_active ? 'bg-emerald-500' : 'bg-slate-400'"></i>{{ user.is_active ? t('active') : t('inactive') }}</span><span v-if="locks[user.id]" class="mt-1 flex w-fit items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700" :title="fill(t('lockedUntil'), { time: formatDateTime(locks[user.id]!, locale.locale) })"><LockKeyhole :size="12" />{{ t('locked') }}</span></td>
                 <td class="px-4 py-3 text-xs text-slate-500">{{ user.last_sign_in_at ? formatDateTime(user.last_sign_in_at, locale.locale) : t('never') }}</td>
                 <td class="px-5 py-3">
                   <div class="flex justify-end gap-1">
+                    <button v-if="locks[user.id]" type="button" class="inline-flex h-8 items-center gap-1 rounded-lg bg-red-50 px-2.5 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50" :disabled="busy" :data-testid="`unlock-${user.employee_code ?? user.email}`" @click="unlock(user)"><LockKeyholeOpen :size="14" />{{ t('unlock') }}</button>
                     <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-brand-50 hover:text-brand-dark" :title="t('edit')" :aria-label="t('edit')" @click="openEdit(user)"><Pencil :size="15" /></button>
                     <button type="button" class="grid h-8 w-8 place-items-center rounded-lg text-slate-500 hover:bg-brand-50 hover:text-brand-dark" :title="t('resetPassword')" :aria-label="t('resetPassword')" @click="openPassword(user)"><KeyRound :size="15" /></button>
                     <button type="button" class="grid h-8 w-8 place-items-center rounded-lg disabled:cursor-not-allowed disabled:opacity-30" :class="user.is_active ? 'text-red-500 hover:bg-red-50' : 'text-emerald-600 hover:bg-emerald-50'" :disabled="isSelf(user) && user.is_active" :title="user.is_active ? t('deactivate') : t('activate')" :aria-label="user.is_active ? t('deactivate') : t('activate')" @click="openActive(user)"><CircleSlash v-if="user.is_active" :size="15" /><CircleCheck v-else :size="15" /></button>

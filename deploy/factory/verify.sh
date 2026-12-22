@@ -36,6 +36,9 @@ admins="$(db_psql -tA -c "SELECT count(*) FROM public.user_profiles WHERE upper(
 leak="$(db_psql -tA -c "SELECT has_table_privilege('anon','public.user_profiles','SELECT')" 2>/dev/null)"
 [ "$leak" = f ] && ok "anon cannot read user_profiles" || bad "anon can read user_profiles (privilege regression)"
 
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' supabase-auth 2>/dev/null | grep -qx 'GOTRUE_HOOK_PASSWORD_VERIFICATION_ATTEMPT_ENABLED=true' \
+  && ok "accounts lock after wrong passwords" || bad "password guessing is not limited (run factory/enable-login-lock.sh)"
+
 # 5. Backups
 BDIR="$(env_get BACKUP_DIR)"; BDIR="${BDIR:-$DEPLOY_DIR/backups}"
 latest="$(ls -1d "$BDIR"/20* 2>/dev/null | tail -n 1)"

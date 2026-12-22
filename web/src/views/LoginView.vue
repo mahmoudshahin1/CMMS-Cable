@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Activity, ArrowLeft, ArrowRight, BarChart3, Check, Copy, Eye, EyeOff, Headphones, Lock, Mail, ShieldCheck, Smartphone, X, Zap } from 'lucide-vue-next'
+import { Activity, ArrowLeft, ArrowRight, BarChart3, Check, Copy, Eye, EyeOff, Headphones, Lock, LockKeyhole, Mail, ShieldCheck, Smartphone, X, Zap } from 'lucide-vue-next'
 import LoginShowcase from '../components/login/LoginShowcase.vue'
 import { useAuthStore } from '../stores/auth'
 import { supabaseConfigError } from '../api/supabase'
@@ -18,15 +18,20 @@ const router = useRouter()
 const route = useRoute()
 const logoWhiteUrl = `${import.meta.env.BASE_URL}energya-logo-white.png`
 const contactOpen = ref(false)
+const lockedOpen = ref(false)
 const adminEmail = ref(ADMIN_EMAIL_FALLBACK)
 const copied = ref(false)
 const idleSignedOut = computed(() => route.query.reason === 'idle')
 // Support email: main button opens the desktop Outlook (classic) via mailto with the message ready; secondary opens Outlook on the web.
-const supportQuery = computed(() => `subject=${encodeURIComponent(t('login.supportSubject'))}&body=${encodeURIComponent(t('login.supportBody'))}`)
+// After a lock the message already says who is asking and what for.
+const supportSubject = computed(() => t(auth.lock ? 'login.lockedSubject' : 'login.supportSubject'))
+const supportBody = computed(() => (auth.lock ? t('login.lockedBody').replace('{id}', email.value.trim()) : t('login.supportBody')))
+const supportQuery = computed(() => `subject=${encodeURIComponent(supportSubject.value)}&body=${encodeURIComponent(supportBody.value)}`)
 const outlookComposeUrl = computed(() => `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(adminEmail.value)}&${supportQuery.value}`)
 const mailtoUrl = computed(() => `mailto:${adminEmail.value}?${supportQuery.value}`)
 
 async function openContactDialog() {
+  lockedOpen.value = false
   contactOpen.value = true
   copied.value = false
   adminEmail.value = await fetchAdminEmail()
@@ -58,7 +63,13 @@ async function submit() {
     await auth.signIn(email.value, password.value)
     const requestedPath = typeof route.query.redirect === 'string' ? route.query.redirect : ''
     await router.replace(requestedPath || (auth.webAccess ? '/dashboard' : '/no-access'))
-  } catch { /* The auth store exposes a localized error for the form. */ }
+  } catch {
+    // The auth store holds the words for the form; a lock also needs the admin.
+    if (!auth.lock) return
+    lockedOpen.value = true
+    await nextTick()
+    document.getElementById('locked-contact')?.focus()
+  }
 }
 </script>
 
@@ -242,6 +253,18 @@ async function submit() {
       <!-- Footer access note -->
       <p class="mt-4 text-center text-xs text-slate-500">{{ t('login.access') }}</p>
     </section>
+
+    <div v-if="lockedOpen && auth.lock" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" @click.self="lockedOpen = false" @keydown.esc="lockedOpen = false">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="locked-title" aria-describedby="locked-text" class="rise-in w-full min-w-0 max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl" data-testid="login-locked">
+        <span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-red-50 text-red-600"><LockKeyhole :size="28" /></span>
+        <h2 id="locked-title" class="mt-4 text-lg font-extrabold text-slate-900">{{ t('login.lockedTitle') }}</h2>
+        <p id="locked-text" class="mt-2 text-sm leading-relaxed text-slate-600">{{ t('login.lockedText').replace('{tries}', String(auth.lock.tries)).replace('{minutes}', String(auth.lock.minutes)) }}</p>
+        <button id="locked-contact" type="button" class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-dark" @click="openContactDialog">
+          <Headphones :size="17" />{{ t('login.contactAdmin') }}
+        </button>
+        <button type="button" class="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50" @click="lockedOpen = false">{{ t('login.lockedWait') }}</button>
+      </div>
+    </div>
 
     <div v-if="contactOpen" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" @click.self="contactOpen = false">
       <div class="w-full min-w-0 max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6">

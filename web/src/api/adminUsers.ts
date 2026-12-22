@@ -125,3 +125,15 @@ export async function updateRole(code: string, patch: Omit<FactoryRole, 'code' |
   if (error) throw error
   if (!data?.length) throw new Error('FORBIDDEN')
 }
+
+/** Accounts locked after wrong passwords: user id -> when the lock opens by itself. */
+export async function fetchLoginLocks(): Promise<Record<string, string>> {
+  const { data, error } = await supabase!.rpc('rpc_admin_login_locks')
+  if (error) throw error
+  return Object.fromEntries((data as { user_id: string; locked_until: string }[]).map((r) => [r.user_id, r.locked_until]))
+}
+
+export async function unlockLogin(userId: string): Promise<void> {
+  const { error } = await supabase!.rpc('rpc_admin_unlock_login', { p_user_id: userId })
+  if (error) throw error
+}

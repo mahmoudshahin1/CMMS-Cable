@@ -5,6 +5,7 @@ import { useConfigStore } from './config'
 import { useLocaleStore } from './locale'
 import { supabase } from '../api/supabase'
 import { markActivity } from '../lib/idle'
+import { loginErrorText, readLock, type LoginLock } from '../lib/loginError'
 import { toLoginEmail } from '../lib/loginId'
 import { WEB_ACCESS_ROLES, WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../lib/roles'
 
@@ -36,6 +37,8 @@ export const useAuthStore = defineStore('auth', () => {
   )
   const loading = ref(false)
   const error = ref('')
+  /** Set when the last sign-in was refused because the account is locked. */
+  const lock = ref<LoginLock | null>(null)
   const isAuthenticated = computed(() => Boolean(user.value))
   const isAdmin = computed(() => role.value.toUpperCase() === 'ADMIN')
   let initPromise: Promise<void> | null = null
@@ -155,13 +158,15 @@ export const useAuthStore = defineStore('auth', () => {
     if (!supabase) throw new Error(pick('Supabase is not configured.', 'إعداد Supabase غير مكتمل.'))
     loading.value = true
     error.value = ''
+    lock.value = null
     try {
       const { data, error: authError } = await supabase.auth.signInWithPassword({ email: toLoginEmail(email), password })
       if (authError) throw authError
       markActivity() // a fresh sign-in starts the inactivity clock from now
       await loadProfile(data.user)
     } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : pick('Could not sign in.', 'تعذر تسجيل الدخول.')
+      lock.value = readLock(cause instanceof Error ? cause.message : '')
+      error.value = loginErrorText(cause, useLocaleStore().locale === 'ar')
       throw cause
     } finally {
       loading.value = false
@@ -201,6 +206,7 @@ export const useAuthStore = defineStore('auth', () => {
     mustChangePassword,
     loading,
     error,
+    lock,
     isAuthenticated,
     initialize,
     signIn,

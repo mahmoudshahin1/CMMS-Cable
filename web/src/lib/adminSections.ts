@@ -30,7 +30,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     s('reports', FileSpreadsheet, 'تقرير الأعطال والفنيين', 'Breakdowns and technicians', 'أرقام أي فترة، ونزّلها إكسيل', 'Figures of any period, ready for Excel'),
   ] },
   { ar: 'النظام', en: 'System', sections: [
-    s('settings', GitBranch, 'إعدادات عامة', 'General settings', 'الورديات، الخروج التلقائي، وإيميل الأدمن', 'Shifts, automatic sign-out and contact'),
+    s('settings', GitBranch, 'إعدادات عامة', 'General settings', 'الورديات، الخروج التلقائي، قفل الحسابات، وإيميل الأدمن', 'Shifts, automatic sign-out and contact'),
     s('inbox', Inbox, 'رسايل المستخدمين', 'User messages', 'اقرا ورد على الشكاوى والرسايل', 'Read and answer messages and complaints'),
     s('log', History, 'سجل التغييرات', 'Change log', 'كل حاجة الأدمن غيّرها، ومين غيّرها', 'Every change an admin made, and who made it'),
   ] },
