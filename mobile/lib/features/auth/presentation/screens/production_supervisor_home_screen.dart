@@ -10,6 +10,8 @@ import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
+import '../../../facility_requests/data/facility_repository.dart';
+import '../../../facility_requests/presentation/screens/facility_request_screen.dart';
 import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/screens/simple_breakdown_screen.dart';
@@ -80,6 +82,30 @@ class ProductionSupervisorHomeScreen extends StatelessWidget {
           onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const InternalStopScreen())),
         ),
+        const SizedBox(height: AppSpace.sm),
+        Row(children: [
+          Expanded(
+            child: AppButton.tonal(
+              key: const Key('home_forklift_btn'),
+              label: isAr ? 'فورك ليفت' : 'Forklift',
+              icon: Icons.local_shipping_rounded,
+              expanded: true,
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const FacilityRequestScreen(kind: FacilityKind.forklift))),
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: AppButton.tonal(
+              key: const Key('home_ac_btn'),
+              label: isAr ? 'تكييف' : 'AC',
+              icon: Icons.ac_unit_rounded,
+              expanded: true,
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const FacilityRequestScreen(kind: FacilityKind.ac))),
+            ),
+          ),
+        ]),
         const SizedBox(height: AppSpace.md),
         if (machineState is! MachineLoaded)
           const LoadingView(itemCount: 3)

@@ -8,6 +8,8 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../analytics/presentation/screens/plant_analytics_screen.dart';
+import '../../../facility_requests/data/facility_repository.dart';
+import '../../../facility_requests/presentation/screens/facility_request_screen.dart';
 import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../machine_reports/presentation/screens/machine_month_report_screen.dart';
 import '../../../assets/domain/enums/machine_status.dart';
@@ -169,6 +171,30 @@ class EngineerHomeScreen extends StatelessWidget {
           onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const InternalStopScreen())),
         ),
+        const SizedBox(height: AppSpace.sm),
+        Row(children: [
+          Expanded(
+            child: AppButton.tonal(
+              key: const Key('home_forklift_btn'),
+              label: isAr ? 'فورك ليفت' : 'Forklift',
+              icon: Icons.local_shipping_rounded,
+              expanded: true,
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const FacilityRequestScreen(kind: FacilityKind.forklift))),
+            ),
+          ),
+          const SizedBox(width: AppSpace.sm),
+          Expanded(
+            child: AppButton.tonal(
+              key: const Key('home_ac_btn'),
+              label: isAr ? 'تكييف' : 'AC',
+              icon: Icons.ac_unit_rounded,
+              expanded: true,
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const FacilityRequestScreen(kind: FacilityKind.ac))),
+            ),
+          ),
+        ]),
         const SizedBox(height: AppSpace.sm),
         AppButton.tonal(
           label: isAr

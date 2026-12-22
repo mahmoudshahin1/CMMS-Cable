@@ -98,6 +98,7 @@ const links = computed((): { to: string; label: string; icon: LucideIcon; badge?
       { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
       { to: '/reports/machines', label: locale.locale === 'ar' ? 'تقرير الماكينات' : 'Machine report', icon: FileSpreadsheet },
       { to: '/internal-stops', label: locale.locale === 'ar' ? 'توقفات داخلية' : 'Internal stops', icon: Timer },
+      { to: '/facility', label: locale.locale === 'ar' ? 'فورك ليفت وتكييف' : 'Forklift & AC', icon: Gauge },
       { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
       { to: '/support', label: t('nav.support'), icon: Headphones },
     ]
@@ -112,6 +113,7 @@ const links = computed((): { to: string; label: string; icon: LucideIcon; badge?
     { to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing },
     { to: '/reports/machines', label: locale.locale === 'ar' ? 'تقرير الماكينات' : 'Machine report', icon: FileSpreadsheet },
     { to: '/internal-stops', label: locale.locale === 'ar' ? 'توقفات داخلية' : 'Internal stops', icon: Timer },
+    { to: '/facility', label: locale.locale === 'ar' ? 'فورك ليفت وتكييف' : 'Forklift & AC', icon: Gauge },
     { to: '/download', label: locale.locale === 'ar' ? 'تطبيق الموبايل' : 'Mobile App', icon: Smartphone },
     { to: '/support', label: t('nav.support'), icon: Headphones },
     ...(auth.isAdmin ? [
