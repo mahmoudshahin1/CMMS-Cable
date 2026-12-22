@@ -14,7 +14,13 @@ import {
 export const useDeptScopeStore = defineStore('deptScope', () => {
   const auth = useAuthStore()
   const factory = useFactoryStore()
-  const isScoped = computed(() => isProductionScoped(auth.role))
+  // Acting (create/close/…) is restricted to own departments for production roles only.
+  const isActionScoped = computed(() => isProductionScoped(auth.role))
+  // Viewing is also narrowed for maintenance engineers that were given departments;
+  // they can still act on any department's work orders.
+  const isScoped = computed(
+    () => isActionScoped.value || (auth.role.toUpperCase() === 'MAINTENANCE_ENGINEER' && auth.allDepartments.length > 0),
+  )
   const userDept = computed(() => auth.department)
   const userDepts = computed(() => auth.allDepartments)
   const showOther = ref(loadShowOtherDepts(auth.user?.id))
@@ -56,7 +62,7 @@ export const useDeptScopeStore = defineStore('deptScope', () => {
 
   function canActOnDept(targetDept: string | null | undefined): boolean {
     return canActInDepartment({
-      isScoped: isScoped.value,
+      isScoped: isActionScoped.value,
       userDept: userDept.value,
       userDepts: userDepts.value,
       targetDept,

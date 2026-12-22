@@ -32,8 +32,8 @@ const role = computed(() => auth.role.toUpperCase())
 const canCreate = computed(() => (SUPERVISOR_ROLES as readonly string[]).includes(role.value))
 const canClose = computed(() => (SUPERVISOR_ROLES as readonly string[]).includes(role.value))
 const visibleMachines = computed(() => {
-  if (isProductionScoped(role.value) && auth.department) {
-    return machines.value.filter((m) => m.department === auth.department)
+  if (isProductionScoped(role.value) && auth.allDepartments.length) {
+    return machines.value.filter((m) => auth.allDepartments.includes(m.department))
   }
   return machines.value
 })
@@ -81,9 +81,9 @@ const visibleLogs = computed(() => {
 function canCloseLog(log: Downtime): boolean {
   if (!canClose.value) return false
   if (isProductionScoped(role.value)) {
-    if (!auth.department) return false
+    if (!auth.allDepartments.length) return false
     const machine = machines.value.find((m) => m.id === log.machine_id)
-    return machine ? machine.department === auth.department : false
+    return machine ? auth.allDepartments.includes(machine.department) : false
   }
   return true
 }
