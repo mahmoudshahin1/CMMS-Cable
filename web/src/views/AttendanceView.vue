@@ -64,16 +64,22 @@ onMounted(() => run(async () => {
 }))
 watch([department, start], () => { person.value = ''; cells.value = {}; void loadCells() })
 
+const waiting = new Map<string, DayCell & { employee_id: string; day: string }>()
 async function put(changes: { e: Employee; day: string; next: DayCell }[]) {
-  if (!changes.length || busy.value) return
-  const before = { ...cells.value }
-  const after = { ...before }
+  if (!changes.length) return
+  const after = { ...cells.value }
   for (const c of changes) {
     const k = cellKey(c.e.id, c.day)
     if (!c.next.kind && !c.next.overtime_hours && !c.next.note) delete after[k]; else after[k] = c.next
+    waiting.set(k, { employee_id: c.e.id, day: c.day, ...c.next })
   }
   cells.value = after
-  if (!(await run(() => saveCells(changes.map((c) => ({ employee_id: c.e.id, day: c.day, ...c.next })))))) cells.value = before
+  if (busy.value) return // goes with the next lot, as soon as this one is saved
+  while (waiting.size) {
+    const lot = [...waiting.values()]
+    waiting.clear()
+    if (!(await run(() => saveCells(lot)))) { waiting.clear(); const why = error.value; await loadCells(); error.value = why; return }
+  }
 }
 const now = (e: Employee, d: string): DayCell => cell(e.id, d) ?? { kind: '', overtime_hours: 0, note: '' }
 function press(e: Employee, d: string) {

@@ -14,7 +14,8 @@ ALTER TABLE public.support_tickets ALTER COLUMN created_by DROP NOT NULL;
 ALTER TABLE public.support_tickets
   ADD COLUMN IF NOT EXISTS guest_name TEXT CHECK (char_length(guest_name) BETWEEN 2 AND 80),
   ADD COLUMN IF NOT EXISTS guest_login TEXT CHECK (char_length(guest_login) <= 120),
-  ADD COLUMN IF NOT EXISTS guest_phone TEXT CHECK (guest_phone ~ '^[0-9+]{6,20}$');
+  ADD COLUMN IF NOT EXISTS guest_phone TEXT CHECK (guest_phone ~ '^[0-9+]{6,20}$'),
+  ADD COLUMN IF NOT EXISTS guest_from TEXT;           -- which device, scrambled: only used to count
 ALTER TABLE public.support_tickets DROP CONSTRAINT IF EXISTS support_tickets_from_somebody;
 ALTER TABLE public.support_tickets ADD CONSTRAINT support_tickets_from_somebody CHECK (created_by IS NOT NULL OR guest_name IS NOT NULL);
 
@@ -52,6 +53,7 @@ CREATE OR REPLACE FUNCTION public.rpc_contact_admin(p_id uuid, p_name text, p_lo
 AS $$
 DECLARE
   v_login text := lower(btrim(coalesce(p_login, '')));
+  v_from text := split_part(coalesce(nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-forwarded-for', ''), ',', 1);
   v_phone text := nullif(regexp_replace(coalesce(p_phone, ''), '[^0-9+]', '', 'g'), '');
 BEGIN
   IF p_id IS NULL OR char_length(btrim(coalesce(p_name, ''))) NOT BETWEEN 2 AND 80 THEN RAISE EXCEPTION 'VALIDATION: contact_name' USING ERRCODE = '22023'; END IF;
@@ -63,13 +65,15 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtext('contact_admin'));
   IF (SELECT count(*) FROM public.support_tickets WHERE created_by IS NULL AND created_at > now() - interval '1 hour') >= 60
      OR (SELECT count(*) FROM public.support_tickets WHERE created_by IS NULL AND created_at > now() - interval '1 hour'
-         AND CASE WHEN v_login <> '' THEN guest_login = v_login ELSE lower(guest_name) = lower(btrim(p_name)) END) >= 3 THEN
+         AND CASE WHEN v_login <> '' THEN guest_login = v_login ELSE lower(guest_name) = lower(btrim(p_name)) END) >= 3
+     -- One device cannot use up everybody's turn.
+     OR (v_from <> '' AND (SELECT count(*) FROM public.support_tickets WHERE guest_from = md5(v_from) AND created_at > now() - interval '1 hour') >= 10) THEN
     RAISE EXCEPTION 'TOO_MANY: contact' USING ERRCODE = 'P0001';
   END IF;
-  INSERT INTO public.support_tickets (id, kind, subject, body, created_by, guest_name, guest_login, guest_phone)
+  INSERT INTO public.support_tickets (id, kind, subject, body, created_by, guest_name, guest_login, guest_phone, guest_from)
   VALUES (p_id, 'message',
     CASE p_topic WHEN 'locked' THEN 'حساب مقفول' WHEN 'password' THEN 'نسي كلمة السر' ELSE 'رسالة من شاشة الدخول' END,
-    btrim(p_message), NULL, btrim(p_name), nullif(v_login, ''), v_phone);
+    btrim(p_message), NULL, btrim(p_name), nullif(v_login, ''), v_phone, nullif(md5(v_from), md5('')));
 END $$;
 REVOKE EXECUTE ON FUNCTION public.rpc_contact_admin(uuid, text, text, text, text, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.rpc_contact_admin(uuid, text, text, text, text, text) TO anon, authenticated;

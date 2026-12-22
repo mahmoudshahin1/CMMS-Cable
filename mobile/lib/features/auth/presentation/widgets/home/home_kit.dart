@@ -380,15 +380,8 @@ class _ShortcutTile extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final off = item.onTap == null;
     final tone = off ? colors.inkMuted : (item.tone ?? colors.brand);
-    final icon = Container(
-      width: 34,
-      height: 34,
-      decoration: BoxDecoration(
-        color: tone.withValues(alpha: 0.12),
-        shape: BoxShape.circle,
-      ),
-      child: Icon(item.icon, color: tone, size: 19),
-    );
+    final drawing = isoForIcon(item.icon);
+    final icon = drawing == null ? Icon(item.icon, color: tone, size: 26) : IsoIcon(drawing, tone: tone, size: 42);
     final label = Text(
       item.label,
       maxLines: 1,
@@ -436,7 +429,10 @@ class HomeEmptyHint extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Column(
         children: [
-          Icon(icon, color: cMutedColor(context), size: 30),
+          if (isoForIcon(icon) case final drawing?)
+            IsoIcon(drawing, size: 72)
+          else
+            Icon(icon, color: cMutedColor(context), size: 30),
           const SizedBox(height: 8),
           Text(
             text,

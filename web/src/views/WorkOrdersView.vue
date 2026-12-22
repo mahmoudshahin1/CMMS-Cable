@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { AlarmClock, CalendarDays, Camera, Check, CircleCheck, Columns3, Download, LayoutList, Layers, MessageSquare, Plus, Search, SlidersHorizontal, Table2, TriangleAlert, Wrench, X } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
@@ -16,9 +16,9 @@ import {
   closeWorkOrder,
   fetchTechnicians,
   rejectCompletion,
+  canReview,
   type Technician,
   departmentLabel,
-  departmentLabels,
   formatDateTime,
   priorityInfo,
   relativeTime,
@@ -30,6 +30,8 @@ import {
   workOrderStatuses,
   workOrderTypes,
 } from '../lib/workOrders'
+import { friendlyError } from '../lib/adminUi'
+import { fetchNames } from '../lib/people'
 import { isOrderOverdue, workStage } from '../lib/dashboard'
 import { useLocaleStore } from '../stores/locale'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -78,9 +80,9 @@ const statusFilter = ref(fromLink('status'))
 const priorityFilter = ref(fromLink('priority'))
 const typeFilter = ref(fromLink('type'))
 const specialtyFilter = ref(fromLink('specialty'))
-const technicianFilter = ref('')
+const technicianFilter = ref(fromLink('tech'))
 const showFilters = ref(false)
-const departmentKeys = Object.keys(departmentLabels)
+const departmentKeys = computed(() => [...new Set(scopedRows.value.map((row) => machineOf(row)?.department).filter((d): d is string => Boolean(d)))].sort())
 
 // ---- views: list / table / board / calendar (Map deferred per plan) ----
 const view = ref<WoView>(loadWoView())
@@ -98,6 +100,8 @@ const boardRows = computed<BoardWorkOrder[]>(() => filteredRows.value.map((row) 
   code: row.code,
   status: row.status,
   priority: row.priority,
+  type: row.type,
+  trades: row.breakdown_type ? [row.breakdown_type] : [],
   due_at: row.due_at,
   machineCode: machineOf(row)?.code ?? shortId(row.machine_id),
   assigneeName: row.assigned_to_technician_id ? technicianName(row.assigned_to_technician_id) : null,
@@ -113,8 +117,9 @@ function boardContext(woId: string) {
   }
   return {
     canAssign: config.can('order_assign'),
-    isSupervisor: config.can('order_close'),
-    isAssignee: Boolean(auth.user?.id && row?.assigned_to_technician_id === auth.user.id),
+    isSupervisor: Boolean(row) && !openTracks.value.has(woId) && canReview(row, auth.user?.id, auth.role, deptScope.userDepts, dept ?? null,
+      { allowed: config.can('order_close'), mustDiffer: config.orderFlow.reviewer_must_differ, testRun: ['breakdown', 'corrective'].includes(row!.type) ? config.orderFlow.test_run : 'optional' }),
+    isAssignee: config.orderFlow.reviewer_must_differ && Boolean(auth.user?.id && row?.assigned_to_technician_id === auth.user.id),
   }
 }
 const targetsFor = (wo: BoardWorkOrder): BoardStatus[] => allowedTargets(wo.status, boardContext(wo.id))
@@ -138,7 +143,7 @@ async function onMove(id: string, to: BoardStatus) {
   pending.value = { row, action }
   if (action === 'assign') {
     selectedTechnician.value = row.assigned_to_technician_id ?? ''
-    try { technicians.value = await fetchTechnicians(config.workerRoles) } catch (cause) { actionError.value = cause instanceof Error ? cause.message : t('workOrders.loadTechsError') }
+    try { technicians.value = await fetchTechnicians(config.workerRoles) } catch (cause) { actionError.value = friendlyError(cause, locale.locale === 'ar') }
   }
   if (action === 'reject') rejectReason.value = ''
 }
@@ -164,9 +169,9 @@ async function confirmPending() {
     pending.value = null
     await refresh()
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : ''
-    if (/version mismatch|conflict|40001/i.test(message)) { pending.value = null; notice.value = t('workOrders.conflict'); await refresh() }
-    else actionError.value = message || t(current.action === 'assign' ? 'workOrders.assignError' : current.action === 'close' ? 'workOrders.closeError' : 'workOrders.rejectError')
+    const e = cause as { message?: string; code?: string } | null
+    if (/version mismatch|conflict|40001/i.test(`${e?.message ?? ''} ${e?.code ?? ''}`)) { pending.value = null; notice.value = t('workOrders.conflict'); await refresh() }
+    else actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     actionLoading.value = false
   }
@@ -204,7 +209,13 @@ const truncated = computed(() => rows.value.length >= ROW_LIMIT)
 type Quick = 'all' | 'open' | 'new' | 'active' | 'waiting' | 'overdue'
 const QUICK: readonly Quick[] = ['all', 'open', 'new', 'active', 'waiting', 'overdue']
 const quick = ref<Quick>(QUICK.find((key) => key === fromLink('quick')) ?? 'all')
-const search = ref('')
+const search = ref(fromLink('q'))
+// The address keeps the filters, so Back returns to the same list.
+watch([departmentFilter, statusFilter, priorityFilter, typeFilter, specialtyFilter, technicianFilter, quick, search], () => {
+  const all = { dept: departmentFilter.value, status: statusFilter.value, priority: priorityFilter.value, type: typeFilter.value, specialty: specialtyFilter.value, tech: technicianFilter.value, quick: quick.value === 'all' ? '' : quick.value, q: search.value.trim() }
+  const query = new URLSearchParams(Object.entries(all).filter(([, v]) => v)).toString()
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}${query ? `?${query}` : ''}`)
+})
 // The tiles count what the other filters leave, so a tile always matches the list it opens.
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
 const countOf = (key: Quick) => baseRows.value.filter((row) => matchesQuick(row, key)).length
@@ -244,14 +255,18 @@ function openWorkOrder(id: string) {
 
 async function loadProfiles(workOrders: WorkOrder[]) {
   if (!supabase) return
-  const ids = [...new Set(workOrders.map((row) => row.assigned_to_technician_id).filter((id): id is string => Boolean(id)))]
-  if (!ids.length) {
-    people.value = {}
-    return
-  }
+  people.value = await fetchNames(workOrders.map((row) => row.assigned_to_technician_id))
+}
 
-  const { data } = await supabase.from('user_profiles').select('id, full_name').in('id', ids)
-  people.value = Object.fromEntries((data ?? []).map((profile) => [profile.id, profile.full_name]))
+/** Orders of two trades where one half is still open: they cannot be closed yet. */
+const openTracks = ref(new Set<string>())
+async function loadTracks() {
+  if (!supabase) return
+  const { data } = await supabase.from('work_order_specialty_tracks').select('work_order_id, status')
+  const all = (data ?? []) as { work_order_id: string; status: string }[]
+  const count: Record<string, number> = {}
+  for (const r of all) count[r.work_order_id] = (count[r.work_order_id] ?? 0) + 1
+  openTracks.value = new Set(all.filter((r) => r.status !== 'completed' && count[r.work_order_id]! > 1).map((r) => r.work_order_id))
 }
 
 async function loadEngagement(workOrders: WorkOrder[]) {
@@ -291,9 +306,9 @@ async function refresh() {
     const workOrders = (data ?? []) as unknown as WorkOrder[]
     rows.value = workOrders
     error.value = ''
-    await Promise.all([loadProfiles(workOrders), loadEngagement(workOrders)])
+    await Promise.all([loadProfiles(workOrders), loadEngagement(workOrders), loadTracks()])
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('workOrders.loadListError')
+    error.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     loading.value = false
     refreshing.value = false
@@ -320,11 +335,7 @@ function exportCsv() {
   URL.revokeObjectURL(url)
 }
 
-const canCreateWorkOrder = computed(() =>
-  ['OPERATOR', 'PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER', 'SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'MAINTENANCE_ENGINEER', 'PLANT_MANAGER', 'ADMIN'].includes(
-    auth.role.toUpperCase(),
-  ),
-)
+const canCreateWorkOrder = computed(() => config.can('order_create'))
 
 function clearFilters() {
   quick.value = 'all'
@@ -498,7 +509,7 @@ onUnmounted(() => { liveRefresh.dispose();
               @click="openWorkOrder(row.id)"
               @keydown.enter="openWorkOrder(row.id)"
             >
-              <td class="p-3 font-mono text-xs text-brand-dark">{{ row.code }}</td>
+              <td class="p-3"><span class="code-plate">{{ row.code }}</span></td>
               <td class="max-w-64 p-3 font-semibold text-slate-800">
                 <div class="flex items-center gap-2">
                   <span class="min-w-0 truncate">{{ row.title }}</span>

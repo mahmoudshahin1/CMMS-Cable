@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import IsoIcon from '../IsoIcon.vue'
+import { isoForOrder } from '../../lib/isoLookup'
 import { computed, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ChevronLeft, ChevronRight, CircleCheck } from 'lucide-vue-next'
@@ -37,8 +39,9 @@ const allLink = computed(() => ({ path: '/work-orders', query: { type: 'breakdow
     <ul v-else class="divide-y divide-slate-100 border-t border-slate-100">
       <li v-for="wo in rows" :key="wo.id">
         <RouterLink :to="`/work-orders/${wo.id}`" class="row" :data-testid="`breakdown-${wo.id}`">
-          <span class="min-w-0">
-            <span class="flex items-center gap-2"><b class="shrink-0 text-sm text-brand-navy" dir="ltr">{{ wo.code }}</b><span class="truncate text-sm font-semibold text-slate-700" dir="auto">{{ wo.title }}</span></span>
+          <IsoIcon :name="isoForOrder(wo.type, wo.breakdown_type ? [wo.breakdown_type] : [])" :tone="wo.priority === 'critical' ? '#DC2626' : '#F04E37'" :size="38" />
+          <span class="min-w-0 flex-1">
+            <span class="flex items-center gap-2"><span class="code-plate shrink-0">{{ wo.code }}</span><span class="truncate text-sm font-semibold text-slate-700" dir="auto">{{ wo.title }}</span></span>
             <span class="mt-0.5 block truncate text-xs text-slate-500">{{ departmentLabel(wo.machine?.department, locale.locale) }} · {{ relativeTime(wo.created_at, locale.locale) }}<b v-if="isOrderOverdue(wo, nowMs)" class="text-red-700"> · {{ tx('متأخر', 'Overdue') }}</b></span>
           </span>
           <span class="flex shrink-0 items-center gap-1.5">

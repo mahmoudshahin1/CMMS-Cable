@@ -243,23 +243,9 @@ def main():
     )
 
     # 9. rpc_generate_due_pm twice on a fresh template fixture -> first >= 1, second == 0, exactly 1 WO
-    fresh_tpl_id = str(uuid.uuid4())
-    fresh_name = f"E2E Fresh PM {fresh_tpl_id[:8]}"
-    s_ct, _ = req(
-        "POST",
-        "/rest/v1/pm_templates",
-        token=admin_token,
-        body={
-            "id": fresh_tpl_id,
-            "name_ar": f"فحص اختبار {fresh_tpl_id[:8]}",
-            "name_en": fresh_name,
-            "department": None,
-            "machine_id": machine_id,
-            "frequency_days": 7,
-            "is_active": True,
-            "last_generated_at": None,
-        },
-    )
+    s_ct, fresh_tpl_id = rpc("rpc_pm_save_plan", admin_token, p={
+        "name": "فحص اختبار " + str(uuid.uuid4())[:8], "department": sql(f"SELECT department FROM public.machines WHERE id = '{machine_id}'").strip(),
+        "machine_ids": [machine_id], "every_count": 7, "items": [{"label": "نضافة", "type": "pass_fail"}]})
     s_g1, g1 = rpc("rpc_generate_due_pm", ms_t)
     s_g2, g2 = rpc("rpc_generate_due_pm", ms_t)
     s_wos, gen_wos = req(
@@ -269,7 +255,7 @@ def main():
     )
     check(
         "generate_due_pm_twice_second_returns_0",
-        s_ct in (200, 201)
+        s_ct == 200
         and s_g1 == 200
         and isinstance(g1, int)
         and g1 >= 1

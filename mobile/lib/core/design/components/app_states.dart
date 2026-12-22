@@ -5,6 +5,9 @@ import '../app_typography.dart';
 import '../cmms_colors.dart';
 import '../tokens.dart';
 import 'app_button.dart';
+import 'app_surface.dart';
+import 'iso_icon.dart';
+import 'iso_lookup.dart';
 
 /// Skeleton loading placeholder list using neutral surface tones.
 class LoadingView extends StatelessWidget {
@@ -32,11 +35,7 @@ class LoadingView extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(height: AppSpace.sm + 4),
         itemBuilder: (_, __) => Container(
           padding: const EdgeInsets.all(AppSpace.md),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: AppRadius.lgAll,
-            border: Border.all(color: colors.border),
-          ),
+          decoration: appSurface(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -110,6 +109,7 @@ class EmptyView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
+    final drawing = isoForIcon(icon);
 
     if (compact) {
       return Padding(
@@ -119,16 +119,7 @@ class EmptyView extends StatelessWidget {
         ),
         child: Row(
           children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colors.surfaceAlt,
-                borderRadius: AppRadius.mdAll,
-                border: Border.all(color: colors.border),
-              ),
-              child: Icon(icon, size: 20, color: colors.inkMuted),
-            ),
+            drawing != null ? IsoIcon(drawing, size: 44) : Icon(icon, size: 28, color: colors.inkMuted),
             const SizedBox(width: AppSpace.sm + 4),
             Expanded(
               child: Column(
@@ -173,16 +164,7 @@ class EmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: colors.surfaceAlt,
-                borderRadius: AppRadius.lgAll,
-                border: Border.all(color: colors.border),
-              ),
-              child: Icon(icon, size: 28, color: colors.inkMuted),
-            ),
+            drawing != null ? IsoIcon(drawing, size: 96) : Icon(icon, size: 44, color: colors.inkMuted),
             const SizedBox(height: AppSpace.md),
             Text(
               title,

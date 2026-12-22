@@ -2,6 +2,8 @@
 import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Radio, Search, TriangleAlert, WifiOff, X } from 'lucide-vue-next'
+import IsoIcon from '../components/IsoIcon.vue'
+import { isoForDepartment, MACHINE_TONE } from '../lib/isoLookup'
 import StatusBadge from '../components/StatusBadge.vue'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLiveMonitoringStore, type Machine } from '../stores/liveMonitoring'
@@ -171,11 +173,14 @@ onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
             class="machine-card p-4 outline-none"
             :data-status="machine.status" :data-urgent="isUrgent(machine.status)"
           >
-            <div class="min-w-0">
-              <p class="truncate text-base font-extrabold text-brand-navy">{{ machine.code }}</p>
-              <p class="mt-0.5 truncate text-xs text-slate-500">{{ machine.name }}</p>
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <span class="code-plate text-sm">{{ machine.code }}</span>
+                <p class="mt-1.5 line-clamp-2 text-xs font-semibold text-slate-600">{{ machine.name }}</p>
+              </div>
+              <IsoIcon :name="isoForDepartment(machine.department)" :tone="MACHINE_TONE(machine.status)" :size="56" />
             </div>
-            <div class="mt-3 flex flex-wrap items-center gap-2">
+            <div class="mt-2 flex flex-wrap items-center gap-2">
               <StatusBadge :status="machine.status" class="!px-2.5 !py-0.5" />
               <span v-if="stoppedSince[machine.id]" class="text-xs font-bold text-slate-700">{{ relativeTime(stoppedSince[machine.id], locale.locale) }}</span>
             </div>

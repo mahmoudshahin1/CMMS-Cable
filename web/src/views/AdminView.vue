@@ -14,9 +14,9 @@ const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
 const PANELS: Record<string, Component> = {
   users: defineAsyncComponent(() => import('./AdminUsersView.vue')), permissions: defineAsyncComponent(() => import('../components/admin/PermissionsPanel.vue')), teams: defineAsyncComponent(() => import('../components/admin/TeamsPanel.vue')),
-  factory: defineAsyncComponent(() => import('./AdminFactoryView.vue')), pm: defineAsyncComponent(() => import('./PmTemplatesView.vue')), parts: defineAsyncComponent(() => import('./SparePartsView.vue')),
+  factory: defineAsyncComponent(() => import('./AdminFactoryView.vue')), pm: defineAsyncComponent(() => import('./PreventiveView.vue')), parts: defineAsyncComponent(() => import('./SparePartsView.vue')),
   orders: defineAsyncComponent(() => import('../components/admin/OrdersPanel.vue')), 'order-flow': defineAsyncComponent(() => import('../components/admin/OrderFlowPanel.vue')), lists: defineAsyncComponent(() => import('../components/admin/ListsPanel.vue')),
-  flows: defineAsyncComponent(() => import('../components/admin/FlowsPanel.vue')), attendance: defineAsyncComponent(() => import('../components/admin/AttendancePanel.vue')), mail: defineAsyncComponent(() => import('../components/admin/MailPanel.vue')),
+  flows: defineAsyncComponent(() => import('../components/admin/FlowsPanel.vue')), attendance: defineAsyncComponent(() => import('../components/admin/AttendancePanel.vue')), whatsapp: defineAsyncComponent(() => import('../components/admin/WhatsAppPanel.vue')), mail: defineAsyncComponent(() => import('../components/admin/MailPanel.vue')),
   reports: defineAsyncComponent(() => import('./AdminReportsView.vue')), settings: defineAsyncComponent(() => import('../components/admin/SettingsPanel.vue')), inbox: defineAsyncComponent(() => import('./AdminInboxView.vue')), log: defineAsyncComponent(() => import('../components/admin/LogPanel.vue')),
 }
 const current = computed(() => ADMIN_SECTIONS.find((s) => s.key === props.section))

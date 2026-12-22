@@ -5,6 +5,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveChannel, supabase } from '../api/supabase'
 import { useLocaleStore } from '../stores/locale'
 import { departmentLabel, shortId } from '../lib/workOrders'
+import { startDepartmentSync, stopDepartmentSync } from '../lib/departmentSync'
+import { markActivity } from '../lib/idle'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { buildTvRows, TV_WINDOW_HOURS, type TvColor, type TvWorkOrder } from '../lib/tvCards'
 
@@ -15,13 +17,14 @@ const t = locale.t
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 
 const workOrders = ref<TvWorkOrder[]>([])
+const departments = ref<string[]>()
 const now = ref(new Date())
 const lastUpdated = ref<Date | null>(null)
 const connected = ref(false)
 const error = ref('')
 const isFullscreen = ref(false)
 
-const rows = computed(() => buildTvRows(workOrders.value, now.value))
+const rows = computed(() => buildTvRows(workOrders.value, now.value, departments.value))
 const intl = computed(() => (locale.locale === 'ar' ? 'ar-EG' : 'en-GB'))
 const clock = computed(() => new Intl.DateTimeFormat(intl.value, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Africa/Cairo' }).format(now.value))
 const dateLine = computed(() => new Intl.DateTimeFormat(intl.value, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Cairo' }).format(now.value))
@@ -106,7 +109,10 @@ function onFullscreenChange() { isFullscreen.value = Boolean(document.fullscreen
 
 onMounted(() => {
   void load()
-  clockTimer = setInterval(() => { now.value = new Date() }, 15_000)
+  void startDepartmentSync()
+  // The rows are the departments this account may see.
+  void supabase?.from('machines').select('department').then(({ data }) => { if (data?.length) departments.value = [...new Set((data as { department: string }[]).map((m) => m.department))] })
+  clockTimer = setInterval(() => { now.value = new Date(); markActivity() }, 15_000) // nobody touches this screen: it must not sign out
   pollTimer = setInterval(() => liveRefresh.request(), 60_000)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   if (supabase) {
@@ -118,6 +124,7 @@ onMounted(() => {
   }
 })
 onUnmounted(() => {
+  stopDepartmentSync()
   liveRefresh.dispose()
   if (pollTimer) clearInterval(pollTimer)
   if (clockTimer) clearInterval(clockTimer)

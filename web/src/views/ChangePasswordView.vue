@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { KeyRound, LogOut, ShieldAlert } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
-import { HOME_PATH } from '../router'
+import { useConfigStore } from '../stores/config'
 
 const router = useRouter()
 const auth = useAuthStore()
@@ -29,7 +29,7 @@ async function handleSubmit() {
   saving.value = true
   try {
     await auth.completePasswordChange(newPassword.value)
-    await router.replace(auth.webAccess ? HOME_PATH : '/no-access')
+    await router.replace(auth.webAccess ? useConfigStore().home : '/no-access')
   } catch (cause) {
     error.value = cause instanceof Error ? cause.message : t('changePassword.failed')
   } finally {

@@ -21,7 +21,7 @@ export type CommonFault = { kind: string; ar: string; en: string }
 export type DayKind = { code: string; ar: string; en: string; group: 'present' | 'leave' | 'rest' | 'absent' }
 export type AttendanceSettings = { status: 'trial' | 'on' | 'off'; month_start_day: number; rest_days: number[]; kinds: DayKind[] }
 export type FeatureState = 'on' | 'trial' | 'off'
-type AppConfig = { role: string; acts_as: string; is_admin: boolean; permissions: string[]; can_do_work: string[]; attendance: boolean; settings: Record<string, string> }
+type AppConfig = { role: string; acts_as: string; is_admin: boolean; permissions: string[]; can_do_work: string[]; attendance: boolean; requests_open?: boolean; settings: Record<string, string> }
 
 export const ORDER_FLOW_DEFAULTS: OrderFlow = {
   test_run: 'optional', require_root_cause: true, require_failure_code: true, require_photo: false,
@@ -50,6 +50,7 @@ export const useConfigStore = defineStore('config', () => {
     Object.assign(liveStatusNames, orderFlow.value.names)
     channel ??= liveChannel('web-app-config')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => void load(owner))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'role_permissions' }, () => void load(owner))
       .subscribe()
   }
   function clear() {
@@ -68,7 +69,15 @@ export const useConfigStore = defineStore('config', () => {
   const attendance = computed(() => parse<AttendanceSettings>(settings.value.attendance, { status: 'off', month_start_day: 17, rest_days: [5], kinds: [] }))
   const shifts = computed(() => parse(settings.value.shifts, SHIFT_DEFAULTS))
 
+  /** Someone with no part in orders (the storekeeper) starts on the first page that is theirs. */
+  const ORDER_WORK = ['order_create', 'order_ack', 'order_assign', 'order_execute', 'order_test', 'order_close', 'order_reopen']
+  const seesOrders = computed(() => !data.value || data.value.is_admin || ORDER_WORK.some(can))
+  const home = computed(() => (seesOrders.value ? '/dashboard' : can('page_parts') ? '/spare-parts' : can('page_pm') ? '/pm' : can('page_report') ? '/reports/machines' : '/support'))
+
   return {
+    seesOrders, home,
+    /** Is any kind of request open to this person at all? */
+    requestsOpen: computed(() => data.value?.requests_open !== false),
     data, load, clear, settings, can, orderFlow, commonFaults, stopReasons, internalStops, attendance, shifts,
     showAttendance: computed(() => Boolean(data.value?.attendance)),
     workerRoles: computed(() => data.value?.can_do_work ?? []),

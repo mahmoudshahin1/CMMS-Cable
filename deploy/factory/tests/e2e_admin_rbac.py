@@ -66,6 +66,13 @@ def check(name, cond, detail=""):
     print(("PASS " if cond else "FAIL ") + name + ("" if cond else f"  -> {detail}"))
 
 
+def changed_password(token):
+    """What the first page after signing in does."""
+    req("PUT", "/auth/v1/user", token, {"password": "Ch#" + secrets.token_hex(6)})
+    s, d = req("POST", "/rest/v1/rpc/rpc_clear_must_change_password", token, {})
+    check("changing it opens the system", s in (200, 204), (s, d))
+
+
 admin = login(ADMIN_EMAIL, ADMIN_PASSWORD)
 check("admin can sign in", admin)
 if not admin:
@@ -91,6 +98,9 @@ check("rolled-back user not listed", not any(u["email"] == f"e2e-x-{RUN}@test.lo
 
 op = login(op_email, op_pw)
 check("new operator can sign in", op)
+s, d = req("GET", "/rest/v1/user_profiles?select=must_change_password&id=eq." + op_id, op)
+check("the password the admin gave must be changed first", s == 200 and d == [{"must_change_password": True}], (s, d))
+changed_password(op)
 s, d = fn(op, {"action": "list"})
 check("operator calling admin-users -> FORBIDDEN", s == 403 and d.get("code") == "FORBIDDEN", (s, d))
 s, d = req("POST", "/rest/v1/factory_roles", op, {"code": "HACKER", "name_en": "x", "name_ar": "x"})
@@ -130,6 +140,7 @@ check("reset password", s == 200 and d.get("ok") is True, (s, d))
 check("old password rejected after reset", login(op_email, op_pw) is None)
 op = login(op_email, new_pw)
 check("new password works", op)
+changed_password(op)
 
 # Production feed RPC (production supervisor may record).
 s, d = req("GET", "/rest/v1/machines?select=id,total_meters_produced&limit=1", op)

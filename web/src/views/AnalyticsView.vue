@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { friendlyError } from '../lib/adminUi'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { RouterLink } from 'vue-router'
@@ -79,7 +80,7 @@ async function load() {
     stopDays.value = perDay
     range.value = next
   } catch (e) {
-    if (mine === request) error.value = e instanceof Error ? e.message : String(e)
+    if (mine === request) error.value = friendlyError(e, locale.locale === 'ar')
   } finally {
     if (mine === request) { loading.value = false; refreshing.value = false }
   }

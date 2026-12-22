@@ -152,6 +152,7 @@ class StopEventRow extends StatelessWidget {
     return RecordRow(
       key: Key('stop_event_${event.id}'),
       code: event.workOrderCode ?? event.code,
+      icon: isoForIcon(event.kind.icon) ?? IsoIcons.alarm,
       title: event.title.trim().isNotEmpty ? event.title : event.kind.label(isAr),
       titleMaxLines: 1,
       subtitle: [
@@ -191,6 +192,7 @@ class MachineStopsRow extends StatelessWidget {
     return RecordRow(
       key: Key('stop_row_${sample.code}'),
       code: sample.code,
+      icon: isoForDepartment(sample.department),
       title: sample.name.isEmpty ? sample.code : sample.name,
       titleMaxLines: 1,
       subtitle: [

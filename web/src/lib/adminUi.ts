@@ -23,6 +23,33 @@ const MESSAGES: [RegExp, string, string][] = [
   [/future_present/, 'مينفعش تسجل حضور ليوم لسه مجاش', 'You cannot record presence for a day that has not come'],
   [/mail_server_missing/, 'اكتب بيانات سيرفر الإيميل الأول', 'Fill in the mail server first'],
   [/VALIDATION: (mail_server|email)/, 'راجع الإيميل وبيانات السيرفر', 'Check the e-mail address and server details'],
+  [/VALIDATION: pm_name/, 'اكتب اسم الخطة', 'Type the plan name'],
+  [/VALIDATION: pm_every/, 'حدد كل قد إيه', 'Say how often'],
+  [/VALIDATION: pm_(department|machines)/, 'اختار القسم والماكينات', 'Choose the department and machines'],
+  [/VALIDATION: pm_technician/, 'الفني ده مش متاح، اختار غيره', 'Choose another technician'],
+  [/VALIDATION: pm_item/, 'راجع البنود: اسم لكل بند، وأقل وأكبر رقم', 'Check the list: a name for each check, and limits for numbers'],
+  [/VALIDATION: pm_date/, 'اختار يوم من النهارده وطالع', 'Choose today or later'],
+  [/VALIDATION: phone/, 'رقم الموبايل مش مظبوط', 'The phone number is not valid'],
+  [/VALIDATION: contact_name/, 'اكتب اسمك', 'Type your name'],
+  [/VALIDATION: contact_message/, 'اكتب طلبك', 'Type your request'],
+  [/VALIDATION: whatsapp_missing/, 'اكتب بيانات الواتساب واحفظها الأول', 'Save the WhatsApp details first'],
+  [/VALIDATION: whatsapp/, 'راجع بيانات الواتساب', 'Check the WhatsApp details'],
+  [/TOO_MANY/, 'بعت رسايل كتير. استنى ساعة أو ابعت إيميل', 'Too many messages. Wait an hour or send an e-mail'],
+  [/pm_checklist_incomplete/, 'كمّل بنود الفحص الأول', 'Finish the checklist first'],
+  [/incomplete_specialty_tracks/, 'الفني التاني لسه مخلصش شغله', 'The other technician has not finished yet'],
+  [/failure_code_required/, 'اختار كود العطل', 'Choose the failure code'],
+  [/root_cause_required/, 'اكتب سبب العطل', 'Write the root cause'],
+  [/actions_taken_required/, 'اكتب اللي اتعمل', 'Write what was done'],
+  [/assignee_not_active/, 'الفني ده حسابه موقوف', 'This technician is switched off'],
+  [/reviewer_must_differ/, 'اللي صلّح مينفعش يراجع شغله. لازم حد تاني', 'Whoever repaired it cannot review it'],
+  [/step_too_early/, 'لسه مجاش دور الموافقة دي', 'It is not time for this approval yet'],
+  [/department_mismatch/, 'القسم ده مش تبعك', 'This is not your department'],
+  [/start the repair first/, 'ابدأ التصليح الأول', 'Start the repair first'],
+  [/STOCK_LOCKED/, 'الكمية بتتغير بالوارد والصرف والجرد بس', 'Quantities only change by receiving, giving out and counting'],
+  [/VALIDATION: stock_quantity/, 'اكتب كمية صحيحة', 'Type a valid quantity'],
+  [/VALIDATION: return_quantity/, 'الكمية أكبر من اللي اتصرف', 'More than was taken'],
+  [/VALIDATION: stock_rows/, 'في صفوف فيها غلط في الملف', 'Some rows in the file have mistakes'],
+  [/VALIDATION: part_name/, 'اكتب الكود والاسم', 'Type the code and the name'],
   [/VALIDATION: login_lock/, 'المحاولات من 3 لـ 20، والدقايق من 1 لـ 1440', 'Tries 3 to 20, minutes 1 to 1440'],
   [/VALIDATION: shifts/, 'اكتب مواعيد الورديات صح', 'Check the shift times'],
   [/first_step/, 'دي أول خطوة، مفيش خطوة قبلها', 'This is the first step'],
@@ -43,6 +70,8 @@ export function friendlyError(cause: unknown, ar: boolean): string {
     if (kind === 'FLOW_APPROVAL_REQUIRED') return ar ? `لازم الأول: ${name}` : `First needed: ${name}`
     return kind === 'FIELD_REQUIRED' ? (ar ? `كمّل: ${name}` : `Fill in: ${name}`) : ar ? `راجع: ${name}` : `Check: ${name}`
   }
+  const left = text.match(/STOCK_NOT_ENOUGH: ([\d.]+)/)
+  if (left) return ar ? `الموجود في المخزن ${left[1]} بس` : `Only ${left[1]} in the store`
   const hit = MESSAGES.find(([pattern]) => pattern.test(text))
   return hit ? hit[ar ? 1 : 2] : (e?.message ?? String(cause))
 }

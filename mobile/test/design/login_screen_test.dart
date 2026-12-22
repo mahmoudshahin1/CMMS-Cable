@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orning_and_evening_remembrances/core/config/support_config.dart';
+import 'package:orning_and_evening_remembrances/core/errors/auth_exceptions.dart';
 import 'package:orning_and_evening_remembrances/core/localization/locale_cubit.dart';
 import 'package:orning_and_evening_remembrances/core/theme/app_theme.dart';
 import 'package:orning_and_evening_remembrances/core/theme/theme_cubit.dart';
@@ -11,11 +13,14 @@ import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit
 import 'package:orning_and_evening_remembrances/features/auth/presentation/screens/login_screen.dart';
 
 class _FailingAuthRepo implements AuthRepository {
+  final Exception error;
+  _FailingAuthRepo([Exception? error]) : error = error ?? Exception('Invalid login credentials');
+
   @override
   UserModel? get cachedUser => null;
   @override
   Future<UserModel> signIn({required String email, required String password}) async {
-    throw Exception('Invalid login credentials');
+    throw error;
   }
   @override
   Future<void> signOut() async {}
@@ -74,5 +79,45 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('login_error_banner')), findsOneWidget);
+  });
+
+  test('the lock is read from the answer of the sign-in service', () {
+    final lock = AccountLockedException.parse('LOGIN_LOCKED:12:5 الحساب اتقفل')!;
+    expect((lock.minutes, lock.tries), (12, 5));
+    expect(AccountLockedException.parse('Invalid login credentials'), isNull);
+    final mail = Uri.decodeComponent(buildAdminMailto('a@b.c', note: 'كود الموظف: 830').toString());
+    expect(mail, contains('كود الموظف: 830'));
+  });
+
+  testWidgets('a locked account pops up and leads to the system admin', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final authCubit = AuthCubit(_FailingAuthRepo(const AccountLockedException(minutes: 15, tries: 5)));
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
+          BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
+          BlocProvider<AuthCubit>.value(value: authCubit),
+        ],
+        child: MaterialApp(theme: AppTheme.build(Brightness.light, const Locale('ar')), home: const LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('login_email_field')), '830');
+    await tester.enterText(find.byKey(const Key('login_password_field')), 'wrongpass');
+    await tester.ensureVisible(find.byKey(const Key('login_submit_btn')));
+    await tester.tap(find.byKey(const Key('login_submit_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('account_locked_dialog')), findsOneWidget);
+    expect(find.textContaining('15'), findsWidgets);
+
+    await tester.ensureVisible(find.byKey(const Key('locked_contact_admin')));
+    await tester.tap(find.byKey(const Key('locked_contact_admin')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('account_locked_dialog')), findsNothing);
+    expect(find.byIcon(Icons.copy_rounded), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

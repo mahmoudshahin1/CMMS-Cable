@@ -27,7 +27,7 @@ def refused(status, body):
 
 
 TABLES = [t for t in sql("SELECT string_agg(c.relname, ' ' ORDER BY 1) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','v')").split()]
-FUNCS = [f for f in sql("SELECT string_agg(p.proname, ' ') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'rpc\\_%' AND has_function_privilege('anon', p.oid, 'execute')").split()]
+FUNCS = [f for f in sql("SELECT string_agg(p.proname, ' ') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'rpc\\_%' AND has_function_privilege('anon', p.oid, 'execute')").split() if f != "rpc_contact_admin"]  # the message box of the sign-in page
 
 admin = h.login(h.ADMIN_EMAIL, h.ADMIN_PASSWORD)
 assert admin, "admin login failed"
@@ -48,8 +48,8 @@ try:
     open_tables = []
     for t in TABLES:
         s, b = req("GET", f"/rest/v1/{t}?limit=5")
-        # The sign-in page shows the admin's contact address, and only that.
-        if t == "app_settings" and [r["key"] for r in b] == ["admin_contact_email"]:
+        # The sign-in page shows how to reach the admin, and only that.
+        if t == "app_settings" and {r["key"] for r in b} <= {"admin_contact_email", "admin_whatsapp"}:
             continue
         if not refused(s, b):
             open_tables.append(t)

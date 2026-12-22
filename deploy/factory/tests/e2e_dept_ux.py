@@ -18,7 +18,7 @@ def main():
     check("setup: admin signed in", bool(admin))
     if not admin:
         return finish()
-    users, stops, requests_, units = [], [], [], []
+    users, stops = [], []
     try:
         ps_id, ps_e, ps_p = admin_create_user(admin, "PRODUCTION_SUPERVISOR", "drawing")
         eng_id, eng_e, eng_p = admin_create_user(admin, "PRODUCTION_ENGINEER", "drawing")
@@ -115,35 +115,10 @@ def main():
             sql(f"DELETE FROM public.work_orders WHERE id IN ('{wo_done}', '{wo_open}');")
             sql(f"UPDATE public.machines SET status='{old_status}' WHERE id='{idle_m}';")
 
-        # ---- facility requests ----
-        s, u = req("POST", "/rest/v1/facility_units", admin, body={"kind": "forklift", "code": "E2E-" + uuid.uuid4().hex[:6], "name": "e2e"}, headers={"Prefer": "return=representation"})
-        uid = u[0]["id"] if s == 201 else None
-        check("FR1: admin creates unit", s == 201 and uid, (s, u))
-        if uid: units.append(uid)
-        s, _ = req("POST", "/rest/v1/facility_units", ps, body={"kind": "ac", "code": "X" + uuid.uuid4().hex[:5]})
-        check("FR2: non-admin cannot create unit", s in (401, 403), s)
-        c = str(uuid.uuid4())
-        s, rid = rpc("rpc_create_facility_request", ps, p_command_id=c, p_kind="forklift", p_unit_id=uid, p_location_text="", p_description="brake", p_urgent=True)
-        s2, rid2 = rpc("rpc_create_facility_request", ps, p_command_id=c, p_kind="forklift", p_unit_id=uid, p_location_text="", p_description="brake", p_urgent=True)
-        check("FR3: create + idempotent", s == 200 and rid and rid == rid2, (s, rid, rid2))
-        if rid: requests_.append(rid)
-        s, _ = rpc("rpc_create_facility_request", ps, p_command_id=str(uuid.uuid4()), p_kind="crane", p_unit_id=None, p_location_text="", p_description="", p_urgent=False)
-        check("FR4: bad kind rejected", s >= 400, s)
-        s, _ = rpc("rpc_create_facility_request", ps, p_command_id=str(uuid.uuid4()), p_kind="ac", p_unit_id=uid, p_location_text="", p_description="", p_urgent=False)
-        check("FR5: unit/kind mismatch rejected", s >= 400, s)
-        _, own = req("GET", f"/rest/v1/facility_requests?id=eq.{rid}&select=id", ps)
-        _, other = req("GET", f"/rest/v1/facility_requests?id=eq.{rid}&select=id", eng2)
-        _, maint = req("GET", f"/rest/v1/facility_requests?id=eq.{rid}&select=id", tech)
-        check("FR6: owner + maintenance see it, other production user does not", len(own) == 1 and len(maint) == 1 and len(other) == 0, (own, other, maint))
-        s, _ = rpc("rpc_set_facility_request_status", ps, p_id=rid, p_status="done", p_note="")
-        check("FR7: production user cannot change status", s in (401, 403), s)
-        s, _ = rpc("rpc_set_facility_request_status", tech, p_id=rid, p_status="in_progress", p_note="")
-        s2, _ = rpc("rpc_set_facility_request_status", tech, p_id=rid, p_status="done", p_note="fixed")
-        st = sql(f"SELECT status || '/' || (closed_at IS NOT NULL) FROM public.facility_requests WHERE id='{rid}';")
-        check("FR8: maintenance moves request to done", s in (200, 204) and s2 in (200, 204) and st == "done/true", (s, s2, st))
+        # ---- the old forklift / air conditioning request ----
+        s, d = rpc("rpc_create_facility_request", ps, p_command_id=str(uuid.uuid4()), p_kind="forklift", p_unit_id=None, p_location_text="", p_description="brake", p_urgent=True)
+        check("FR1: an old phone app is told to update instead of sending into nowhere", s == 400 and "التطبيق" in d["message"], (s, d))
     finally:
-        for i in requests_: sql(f"DELETE FROM public.facility_requests WHERE id='{i}';")
-        for i in units: sql(f"DELETE FROM public.facility_units WHERE id='{i}';")
         for i in stops: sql(f"DELETE FROM public.machine_internal_stops WHERE id='{i}';")
         for i in users:
             sql(f"DELETE FROM auth.users WHERE id='{i}';")

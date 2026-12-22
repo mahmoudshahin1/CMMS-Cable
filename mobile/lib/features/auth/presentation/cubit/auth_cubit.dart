@@ -187,6 +187,8 @@ class AuthCubit extends Cubit<AuthState> {
         debugPrint('❌ AuthCubit.signIn InvalidCredentialsException: ${e.message}');
       }
       emit(AuthError(e.message));
+    } on AccountLockedException catch (e) {
+      emit(AuthLocked(e.message, minutes: e.minutes, tries: e.tries));
     } on NetworkException catch (e) {
       if (kDebugMode) {
         debugPrint('❌ AuthCubit.signIn NetworkException: ${e.message}');

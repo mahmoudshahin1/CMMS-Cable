@@ -41,7 +41,7 @@ class MachinePickerField extends StatelessWidget {
       subtitle: machine?.departmentLabel(isAr) ??
           (hasError ? (isAr ? 'لازم تختار الماكينة' : 'A machine is required') : null),
       accentColor: hasError ? colors.danger : null,
-      leading: Icon(Icons.precision_manufacturing_rounded, color: colors.brand),
+      icon: machine == null ? IsoIcons.gear : isoForDepartment(machine.effectiveDepartmentCode),
       trailing: machine == null || onChanged == null
           ? null
           : Text(isAr ? 'تغيير' : 'Change', style: AppText.label(context, color: colors.brand)),
@@ -91,6 +91,7 @@ class _MachinePickerPageState extends State<_MachinePickerPage> {
                   itemBuilder: (_, i) => RecordRow(
                     key: Key('pick_${shown[i].code}'),
                     code: shown[i].code,
+                    icon: isoForDepartment(shown[i].effectiveDepartmentCode),
                     title: shown[i].name,
                     titleMaxLines: 1,
                     subtitle: shown[i].departmentLabel(isAr),

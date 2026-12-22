@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../app_typography.dart';
 import '../cmms_colors.dart';
 import '../tokens.dart';
+import 'app_surface.dart';
+import 'iso_icon.dart';
+import 'iso_lookup.dart';
 import 'motion.dart';
 
 /// Unified KPI / metric tile.
@@ -35,94 +38,66 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final effectiveTone = tone ?? colors.brand;
-    final badgeBg = effectiveTone.withValues(alpha: isDark ? 0.22 : 0.12);
+    final drawing = isoForIcon(icon);
 
-    final body = Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.sm - 2,
-        vertical: AppSpace.xs + 2,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              if (icon != null) ...[
-                Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: AppRadius.smAll,
+    final words = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(
+                value,
+                maxLines: 1,
+                style: AppText.title(context).copyWith(
+                  color: effectiveTone,
+                  fontSize: 24,
+                  height: 1.15,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
-                child: Icon(icon, size: AppIconSize.sm, color: effectiveTone),
-                ),
-                const SizedBox(width: AppSpace.xs),
-              ],
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    value,
-                    maxLines: 1,
-                    style: AppText.title(context).copyWith(
-                      color: icon == null ? effectiveTone : colors.ink,
-                      height: 1.2,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ),
-              if (onTap != null && icon != null)
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: AppIconSize.sm,
-                  color: colors.inkMuted,
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpace.xxs),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption(context).copyWith(color: colors.inkMuted),
-          ),
-          if (subtitle != null && subtitle!.isNotEmpty) ...[
-            const SizedBox(height: 2),
-            Text(
-              subtitle!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption(context).copyWith(
-                color: effectiveTone,
-                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
-        ],
-      ),
+          ),
+          if (drawing != null) IsoIcon(drawing, tone: effectiveTone, size: 38),
+        ]),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.caption(context).copyWith(color: colors.inkMuted, fontWeight: FontWeight.w600, height: 1.25),
+        ),
+        if (subtitle != null && subtitle!.isNotEmpty)
+          Text(
+            subtitle!,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.caption(context).copyWith(color: effectiveTone, fontWeight: FontWeight.w600),
+          ),
+      ],
     );
 
-    final tile = Material(
-      color: colors.surface,
-      borderRadius: AppRadius.mdAll,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.mdAll,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: AppRadius.mdAll,
-              border: Border.all(color: colors.border),
+    final tile = DecoratedBox(
+      decoration: appSurface(context),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: AppRadius.lgAll,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.lgAll,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56, minWidth: 48),
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(AppSpace.sm, AppSpace.xs + 2, AppSpace.xs, AppSpace.xs + 2),
+              child: words,
             ),
-            child: body,
           ),
         ),
       ),

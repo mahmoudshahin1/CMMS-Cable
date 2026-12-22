@@ -4,7 +4,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { Camera, X } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../../api/supabase'
 import { useLocaleStore } from '../../stores/locale'
-import { formatDateTime } from '../../lib/workOrders'
+import { friendlyError } from '../../lib/adminUi'
+import { formatDateTime, uploadWorkOrderPhoto } from '../../lib/workOrders'
 
 type PhotoRow = {
   id: string
@@ -13,7 +14,7 @@ type PhotoRow = {
   signedUrl: string | null
 }
 
-const props = defineProps<{ workOrderId: string }>()
+const props = defineProps<{ workOrderId: string; canAdd?: boolean }>()
 const locale = useLocaleStore()
 const t = locale.t
 
@@ -54,11 +55,28 @@ async function loadPhotos() {
     photos.value = withUrls
   } catch (cause) {
     if (req === requestId) {
-      error.value = cause instanceof Error ? cause.message : t('workOrders.photosLoadError')
+      error.value = friendlyError(cause, locale.locale === 'ar')
     }
   } finally {
     if (req === requestId) loading.value = false
   }
+}
+
+const adding = ref(false)
+async function add(event: Event) {
+  const input = event.target as HTMLInputElement
+  const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/')).slice(0, 6)
+  input.value = ''
+  if (!files.length) return
+  adding.value = true
+  error.value = ''
+  try {
+    for (const f of files) await uploadWorkOrderPhoto(props.workOrderId, f)
+  } catch (cause) { error.value = friendlyError(cause, locale.locale === 'ar') }
+  adding.value = false
+  const problem = error.value
+  await loadPhotos()
+  error.value = problem
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -101,15 +119,16 @@ onUnmounted(() => {
         <Camera :size="18" class="text-brand" />
         {{ t('workOrders.photos') }}
       </h2>
-      <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ photos.length }}</span>
+      <label v-if="canAdd" class="btn-outline cursor-pointer focus-within:border-brand"><Camera :size="14" />{{ adding ? (locale.locale === 'ar' ? 'بترفع…' : 'Uploading…') : locale.locale === 'ar' ? 'أضف صورة' : 'Add a photo' }}<input type="file" accept="image/*" multiple class="sr-only" :disabled="adding" @change="add" /></label>
+      <span v-else class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ photos.length }}</span>
     </div>
 
     <p v-if="loading" class="py-4 text-sm text-slate-500" role="status">{{ t('workOrders.loadingPhotos') }}</p>
-    <p v-else-if="error" class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error }}</p>
-    <div v-else-if="!photos.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">
+    <p v-if="error" class="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error }}</p>
+    <div v-if="!loading && !photos.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">
       {{ t('workOrders.noPhotos') }}
     </div>
-    <div v-else class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+    <div v-else-if="photos.length" class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
       <button
         v-for="photo in photos"
         :key="photo.id"

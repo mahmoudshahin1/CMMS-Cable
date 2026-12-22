@@ -9,6 +9,8 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/locale_cubit.dart';
 import '../../../../core/theme/theme_cubit.dart';
 import '../cubit/auth_cubit.dart';
+import '../cubit/auth_state.dart';
+import '../widgets/login/account_locked_dialog.dart';
 import '../widgets/login/login_brand_header.dart';
 import '../widgets/login/login_form_card.dart';
 import '../widgets/login/login_help_links.dart';
@@ -151,7 +153,14 @@ class _LoginScreenState extends State<LoginScreen> {
     final availableHeight = size.height - mq.viewInsets.bottom;
     final compact = availableHeight < 460;
 
-    return AnnotatedRegion<SystemUiOverlayStyle>(
+    return BlocListener<AuthCubit, AuthState>(
+      listenWhen: (_, state) => state is AuthLocked,
+      listener: (context, state) => showAccountLockedDialog(
+        context,
+        state as AuthLocked,
+        loginId: _emailController.text.trim().replaceFirst('@energya.local', ''),
+      ),
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         backgroundColor: colors.surface,
@@ -232,6 +241,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
+      ),
       ),
     );
   }

@@ -80,6 +80,7 @@ export const useAuthStore = defineStore('auth', () => {
     if (request !== profileRequest) return
 
     const nextRole = data?.role ?? ''
+    if (profileError && sameUser) return // a dropped connection is not a lost account
     if (profileError || !nextRole) {
       clearProfile()
       fullName.value = data?.full_name ?? nextUser.email ?? ''
@@ -173,9 +174,10 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
+  /** This device only: signing out here must not end the shift on the phone. */
   async function signOut() {
     if (!supabase) return
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     await loadProfile(null)
   }
 

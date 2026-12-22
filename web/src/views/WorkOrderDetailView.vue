@@ -5,6 +5,10 @@ import { ArrowLeft, ArrowRight, Check } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import WoPhotos from '../components/wo/WoPhotos.vue'
 import WoComments from '../components/wo/WoComments.vue'
+import WoParts, { type OrderPart } from '../components/wo/WoParts.vue'
+import IsoIcon from '../components/IsoIcon.vue'
+import { isoForOrder } from '../lib/isoLookup'
+import { fetchNames } from '../lib/people'
 import WoPmReadings from '../components/wo/WoPmReadings.vue'
 import { liveChannel, supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
@@ -92,17 +96,6 @@ type WorkOrderEvent = {
   new_status: string | null
   payload: Record<string, unknown> | null
 }
-type WorkOrderPart = {
-  id: string
-  part_code: string | null
-  part_name: string
-  quantity: number
-  unit_cost: number | null
-  added_by: string | null
-  occurred_at: string | null
-  received_at: string | null
-}
-
 const route = useRoute()
 const auth = useAuthStore()
 const config = useConfigStore()
@@ -111,7 +104,7 @@ const locale = useLocaleStore()
 const t = locale.t
 const order = ref<WorkOrder | null>(null)
 const events = ref<WorkOrderEvent[]>([])
-const parts = ref<WorkOrderPart[]>([])
+const parts = ref<OrderPart[]>([])
 const specialtyTracks = ref<SpecialtyTrack[]>([])
 const people = ref<Record<string, string>>({})
 const loading = ref(true)
@@ -140,9 +133,15 @@ let detailChannel: RealtimeChannel | null = null
 const canAssign = computed(() => Boolean(order.value)
   && config.can('order_assign')
   && ['open', 'assigned'].includes(order.value!.status))
-const hasIncompleteTracks = computed(() => specialtyTracks.value.some((tr) => tr.status !== 'completed'))
+/** Two trades on one order: each finishes its own half. With one trade the order itself is the form. */
+const twoTrades = computed(() => specialtyTracks.value.length > 1)
+const hasIncompleteTracks = computed(() => twoTrades.value && specialtyTracks.value.some((tr) => tr.status !== 'completed'))
 const canClose = computed(() => !hasIncompleteTracks.value && canReview(order.value, auth.user?.id, auth.role, deptScope.userDepts, machine.value?.department ?? null,
   { allowed: config.can('order_close'), mustDiffer: config.orderFlow.reviewer_must_differ, testRun: order.value && ['breakdown', 'corrective'].includes(order.value.type) ? config.orderFlow.test_run : 'optional' }))
+/** Parts, readings and photos belong to whoever is on the job, and to the leads. */
+const onTheJob = computed(() => isAssignee.value || specialtyTracks.value.some((tr) => Boolean(auth.user?.id) && tr.assigned_to === auth.user?.id) || (isLead.value && config.can('order_execute')))
+const working = computed(() => Boolean(order.value) && ['inProgress', 'pendingParts'].includes(order.value!.status))
+const checksLeft = ref(0)
 const canReopen = computed(() => {
   if (!order.value || order.value.status !== 'verifiedClosed' || !config.can('order_reopen')) return false
   return !isProductionScoped(auth.role) || deptScope.canActOnDept(machine.value?.department ?? null)
@@ -153,6 +152,8 @@ const isOtherDeptReadOnly = computed(() =>
 const isLead = computed(() => isMaintenanceLead(auth.role))
 const isAssignee = computed(() => Boolean(auth.user?.id && order.value?.assigned_to_technician_id === auth.user.id))
 const canExecuteRepair = computed(() => isAssignee.value && Boolean(order.value) && ['assigned', 'inProgress', 'pendingParts'].includes(order.value!.status))
+/** The report the form on the page was filled from: live updates must not wipe what is being typed. */
+let formFor = ''
 const canConfirmTestRun = computed(() =>
   Boolean(order.value)
   && order.value!.status === 'completed'
@@ -277,8 +278,11 @@ function personName(id: string | null, fallback?: unknown): string {
 }
 
 function eventSummary(event: WorkOrderEvent): string {
-  const summary = event.payload?.summary
-  if (typeof summary === 'string' && summary.trim()) return summary
+  for (const key of ['summary', 'note', 'notes', 'reason', 'comments']) {
+    const text = event.payload?.[key]
+    if (typeof text === 'string' && text.trim()) return text
+  }
+  if (event.payload?.part_name) return `${event.payload.part_name} × ${event.payload.quantity ?? 1}`
   if (event.old_status || event.new_status) {
     return `${t('workOrders.statusWord')}: ${statusLabel(event.old_status, locale.locale)} ${locale.direction === 'rtl' ? '←' : '→'} ${statusLabel(event.new_status, locale.locale)}`
   }
@@ -287,10 +291,6 @@ function eventSummary(event: WorkOrderEvent): string {
 
 function eventActor(event: WorkOrderEvent): string {
   return personName(event.actor_id, event.payload?.actor_name)
-}
-
-function partAdder(part: WorkOrderPart): string {
-  return personName(part.added_by)
 }
 
 // silent = realtime refresh: swap data in place instead of blanking the page.
@@ -345,7 +345,7 @@ async function load(silent = false) {
 
     const workOrder = data as unknown as WorkOrder
     const workOrderEvents = (eventsResult.data ?? []) as unknown as WorkOrderEvent[]
-    const workOrderParts = (partsResult.data ?? []) as unknown as WorkOrderPart[]
+    const workOrderParts = (partsResult.data ?? []) as unknown as OrderPart[]
     order.value = workOrder
     events.value = workOrderEvents
     parts.value = workOrderParts
@@ -361,11 +361,14 @@ async function load(silent = false) {
     if (tracksResult.length && !technicians.value.length && config.can('order_assign')) {
       void fetchTechnicians(config.workerRoles).then((list) => { technicians.value = list }).catch(() => {})
     }
-    repairCategories.value = [...(workOrder.failure_categories ?? [])]
-    repairFailureCode.value = workOrder.failure_code ?? ''
-    repairRootCause.value = workOrder.root_cause ?? ''
-    repairActions.value = workOrder.actions_taken ?? ''
-    repairDowntime.value = workOrder.downtime_minutes !== null && workOrder.downtime_minutes !== undefined ? String(workOrder.downtime_minutes) : ''
+    if (formFor !== `${workOrder.id}|${workOrder.status}`) {
+      formFor = `${workOrder.id}|${workOrder.status}`
+      repairCategories.value = [...(workOrder.failure_categories ?? [])]
+      repairFailureCode.value = workOrder.failure_code ?? ''
+      repairRootCause.value = workOrder.root_cause ?? ''
+      repairActions.value = workOrder.actions_taken ?? ''
+      repairDowntime.value = workOrder.downtime_minutes !== null && workOrder.downtime_minutes !== undefined ? String(workOrder.downtime_minutes) : ''
+    }
     if (workOrder.voice_note_url) {
       const { data: signed } = await supabase.storage
         .from('work-order-attachments')
@@ -378,7 +381,7 @@ async function load(silent = false) {
       void fetchFailureCodes().then((list) => { failureCodes.value = list }).catch(() => {})
     }
 
-    const profileIds = [...new Set([
+    const names = await fetchNames([
       workOrder.reported_by,
       workOrder.assigned_to_technician_id,
       workOrder.assigned_by_supervisor_id,
@@ -387,13 +390,9 @@ async function load(silent = false) {
       ...workOrderEvents.map((event) => event.actor_id),
       ...workOrderParts.map((part) => part.added_by),
       ...tracksResult.flatMap((tr) => [tr.assigned_to, tr.assigned_by, tr.completed_by]),
-    ].filter((value): value is string => Boolean(value)))]
-
-    if (profileIds.length) {
-      const { data: profiles } = await supabase.from('user_profiles').select('id, full_name').in('id', profileIds)
-      if (request !== currentRequest) return
-      people.value = Object.fromEntries((profiles ?? []).map((profile) => [profile.id, profile.full_name]))
-    }
+    ])
+    if (request !== currentRequest) return
+    people.value = names
 
     if (workOrder.failure_code) {
       const { data: fc } = await supabase
@@ -408,14 +407,14 @@ async function load(silent = false) {
     }
 
     // Automatically stamp maintenance receipt the first time a maintenance lead opens this report.
-    if (!silent && !workOrder.acknowledged_at && isMaintenanceLead(auth.role) && acknowledgedAttemptId.value !== workOrder.id) {
+    if (!silent && !workOrder.acknowledged_at && config.can('order_ack') && !auth.isAdmin && acknowledgedAttemptId.value !== workOrder.id) {
       acknowledgedAttemptId.value = workOrder.id
       void acknowledgeWorkOrder(workOrder.id)
         .then(() => load(true))
         .catch(() => {})
     }
   } catch (cause) {
-    if (request === currentRequest) error.value = cause instanceof Error ? cause.message : t('workOrders.loadDetailError')
+    if (request === currentRequest) error.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     if (request === currentRequest) loading.value = false
   }
@@ -427,17 +426,17 @@ async function openAssignDialog() {
   techniciansLoading.value = true
   try {
     technicians.value = await fetchTechnicians(config.workerRoles)
-    selectedTechnician.value = order.value?.assigned_to_technician_id ?? technicians.value[0]?.id ?? ''
+    selectedTechnician.value = order.value?.assigned_to_technician_id ?? ''
   } catch (cause) {
-    actionError.value = cause instanceof Error ? cause.message : t('workOrders.loadTechsError')
+    actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     techniciansLoading.value = false
   }
 }
 
 function isVersionConflict(cause: unknown) {
-  const message = cause instanceof Error ? cause.message : String(cause)
-  return /version mismatch|conflict|40001/i.test(message)
+  const e = cause as { message?: string; code?: string } | null
+  return /version mismatch|conflict|40001/i.test(`${e?.message ?? cause} ${e?.code ?? ''}`)
 }
 
 async function submitAssignment() {
@@ -503,7 +502,9 @@ async function handleSelfAssignAndStart() {
   } finally { actionLoading.value = false }
 }
 
-async function handleConfirmTestRun() {
+/** It runs and the same person may close: one press does both. */
+const closesToo = computed(() => testRunOutcome.value === 'fixed' && config.can('order_close') && !hasIncompleteTracks.value && !(config.orderFlow.reviewer_must_differ && isAssignee.value))
+async function handleConfirmTestRun(andClose = false) {
   if (!order.value) return
   if (testRunOutcome.value !== 'fixed' && !testRunComments.value.trim()) {
     actionError.value = t('workOrders.testRunCommentsRequired')
@@ -512,11 +513,16 @@ async function handleConfirmTestRun() {
   actionLoading.value = true; actionError.value = ''; notice.value = ''
   try {
     await confirmTestRun(order.value, { outcome: testRunOutcome.value, comments: testRunComments.value })
+    if (andClose) {
+      await load(true)
+      await closeWorkOrder(order.value, testRunComments.value)
+    }
     testRunComments.value = ''
     testRunOutcome.value = 'fixed'
-    notice.value = t('workOrders.testRunSuccess')
+    notice.value = t(andClose ? 'workOrders.closedSuccess' : 'workOrders.testRunSuccess')
     await load(true)
   } catch (cause) {
+    await load(true)
     actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
@@ -718,8 +724,8 @@ onUnmounted(() => { liveRefresh.dispose();
       </div>
       <header class="page-head !mb-0 !block">
         <div class="flex flex-wrap items-start justify-between gap-4">
-          <div class="min-w-0">
-            <p class="text-sm font-semibold text-slate-500">{{ t('workOrders.workOrder') }} <span dir="ltr" class="font-mono">{{ order.code }}</span></p>
+          <div class="flex min-w-0 items-start gap-4"><IsoIcon :name="isoForOrder(order.type, order.failure_categories ?? [])" :tone="['completed', 'verified', 'verifiedClosed'].includes(order.status) ? '#1F9D72' : '#F04E37'" :size="72" /><div class="min-w-0">
+            <span class="code-plate !text-sm">{{ order.code }}</span>
             <h1 class="mt-1">{{ order.title }}</h1>
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
@@ -727,14 +733,14 @@ onUnmounted(() => { liveRefresh.dispose();
               <span v-if="isOtherDeptReadOnly" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{{ t('workOrders.otherDeptReadOnly') }}</span>
               <span class="text-xs text-slate-500">{{ t('workOrders.createdOn') }} {{ formatDateTime(order.created_at, locale.locale) }}</span>
             </div>
-          </div>
+          </div></div>
           <!-- One primary (coral) action for the next step; the rest are outlined. Visibility rules unchanged. -->
           <div class="flex flex-wrap items-center gap-2">
-            <button v-if="canClose" class="btn-primary" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
-            <button v-if="canClose" class="btn-danger" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
+            <button v-if="canClose && !canConfirmTestRun" class="btn-primary" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
+            <button v-if="canClose && !canConfirmTestRun" class="btn-danger" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
             <button v-if="canAssign" :class="canClose ? 'btn-outline' : 'btn-primary'" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
-            <button v-if="canAssign && isLead && !isAssignee" :disabled="actionLoading" class="btn-outline" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
-            <button v-if="isLead && order.status === 'open'" :disabled="actionLoading" class="btn-outline" @click="handleSelfAssignAndStart">{{ t('workOrders.selfAssignAndStart') }}</button>
+            <button v-if="canAssign && isLead && !isAssignee && order.status !== 'open'" :disabled="actionLoading" class="btn-outline" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
+            <button v-if="canAssign && isLead && config.can('order_execute') && order.status === 'open' && !twoTrades" :disabled="actionLoading" class="btn-outline" @click="handleSelfAssignAndStart">{{ t('workOrders.selfAssignAndStart') }}</button>
             <button v-if="canReopen" class="btn-outline" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
           </div>
         </div>
@@ -806,7 +812,7 @@ onUnmounted(() => { liveRefresh.dispose();
                   <span v-else>—</span>
                 </dd>
               </div>
-              <div><dt class="text-xs text-slate-500">{{ t('workOrders.downtimeMinutes') }}</dt><dd class="mt-1 font-semibold">{{ order.downtime_minutes !== null && order.downtime_minutes !== undefined ? `${order.downtime_minutes} ${t('dashboard.minute')}` : '—' }}</dd></div>
+              <div><dt class="text-xs text-slate-500">{{ t('workOrders.downtimeMinutes') }}</dt><dd class="mt-1 font-semibold">{{ order.downtime_minutes !== null && order.downtime_minutes !== undefined ? `${order.downtime_minutes} ${t('minuteUnit')}` : '—' }}</dd></div>
               <div v-if="order.failure_categories?.length" class="sm:col-span-2">
                 <dt class="text-xs text-slate-500">{{ t('workOrders.failureCategories') }}</dt>
                 <dd class="mt-1.5 flex flex-wrap gap-1.5">
@@ -832,8 +838,9 @@ onUnmounted(() => { liveRefresh.dispose();
                 {{ t('workOrders.testRunComments') }}
                 <textarea v-model="testRunComments" rows="2" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
               </label>
-              <div class="flex justify-end">
-                <button type="button" :disabled="actionLoading" class="rounded-lg bg-brand px-4 py-2 text-xs font-extrabold text-white hover:bg-brand-dark disabled:opacity-50" @click="handleConfirmTestRun">{{ t('workOrders.confirmTestRunBtn') }}</button>
+              <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" :disabled="actionLoading" :class="closesToo ? 'btn-outline' : 'btn-blue'" @click="handleConfirmTestRun(false)">{{ t('workOrders.confirmTestRunBtn') }}</button>
+                <button v-if="closesToo" type="button" :disabled="actionLoading" class="btn-primary" data-testid="works-close" @click="handleConfirmTestRun(true)"><Check :size="15" />{{ locale.locale === 'ar' ? 'شغالة، اقفل البلاغ' : 'It works, close it' }}</button>
               </div>
             </div>
           </section>
@@ -844,6 +851,7 @@ onUnmounted(() => { liveRefresh.dispose();
               <button type="button" :disabled="actionLoading" class="btn-primary !px-5 !py-2.5 !text-sm" @click="handleStartRepair">{{ actionLoading ? t('workOrders.starting') : t('workOrders.startRepair') }}</button>
             </div>
             <form v-else class="space-y-4" @submit.prevent="handleCompleteRepair">
+              <template v-if="!twoTrades">
               <div>
                 <p class="mb-1.5 text-xs font-bold text-slate-600">{{ t('workOrders.failureCategories') }}</p>
                 <div class="flex flex-wrap gap-2">
@@ -876,8 +884,10 @@ onUnmounted(() => { liveRefresh.dispose();
                   <textarea v-model="repairActions" rows="3" maxlength="2000" class="form-control mt-1.5" required />
                 </label>
               </div>
+              </template>
+              <p v-if="checksLeft" class="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">{{ locale.locale === 'ar' ? `فاضل ${checksLeft} بند في الفحص تحت` : `${checksLeft} checks left below` }}</p>
               <div class="flex flex-wrap items-center gap-2 pt-1">
-                <button type="submit" :disabled="actionLoading" class="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{{ actionLoading ? t('workOrders.completing') : t('workOrders.completeRepair') }}</button>
+                <button v-if="!twoTrades" type="submit" :disabled="actionLoading || checksLeft > 0" class="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{{ actionLoading ? t('workOrders.completing') : t('workOrders.completeRepair') }}</button>
                 <button v-if="order.status === 'inProgress'" type="button" :disabled="actionLoading" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900" @click="pendingPartsOpen = !pendingPartsOpen">{{ t('workOrders.pendingPartsAction') }}</button>
                 <button v-else-if="order.status === 'pendingParts'" type="button" :disabled="actionLoading" class="rounded-xl border border-brand bg-brand-50 px-4 py-2.5 text-sm font-bold text-brand-dark" @click="handleResumeRepair">{{ t('workOrders.resumeRepair') }}</button>
               </div>
@@ -888,7 +898,7 @@ onUnmounted(() => { liveRefresh.dispose();
             </form>
           </section>
 
-          <section v-if="specialtyTracks.length" data-testid="specialty-tracks-panel" class="panel p-5">
+          <section v-if="twoTrades" data-testid="specialty-tracks-panel" class="panel p-5">
             <div class="mb-4 flex items-center justify-between gap-3">
               <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.specialtyTracksTitle') }}</h2>
               <span v-if="hasIncompleteTracks" class="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-800">{{ t('workOrders.tracksIncompleteHint') }}</span>
@@ -901,7 +911,7 @@ onUnmounted(() => { liveRefresh.dispose();
                 </div>
                 <dl class="grid grid-cols-2 gap-2 text-xs text-slate-600">
                   <div><dt class="font-semibold">{{ t('workOrders.assignee') }}</dt><dd>{{ personName(tr.assigned_to) }}</dd></div>
-                  <div><dt class="font-semibold">{{ t('workOrders.downtimeMinutes') }}</dt><dd>{{ tr.duration_minutes != null ? `${tr.duration_minutes}m` : '—' }}</dd></div>
+                  <div><dt class="font-semibold">{{ t('workOrders.downtimeMinutes') }}</dt><dd>{{ tr.duration_minutes != null ? `${tr.duration_minutes} ${t('minuteUnit')}` : '—' }}</dd></div>
                   <div><dt class="font-semibold">{{ t('workOrders.started') }}</dt><dd>{{ formatDateTime(tr.started_at, locale.locale) }}</dd></div>
                   <div><dt class="font-semibold">{{ t('workOrders.completed') }}</dt><dd>{{ formatDateTime(tr.completed_at, locale.locale) }}</dd></div>
                 </dl>
@@ -938,7 +948,7 @@ onUnmounted(() => { liveRefresh.dispose();
             </div>
           </section>
 
-          <section class="panel p-5">
+          <section v-if="order.root_cause || order.actions_taken" class="panel p-5">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.rootActions') }}</h2>
             <div class="grid gap-4 md:grid-cols-2">
               <div class="rounded-lg bg-slate-50 p-4"><h3 class="text-sm font-semibold text-slate-600">{{ t('workOrders.root') }}</h3><p dir="auto" class="mt-2 whitespace-pre-wrap text-sm leading-6">{{ order.root_cause || t('workOrders.notEntered') }}</p></div>
@@ -946,14 +956,14 @@ onUnmounted(() => { liveRefresh.dispose();
             </div>
           </section>
 
-          <WoPmReadings v-if="order.pm_template_id" :work-order-id="order.id" :pm-template-id="order.pm_template_id" />
+          <WoPmReadings v-if="order.pm_template_id" :work-order-id="order.id" :pm-template-id="order.pm_template_id" :can-record="onTheJob && working" @left="checksLeft = $event" />
 
           <section v-if="voiceNoteSignedUrl" class="panel p-5">
             <h2 class="mb-3 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.voiceNote') }}</h2>
             <audio :src="voiceNoteSignedUrl" controls class="w-full" />
           </section>
 
-          <WoPhotos :work-order-id="order.id" />
+          <WoPhotos :work-order-id="order.id" :can-add="(onTheJob || order.reported_by === auth.user?.id) && order.status !== 'verifiedClosed'" />
 
           <WoComments :work-order-id="order.id" />
 
@@ -987,28 +997,11 @@ onUnmounted(() => { liveRefresh.dispose();
         </div>
 
         <aside class="space-y-5">
-          <section class="panel p-5">
-            <div class="mb-4 flex items-center justify-between gap-3">
-              <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.parts') }}</h2>
-              <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ parts.length }}</span>
-            </div>
-            <div v-if="!parts.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">{{ t('workOrders.noParts') }}</div>
-            <div v-else class="divide-y">
-              <article v-for="part in parts" :key="part.id" class="py-4 first:pt-0 last:pb-0">
-                <div class="flex items-start justify-between gap-3">
-                  <div><h3 class="font-semibold">{{ part.part_name }}</h3><p v-if="part.part_code" class="mt-1 font-mono text-xs text-slate-500">{{ part.part_code }}</p></div>
-                  <span class="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand">× {{ part.quantity }}</span>
-                </div>
-                <p v-if="part.unit_cost !== null" class="mt-2 text-xs text-slate-500">{{ t('workOrders.unitCost') }}: {{ Number(part.unit_cost).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US') }}</p>
-                <p class="mt-2 text-xs text-slate-500">{{ t('workOrders.addedBy') }} {{ partAdder(part) }} · {{ formatDateTime(part.occurred_at || part.received_at, locale.locale) }}</p>
-              </article>
-            </div>
-          </section>
+          <WoParts :order-id="order.id" :parts="parts" :can-add="onTheJob && working" :can-return="onTheJob && order.status !== 'verifiedClosed'" :name-of="(id) => personName(id)" @changed="load(true)" />
 
-          <section class="panel p-5">
+          <section v-if="chronologyItems.length" class="panel p-5">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.timeline') }}</h2>
-            <div v-if="!chronologyItems.length" class="text-sm text-slate-500">{{ t('workOrders.noTimeline') }}</div>
-            <dl v-else class="space-y-3">
+            <dl class="space-y-3">
               <div v-for="item in chronologyItems" :key="item.label" class="flex items-start justify-between gap-3 border-b pb-3 last:border-0 last:pb-0">
                 <dt class="text-sm text-slate-500">{{ item.label }}</dt><dd class="text-end text-sm font-semibold">{{ item.value }}</dd>
               </div>
@@ -1025,6 +1018,7 @@ onUnmounted(() => { liveRefresh.dispose();
         <template v-else>
           <label class="block text-sm font-medium">{{ t('workOrders.technician') }}
             <select v-model="selectedTechnician" class="mt-2 block w-full rounded-lg border-slate-300" :disabled="!technicians.length">
+              <option value="" disabled>{{ t('workOrders.selectTechnician') }}</option>
               <option v-for="technician in technicians" :key="technician.id" :value="technician.id">{{ technician.full_name }}<template v-if="technician.specialty"> — {{ technician.specialty }}</template></option>
             </select>
           </label>

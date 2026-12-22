@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/design/components/iso_lookup.dart';
+import '../../../../core/design/iso_icons.g.dart';
 import '../../../../core/design/status_styles.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/widgets/c_brand_header.dart';
@@ -11,6 +13,7 @@ import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../domain/enums/priority.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/models/work_order_model.dart';
 
 /// Shared Concept C helpers for the work orders feature (colors, labels,
 /// header scaffolding). Kept in one place so every WO screen is consistent.
@@ -329,4 +332,14 @@ MachineModel? woFindMachine(BuildContext context, String machineId) {
     // MachineCubit not provided in this tree.
   }
   return null;
+}
+
+/// The drawing of a report: its trade for a breakdown, its kind for the rest.
+IsoIcons isoForWorkOrder(WorkOrderModel wo) {
+  final trades = {for (final c in wo.failureCategories) c.toLowerCase()};
+  final mechanical = trades.contains('mechanical'), electrical = trades.contains('electrical');
+  return isoForOrder(
+    type: wo.type.name,
+    breakdownType: mechanical && electrical ? 'mechanical_electrical' : mechanical ? 'mechanical' : electrical ? 'electrical' : null,
+  );
 }

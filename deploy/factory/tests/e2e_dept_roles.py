@@ -506,7 +506,7 @@ def main():
         )
         closed_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo1_id}' AND event_type = 'CLOSED';").strip())
         reopen_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo1_id}' AND event_type = 'REOPENED';").strip())
-        check("reopen: verifiedClosed WO reopened with REOPENED event and preserved CLOSED history", s_reopen == 200 and wo1_reopened.get("status") == "open" and wo1_reopened.get("closed_at") is not None and closed_cnt == 1 and reopen_cnt == 1, (s_reopen, wo1_reopened, closed_cnt, reopen_cnt))
+        check("reopen: verifiedClosed WO reopened with REOPENED event and preserved CLOSED history", s_reopen == 200 and wo1_reopened.get("status") == "open" and wo1_reopened.get("closed_at") is None and closed_cnt == 1 and reopen_cnt == 1, (s_reopen, wo1_reopened, closed_cnt, reopen_cnt))
 
         # Per-machine period report RPC
         s_mrep, mrep = rpc(

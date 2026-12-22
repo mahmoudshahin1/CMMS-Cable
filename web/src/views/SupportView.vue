@@ -11,8 +11,10 @@ import {
 } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { formatDateTime } from '../lib/workOrders'
+import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 
+const auth = useAuthStore()
 const locale = useLocaleStore()
 const t = locale.t
 
@@ -52,7 +54,7 @@ function statusBadgeClass(status: SupportTicket['status']) {
 async function load() {
   loading.value = true
   try {
-    tickets.value = await listMyTickets()
+    tickets.value = await listMyTickets(auth.user!.id)
   } catch {
     error.value = t('support.errors.generic')
   } finally {

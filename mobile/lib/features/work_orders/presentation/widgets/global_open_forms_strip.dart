@@ -27,6 +27,7 @@ import '../cubit/work_order_state.dart';
 import '../screens/work_order_detail_screen.dart';
 import 'open_form_chip.dart';
 import '../../domain/logic/work_order_code.dart';
+import 'wo_visuals.dart';
 
 /// Slim role-scoped pill ("جارية (N)" / "Active (N)") shown on tab roots when
 /// at least one active work order is in the current user's scope.
@@ -218,17 +219,8 @@ class _GlobalOpenFormsStripState extends State<GlobalOpenFormsStrip> {
                     code: woNumber(wo, machine?.code),
                     title: wo.title,
                     accentColor: prioStyle.fg,
-                    leading: Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: _dotColor(colors, syncStatus),
-                        ),
-                      ),
-                    ),
+                    icon: isoForWorkOrder(wo),
+                    trailing: Icon(Icons.circle, size: 9, color: _dotColor(colors, syncStatus)),
                     badges: [
                       StatusChip.workOrder(sheetCtx, wo.status, compact: true),
                       PriorityChip(priority: wo.priority, compact: true),

@@ -61,14 +61,6 @@ export const WEB_ROLE_LABELS_EN: Record<string, string> = {
 }
 
 // These match the roles enforced by rpc_assign_work_order in PostgreSQL.
-export const WORK_ORDER_ASSIGN_ROLES = [
-  'ADMIN',
-  'PLANT_MANAGER',
-  'SUPERVISOR',
-  'MAINTENANCE_SUPERVISOR',
-  'MAINTENANCE_ENGINEER',
-] as const
-
 export const WORK_ORDER_CLOSE_ROLES = SUPERVISOR_ROLES
 
 export function isProductionScoped(role: string | null | undefined): boolean {

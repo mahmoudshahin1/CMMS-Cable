@@ -220,6 +220,7 @@ class OperatorHomeScreen extends StatelessWidget {
                 final hasReport = machinesWithReport.contains(m.id);
                 return RecordRow(
                   code: m.code,
+                  icon: isoForDepartment(m.effectiveDepartmentCode),
                   title: m.name.isNotEmpty ? m.name : m.code,
                   accentColor: style.fg,
                   badges: [

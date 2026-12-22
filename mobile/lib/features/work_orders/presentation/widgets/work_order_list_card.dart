@@ -83,6 +83,7 @@ class WorkOrderListCard extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpace.xs),
       child: RecordRow(
         code: codeLine,
+        icon: isoForWorkOrder(workOrder),
         title: workOrder.title,
         titleMaxLines: 1,
         accentColor: prioStyle.fg,

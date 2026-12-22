@@ -68,14 +68,3 @@ export async function updateDepartment(code: string, patch: Omit<DepartmentRow, 
   if (error) throw error
   if (!data?.length) throw new Error('FORBIDDEN')
 }
-
-export async function fetchSetting(key: string): Promise<string> {
-  const { data, error } = await client().from('app_settings').select('value').eq('key', key).maybeSingle()
-  if (error) throw error
-  return (data?.value as string | undefined) ?? ''
-}
-
-export async function saveSetting(key: string, value: string): Promise<void> {
-  const { error } = await client().from('app_settings').upsert({ key, value, updated_at: new Date().toISOString() })
-  if (error) throw error
-}

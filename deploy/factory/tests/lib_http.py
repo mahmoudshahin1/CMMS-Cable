@@ -71,6 +71,8 @@ def admin_create_user(admin_token, role, department=None, specialty=None):
     s, d = req("POST", "/functions/v1/admin-users", token=admin_token, body=payload)
     if s != 201 or not isinstance(d, dict) or "user" not in d:
         raise RuntimeError(f"admin_create_user failed ({s}): {d}")
+    # A password the admin sets must be changed first; the tests work as somebody who did.
+    sql(f"UPDATE public.user_profiles SET must_change_password=false WHERE id='{d['user']['id']}'")
     return d["user"]["id"], email, password
 
 

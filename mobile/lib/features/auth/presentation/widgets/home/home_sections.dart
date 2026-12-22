@@ -21,6 +21,7 @@ import '../../../../work_orders/presentation/screens/create_repair_request_scree
 import '../../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import 'home_kit.dart';
+import '../../../../work_orders/presentation/widgets/wo_visuals.dart';
 
 void homeOpen(BuildContext context, Widget screen) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
@@ -225,6 +226,7 @@ class HomeWorkOrderList extends StatelessWidget {
             child: RecordRow(
               key: Key('home_wo_${wo.id}'),
               code: woNumber(wo, machineById[wo.machineId]?.code),
+              icon: isoForWorkOrder(wo),
               title: wo.title,
               titleMaxLines: 1,
               accentColor: PriorityStyle.of(wo.priority, brightness: brightness).fg,

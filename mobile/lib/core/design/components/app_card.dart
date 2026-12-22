@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../cmms_colors.dart';
 import '../tokens.dart';
+import 'app_surface.dart';
 import 'motion.dart';
 
 /// Surface styles for [AppCard].
@@ -9,7 +10,7 @@ enum AppCardVariant {
   /// Solid surface with no border and subtle elevation 0.
   plain,
 
-  /// Solid surface with a crisp 1 dp hairline border (default).
+  /// The lifted sheet (default).
   outlined,
 
   /// Outlined surface with a 4 dp logical-start status/accent stripe.
@@ -21,8 +22,8 @@ enum AppCardVariant {
 
 /// Unified container for grouping a record or form section.
 ///
-/// Uses hairline borders instead of heavy shadows and avoids card-in-card
-/// stacking. Interactive cards guarantee a minimum 48 dp height and expose
+/// A sheet lifted slightly off the page ([appSurface]); cards are not stacked
+/// in cards. Interactive cards guarantee a minimum 48 dp height and expose
 /// semantic button metadata.
 class AppCard extends StatelessWidget {
   final Widget child;
@@ -41,7 +42,7 @@ class AppCard extends StatelessWidget {
     this.padding = const EdgeInsets.all(AppSpace.sm),
     this.onTap,
     this.semanticsLabel,
-    this.borderRadius = AppRadius.md,
+    this.borderRadius = AppRadius.lg,
   });
 
   @override
@@ -51,25 +52,15 @@ class AppCard extends StatelessWidget {
     final radius = BorderRadius.circular(borderRadius);
     final stripeColor = accentColor ?? colors.brand;
 
-    final Color bg;
-    final Border? border;
-    switch (variant) {
-      case AppCardVariant.plain:
-        bg = colors.surface;
-        border = null;
-      case AppCardVariant.outlined:
-        bg = colors.surface;
-        border = Border.all(color: colors.border, width: 1);
-      case AppCardVariant.accentEdge:
-        bg = colors.surface;
-        border = Border.all(color: colors.border, width: 1);
-      case AppCardVariant.hero:
-        bg = isDark ? colors.surfaceAlt : colors.brand.withValues(alpha: 0.06);
-        border = Border.all(
-          color: colors.brand.withValues(alpha: isDark ? 0.45 : 0.28),
-          width: 1.2,
-        );
-    }
+    final hero = variant == AppCardVariant.hero;
+    final decoration = variant == AppCardVariant.plain
+        ? BoxDecoration(color: colors.surface, borderRadius: radius)
+        : appSurface(
+            context,
+            radius: borderRadius,
+            color: hero ? (isDark ? colors.surfaceAlt : Color.lerp(colors.surface, colors.brand, 0.05)) : null,
+            outline: hero ? colors.brand.withValues(alpha: isDark ? 0.45 : 0.35) : null,
+          );
 
     Widget content = Padding(padding: padding, child: child);
 
@@ -92,20 +83,13 @@ class AppCard extends StatelessWidget {
       );
     }
 
-    final surface = Material(
-      color: bg,
-      borderRadius: radius,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
+    final surface = DecoratedBox(
+      decoration: decoration,
+      child: Material(
+        type: MaterialType.transparency,
         borderRadius: radius,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            border: border,
-          ),
-          child: content,
-        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(onTap: onTap, borderRadius: radius, child: content),
       ),
     );
 

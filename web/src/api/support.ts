@@ -19,7 +19,8 @@ export type SupportTicket = {
   subject: string
   body: string
   status: TicketStatus
-  created_by: string
+  /** Null for a message written on the sign-in page. */
+  created_by: string | null
   created_at: string
   updated_at: string
   admin_reply: string | null
@@ -31,6 +32,12 @@ export type InboxTicket = SupportTicket & {
   full_name: string | null
   role: string | null
   department: string | null
+  guest_login: string | null
+  guest_phone: string | null
+  /** The account the code or e-mail belongs to, when there is one. */
+  account_id: string | null
+  account_name: string | null
+  account_active: boolean | null
 }
 
 export type CreateTicketInput = {
@@ -56,28 +63,31 @@ function requireClient(client?: ClientLike): ClientLike {
   return c
 }
 
-export async function fetchAdminEmail(client?: ClientLike): Promise<string> {
-  const c = client ?? supabase
-  if (!c) return ADMIN_EMAIL_FALLBACK
+export type ContactTopic = 'locked' | 'password' | 'other'
+
+/** How to reach the admin. Readable before signing in; falls back to the built-in address. */
+export async function fetchContact(): Promise<{ email: string; whatsapp: string }> {
   try {
-    const { data, error } = await c
-      .from('app_settings')
-      .select('value')
-      .eq('key', 'admin_contact_email')
-      .maybeSingle()
-    if (error || !data?.value) return ADMIN_EMAIL_FALLBACK
-    const trimmed = String(data.value).trim()
-    return trimmed || ADMIN_EMAIL_FALLBACK
+    const { data } = await requireClient().from('app_settings').select('key, value').in('key', ['admin_contact_email', 'admin_whatsapp'])
+    const found = Object.fromEntries((data ?? []).map((r: { key: string; value: string }) => [r.key, r.value.trim()]))
+    return { email: found.admin_contact_email || ADMIN_EMAIL_FALLBACK, whatsapp: found.admin_whatsapp ?? '' }
   } catch {
-    return ADMIN_EMAIL_FALLBACK
+    return { email: ADMIN_EMAIL_FALLBACK, whatsapp: '' }
   }
 }
 
-export async function listMyTickets(client?: ClientLike): Promise<SupportTicket[]> {
+/** A message from somebody who is not signed in. */
+export async function sendToAdmin(m: { id: string; name: string; login: string; phone: string; message: string; topic: ContactTopic }): Promise<void> {
+  const { error } = await requireClient().rpc('rpc_contact_admin', { p_id: m.id, p_name: m.name, p_login: m.login, p_message: m.message, p_phone: m.phone, p_topic: m.topic })
+  if (error) throw error
+}
+
+export async function listMyTickets(userId: string, client?: ClientLike): Promise<SupportTicket[]> {
   const c = requireClient(client)
   const { data, error } = await c
     .from('support_tickets')
     .select('*')
+    .eq('created_by', userId)
     .order('created_at', { ascending: false })
   if (error) throw error
   return (data ?? []) as SupportTicket[]

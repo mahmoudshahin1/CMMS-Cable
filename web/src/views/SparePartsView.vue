@@ -1,207 +1,176 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { ArrowDownToLine, ClipboardCheck, Download, Package, PackageCheck, PackageMinus, PackageX, Plus, ShoppingCart, TriangleAlert, Upload } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
-import { useLocaleStore } from '../stores/locale'
-import { useConfigStore } from '../stores/config'
-import { createLiveRefresh } from '../lib/liveRefresh'
-import { ArrowUpDown, Download, Package, PackageCheck, PackageMinus, PackageX, Upload } from 'lucide-vue-next'
-import * as XLSX from 'xlsx'
+import Notices from '../components/admin/Notices.vue'
 import StatTile from '../components/StatTile.vue'
+import ImportDialog from '../components/stock/ImportDialog.vue'
+import MovementList from '../components/stock/MovementList.vue'
+import PartDrawer from '../components/stock/PartDrawer.vue'
+import { useSave } from '../lib/adminUi'
+import { createLiveRefresh } from '../lib/liveRefresh'
+import { fetchNames } from '../lib/people'
+import { countStock, fetchMovements, fetchStock, KINDS, lasts, level, toOrder, type Level, type Movement, type MoveKind, type Part } from '../lib/stock'
+import { downloadExcel } from '../lib/stopReport'
+import { useConfigStore } from '../stores/config'
+import { useLocaleStore } from '../stores/locale'
 
-type SparePart = { id: string; part_code: string; name: string; description?: string | null; category?: string | null; unit?: string | null; quantity_on_hand?: number | string | null; reorder_level?: number | string | null; quantity_in_stock?: number | string | null; min_stock_level?: number | string | null; location?: string | null; unit_cost?: number | string | null }
-const parts = ref<SparePart[]>([])
+// The store room: what is there, what runs out, and every movement behind it.
 const locale = useLocaleStore()
 const config = useConfigStore()
-const t = locale.t
-const machineCounts = ref<Record<string, number>>({})
-const search = ref('')
+const { busy, error, notice, run, tx } = useSave()
+const ar = computed(() => locale.locale === 'ar')
+const canManage = computed(() => config.can('parts_manage'))
+
+const parts = ref<Part[]>([])
 const loading = ref(true)
-const error = ref('')
-const successMessage = ref('')
+const tab = ref<'parts' | 'moves'>('parts')
+const search = ref('')
+const show = ref<'all' | Level | 'short'>('all')
+const category = ref('')
+const withOff = ref(false)
+const open = ref<string | null>(null)       // part id, or 'new'
+const start = ref<'receive' | ''>('')
 const importing = ref(false)
-const fileInput = ref<HTMLInputElement | null>(null)
-const liveRefresh = createLiveRefresh(refresh)
+const counting = ref(false)
+const counted = ref<Record<string, number | ''>>({})
+const limit = ref(100)
+
+const load = async () => { parts.value = await fetchStock(); loading.value = false }
+const live = createLiveRefresh(() => load().catch(() => undefined))
 let channel: RealtimeChannel | null = null
-type StockState = 'healthy' | 'low' | 'out'
-type StockFilter = 'all' | StockState
-const stockFilter = ref<StockFilter>('all')
-const lowestFirst = ref(false)
-function stockState(part: SparePart): StockState {
-  const onHand = stock(part)
-  if (onHand <= 0) return 'out'
-  return onHand <= reorder(part) ? 'low' : 'healthy'
-}
-const stateCounts = computed(() => ({
-  all: parts.value.length,
-  healthy: parts.value.filter((part) => stockState(part) === 'healthy').length,
-  low: parts.value.filter((part) => stockState(part) === 'low').length,
-  out: parts.value.filter((part) => stockState(part) === 'out').length,
-}))
-const tiles = computed(() => [
-  { key: 'all', label: t('spareParts.tileAll'), value: stateCounts.value.all, tone: 'brand', icon: Package },
-  { key: 'healthy', label: t('spareParts.tileHealthy'), value: stateCounts.value.healthy, tone: 'emerald', icon: PackageCheck },
-  { key: 'low', label: t('spareParts.tileLow'), value: stateCounts.value.low, tone: 'amber', icon: PackageMinus },
-  { key: 'out', label: t('spareParts.tileOut'), value: stateCounts.value.out, tone: 'red', icon: PackageX },
-] as const)
-const filtered = computed(() => {
-  const query = search.value.trim().toLowerCase()
-  const rows = parts.value.filter((part) =>
-    (stockFilter.value === 'all' || stockState(part) === stockFilter.value)
-    && (!query || [part.part_code, part.name, part.category, part.location].some((value) => value?.toLowerCase().includes(query))))
-  // Sort by how far each part is above its reorder level (negative = already below it).
-  return lowestFirst.value ? [...rows].sort((a, b) => (stock(a) - reorder(a)) - (stock(b) - reorder(b))) : rows
-})
-// The reorder level sits at the middle of the bar, so "full" means twice the reorder level.
-function barWidth(part: SparePart) {
-  const level = reorder(part)
-  const ratio = level > 0 ? stock(part) / (level * 2) : stock(part) > 0 ? 1 : 0
-  return `${Math.round(Math.min(1, Math.max(0, ratio)) * 100)}%`
-}
-const barClass = (part: SparePart) => ({ healthy: 'bg-emerald-500', low: 'bg-amber-500', out: 'bg-red-500' })[stockState(part)]
-
-async function refresh() {
-  if (!supabase) { error.value = t('workOrders.supabaseMissing'); loading.value = false; return }
-  const [partResult, bomResult] = await Promise.all([
-    supabase.from('spare_parts').select('*').order('part_code'),
-    supabase.from('machine_bom').select('spare_part_id'),
-  ])
-  if (partResult.error) error.value = partResult.error.message
-  else { parts.value = (partResult.data ?? []) as SparePart[]; error.value = '' }
-  if (bomResult.error) error.value ||= bomResult.error.message
-  else machineCounts.value = (bomResult.data ?? []).reduce<Record<string, number>>((counts, row) => { counts[row.spare_part_id] = (counts[row.spare_part_id] ?? 0) + 1; return counts }, {})
+onMounted(async () => {
+  await run(load)
   loading.value = false
-}
-
-function stock(part: SparePart) { return Number(part.quantity_on_hand ?? part.quantity_in_stock ?? 0) }
-function reorder(part: SparePart) { return Number(part.reorder_level ?? part.min_stock_level ?? 0) }
-function stockClass(part: SparePart) { return stock(part) <= reorder(part) ? 'bg-red-100 text-red-800' : 'bg-emerald-100 text-emerald-800' }
-
-function exportExcel() {
-  const rows = filtered.value.map((part) => ({
-    part_code: part.part_code,
-    name: part.name,
-    description: part.description ?? '',
-    unit: part.unit || 'piece',
-    quantity_on_hand: stock(part),
-    reorder_level: reorder(part),
-    unit_cost: part.unit_cost != null && part.unit_cost !== '' ? Number(part.unit_cost) : '',
-  }))
-  const ws = XLSX.utils.json_to_sheet(rows, {
-    header: ['part_code', 'name', 'description', 'unit', 'quantity_on_hand', 'reorder_level', 'unit_cost'],
-  })
-  const wb = XLSX.utils.book_new()
-  XLSX.utils.book_append_sheet(wb, ws, 'Spare Parts')
-  const today = new Date().toISOString().slice(0, 10)
-  XLSX.writeFile(wb, `spare-parts-${today}.xlsx`)
-}
-
-function parseNonNegative(val: unknown, fallback: number | null): { ok: boolean; value: number | null } {
-  if (val === undefined || val === null || String(val).trim() === '') return { ok: true, value: fallback }
-  const n = Number(val)
-  if (!Number.isFinite(n) || n < 0) return { ok: false, value: null }
-  return { ok: true, value: n }
-}
-
-async function onImportFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || !supabase) return
-  error.value = ''
-  successMessage.value = ''
-  importing.value = true
-  try {
-    const buf = await file.arrayBuffer()
-    const wb = XLSX.read(buf, { type: 'array' })
-    const sheet = wb.Sheets[wb.SheetNames[0]]
-    const rawRows = sheet ? XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' }) : []
-    if (!rawRows.length) { error.value = t('spareParts.importEmpty'); return }
-
-    const errors: string[] = []
-    const seenCodes = new Set<string>()
-    const upsertRows: Array<Record<string, unknown>> = []
-
-    rawRows.forEach((raw, idx) => {
-      const rowNum = idx + 2
-      const partCode = String(raw.part_code ?? '').trim()
-      const name = String(raw.name ?? '').trim()
-      if (!partCode || !name) {
-        errors.push(t('spareParts.importInvalidRow').replace('{row}', String(rowNum)).replace('{reason}', t('spareParts.importMissingRequired')))
-        return
-      }
-      if (seenCodes.has(partCode)) {
-        errors.push(t('spareParts.importDuplicate').replace('{code}', partCode).replace('{row}', String(rowNum)))
-        return
-      }
-      seenCodes.add(partCode)
-
-      const qoh = parseNonNegative(raw.quantity_on_hand, 0)
-      const rol = parseNonNegative(raw.reorder_level, 0)
-      const cost = parseNonNegative(raw.unit_cost, null)
-      if (!qoh.ok) errors.push(t('spareParts.importInvalidRow').replace('{row}', String(rowNum)).replace('{reason}', t('spareParts.importInvalidNumber').replace('{field}', 'quantity_on_hand')))
-      if (!rol.ok) errors.push(t('spareParts.importInvalidRow').replace('{row}', String(rowNum)).replace('{reason}', t('spareParts.importInvalidNumber').replace('{field}', 'reorder_level')))
-      if (!cost.ok) errors.push(t('spareParts.importInvalidRow').replace('{row}', String(rowNum)).replace('{reason}', t('spareParts.importInvalidNumber').replace('{field}', 'unit_cost')))
-
-      const desc = String(raw.description ?? '').trim()
-      const unit = String(raw.unit ?? '').trim() || 'piece'
-      upsertRows.push({
-        part_code: partCode,
-        name,
-        description: desc || null,
-        unit,
-        quantity_on_hand: qoh.value ?? 0,
-        reorder_level: rol.value ?? 0,
-        unit_cost: cost.value,
-      })
-    })
-
-    if (errors.length) { error.value = errors.slice(0, 5).join(' · '); return }
-
-    const existingCodes = new Set(parts.value.map((p) => p.part_code))
-    const created = upsertRows.filter((r) => !existingCodes.has(String(r.part_code))).length
-    const updated = upsertRows.length - created
-
-    const { error: upsertErr } = await supabase.from('spare_parts').upsert(upsertRows, { onConflict: 'part_code' })
-    if (upsertErr) { error.value = upsertErr.message; return }
-
-    successMessage.value = t('spareParts.importSuccess')
-      .replace('{total}', String(upsertRows.length))
-      .replace('{created}', String(created))
-      .replace('{updated}', String(updated))
-    await refresh()
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-  } finally {
-    importing.value = false
-  }
-}
-
-onMounted(() => {
-  void refresh()
-  if (supabase) channel = liveChannel('web-spare-parts-live')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'spare_parts' }, () => liveRefresh.request())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'machine_bom' }, () => liveRefresh.request())
-    .subscribe()
+  channel = liveChannel('web-stock').on('postgres_changes', { event: '*', schema: 'public', table: 'spare_parts' }, () => live.request()).subscribe()
 })
-onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabase.removeChannel(channel) })
+onUnmounted(() => { live.dispose(); if (supabase && channel) void supabase.removeChannel(channel) })
+
+const active = computed(() => parts.value.filter((p) => p.active))
+const count = (test: (p: Part) => boolean) => active.value.filter(test).length
+const tiles = computed(() => [
+  { key: 'all', label: tx('كل القطع', 'All parts'), value: active.value.length, tone: 'brand', icon: Package },
+  { key: 'ok', label: tx('كفاية', 'Enough'), value: count((p) => level(p) === 'ok'), tone: 'emerald', icon: PackageCheck },
+  { key: 'low', label: tx('بدأت تخلص', 'Running low'), value: count((p) => level(p) === 'low'), tone: 'amber', icon: PackageMinus },
+  { key: 'out', label: tx('خلصت', 'None left'), value: count((p) => level(p) === 'out'), tone: 'red', icon: PackageX },
+] as const)
+const categories = computed(() => [...new Set(parts.value.map((p) => p.category).filter((c): c is string => Boolean(c)))].sort())
+const plain = (s: string) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+const found = computed(() => {
+  const q = plain(search.value.trim())
+  const urgency = (p: Part) => (level(p) === 'out' ? 0 : level(p) === 'low' ? 1 : 2)
+  return parts.value
+    .filter((p) => (withOff.value || p.active) && (show.value === 'all' || (show.value === 'short' ? p.short > 0 : level(p) === show.value)) && (!category.value || p.category === category.value)
+      && (!q || plain([p.code, p.name, p.category, p.location, p.supplier, p.description].filter(Boolean).join(' ')).includes(q)))
+    // What needs buying first, critical parts before the rest.
+    .sort((a, b) => urgency(a) - urgency(b) || Number(b.critical) - Number(a.critical) || a.code.localeCompare(b.code))
+})
+const short = computed(() => count((p) => p.short > 0))
+const unbalanced = computed(() => parts.value.filter((p) => !p.balanced))
+const toBuy = computed(() => active.value.filter((p) => level(p) !== 'ok'))
+const value = computed(() => active.value.reduce((n, p) => n + p.on_hand * (p.cost ?? 0), 0))
+const chosen = computed(() => (open.value && open.value !== 'new' ? parts.value.find((p) => p.id === open.value) ?? null : null))
+const bar = (p: Part) => `${Math.round(Math.min(1, p.on_hand / Math.max(p.max ?? p.reorder * 2, 1)) * 100)}%`
+const BAR = { ok: 'bg-emerald-500', low: 'bg-amber-500', out: 'bg-red-500' }
+function pick(id: string, action: 'receive' | '' = '') { start.value = action; open.value = id }
+async function changed(id: string) { await run(load); if (open.value === 'new') { start.value = 'receive'; open.value = id } }
+
+// ---- counting ----
+const differences = computed(() => Object.entries(counted.value).filter(([, v]) => v !== '').map(([id, v]) => ({ id, counted: Number(v) })))
+function beginCount() { counting.value = true; counted.value = {} }
+async function saveCount() {
+  let text = ''
+  const ok = await run(async () => {
+    const r = await countStock(differences.value, tx('جرد', 'Count'))
+    text = tx(`اتجرد ${r.same + r.changed} قطعة، ${r.changed} فيها فرق اتسجل`, `${r.same + r.changed} counted, ${r.changed} differences recorded`)
+    await load()
+  })
+  if (ok) { counting.value = false; counted.value = {}; notice.value = text }
+}
+
+// ---- movements ----
+const moves = ref<Movement[]>([])
+const names = ref<Record<string, string>>({})
+const kind = ref<MoveKind | ''>('')
+const from = ref('')
+const byId = computed(() => Object.fromEntries(parts.value.map((p) => [p.id, p])))
+async function loadMoves() { moves.value = await fetchMovements({ kind: kind.value, from: from.value ? new Date(`${from.value}T00:00:00`).toISOString() : undefined }, 300); names.value = await fetchNames(moves.value.map((m) => m.actor_id)) }
+watch([tab, kind, from], () => { if (tab.value === 'moves') void run(loadMoves) })
+
+// ---- files ----
+const HEAD = () => [tx('كود القطعة', 'Part code'), tx('الاسم', 'Name'), tx('الكمية', 'Quantity'), tx('الحد الأدنى', 'Lowest level'), tx('الحد الأقصى', 'Highest level'), tx('المكان', 'Place'), tx('النوع', 'Category'), tx('الوحدة', 'Unit'), tx('سعر الوحدة', 'Unit price'), tx('المورد', 'Supplier'), tx('مدة التوريد (يوم)', 'Delivery time (days)'), tx('الوصف', 'Description')]
+const row = (p: Part) => [p.code, p.name, p.on_hand, p.reorder, p.max ?? '', p.location ?? '', p.category ?? '', p.unit, p.cost ?? '', p.supplier ?? '', p.lead_days ?? '', p.description ?? '']
+const today = () => new Date().toLocaleDateString('en-CA')
+const exportAll = () => run(() => downloadExcel([{ name: tx('قطع الغيار', 'Spare parts'), rows: [HEAD(), ...found.value.map(row)] }], `spare-parts-${today()}.xlsx`, ar.value))
+const exportBuy = () => run(() => downloadExcel([{ name: tx('محتاجين نشتري', 'To buy'), rows: [
+  [tx('كود القطعة', 'Part code'), tx('الاسم', 'Name'), tx('الموجود', 'On hand'), tx('الحد الأدنى', 'Lowest level'), tx('اطلب', 'Order'), tx('الوحدة', 'Unit'), tx('سعر الوحدة', 'Unit price'), tx('الإجمالي', 'Total'), tx('المورد', 'Supplier'), tx('مدة التوريد (يوم)', 'Delivery time (days)'), tx('حرجة', 'Critical')],
+  ...toBuy.value.map((p) => [p.code, p.name, p.on_hand, p.reorder, toOrder(p), p.unit, p.cost ?? '', p.cost ? Math.round(p.cost * toOrder(p) * 100) / 100 : '', p.supplier ?? '', p.lead_days ?? '', p.critical ? tx('أيوه', 'Yes') : '']),
+] }], `to-buy-${today()}.xlsx`, ar.value))
+const exportMoves = () => run(() => downloadExcel([{ name: tx('حركة المخزن', 'Movements'), rows: [
+  [tx('الوقت', 'When'), tx('كود القطعة', 'Part code'), tx('الاسم', 'Name'), tx('الحركة', 'Movement'), tx('الكمية', 'Quantity'), tx('الرصيد بعدها', 'Balance'), tx('البلاغ', 'Order'), tx('مين', 'Who'), tx('إذن/فاتورة', 'Ref.'), tx('السبب', 'Reason')],
+  ...moves.value.map((m) => [new Date(m.created_at).toLocaleString('en-GB'), byId.value[m.spare_part_id]?.code ?? '', byId.value[m.spare_part_id]?.name ?? '', tx(KINDS[m.kind].ar, KINDS[m.kind].en), m.quantity, m.balance, m.order_code ?? '', names.value[m.actor_id ?? ''] ?? '', m.reference, m.reason]),
+] }], `stock-movements-${today()}.xlsx`, ar.value))
 </script>
 
 <template>
-  <div :dir="locale.direction">
-    <div class="page-head"><div><h1>{{ t('spareParts.title') }}</h1><p class="sub">{{ t('spareParts.subtitle') }}</p></div><div class="flex flex-wrap items-end gap-2"><label class="text-sm font-semibold text-slate-600">{{ t('spareParts.search') }}<input v-model="search" class="form-control mt-1 !min-h-10 w-64" :placeholder="t('spareParts.searchPlaceholder')" /></label><template v-if="config.can('parts_manage')"><button type="button" class="btn-outline min-h-10" @click="exportExcel"><Download :size="15" />{{ t('spareParts.exportExcel') }}</button><button type="button" class="btn-blue min-h-10" :disabled="importing" @click="fileInput?.click()"><Upload :size="15" />{{ importing ? t('spareParts.importing') : t('spareParts.importExcel') }}</button><input ref="fileInput" type="file" accept=".xlsx" class="hidden" @change="onImportFile" /></template></div></div>
-    <div v-if="!loading && parts.length" class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-<StatTile v-for="tile in tiles" :key="tile.key" interactive :active="stockFilter === tile.key" :label="tile.label" :value="tile.value" :tone="tile.tone" :icon="tile.icon" @select="stockFilter = stockFilter === tile.key ? 'all' : tile.key" />
-</div>
-<div v-if="!loading && parts.length" class="mb-4 flex flex-wrap items-center justify-between gap-3">
-<p class="text-xs text-slate-500">{{ t('spareParts.showingCount').replace('{n}', String(filtered.length)).replace('{total}', String(parts.length)) }}</p>
-<button type="button" class="chip" :class="{ 'is-on': lowestFirst }" :aria-pressed="lowestFirst" @click="lowestFirst = !lowestFirst"><ArrowUpDown :size="14" />{{ t('spareParts.lowestFirst') }}</button>
-</div>
-<p v-if="successMessage" class="mb-4 rounded-lg bg-emerald-50 p-4 text-emerald-800">{{ successMessage }}</p>
-<p v-if="error" class="mb-4 rounded-lg bg-red-50 p-4 text-red-700">{{ error }}</p>
-    <p v-if="loading" class="text-slate-500">{{ t('spareParts.loading') }}</p>
-    <div v-else-if="!filtered.length" class="rounded-xl border border-dashed bg-white p-10 text-center text-slate-500">{{ parts.length ? t('spareParts.noResults') : t('spareParts.empty') }}</div>
-    <div v-else class="overflow-x-auto panel"><table class="w-full min-w-[850px] text-sm" :class="locale.direction === 'rtl' ? 'text-right' : 'text-left'"><thead class="bg-slate-50 text-slate-600"><tr><th class="p-3">{{ t('spareParts.code') }}</th><th class="p-3">{{ t('spareParts.nameCategory') }}</th><th class="p-3">{{ t('spareParts.stock') }}</th><th class="p-3">{{ t('spareParts.reorder') }}</th><th class="p-3">{{ t('spareParts.unit') }}</th><th class="p-3">{{ t('spareParts.location') }}</th><th class="p-3">{{ t('spareParts.machines') }}</th></tr></thead><tbody><tr v-for="part in filtered" :key="part.id" class="border-t" :class="stockState(part) === 'out' ? 'bg-red-50/60' : ''"><td class="p-3 font-bold">{{ part.part_code }}</td><td class="p-3"><p class="font-semibold">{{ part.name }}</p><p class="text-xs text-slate-500">{{ part.category || part.description || '—' }}</p></td><td class="p-3"><span class="rounded-full px-3 py-1 text-xs font-semibold" :class="stockClass(part)">{{ stock(part).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US') }}</span><div class="relative mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><span class="block h-full rounded-full" :class="barClass(part)" :style="{ width: barWidth(part) }"></span><i class="absolute inset-y-0 start-1/2 w-px bg-slate-500/50"></i></div></td><td class="p-3">{{ reorder(part).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US') }}</td><td class="p-3">{{ part.unit || t('spareParts.item') }}</td><td class="p-3">{{ part.location || '—' }}</td><td class="p-3">{{ machineCounts[part.id] ?? 0 }}</td></tr></tbody></table></div>
-    <p v-if="!loading && parts.length" class="mt-3 text-xs text-slate-500">{{ t('spareParts.threshold') }}</p>
-  </div>
+  <section class="space-y-4">
+    <header class="page-head !mb-0">
+      <div><h1>{{ tx('قطع الغيار', 'Spare parts') }}</h1><p class="sub">{{ tx('كل كمية بتتغير بحركة مسجلة: مين، إمتى، وليه.', 'Every quantity changes through a recorded movement: who, when and why.') }}<template v-if="value > 0 && canManage"> · {{ tx('قيمة المخزن', 'Stock value') }} <b dir="ltr">{{ Math.round(value).toLocaleString('en') }}</b></template></p></div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn-outline" :disabled="busy || !parts.length" @click="exportAll"><Download :size="15" />{{ tx('نزّل Excel', 'Excel') }}</button>
+        <template v-if="canManage"><button type="button" class="btn-outline" @click="importing = true"><Upload :size="15" />{{ tx('استيراد Excel', 'Import Excel') }}</button><button type="button" class="btn-outline" :disabled="!parts.length" @click="tab = 'parts'; beginCount()"><ClipboardCheck :size="15" />{{ tx('جرد', 'Count') }}</button><button type="button" class="btn-blue" @click="pick('new')"><Plus :size="15" />{{ tx('قطعة جديدة', 'New part') }}</button></template>
+      </div>
+    </header>
+    <Notices :error="error" :notice="notice" />
+
+    <div v-if="loading" class="space-y-3" role="status"><div v-for="i in 5" :key="i" class="skeleton h-14 rounded-xl"></div></div>
+    <div v-else-if="!parts.length" class="surface-card grid place-items-center gap-3 p-10 text-center"><Package :size="34" class="text-slate-400" /><p class="text-sm font-semibold text-slate-600">{{ tx('المخزن فاضي. ابدأ بملف Excel من السيستم القديم.', 'The store is empty. Start with an Excel file from the old system.') }}</p><button v-if="canManage" type="button" class="btn-blue" @click="importing = true"><Upload :size="15" />{{ tx('استيراد Excel', 'Import Excel') }}</button></div>
+
+    <template v-else>
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4"><StatTile v-for="t in tiles" :key="t.key" interactive :active="show === t.key" :label="t.label" :value="t.value" :tone="t.tone" :icon="t.icon" @select="tab = 'parts'; show = show === t.key ? 'all' : t.key" /></div>
+
+      <div v-if="toBuy.length || short || unbalanced.length" class="surface-card divide-y divide-slate-100 text-sm">
+        <div v-if="toBuy.length" class="flex flex-wrap items-center gap-3 px-4 py-2.5"><ShoppingCart :size="18" class="shrink-0 text-amber-700" /><span class="flex-1 font-semibold text-slate-800">{{ tx(`${toBuy.length} قطعة وصلت الحد الأدنى`, `${toBuy.length} parts reached their lowest level`) }}</span><button type="button" class="btn-outline" :disabled="busy" @click="exportBuy"><Download :size="14" />{{ tx('قايمة الشراء', 'Shopping list') }}</button></div>
+        <button v-if="short" type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-start font-semibold text-red-800 hover:bg-red-50" @click="tab = 'parts'; show = 'short'"><TriangleAlert :size="18" class="shrink-0" />{{ tx(`${short} قطعة اتصرف منها أكتر من المسجل. عدّها`, `${short} parts were used more than the book had. Count them`) }}</button>
+        <p v-if="unbalanced.length" class="px-4 py-2.5 font-semibold text-red-800">{{ tx(`السجل مش مطابق في: ${unbalanced.map((p) => p.code).join('، ')}. كلّم الأدمن`, `The book does not add up for: ${unbalanced.map((p) => p.code).join(', ')}. Tell the admin`) }}</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="chip" :class="{ 'is-on': tab === 'parts' }" @click="tab = 'parts'">{{ tx('القطع', 'Parts') }}</button><button type="button" class="chip" :class="{ 'is-on': tab === 'moves' }" @click="tab = 'moves'; counting = false">{{ tx('حركة المخزن', 'Movements') }}</button>
+        <template v-if="tab === 'parts'">
+          <input v-model="search" type="search" class="form-control !min-h-10 !w-full !py-2 sm:!w-72" :placeholder="tx('كود، اسم، مكان، مورد…', 'Code, name, place, supplier…')" :aria-label="tx('بحث', 'Search')" />
+          <select v-if="categories.length" v-model="category" class="form-control !min-h-10 !w-auto !py-2 !text-sm" :aria-label="tx('النوع', 'Category')"><option value="">{{ tx('كل الأنواع', 'All categories') }}</option><option v-for="c in categories" :key="c">{{ c }}</option></select>
+          <label v-if="parts.some((p) => !p.active)" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600"><input v-model="withOff" type="checkbox" class="h-4 w-4" />{{ tx('والمقفولة', 'Include switched off') }}</label>
+          <span class="ms-auto text-xs text-slate-500">{{ found.length }} / {{ parts.length }}</span>
+        </template>
+        <template v-else>
+          <select v-model="kind" class="form-control !min-h-10 !w-auto !py-2 !text-sm" :aria-label="tx('نوع الحركة', 'Kind')"><option value="">{{ tx('كل الحركات', 'All kinds') }}</option><option v-for="(k, key) in KINDS" :key="key" :value="key">{{ tx(k.ar, k.en) }}</option></select>
+          <label class="flex items-center gap-2 text-xs font-bold text-slate-600">{{ tx('من يوم', 'From') }}<input v-model="from" type="date" class="form-control !min-h-10 !w-auto !py-2 !text-sm" /></label>
+          <button type="button" class="btn-outline ms-auto" :disabled="busy || !moves.length" @click="exportMoves"><Download :size="14" />Excel</button>
+        </template>
+      </div>
+
+      <div v-if="counting && tab === 'parts'" class="sticky top-2 z-10 flex flex-wrap items-center gap-3 rounded-xl border border-brand bg-brand-50 p-3 text-sm font-semibold text-brand-navy"><ClipboardCheck :size="18" />{{ tx('اكتب العدد اللي على الرف. اللي تسيبه فاضي مش هيتغير.', 'Type what is on the shelf. What you leave empty stays.') }}<span class="ms-auto flex gap-2"><button type="button" class="btn-outline" @click="counting = false">{{ tx('إلغاء', 'Cancel') }}</button><button type="button" class="btn-blue" :disabled="busy || !differences.length" @click="saveCount">{{ tx(`سجّل جرد ${differences.length}`, `Record ${differences.length}`) }}</button></span></div>
+
+      <div v-if="tab === 'parts'" class="panel overflow-hidden">
+        <p v-if="!found.length" class="p-10 text-center text-sm text-slate-500">{{ tx('مفيش قطع بالاختيار ده.', 'No parts match.') }}</p>
+        <div v-else class="table-scroll overflow-x-auto"><table class="w-full min-w-[720px] text-sm">
+          <thead class="bg-slate-50 text-xs text-slate-600"><tr><th class="p-3 text-start">{{ tx('القطعة', 'Part') }}</th><th class="p-3 text-start">{{ tx('المكان', 'Place') }}</th><th class="p-3 text-start">{{ tx('الموجود', 'On hand') }}</th><th class="p-3 text-start">{{ tx('يكفي', 'Lasts') }}</th><th class="p-3 text-start">{{ tx('الحد الأدنى', 'Lowest') }}</th><th class="p-3 text-start">{{ tx('اطلب', 'Order') }}</th><th v-if="canManage" class="p-3"></th></tr></thead>
+          <tbody><tr v-for="p in found.slice(0, limit)" :key="p.id" class="cursor-pointer border-t border-slate-100" :class="{ 'opacity-50': !p.active }" @click="counting || pick(p.id)">
+            <td class="p-3"><button type="button" class="text-start" @click.stop="pick(p.id)"><b class="block text-xs text-slate-500" dir="ltr">{{ p.code }}</b><span class="font-bold text-slate-900">{{ p.name }}</span></button><span v-if="p.critical" class="ms-2 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-700">{{ tx('حرجة', 'Critical') }}</span><span v-if="p.short > 0" class="ms-2 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">{{ tx('محتاجة جرد', 'Count it') }}</span></td>
+            <td class="p-3 text-slate-600">{{ p.location || '—' }}</td>
+            <td class="p-3" @click.stop="counting || pick(p.id)"><input v-if="counting" v-model.number="counted[p.id]" type="number" min="0" step="any" class="form-control !min-h-9 !w-24 !py-1 !text-sm" dir="ltr" :placeholder="String(p.on_hand)" :aria-label="`${tx('العدد', 'Counted')} ${p.code}`" /><template v-else><b class="text-base tabular-nums" :class="{ ok: 'text-slate-900', low: 'text-amber-700', out: 'text-red-700' }[level(p)]">{{ p.on_hand }}</b><span class="relative mt-1 block h-1.5 w-24 overflow-hidden rounded-full bg-slate-100" aria-hidden="true"><span class="block h-full rounded-full" :class="BAR[level(p)]" :style="{ width: bar(p) }"></span></span></template></td>
+            <td class="p-3 tabular-nums text-slate-700">{{ lasts(p.days_left, ar) }}</td><td class="p-3 tabular-nums text-slate-700">{{ p.reorder || '—' }}</td>
+            <td class="p-3 font-extrabold tabular-nums text-amber-800">{{ level(p) === 'ok' ? '' : toOrder(p) }}</td>
+            <td v-if="canManage" class="p-2 text-end"><button type="button" class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-brand hover:border-brand" @click.stop="pick(p.id, 'receive')"><ArrowDownToLine :size="14" />{{ tx('وارد', 'Receive') }}</button></td>
+          </tr></tbody></table></div>
+        <button v-if="found.length > limit" type="button" class="w-full border-t border-slate-100 p-3 text-sm font-bold text-brand hover:bg-slate-50" @click="limit += 200">{{ tx(`باقي ${found.length - limit} قطعة`, `${found.length - limit} more`) }}</button>
+      </div>
+      <div v-else class="panel overflow-hidden"><p v-if="!moves.length" class="p-10 text-center text-sm text-slate-500">{{ busy ? tx('بيحمّل…', 'Loading…') : tx('مفيش حركة.', 'No movements.') }}</p><MovementList v-else :rows="moves" :names="names" :parts="byId" @part="pick($event)" /></div>
+    </template>
+
+    <PartDrawer v-if="open" :part="chosen" :can-manage="canManage" :start="start" @close="open = null" @changed="changed" />
+    <ImportDialog v-if="importing" :empty="!parts.length" @close="importing = false" @done="(text) => { importing = false; void run(load, text) }" />
+  </section>
 </template>

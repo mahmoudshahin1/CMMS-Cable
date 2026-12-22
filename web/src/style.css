@@ -43,12 +43,14 @@ textarea.form-control { min-height: 100px; }
 .stat-tile:nth-child(n + 5) { animation-delay: 180ms; }
 .stat-tile, .machine-card, .chart-card, .surface-card, .panel, main .rounded-2xl.border.bg-white { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease; }
 @media (hover: hover) {
-  .chart-card:hover, .surface-card:hover, .panel:hover, main .rounded-2xl.border.bg-white:hover { box-shadow: 0 6px 18px -10px rgb(8 41 87 / .28); }
-  .stat-tile:hover, .machine-card:hover, main a.rounded-2xl.border.bg-white:hover, main button.rounded-2xl.border.bg-white:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -12px rgb(8 41 87 / .35); }
+  .chart-card:hover, .surface-card:hover, .panel:hover, main .rounded-2xl.border.bg-white:hover { box-shadow: var(--lift); }
+  .stat-tile:hover, .machine-card:hover, main a.rounded-2xl.border.bg-white:hover, main button.rounded-2xl.border.bg-white:hover { transform: translateY(-2px); box-shadow: var(--lift-more); }
 }
 .stat-tile:is(button):active, .machine-card:active { transform: scale(.985); }
 .login-split .rise-in { animation: rise-in .52s cubic-bezier(.2,.75,.25,1) both; animation-delay: var(--rise-delay, 0ms); }
-.chart-card, .surface-card { border: 1px solid #e2e8f0; border-radius: .75rem; background: #fff; }
+/* Every card is a plain sheet lifted a little off the page, with no outline. */
+:root { --lift: 0 1px 2px rgb(11 42 91 / .06), 0 6px 16px -6px rgb(11 42 91 / .13); --lift-more: 0 2px 4px rgb(11 42 91 / .07), 0 14px 28px -10px rgb(11 42 91 / .24); }
+.chart-card, .surface-card, .panel, .stat-tile, main .rounded-2xl.border.bg-white { border: 1px solid transparent; border-radius: 1rem; background: #fff; box-shadow: var(--lift); }
 .chart-card { padding: 1.1rem; }
 .chart-wrap { min-height: 240px; }
 .skeleton { overflow: hidden; position: relative; background: #e9eff5; }
@@ -75,8 +77,8 @@ textarea.form-control { min-height: 100px; }
 .dept-section { content-visibility: auto; contain-intrinsic-size: auto 300px; }
 
 /* Machine card: white card, a stripe in the status colour on the start edge. */
-.machine-card { --tone: 100 116 139; position: relative; display: block; border-radius: .75rem; border: 1px solid #e2e8f0; border-inline-start: 4px solid rgb(var(--tone)); background: #fff; }
-.machine-card:hover, .machine-card:focus-visible { border-color: rgb(var(--tone) / .6); border-inline-start-color: rgb(var(--tone)); background: #fbfcfe; }
+.machine-card { --tone: 100 116 139; position: relative; display: block; border-radius: 1rem; border: 1px solid transparent; background: #fff; box-shadow: var(--lift); }
+.machine-card:hover, .machine-card:focus-visible { border-color: rgb(var(--tone) / .55); }
 .machine-card[data-status='running'] { --tone: 16 185 129; }
 .machine-card[data-status='idle'], .machine-card[data-status='preventiveMaintenance'] { --tone: 245 158 11; }
 .machine-card[data-status='downtimeProcess'] { --tone: 249 115 22; }
@@ -109,13 +111,10 @@ textarea.form-control { min-height: 100px; }
 .btn-danger:hover { border-color: #f87171; background: #fef2f2; }
 .btn-primary:disabled, .btn-blue:disabled, .btn-outline:disabled, .btn-danger:disabled { opacity: .5; cursor: not-allowed; }
 
-.panel { border: 1px solid #e2e8f0; border-radius: .75rem; background: #fff; }
 .panel tbody tr { transition: background-color .15s ease; }
 .panel tbody tr:hover { background-color: rgb(12 69 149 / .045); }
-.panel tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #F04E37; }
-[dir='rtl'] .panel tbody tr:hover td:first-child { box-shadow: inset -3px 0 0 #F04E37; }
 
-.stat-tile { --tone: 12 69 149; padding: 1rem; border-radius: .75rem; border: 1px solid #e2e8f0; background: #fff; }
+.stat-tile { --tone: 12 69 149; padding: .9rem 1rem; }
 button.stat-tile:hover, a.stat-tile:hover { border-color: rgb(var(--tone) / .5); }
 [data-status='running'] .stat-tile { --tone: 16 185 129; }
 [data-status='idle'] .stat-tile, [data-status='preventiveMaintenance'] .stat-tile { --tone: 245 158 11; }
@@ -188,3 +187,16 @@ button.stat-tile:focus-visible, a.stat-tile:focus-visible { outline: 3px solid r
 .fill-run { background: #1D63C4; }
 .fill-breakdown { background: #F04E37; }
 .fill-other { background: #64748B; }
+
+/* A code the way it is riveted on the machine: a small dark plate. */
+.code-plate { display: inline-flex; align-items: center; gap: .3rem; max-width: 100%; padding: .12rem .4rem; border-radius: .3rem; background: #0B2A5B; color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .03em; line-height: 1.35; font-variant-numeric: tabular-nums; direction: ltr; white-space: nowrap; }
+.code-plate::before, .code-plate::after { content: ''; flex: none; width: 2.5px; height: 2.5px; border-radius: 50%; background: rgb(255 255 255 / .55); }
+
+/* One preventive date, the same in the calendar and on the time chart. */
+.pm-mark { display: block; min-width: 0; overflow: hidden; border-radius: 5px; padding: 1px 6px; background: #1D63C4; color: #fff; font-size: 11px; font-weight: 700; line-height: 15px; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.pm-mark.late { background: #C5331D; }
+.pm-mark.order { background: #0B2A5B; }
+.pm-mark.expected { background: #DCE8F9; color: #0C4595; }
+.pm-mark.done { background: #17805C; }
+.pm-mark[draggable='true'] { cursor: grab; }
+.pm-mark:focus-visible { outline: 2px solid #F04E37; outline-offset: 1px; }

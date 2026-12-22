@@ -600,6 +600,8 @@ class CIconTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final drawing = isoForIcon(icon);
+    if (drawing != null) return IsoIcon(drawing, tone: color, size: size, floor: false);
     return Container(
       width: size,
       height: size,

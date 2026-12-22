@@ -5,6 +5,8 @@ import { MessageSquare, Send } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../../api/supabase'
 import { useLocaleStore } from '../../stores/locale'
 import { formatCommentTime } from '../../lib/commentTime'
+import { friendlyError } from '../../lib/adminUi'
+import { fetchPeople } from '../../lib/people'
 import { WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../../lib/roles'
 
 type CommentRow = {
@@ -41,6 +43,7 @@ const EXTRA_ROLE_AR: Record<string, string> = {
   OPERATOR: 'مشغل',
   TECHNICIAN: 'فني صيانة',
   MAINTENANCE_TECH: 'فني صيانة',
+  STOREKEEPER: 'أمين المخزن',
 }
 
 const EXTRA_ROLE_EN: Record<string, string> = {
@@ -48,6 +51,7 @@ const EXTRA_ROLE_EN: Record<string, string> = {
   OPERATOR: 'Operator',
   TECHNICIAN: 'Maintenance Tech',
   MAINTENANCE_TECH: 'Maintenance Tech',
+  STOREKEEPER: 'Storekeeper',
 }
 
 function authorName(id: string): string {
@@ -95,19 +99,14 @@ async function loadComments(scroll = true) {
 
     const ids = [...new Set(rows.map((r) => r.author_id).filter(Boolean))]
     if (ids.length) {
-      const { data: profiles } = await supabase
-        .from('user_profiles')
-        .select('id, full_name, role')
-        .in('id', ids)
+      const found = await fetchPeople(ids)
       if (req !== requestId) return
-      authors.value = Object.fromEntries(
-        (profiles ?? []).map((p) => [p.id, { full_name: p.full_name, role: p.role }]),
-      )
+      authors.value = found
     }
     if (scroll) await scrollToBottom()
   } catch (cause) {
     if (req === requestId) {
-      error.value = cause instanceof Error ? cause.message : t('workOrders.commentError')
+      error.value = friendlyError(cause, locale.locale === 'ar')
     }
   } finally {
     if (req === requestId) loading.value = false
@@ -127,7 +126,7 @@ async function submitComment() {
     draft.value = ''
     await loadComments(true)
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : t('workOrders.commentError')
+    error.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     sending.value = false
   }

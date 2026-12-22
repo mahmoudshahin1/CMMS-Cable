@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Boxes, Building2, CalendarDays, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardCheck, ClipboardList, Factory, FileSpreadsheet, Gauge, Hammer, Headphones, Languages, LayoutDashboard, LogOut, SlidersHorizontal, Smartphone, Timer, TriangleAlert, type LucideIcon } from 'lucide-vue-next'
+import { Boxes, Building2, CalendarClock, CalendarDays, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardList, Factory, FileSpreadsheet, Gauge, Hammer, Headphones, Languages, LayoutDashboard, LogOut, SlidersHorizontal, Smartphone, Timer, TriangleAlert, type LucideIcon } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -30,6 +30,15 @@ async function refreshOpenSupport() {
   if (!auth.isAdmin) { openSupportCount.value = 0; return }
   openSupportCount.value = await countOpenTickets()
 }
+
+// Parts at or under their lowest level: the number beside the store in the menu.
+const lowParts = ref(0)
+const lowLive = createLiveRefresh(async () => {
+  if (!supabase || !config.can('page_parts')) { lowParts.value = 0; return }
+  const { count } = await supabase.from('spare_parts').select('id', { count: 'exact', head: true }).eq('is_active', true).not('low_since', 'is', null)
+  lowParts.value = count ?? 0
+})
+let lowChannel: ReturnType<typeof liveChannel> | null = null
 
 const supportBadgeLive = createLiveRefresh(refreshOpenSupport)
 let supportBadgeChannel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
@@ -63,6 +72,8 @@ function checkConnection() {
 
 onMounted(() => {
   setupSupportBadge()
+  lowLive.request()
+  if (supabase && config.can('page_parts')) lowChannel = liveChannel('web-low-parts').on('postgres_changes', { event: '*', schema: 'public', table: 'spare_parts' }, () => lowLive.request()).subscribe()
   void startDepartmentSync()
   window.addEventListener('online', checkConnection)
   window.addEventListener('offline', checkConnection)
@@ -76,6 +87,8 @@ onUnmounted(() => {
   if (connectionTimer) clearInterval(connectionTimer)
   stopDepartmentSync()
   supportBadgeLive.dispose()
+  lowLive.dispose()
+  if (supabase && lowChannel) void supabase.removeChannel(lowChannel)
   if (supabase && supportBadgeChannel) void supabase.removeChannel(supportBadgeChannel)
 })
 
@@ -83,20 +96,19 @@ let preloadTimer: ReturnType<typeof setTimeout> | undefined
 type NavLink = { to: string; label: string; icon: LucideIcon; count?: number; tag?: string }
 const links = computed((): NavLink[] => {
   const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
-  // The admin edits plans and parts on the admin page, so they are not listed twice.
   const show = (action: string) => config.can(action)
   return [
     ...(auth.isAdmin ? [{ to: '/admin', label: tx('صفحة الأدمن', 'Admin'), icon: SlidersHorizontal, count: openSupportCount.value }] : []),
-    { to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard },
+    ...(config.seesOrders ? [{ to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard }] : []),
     ...(show('order_create') ? [{ to: '/work-orders/new', label: t('nav.reportBreakdown'), icon: TriangleAlert }] : []),
-    { to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList },
+    ...(config.seesOrders ? [{ to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList }] : []),
+    ...(show('page_pm') ? [{ to: '/pm', label: tx('الصيانة الوقائية', 'Preventive'), icon: CalendarClock }] : []),
+    ...(show('page_parts') ? [{ to: '/spare-parts', label: tx('المخزن وقطع الغيار', 'Store and parts'), icon: Boxes, count: lowParts.value }] : []),
     ...(show('page_plant') ? [{ to: '/plant-floor', label: t('nav.plant'), icon: Factory }] : []),
     ...(show('page_report') ? [{ to: '/reports/machines', label: tx('التقرير', 'Report'), icon: FileSpreadsheet }] : []),
     ...(show('page_analytics') ? [{ to: '/analytics', label: t('nav.analytics'), icon: ChartColumnIncreasing }] : []),
-    ...(show('page_requests') ? [{ to: '/requests', label: tx('الطلبات', 'Requests'), icon: Hammer }] : []),
+    ...(show('page_requests') && config.requestsOpen ? [{ to: '/requests', label: tx('الطلبات', 'Requests'), icon: Hammer }] : []),
     ...(config.showAttendance ? [{ to: '/attendance', label: tx('الحضور والإجازات', 'Attendance'), icon: CalendarDays, tag: config.attendance.status === 'trial' ? tx('مبدئي', 'Draft') : undefined }] : []),
-    ...(show('page_pm') && !auth.isAdmin ? [{ to: '/pm', label: t('nav.pm'), icon: ClipboardCheck }] : []),
-    ...(show('page_parts') && !auth.isAdmin ? [{ to: '/spare-parts', label: t('nav.parts'), icon: Boxes }] : []),
     ...(show('stop_log') && config.internalStops !== 'off' ? [{ to: '/internal-stops', label: tx('توقفات داخلية', 'Internal stops'), icon: Timer, tag: config.internalStops === 'trial' ? tx('تجريبي', 'Trial') : undefined }] : []),
     { to: '/support', label: t('nav.support'), icon: Headphones },
     { to: '/download', label: tx('تطبيق الموبايل', 'Mobile App'), icon: Smartphone },
@@ -137,7 +149,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
   <div class="min-h-screen lg:flex" :dir="locale.direction" :lang="locale.locale">
     <aside class="print:hidden relative z-20 w-full shrink-0 bg-brand-navy text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto" :class="slim ? 'lg:w-[76px]' : 'lg:w-[272px]'">
       <div class="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3 lg:block" :class="slim ? 'lg:px-2 lg:py-5' : 'lg:px-5 lg:pb-5 lg:pt-6'">
-        <RouterLink to="/dashboard" class="block rounded-xl px-1 py-1 hover:opacity-90" aria-label="Energya Cables">
+        <RouterLink :to="config.home" class="block rounded-xl px-1 py-1 hover:opacity-90" aria-label="Energya Cables">
           <img :src="logoUrl" alt="Energya Cables" class="h-11 w-auto max-w-[205px] object-contain lg:h-14" :class="{ 'lg:!h-7 lg:!w-full': slim }" />
         </RouterLink>
         <div class="hidden pt-4" :class="{ 'lg:block': !slim }">
@@ -153,7 +165,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
             :data-tour="`nav-${link.to.slice(1).replaceAll('/', '-')}`"
             :title="slim ? link.label : undefined"
             class="relative flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm text-white/70 transition-colors hover:bg-white/[0.08] hover:text-white lg:w-full"
-            :class="activeLink?.to === link.to ? 'bg-white/[0.12] !text-white shadow-[inset_3px_0_0_#F04E37] rtl:shadow-[inset_-3px_0_0_#F04E37]' : ''"
+            :class="activeLink?.to === link.to ? 'bg-white/[0.14] !text-white' : ''"
             active-class="!text-white"
           >
             <component :is="link.icon" :size="18" :stroke-width="1.8" class="shrink-0" />

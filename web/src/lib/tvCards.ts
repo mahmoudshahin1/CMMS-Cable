@@ -54,9 +54,13 @@ function cardTime(wo: TvWorkOrder, color: TvColor): number {
 export type TvCard = { wo: TvWorkOrder; color: TvColor; at: number }
 export type TvRow = { department: string; openCount: number; breakdownsToday: number; cards: TvCard[]; hiddenCount: number }
 
-export function buildTvRows(wos: readonly TvWorkOrder[], now: Date): TvRow[] {
+export function buildTvRows(wos: readonly TvWorkOrder[], now: Date, departments?: readonly string[]): TvRow[] {
   const today = cairoDateKey(now)
-  return TV_DEPARTMENT_ORDER.map((department) => {
+  const order: readonly string[] = TV_DEPARTMENT_ORDER
+  const known = departments ? [...order.filter((d) => departments.includes(d)), ...departments.filter((d) => !order.includes(d)).sort()] : order
+  // The lines of the first plant in flow order, then every other department that has something to show.
+  const others = [...new Set(wos.map((wo) => wo.department))].filter((d) => d && !known.includes(d)).sort()
+  return [...known, ...others].map((department) => {
     const inDept = wos.filter((wo) => wo.department === department)
     const cards = inDept
       .map((wo) => { const color = tvCardColor(wo, now); return color ? { wo, color, at: cardTime(wo, color) } : null })

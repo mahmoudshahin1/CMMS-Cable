@@ -187,14 +187,17 @@ export async function createWorkOrder(payload: {
   failureCategories: string[]
   breakdownType?: BreakdownType | null
   voiceNoteUrl?: string | null
+  /** The same id and command on a second try, so a report is never made twice. */
+  id?: string
+  command?: string
 }): Promise<string> {
   const client = requireSupabase()
-  const woId = safeRandomUUID()
+  const woId = payload.id ?? safeRandomUUID()
   const categories = payload.breakdownType
     ? breakdownTypeToCategories(payload.breakdownType)
     : payload.failureCategories
   const { error } = await client.rpc('rpc_create_work_order', {
-    p_command_id: safeRandomUUID(),
+    p_command_id: payload.command ?? safeRandomUUID(),
     p_wo_id: woId,
     p_title: payload.title.trim(),
     p_description: payload.description.trim(),
@@ -455,6 +458,17 @@ export const eventTypeLabels: Record<string, string> = {
   COMPLETION_REJECTED: 'تم رفض الإكمال وإرجاعه للفني',
   TEST_RUN_PASSED: 'تم اجتياز التشغيل التجريبي',
   CLOSED: 'تم إغلاق أمر الصيانة',
+  WAITING_FOR_PARTS: 'مستني قطع غيار',
+  PARTS_RECEIVED: 'قطع الغيار وصلت',
+  TEST_RUN_CONFIRMED: 'الإنتاج جرّب الماكينة',
+  TEST_RUN_REJECTED: 'التجربة منجحتش',
+  REOPENED: 'اتفتح تاني',
+  TRACK_ASSIGNED: 'اتحدد فني للتخصص',
+  TRACK_REASSIGNED: 'اتغير فني التخصص',
+  TRACK_STARTED: 'بدأ شغل تخصص',
+  TRACK_COMPLETED: 'خلص شغل تخصص',
+  VOICE_NOTE_ATTACHED: 'اتضافت رسالة صوت',
+  SPARE_PART_RETURNED: 'قطعة رجعت المخزن',
 }
 
 const statusLabelsEn: Record<string, string> = { open: 'Open', assigned: 'Assigned', inProgress: 'In Progress', pendingParts: 'Waiting for Parts', completed: 'Completed', verified: 'Verified', verifiedClosed: 'Closed' }
@@ -516,6 +530,17 @@ export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar
     COMPLETION_REJECTED: 'Completion rejected',
     TEST_RUN_PASSED: 'Test run passed',
     CLOSED: 'Work order closed',
+    WAITING_FOR_PARTS: 'Waiting for parts',
+    PARTS_RECEIVED: 'Parts arrived',
+    TEST_RUN_CONFIRMED: 'Production tried the machine',
+    TEST_RUN_REJECTED: 'The test run failed',
+    REOPENED: 'Opened again',
+    TRACK_ASSIGNED: 'A technician was chosen for one trade',
+    TRACK_REASSIGNED: 'The technician of one trade changed',
+    TRACK_STARTED: 'One trade started',
+    TRACK_COMPLETED: 'One trade finished',
+    VOICE_NOTE_ATTACHED: 'A voice note was added',
+    SPARE_PART_RETURNED: 'A part went back to the store',
   }
   if (locale === 'en') return english[eventType.toUpperCase()] ?? eventType.replaceAll('_', ' ')
   return eventTypeLabels[eventType.toUpperCase()] ?? eventType.replaceAll('_', ' ')

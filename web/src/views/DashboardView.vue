@@ -12,12 +12,14 @@ import { createLiveRefresh } from '../lib/liveRefresh'
 import { departmentLabel, formatDateTime } from '../lib/workOrders'
 import { useDeptScopeStore } from '../stores/deptScope'
 import type { Machine } from '../stores/liveMonitoring'
+import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 
 const NOT_CLOSED = ['open', 'assigned', 'inProgress', 'pendingParts', 'completed', 'verified']
 const ORDER_FIELDS = 'id, code, title, status, priority, due_at, created_at, type, breakdown_type, machine:machines!work_orders_machine_id_fkey(code, name, department)'
 
 const deptScope = useDeptScopeStore()
+const config = useConfigStore()
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
 
@@ -106,7 +108,7 @@ onUnmounted(() => {
       </div>
       <div class="flex items-center gap-2">
         <button type="button" class="btn-outline" :disabled="refreshing" @click="refresh"><RefreshCw :size="14" :class="{ 'animate-spin': refreshing }" />{{ locale.t('dashboard.refresh') }}</button>
-        <RouterLink to="/work-orders/new" class="btn-primary" data-testid="dashboard-report"><Plus :size="15" />{{ locale.t('nav.reportBreakdown') }}</RouterLink>
+        <RouterLink v-if="config.can('order_create')" to="/work-orders/new" class="btn-primary" data-testid="dashboard-report"><Plus :size="15" />{{ locale.t('nav.reportBreakdown') }}</RouterLink>
       </div>
     </header>
 
@@ -148,7 +150,7 @@ onUnmounted(() => {
           <article class="surface-card min-w-0 overflow-hidden">
             <header class="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
               <h2 class="flex items-center gap-2 font-extrabold text-brand-navy"><CalendarCheck2 :size="17" class="text-brand" />{{ tx('الصيانة الوقائية', 'Preventive maintenance') }}</h2>
-              <RouterLink :to="{ path: '/work-orders', query: { type: 'preventive', quick: 'open' } }" class="text-sm font-bold text-brand hover:underline">{{ pmThisWeek }} {{ tx('الأسبوع ده', 'this week') }}</RouterLink>
+              <RouterLink :to="config.can('page_pm') ? '/pm' : { path: '/work-orders', query: { type: 'preventive', quick: 'open' } }" class="text-sm font-bold text-brand hover:underline">{{ pmThisWeek }} {{ tx('الأسبوع ده', 'this week') }}</RouterLink>
             </header>
             <p v-if="!nextPm.length" class="border-t border-slate-100 px-5 py-6 text-center text-sm text-slate-500">{{ tx('مفيش صيانة وقائية جاية.', 'Nothing is planned.') }}</p>
             <ul v-else class="divide-y divide-slate-100 border-t border-slate-100">

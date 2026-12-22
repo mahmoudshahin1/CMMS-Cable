@@ -69,10 +69,12 @@ class SupabaseAuthRepository implements AuthRepository {
       return profile;
     } on AuthException catch (e) {
       debugPrint('❌ SupabaseAuthRepository AuthException: [${e.statusCode}] ${e.message}');
+      final locked = AccountLockedException.parse(e.message);
+      if (locked != null) throw locked;
       String friendlyMessage = 'بيانات الدخول غير صحيحة';
       final msg = e.message.toLowerCase();
       if (msg.contains('invalid login credentials') || msg.contains('invalid_credentials')) {
-        friendlyMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+        friendlyMessage = 'كود الموظف أو كلمة السر غلط. لو اتكررت كذا مرة الحساب هيتقفل.';
       } else if (msg.contains('database error querying schema') || msg.contains('unexpected_failure')) {
         friendlyMessage = 'حسابات المستخدمين في Supabase تحتاج إلى تشغيل كود الإصلاح (SQL Fix) في SQL Editor لتفعيلها.';
       } else if (msg.contains('email not confirmed')) {
@@ -87,6 +89,8 @@ class SupabaseAuthRepository implements AuthRepository {
       debugPrint('❌ SupabaseAuthRepository SocketException: $e');
       throw const NetworkException();
     } on InvalidCredentialsException {
+      rethrow;
+    } on AccountLockedException {
       rethrow;
     } on ProfileNotFoundException catch (e) {
       debugPrint('❌ SupabaseAuthRepository ProfileNotFoundException: ${e.message}');

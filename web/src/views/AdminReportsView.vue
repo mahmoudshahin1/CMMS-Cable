@@ -6,6 +6,7 @@ import { supabase } from '../api/supabase'
 import { fetchDepartments, type FactoryDepartment } from '../api/adminUsers'
 import BlockBar from '../components/reports/BlockBar.vue'
 import StatTile from '../components/StatTile.vue'
+import { friendlyError } from '../lib/adminUi'
 import { computePresetRange, dateInputsToRange, reportToExcelSheets, type BreakdownReport, type ReportPreset } from '../lib/breakdownReport'
 import { departmentLabel } from '../lib/workOrders'
 import { useLocaleStore } from '../stores/locale'
@@ -40,6 +41,7 @@ function applyPreset(next: Exclude<ReportPreset, 'custom'>) {
 
 function onCustomDateChange() {
   preset.value = 'custom'
+  if (fromDate.value && toDate.value && fromDate.value <= toDate.value) void loadReport()
 }
 
 async function loadReport() {
@@ -60,7 +62,7 @@ async function loadReport() {
     if (rpcError) throw rpcError
     report.value = data as BreakdownReport
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    error.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     loading.value = false
   }
@@ -127,14 +129,12 @@ onMounted(async () => {
       <label class="text-xs font-bold text-slate-600">{{ t('from') }}<input v-model="fromDate" type="date" class="form-control mt-1 !min-h-9 !py-1.5 !text-sm" @change="onCustomDateChange" /></label>
       <label class="text-xs font-bold text-slate-600">{{ t('to') }}<input v-model="toDate" type="date" class="form-control mt-1 !min-h-9 !py-1.5 !text-sm" @change="onCustomDateChange" /></label>
       <label class="text-xs font-bold text-slate-600">{{ t('department') }}
-        <select v-model="selectedDepartment" class="form-control mt-1 !min-h-9 !py-1.5 !text-sm">
+        <select v-model="selectedDepartment" @change="loadReport" class="form-control mt-1 !min-h-9 !py-1.5 !text-sm">
           <option value="">{{ t('allDepartments') }}</option>
           <option v-for="d in departments.filter((x) => factory.matchesDept(x.code))" :key="d.code" :value="d.code">{{ locale.locale === 'ar' ? d.name_ar : d.name_en }}</option>
         </select>
       </label>
-      <button type="button" class="inline-flex h-9 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:opacity-50" :disabled="loading" @click="loadReport">
-        <RefreshCw :size="14" :class="loading ? 'animate-spin' : ''" /> {{ t('apply') }}
-      </button>
+      <RefreshCw v-if="loading" :size="16" class="mb-2 animate-spin text-brand" />
     </div>
 
     <p v-if="error" class="rounded-xl bg-red-50 p-4 text-sm text-red-700" role="alert">{{ error }}</p>

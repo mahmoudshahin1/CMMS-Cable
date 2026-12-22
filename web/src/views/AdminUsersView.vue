@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { CircleCheck, CircleSlash, Info, KeyRound, LockKeyhole, LockKeyholeOpen, Pencil, Plus, RefreshCw, Search, ShieldCheck, TriangleAlert, UserPlus, UsersRound, X } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import {
@@ -33,7 +34,6 @@ const delUserId = ref('')
 const delDepartment = ref('')
 const delStartsAt = ref('')
 const delEndsAt = ref('')
-const delReason = ref('')
 const locks = ref<Record<string, string>>({})
 const loading = ref(true)
 const refreshing = ref(false)
@@ -88,7 +88,7 @@ async function loadAll() {
 }
 
 // ---------- users table ----------
-const search = ref('')
+const search = ref(String(useRoute().query.q ?? ''))
 const roleFilter = ref('')
 const statusFilter = ref<'' | 'active' | 'inactive' | 'locked'>('')
 const departmentFilter = ref('')
@@ -114,18 +114,23 @@ function replaceUser(user: AdminUser) {
 }
 
 // ---------- create / edit dialog ----------
-type UserForm = { email: string; password: string; confirm: string; full_name: string; role: string; department: string; extra_departments: string[]; specialty: string; employee_code: string }
-const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', extra_departments: [], specialty: '', employee_code: '' })
+type UserForm = { email: string; password: string; confirm: string; full_name: string; role: string; department: string; extra_departments: string[]; specialty: string; employee_code: string; factories: string[] }
+const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', extra_departments: [], specialty: '', employee_code: '', factories: [] })
+const ar = computed(() => locale.locale === 'ar')
+const factories = computed(() => useFactoryStore().factories)
+const isAdminRole = computed(() => worksLike(form.value.role) === 'ADMIN')
 const userDialog = ref<{ mode: 'create' | 'edit'; user: AdminUser | null } | null>(null)
 const form = ref<UserForm>(blankForm())
 const dialogError = ref('')
 const busy = ref(false)
 
-function openCreate() { form.value = blankForm(); dialogError.value = ''; userDialog.value = { mode: 'create', user: null } }
+let granted: string[] = []
+function openCreate() { granted = [];  form.value = blankForm(); dialogError.value = ''; userDialog.value = { mode: 'create', user: null } }
 function openEdit(user: AdminUser) {
   form.value = { ...blankForm(), email: user.email, full_name: user.full_name ?? '', role: user.role?.toUpperCase() ?? '', department: user.department ?? '', extra_departments: [...(user.extra_departments ?? [])], specialty: user.specialty ?? '', employee_code: user.employee_code ?? '' }
   dialogError.value = ''
   userDialog.value = { mode: 'edit', user }
+  void supabase!.from('user_factory_access').select('factory_code').eq('user_id', user.id).then(({ data }) => { if (userDialog.value?.user?.id === user.id) { granted = (data ?? []).map((r) => r.factory_code as string); form.value.factories = [...granted] } })
 }
 function toggleExtraDept(code: string) {
   form.value.extra_departments = form.value.extra_departments.includes(code)
@@ -159,6 +164,10 @@ async function submitUser() {
       ? await createUser({ email: value.email.trim(), password: value.password, ...fields })
       : await updateUser({ user_id: userDialog.value.user!.id, ...fields })
     replaceUser(saved)
+    if (value.factories.slice().sort().join() !== granted.slice().sort().join()) {
+      const { error: e } = await supabase!.rpc('rpc_admin_set_factories', { p_user_id: saved.id, p_factories: value.factories })
+      if (e) throw e
+    }
     userDialog.value = null
     flash(creating ? t('created') : t('updated'))
   } catch (cause) {
@@ -236,10 +245,9 @@ async function submitDelegation() {
       department: delDepartment.value,
       startsAt: new Date(delStartsAt.value).toISOString(),
       endsAt: new Date(delEndsAt.value).toISOString(),
-      reason: delReason.value,
+      reason: '',
     })
     delegations.value.unshift(row)
-    delReason.value = ''
     flash(t('delegationGranted'))
   } catch (cause) {
     delegationError.value = errorMessage(cause)
@@ -504,7 +512,8 @@ onMounted(() => { void loadAll() })
               >{{ departmentName(d.code) }}</button>
             </div>
           </div>
-          <label class="block text-sm font-medium">{{ t('specialty') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.specialty" class="form-control mt-1" maxlength="120" /></label>
+          <label class="block text-sm font-medium">{{ t('specialty') }} <small class="text-slate-400">({{ t('optional') }})</small><select v-model="form.specialty" class="form-control mt-1"><option value="">—</option><option value="mechanical">{{ ar ? 'ميكانيكا' : 'Mechanical' }}</option><option value="electrical">{{ ar ? 'كهرباء' : 'Electrical' }}</option><option value="both">{{ ar ? 'الاتنين' : 'Both' }}</option><option v-if="form.specialty && !['mechanical', 'electrical', 'both'].includes(form.specialty)" :value="form.specialty">{{ form.specialty }}</option></select></label>
+          <fieldset v-if="factories.length > 1 && form.role && !isAdminRole" class="grid gap-1.5 text-sm font-medium sm:col-span-2"><legend>{{ ar ? 'مصانع زيادة يشوفها' : 'More factories to see' }} <small class="text-slate-500">({{ ar ? 'غير مصنع قسمه' : 'besides the one of the department' }})</small></legend><div class="flex flex-wrap gap-1.5"><button v-for="f in factories" :key="f.code" type="button" class="chip" :class="{ 'is-on': form.factories.includes(f.code) }" :aria-pressed="form.factories.includes(f.code)" @click="form.factories = form.factories.includes(f.code) ? form.factories.filter((c) => c !== f.code) : [...form.factories, f.code]">{{ ar ? f.name_ar : f.name_en }}</button></div></fieldset>
           <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" maxlength="40" /></label>
         </div>
         <p v-if="dialogError" class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ dialogError }}</p>

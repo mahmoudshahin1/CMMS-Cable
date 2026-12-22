@@ -106,7 +106,7 @@ void main() {
       expect(tapped, isTrue);
     });
 
-    testWidgets('StatTile renders value, chevron when tappable, and >=48dp ($mode)',
+    testWidgets('StatTile shows its number and drawing, and is >=48dp ($mode)',
         (tester) async {
       bool tapped = false;
       await tester.pumpWidget(
@@ -138,7 +138,8 @@ void main() {
         ),
       );
 
-      expect(find.byIcon(Icons.chevron_right_rounded), findsOneWidget);
+      expect(find.text('12'), findsOneWidget);
+      expect(find.byType(IsoIcon), findsNWidgets(2));
       final tileFinder = find.widgetWithText(StatTile, 'Open WOs');
       expect(tester.getSize(tileFinder).height, greaterThanOrEqualTo(48));
       await tester.tap(tileFinder);

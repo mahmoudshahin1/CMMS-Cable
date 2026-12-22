@@ -6,6 +6,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveChannel, supabase } from '../api/supabase'
 import RunSummary from '../components/reports/RunSummary.vue'
 import StopEventList from '../components/reports/StopEventList.vue'
+import IsoIcon from '../components/IsoIcon.vue'
+import { isoForDepartment, MACHINE_TONE } from '../lib/isoLookup'
 import StatTile from '../components/StatTile.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -96,13 +98,13 @@ onUnmounted(() => { live.dispose(); if (supabase && channel) void supabase.remov
 
 <template>
   <section class="space-y-4">
-    <RouterLink to="/plant-floor" class="inline-flex items-center gap-2 text-sm font-semibold text-brand-dark hover:underline"><component :is="locale.direction === 'rtl' ? ArrowRight : ArrowLeft" :size="16" />{{ tx('أرضية المصنع', 'Plant floor') }}</RouterLink>
+    <RouterLink :to="config.can('page_plant') ? '/plant-floor' : '/dashboard'" class="inline-flex items-center gap-2 text-sm font-semibold text-brand-dark hover:underline"><component :is="locale.direction === 'rtl' ? ArrowRight : ArrowLeft" :size="16" />{{ config.can('page_plant') ? tx('أرضية المصنع', 'Plant floor') : tx('لوحة القيادة', 'Dashboard') }}</RouterLink>
     <div v-if="loading" class="space-y-4" role="status"><div class="skeleton h-20 rounded-xl"></div><div class="skeleton h-40 rounded-xl"></div></div>
     <p v-else-if="error" class="rounded-xl bg-red-50 p-4 text-red-700" role="alert">{{ error }}</p>
     <template v-else-if="machine">
       <header class="page-head !mb-0">
         <div class="min-w-0">
-          <h1 class="flex flex-wrap items-center gap-3"><span dir="ltr">{{ machine.code }}</span><StatusBadge :status="machine.status" /></h1>
+          <h1 class="flex flex-wrap items-center gap-3"><IsoIcon :name="isoForDepartment(machine.department)" :tone="MACHINE_TONE(machine.status)" :size="64" /><span class="code-plate !text-lg">{{ machine.code }}</span><StatusBadge :status="machine.status" /></h1>
           <p class="sub"><span dir="auto">{{ machine.name }}</span> · {{ departmentLabel(machine.department, locale.locale) }}</p>
           <p v-if="reading" class="sub">{{ tx('آخر قراءة سرعة', 'Last speed reading') }}: <b class="text-slate-800">{{ reading.speed_mpm }} {{ tx('متر/دقيقة', 'm/min') }}</b> · {{ formatDateTime(reading.recorded_at, locale.locale) }}</p>
         </div>

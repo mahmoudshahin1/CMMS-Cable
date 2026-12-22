@@ -3,6 +3,9 @@ import 'package:flutter/material.dart';
 import '../app_typography.dart';
 import '../cmms_colors.dart';
 import '../tokens.dart';
+import 'app_surface.dart';
+import 'iso_icon.dart';
+import 'iso_lookup.dart';
 import 'motion.dart';
 
 /// Small selectable tile (icon over label) for picking one of a few options,
@@ -27,10 +30,7 @@ class ChoiceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
-    final fg = selected ? colors.onBrand : colors.ink;
-    final border = selected
-        ? colors.brand
-        : (hasError ? colors.danger : colors.border);
+    final drawing = isoForIcon(icon);
     return Semantics(
       button: true,
       selected: selected,
@@ -38,7 +38,7 @@ class ChoiceTile extends StatelessWidget {
         enabled: onTap != null,
         child: InkWell(
           onTap: onTap,
-          borderRadius: AppRadius.mdAll,
+          borderRadius: AppRadius.lgAll,
           child: AnimatedContainer(
             duration: AppDurations.fast,
             constraints: const BoxConstraints(minHeight: 68),
@@ -46,23 +46,26 @@ class ChoiceTile extends StatelessWidget {
               vertical: AppSpace.xs,
               horizontal: AppSpace.xxs,
             ),
-            decoration: BoxDecoration(
-              color: selected ? colors.brand : colors.surface,
-              borderRadius: AppRadius.mdAll,
-              border: Border.all(color: border, width: 1.5),
+            decoration: appSurface(
+              context,
+              color: selected ? Color.lerp(colors.surface, colors.brand, 0.08) : null,
+              outline: selected ? colors.brand : (hasError ? colors.danger : colors.border),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 24, color: fg),
+                if (drawing != null)
+                  IsoIcon(drawing, tone: selected ? colors.brand : colors.inkMuted, size: 42)
+                else
+                  Icon(icon, size: 26, color: selected ? colors.brand : colors.inkMuted),
                 const SizedBox(height: AppSpace.xxs),
                 Text(
                   label,
                   maxLines: 2,
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.label(context, color: fg)
+                  style: AppText.label(context, color: selected ? colors.brand : colors.ink)
                       .copyWith(fontWeight: FontWeight.w700),
                 ),
               ],

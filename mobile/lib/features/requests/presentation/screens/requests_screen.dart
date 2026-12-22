@@ -75,6 +75,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
         child: RecordRow(
           key: Key('request_${r.code}'),
           code: r.code,
+          icon: isoForIcon(requestIcon(flow?.icon ?? '')) ?? IsoIcons.hammer,
           title: r.title,
           titleMaxLines: 1,
           accentColor: r.urgent ? colors.danger : colors.brand,
@@ -111,7 +112,7 @@ class _RequestsScreenState extends State<RequestsScreen> {
                             key: Key('flow_${f.code}'),
                             onTap: f.status == 'soon' ? null : () => _open(NewRequestScreen(flow: f, repository: widget.repository)),
                             child: Row(children: [
-                              Icon(requestIcon(f.icon), color: f.status == 'soon' ? colors.inkMuted : colors.brand),
+                              IsoIcon(isoForIcon(requestIcon(f.icon)) ?? IsoIcons.report, tone: f.status == 'soon' ? colors.inkMuted : colors.brand, size: 42),
                               const SizedBox(width: AppSpace.sm),
                               Expanded(child: Text(f.name(isAr), style: AppText.heading(context).copyWith(fontSize: 15))),
                               Text(

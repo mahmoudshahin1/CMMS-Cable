@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Camera, CalendarClock, MessageSquare, MoveRight } from 'lucide-vue-next'
 import { useLocaleStore } from '../../stores/locale'
 import { formatDateTime, priorityInfo, statusLabel } from '../../lib/workOrders'
+import IsoIcon from '../IsoIcon.vue'
+import { isoForOrder } from '../../lib/isoLookup'
 import { isOverdue, type BoardStatus } from '../../lib/woBoard'
 
 export type BoardWorkOrder = {
@@ -11,6 +13,8 @@ export type BoardWorkOrder = {
   title: string
   status: string
   priority: string
+  type: string
+  trades?: string[]
   due_at: string | null
   machineCode: string
   assigneeName: string | null
@@ -31,7 +35,7 @@ const t = locale.t
 const menuOpen = ref(false)
 const overdue = computed(() => isOverdue(props.wo))
 const priority = computed(() => priorityInfo(props.wo.priority, locale.locale))
-const priorityBar: Record<string, string> = { critical: 'bg-red-500', high: 'bg-orange-400', medium: 'bg-amber-300', low: 'bg-slate-300' }
+const priorityTone: Record<string, string> = { critical: '#DC2626', high: '#F04E37', medium: '#E0900E', low: '#64748B' }
 const initials = computed(() => (props.wo.assigneeName ?? '').split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase())
 
 function onDragStart(event: DragEvent) {
@@ -65,20 +69,19 @@ function pick(to: BoardStatus) {
 
 <template>
   <article
-    class="group relative shrink-0 overflow-hidden rounded-xl border border-slate-200 bg-white p-3 ps-4 transition-colors hover:border-brand/40"
+    class="group relative shrink-0 overflow-hidden rounded-2xl bg-white p-3 shadow-[var(--lift)] transition-shadow hover:shadow-[var(--lift-more)]"
     :class="draggable ? 'cursor-grab active:cursor-grabbing' : ''"
     :draggable="draggable"
     :data-wo-id="wo.id"
     @dragstart="onDragStart"
   >
-    <span class="absolute inset-y-0 start-0 w-1.5" :class="priorityBar[wo.priority] ?? 'bg-slate-300'" :title="priority.label"></span>
-
     <div class="flex items-start justify-between gap-2">
-      <button type="button" class="min-w-0 text-start" @click="emit('open', wo.id)">
-        <p class="font-mono text-[11px] font-semibold text-brand-dark" dir="ltr">{{ wo.code }}</p>
-        <p class="mt-0.5 line-clamp-2 text-sm font-bold text-slate-800" dir="auto">{{ wo.title }}</p>
+      <IsoIcon :name="isoForOrder(wo.type, wo.trades)" :tone="priorityTone[wo.priority]" :size="40" :label="priority.label" />
+      <button type="button" class="min-w-0 flex-1 text-start" @click="emit('open', wo.id)">
+        <span class="code-plate">{{ wo.code }}</span>
+        <p class="mt-1 line-clamp-2 text-sm font-bold text-slate-800" dir="auto">{{ wo.title }}</p>
       </button>
-      <div class="shrink-0">
+      <div v-if="targets.length" class="shrink-0">
         <button
           ref="menuButton"
           type="button"

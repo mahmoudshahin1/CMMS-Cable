@@ -1,4 +1,4 @@
-import { Boxes, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSpreadsheet, GitBranch, History, Inbox, KeyRound, ListChecks, Mail, Route, SlidersHorizontal, UsersRound, Workflow, type LucideIcon } from 'lucide-vue-next'
+import { Boxes, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSpreadsheet, GitBranch, History, Inbox, KeyRound, ListChecks, Mail, MessageCircle, Route, SlidersHorizontal, UsersRound, Workflow, type LucideIcon } from 'lucide-vue-next'
 
 // Everything the admin controls, in one place. `key` is the address: /admin/<key>.
 export type AdminSection = { key: string; ar: string; en: string; hintAr: string; hintEn: string; icon: LucideIcon }
@@ -25,9 +25,10 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     s('flows', Workflow, 'أنواع الطلبات ومساراتها', 'Requests and their paths', 'طلب إصلاح/تصنيع، فورك ليفت، أو أي طلب جديد بخطواته', 'Workshop jobs, forklifts, or any new request with its steps'),
     s('attendance', CalendarDays, 'الحضور والموظفين', 'Attendance and workers', 'الموظفين وأكوادهم، بداية الشهر، وأنواع الإجازات', 'Workers, the start of the month and kinds of leave'),
   ] },
-  { ar: 'التقارير', en: 'Reports', sections: [
+  { ar: 'التقارير والتنبيهات', en: 'Reports and alerts', sections: [
     s('mail', Mail, 'الإيميل اليومي', 'Daily e-mail', 'تقرير الساعة 9 لكل مهندس، وسيرفر الإيميل', 'The 9 o’clock report and the mail server'),
-    s('reports', FileSpreadsheet, 'تقرير الأعطال والفنيين', 'Breakdowns and technicians', 'أرقام أي فترة، ونزّلها إكسيل', 'Figures of any period, ready for Excel'),
+    s('whatsapp', MessageCircle, 'الواتساب', 'WhatsApp', 'رسالة واتساب ليك مع كل طلب جديد من الناس', 'A WhatsApp message to you for every new request'),
+    s('reports', FileSpreadsheet, 'تقرير الأعطال', 'Breakdown report', 'أعطال وتوقفات أي فترة، ونزّلها إكسيل', 'Figures of any period, ready for Excel'),
   ] },
   { ar: 'النظام', en: 'System', sections: [
     s('settings', GitBranch, 'إعدادات عامة', 'General settings', 'الورديات، الخروج التلقائي، قفل الحسابات، وإيميل الأدمن', 'Shifts, automatic sign-out and contact'),

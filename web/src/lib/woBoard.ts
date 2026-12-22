@@ -9,7 +9,7 @@ export type BoardStatus = (typeof BOARD_COLUMNS)[number]
 export type BoardDropAction = 'assign' | 'close' | 'reject' | null
 
 export type BoardContext = {
-  /** Current user may assign technicians (WORK_ORDER_ASSIGN_ROLES). */
+  /** Current user may assign technicians. */
   canAssign: boolean
   /** Current user is a reviewing role (WORK_ORDER_CLOSE_ROLES). */
   isSupervisor: boolean

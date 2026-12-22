@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Activity, ArrowLeft, ArrowRight, BarChart3, Check, Copy, Eye, EyeOff, Headphones, Lock, LockKeyhole, Mail, ShieldCheck, Smartphone, X, Zap } from 'lucide-vue-next'
+import { Activity, ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Headphones, Lock, LockKeyhole, Mail, ShieldCheck, Smartphone, Zap } from 'lucide-vue-next'
+import ContactAdmin from '../components/login/ContactAdmin.vue'
 import LoginShowcase from '../components/login/LoginShowcase.vue'
 import { useAuthStore } from '../stores/auth'
 import { supabaseConfigError } from '../api/supabase'
-import { ADMIN_EMAIL_FALLBACK, fetchAdminEmail } from '../api/support'
+import type { ContactTopic } from '../api/support'
 import { useLocaleStore } from '../stores/locale'
 
 const email = ref('')
@@ -17,46 +18,11 @@ const t = locale.t
 const router = useRouter()
 const route = useRoute()
 const logoWhiteUrl = `${import.meta.env.BASE_URL}energya-logo-white.png`
-const contactOpen = ref(false)
+const contact = ref<ContactTopic | null>(null)
 const lockedOpen = ref(false)
-const adminEmail = ref(ADMIN_EMAIL_FALLBACK)
-const copied = ref(false)
+const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
 const idleSignedOut = computed(() => route.query.reason === 'idle')
-// Support email: main button opens the desktop Outlook (classic) via mailto with the message ready; secondary opens Outlook on the web.
-// After a lock the message already says who is asking and what for.
-const supportSubject = computed(() => t(auth.lock ? 'login.lockedSubject' : 'login.supportSubject'))
-const supportBody = computed(() => (auth.lock ? t('login.lockedBody').replace('{id}', email.value.trim()) : t('login.supportBody')))
-const supportQuery = computed(() => `subject=${encodeURIComponent(supportSubject.value)}&body=${encodeURIComponent(supportBody.value)}`)
-const outlookComposeUrl = computed(() => `https://outlook.office.com/mail/deeplink/compose?to=${encodeURIComponent(adminEmail.value)}&${supportQuery.value}`)
-const mailtoUrl = computed(() => `mailto:${adminEmail.value}?${supportQuery.value}`)
-
-async function openContactDialog() {
-  lockedOpen.value = false
-  contactOpen.value = true
-  copied.value = false
-  adminEmail.value = await fetchAdminEmail()
-}
-
-async function copyAdminEmail() {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(adminEmail.value)
-    } else {
-      // navigator.clipboard only exists on HTTPS; the factory server is plain HTTP.
-      const box = document.createElement('textarea')
-      box.value = adminEmail.value
-      box.setAttribute('readonly', '')
-      box.style.position = 'fixed'
-      box.style.opacity = '0'
-      document.body.appendChild(box)
-      box.select()
-      const ok = document.execCommand('copy')
-      box.remove()
-      if (!ok) return
-    }
-    copied.value = true
-  } catch { /* clipboard unavailable */ }
-}
+function writeToAdmin(topic: ContactTopic) { lockedOpen.value = false; contact.value = topic }
 
 async function submit() {
   try {
@@ -241,11 +207,10 @@ async function submit() {
             <component :is="locale.direction === 'rtl' ? ArrowLeft : ArrowRight" v-if="!auth.loading" :size="17" class="transition-transform duration-200 ltr:group-hover:translate-x-1 rtl:group-hover:-translate-x-1" />
           </button>
 
-          <div class="enter mt-5 text-center" style="--d:400ms">
-            <button type="button" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand transition hover:text-accent" @click="openContactDialog">
-              <Headphones :size="14" />
-              {{ t('login.contactAdmin') }}
-            </button>
+          <div class="enter mt-5 flex flex-wrap items-center justify-center gap-x-5 gap-y-2" style="--d:400ms">
+            <button type="button" class="text-xs font-bold text-slate-600 transition hover:text-brand" @click="writeToAdmin('password')">{{ t('login.forgot') }}</button>
+            <button type="button" class="inline-flex items-center gap-1.5 text-xs font-bold text-brand transition hover:text-accent" @click="writeToAdmin(auth.lock ? 'locked' : 'other')"><Headphones :size="14" />{{ t('login.contactAdmin') }}</button>
+            <a :href="apkUrl" download class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 transition hover:text-brand"><Smartphone :size="14" />{{ t('login.getApp') }}</a>
           </div>
         </form>
       </div>
@@ -259,58 +224,13 @@ async function submit() {
         <span class="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-red-50 text-red-600"><LockKeyhole :size="28" /></span>
         <h2 id="locked-title" class="mt-4 text-lg font-extrabold text-slate-900">{{ t('login.lockedTitle') }}</h2>
         <p id="locked-text" class="mt-2 text-sm leading-relaxed text-slate-600">{{ t('login.lockedText').replace('{tries}', String(auth.lock.tries)).replace('{minutes}', String(auth.lock.minutes)) }}</p>
-        <button id="locked-contact" type="button" class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-dark" @click="openContactDialog">
+        <button id="locked-contact" type="button" class="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-dark" @click="writeToAdmin('locked')">
           <Headphones :size="17" />{{ t('login.contactAdmin') }}
         </button>
         <button type="button" class="mt-2 w-full rounded-xl px-4 py-2.5 text-sm font-bold text-slate-600 transition hover:bg-slate-50" @click="lockedOpen = false">{{ t('login.lockedWait') }}</button>
       </div>
     </div>
 
-    <div v-if="contactOpen" class="fixed inset-0 z-50 grid place-items-center bg-slate-950/50 p-4" @click.self="contactOpen = false">
-      <div class="w-full min-w-0 max-w-md rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
-        <div class="flex items-start justify-between gap-3">
-          <div class="flex items-center gap-2.5">
-            <span class="grid h-10 w-10 place-items-center rounded-xl bg-brand/10 text-brand">
-              <Headphones :size="20" />
-            </span>
-            <h2 class="text-base font-extrabold text-slate-900">{{ t('login.contactTitle') }}</h2>
-          </div>
-          <button type="button" class="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700" :aria-label="t('login.close')" @click="contactOpen = false">
-            <X :size="18" />
-          </button>
-        </div>
-        <p class="mt-3 text-sm leading-relaxed text-slate-600">{{ t('login.contactSubtitle') }}</p>
-        <div class="mt-4 flex min-w-0 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
-          <Mail :size="16" class="shrink-0 text-brand" />
-          <span class="select-all truncate text-sm font-bold text-slate-800" dir="ltr">{{ adminEmail }}</span>
-        </div>
-        <div class="mt-5 flex flex-wrap gap-2">
-          <a
-            :href="mailtoUrl"
-            class="inline-flex basis-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-brand px-4 py-3 text-sm font-bold text-white transition hover:bg-brand-dark"
-          >
-            <Mail :size="16" />
-            {{ t('login.sendEmail') }}
-          </a>
-          <a
-            :href="outlookComposeUrl"
-            target="_blank"
-            rel="noopener"
-            class="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-          >
-            <Mail :size="15" />
-            {{ t('login.openMailApp') }}
-          </a>
-          <button
-            type="button"
-            class="inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-            @click="copyAdminEmail"
-          >
-            <component :is="copied ? Check : Copy" :size="15" />
-            {{ copied ? t('login.emailCopied') : t('login.copyEmail') }}
-          </button>
-        </div>
-      </div>
-    </div>
+    <ContactAdmin v-if="contact" :login="email" :topic="contact" @close="contact = null" />
   </main>
 </template>

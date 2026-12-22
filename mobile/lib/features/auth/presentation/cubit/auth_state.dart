@@ -31,3 +31,14 @@ class AuthError extends AuthState {
   @override
   List<Object?> get props => [message];
 }
+
+/// The account is locked after too many wrong passwords.
+class AuthLocked extends AuthError {
+  final int minutes;
+  final int tries;
+
+  const AuthLocked(super.message, {required this.minutes, required this.tries});
+
+  @override
+  List<Object?> get props => [message, minutes, tries];
+}

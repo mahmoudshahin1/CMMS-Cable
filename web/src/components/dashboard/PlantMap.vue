@@ -4,11 +4,13 @@ import { RouterLink, useRouter } from 'vue-router'
 import { countMachineGroups, machineGroup, type MachineGroup } from '../../lib/dashboard'
 import { box, HEIGHT, layout, SHADES } from '../../lib/plantMap'
 import { departmentLabel } from '../../lib/workOrders'
+import { useConfigStore } from '../../stores/config'
 import { useLocaleStore } from '../../stores/locale'
 
 // Every machine as a block on its department's floor. Tall and red = stopped. Press one to open it.
 type M = { id: string; code: string; name: string; status: string; department: string }
 const props = defineProps<{ machines: readonly M[] }>()
+const config = useConfigStore()
 const locale = useLocaleStore()
 const router = useRouter()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
@@ -34,7 +36,7 @@ const open = (m: M) => void router.push(`/machines/${encodeURIComponent(m.id)}`)
     <header class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 px-4 pt-4 sm:px-5">
       <h2 class="font-extrabold text-brand-navy">{{ tx('المصنع دلوقتي', 'The plant now') }}</h2>
       <ul class="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <li v-for="g in legend" :key="g"><RouterLink :to="{ path: '/plant-floor', query: { status: g } }" class="flex items-center gap-2 text-slate-600 hover:text-brand"><i class="w-2.5 rounded-sm" :style="{ background: SHADES[g].left, height: `${6 + HEIGHT[g] / 2.4}px` }" aria-hidden="true" /><b class="text-lg tabular-nums text-brand-navy">{{ counts[g] }}</b>{{ tx(...NAMES[g]) }}</RouterLink></li>
+        <li v-for="g in legend" :key="g"><component :is="config.can('page_plant') ? RouterLink : 'span'" :to="config.can('page_plant') ? { path: '/plant-floor', query: { status: g } } : undefined" class="flex items-center gap-2 text-slate-600 hover:text-brand"><i class="w-2.5 rounded-sm" :style="{ background: SHADES[g].left, height: `${6 + HEIGHT[g] / 2.4}px` }" aria-hidden="true" /><b class="text-lg tabular-nums text-brand-navy">{{ counts[g] }}</b>{{ tx(...NAMES[g]) }}</component></li>
       </ul>
     </header>
     <div class="floor">
@@ -43,7 +45,7 @@ const open = (m: M) => void router.push(`/machines/${encodeURIComponent(m.id)}`)
           <g><polygon :points="d.l.slab.top" fill="#E4EAF2" /><polygon :points="d.l.slab.left" fill="#C3CFDD" /><polygon :points="d.l.slab.right" fill="#AAB9CB" /></g>
           <g v-for="b in d.blocks" :key="b.m.id" class="block-m" :data-group="b.g" @mouseenter="hovered = b.m" @mouseleave="hovered = null" @click="open(b.m)"><title>{{ b.m.code }} · {{ tx(...NAMES[b.g]) }}</title><polygon :points="b.faces.left" :fill="SHADES[b.g].left" /><polygon :points="b.faces.right" :fill="SHADES[b.g].right" /><polygon :points="b.faces.top" :fill="SHADES[b.g].top" /></g>
         </svg>
-        <figcaption class="mt-1.5 w-full text-center"><RouterLink :to="{ path: '/plant-floor', query: { dept: d.code } }" class="block truncate text-sm font-bold text-brand-navy hover:underline">{{ d.name }}</RouterLink>
+        <figcaption class="mt-1.5 w-full text-center"><component :is="config.can('page_plant') ? RouterLink : 'span'" :to="config.can('page_plant') ? { path: '/plant-floor', query: { dept: d.code } } : undefined" class="block truncate text-sm font-bold text-brand-navy hover:underline">{{ d.name }}</component>
           <small v-if="hovered?.department === d.code" class="block truncate text-xs font-bold text-brand" dir="auto"><span dir="ltr">{{ hovered.code }}</span> · {{ tx(...NAMES[machineGroup(hovered.status)]) }}</small>
           <small v-else class="block text-xs" :class="d.bad ? 'font-bold text-red-700' : 'text-slate-500'">{{ d.bad ? tx(`${d.bad} من ${d.total} واقفة`, `${d.bad} of ${d.total} stopped`) : tx(`${d.total} شغالين`, `all ${d.total} running`) }}</small></figcaption>
       </figure>

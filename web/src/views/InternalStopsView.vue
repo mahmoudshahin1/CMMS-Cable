@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { friendlyError } from '../lib/adminUi'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { supabase } from '../api/supabase'
@@ -46,13 +47,13 @@ async function load() {
   try {
     if (!supabase) throw new Error('Supabase is not configured')
     const { data, error: e } = await supabase.from('machines').select('id, code, name, department').order('code')
-    if (e) throw new Error(e.message)
+    if (e) throw e
     const all = (data ?? []) as M[]
     const own = auth.allDepartments
     machines.value = auth.isAdmin || !own.length ? all : all.filter((m) => own.includes(m.department))
     if (machines.value.length === 1) form.value.machineId = machines.value[0]!.id
     stops.value = await fetchInternalStops(new Date(Date.now() - 14 * 86400_000).toISOString())
-  } catch (e) { error.value = e instanceof Error ? e.message : String(e) }
+  } catch (e) { error.value = friendlyError(e, locale.locale === 'ar') }
 }
 
 async function save() {
@@ -65,7 +66,7 @@ async function save() {
     notice.value = tx('تم التسجيل', 'Saved')
     form.value.reason = ''
     stops.value = await fetchInternalStops(new Date(Date.now() - 14 * 86400_000).toISOString())
-  } catch (e) { error.value = e instanceof Error ? e.message : String(e) } finally { saving.value = false }
+  } catch (e) { error.value = friendlyError(e, locale.locale === 'ar') } finally { saving.value = false }
 }
 onMounted(load)
 </script>

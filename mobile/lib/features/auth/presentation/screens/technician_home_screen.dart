@@ -28,6 +28,7 @@ import '../cubit/auth_cubit.dart';
 import '../cubit/auth_state.dart';
 import '../widgets/home/home_kit.dart';
 import '../widgets/home/home_sections.dart';
+import '../../../work_orders/presentation/widgets/wo_visuals.dart';
 
 /// Home dashboard for maintenance technicians.
 ///
@@ -242,6 +243,7 @@ class TechnicianHomeScreen extends StatelessWidget {
                 );
                 return RecordRow(
                   code: woNumber(wo, m?.code),
+                  icon: isoForWorkOrder(wo),
                   title: wo.title,
                   subtitle: m?.name.isNotEmpty == true ? m!.name : null,
                   accentColor: prioStyle.fg,

@@ -25,6 +25,7 @@ import { useDeptScopeStore } from '../stores/deptScope'
 import { useFactoryStore } from '../stores/factory'
 import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
+import { friendlyError } from '../lib/adminUi'
 import { safeRandomUUID } from '../lib/uuid'
 import {
   type BreakdownType,
@@ -172,7 +173,7 @@ onMounted(async () => {
       selectedMachineId.value = creatableMachines.value[0]!.id
     }
   } catch (cause) {
-    loadError.value = cause instanceof Error ? cause.message : t('workOrders.loadListError')
+    loadError.value = friendlyError(cause, locale.locale === 'ar')
   } finally {
     loadingMachines.value = false
   }
@@ -295,6 +296,11 @@ function discardVoiceNote() {
   voiceBlob.value = null
 }
 
+// The report, its photos and its voice note go one by one. Whatever went is not sent again.
+const reportId = safeRandomUUID()
+const command = safeRandomUUID()
+let reported = false
+const sent = new Set<string>()
 async function handleSubmit() {
   submitError.value = ''
   if (!canCreate.value) {
@@ -317,7 +323,10 @@ async function handleSubmit() {
   submitting.value = true
   try {
     submitStep.value = t('workOrders.creating')
-    const woId = await createWorkOrder({
+    const woId = reportId
+    if (!reported) await createWorkOrder({
+      id: reportId,
+      command,
       title: title.value,
       description: description.value,
       machineId: selectedMachineId.value,
@@ -327,18 +336,19 @@ async function handleSubmit() {
       breakdownType: type.value === 'breakdown' ? (breakdownType.value as BreakdownType) : null,
     })
 
+    reported = true
+
     if (photos.value.length || voiceBlob.value) {
       submitStep.value = t('workOrders.uploadingEvidence')
-      const uploads: Promise<unknown>[] = photos.value.map((p) => uploadWorkOrderPhoto(woId, p.file))
-      if (voiceBlob.value) {
-        uploads.push(uploadWorkOrderVoiceNote(woId, voiceBlob.value, voiceExt.value))
-      }
-      await Promise.all(uploads)
+      const once = async (key: string, upload: () => Promise<unknown>) => { if (!sent.has(key)) { await upload(); sent.add(key) } }
+      const blob = voiceBlob.value
+      await Promise.all([...photos.value.map((p) => once(p.id, () => uploadWorkOrderPhoto(woId, p.file))), ...(blob ? [once('voice', () => uploadWorkOrderVoiceNote(woId, blob, voiceExt.value))] : [])])
     }
 
     await router.push(`/work-orders/${woId}`)
   } catch (cause) {
-    submitError.value = cause instanceof Error ? cause.message : String(cause)
+    const why = friendlyError(cause, locale.locale === 'ar')
+    submitError.value = reported ? tx(`البلاغ اتسجل، بس الصور أو الصوت لسه: ${why}. دوس تاني عشان تكمّل.`, `The report was made, but its photos or voice were not sent: ${why}. Press again to finish.`) : why
   } finally {
     submitting.value = false
     submitStep.value = ''

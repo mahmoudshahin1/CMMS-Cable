@@ -48,6 +48,7 @@ class MachineListScreen extends StatelessWidget {
                         return RecordRow(
                           key: Key('machine_row_${m.code}'),
                           code: m.code,
+                          icon: isoForDepartment(m.effectiveDepartmentCode),
                           title: m.name.isNotEmpty ? m.name : m.code,
                           titleMaxLines: 1,
                           subtitle: m.departmentLabel(isAr),

@@ -1,238 +1,53 @@
+import { safeRandomUUID } from '../lib/uuid'
 import { supabase } from './supabase'
 
-export type PmItemType = 'numeric' | 'pass_fail'
+// Preventive maintenance. The database makes the orders by itself; these calls
+// read the calendar, save a plan as one piece, and move or start a single date.
 
-export interface PmTemplate {
-  id: string
-  name_ar: string
-  name_en: string
-  department: string | null
-  machine_id: string | null
-  frequency_days: number
-  is_active: boolean
-  last_generated_at: string | null
-  created_at: string
+export type EveryUnit = 'day' | 'week' | 'month'
+export type PlanItem = { id?: string; label: string; label_en?: string; type: 'numeric' | 'pass_fail'; unit: string | null; min: number | '' | null; max: number | '' | null; required: boolean }
+export type PlanPart = { id: string; code: string; name: string; unit: string; quantity: number; on_hand: number }
+export type Plan = {
+  id: string; name_ar: string; name_en: string; department: string; machine_ids: string[]; every_count: number | null; every_unit: EveryUnit; run_hours: number | null; starts_on: string
+  from_completion: boolean; lead_days: number; priority: string; minutes: number | null; technician_id: string | null; technician: string | null; instructions: string; needs_stop: boolean
+  follow_up: boolean; is_active: boolean; items: PlanItem[]; parts: PlanPart[]
 }
-
-export interface PmTemplateItem {
-  id: string
-  template_id: string
-  position: number
-  label_ar: string
-  label_en: string
-  item_type: PmItemType
-  unit: string | null
-  min_value: number | null
-  max_value: number | null
-  is_required: boolean
+export type ScheduleLine = {
+  plan: string; machine: string; code: string; machine_name: string; department: string; due: string; done_at: string | null; run_hours: number | null
+  order: string | null; order_code: string | null; order_status: string | null; technician: string | null
 }
+export type Board = { today: string; plans: Plan[]; schedule: ScheduleLine[]; done: { due: number; done: number; on_time: number } }
 
-export interface PmReading {
-  id: string
-  work_order_id: string
-  item_id: string
-  numeric_value: number | null
-  pass: boolean | null
-  comment: string | null
-  is_exception: boolean
-  recorded_by: string
-  recorded_at: string
+const db = () => { if (!supabase) throw new Error('Supabase client is not configured.'); return supabase }
+async function call<T>(name: string, params?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await db().rpc(name, params)
+  if (error) throw error
+  return data as T
 }
+export const fetchBoard = () => call<Board>('rpc_pm_board')
+export const savePlan = (p: Record<string, unknown>) => call<string>('rpc_pm_save_plan', { p })
+export const setPlan = (id: string, active: boolean, archive = false) => call<null>('rpc_pm_set_plan', { p_id: id, p_active: active, p_archive: archive })
+export const moveDate = (plan: string, machine: string, date: string, reason: string) => call<null>('rpc_pm_move', { p_id: plan, p_machine_id: machine, p_date: date, p_reason: reason })
+export const orderNow = (plan: string, machine: string) => call<string>('rpc_pm_order_now', { p_id: plan, p_machine_id: machine })
 
-export interface PmItemDraft {
-  label_ar: string
-  label_en: string
-  item_type: PmItemType
-  unit: string | null
-  min_value: number | null
-  max_value: number | null
-  is_required: boolean
-}
+// ---- the checklist of one order ----
+export type PmItem = { id: string; label_ar: string; label_en: string; item_type: 'numeric' | 'pass_fail'; unit: string | null; min_value: number | null; max_value: number | null; is_required: boolean }
+export type PmReading = { item_id: string; numeric_value: number | null; pass: boolean | null; comment: string | null; is_exception: boolean; recorded_at: string }
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 
-export type PmItemValidationError = 'label_required' | 'bounds_required' | 'min_gt_max'
-
-
-
-export function nextDueAt(
-  lastGeneratedAt: string | null | undefined,
-  frequencyDays: number,
-): string | null {
-  if (!lastGeneratedAt || !Number.isFinite(frequencyDays) || frequencyDays <= 0) {
-    return null
+/** The checks an order asks for: today's list, and any older check it already has a reading for. */
+export async function fetchChecklist(orderId: string, planId: string): Promise<{ items: PmItem[]; readings: PmReading[] }> {
+  const [items, readings] = await Promise.all([
+    db().from('pm_template_items').select('*').eq('template_id', planId).order('position'),
+    db().from('pm_readings').select('*').eq('work_order_id', orderId),
+  ])
+  if (items.error) throw items.error
+  if (readings.error) throw readings.error
+  const done = new Set((readings.data ?? []).map((r) => r.item_id))
+  return {
+    items: (items.data ?? []).filter((i) => !i.archived_at || done.has(i.id)).map((i) => ({ ...i, min_value: num(i.min_value), max_value: num(i.max_value) })),
+    readings: (readings.data ?? []).map((r) => ({ ...r, numeric_value: num(r.numeric_value) })),
   }
-  const baseMs = Date.parse(lastGeneratedAt)
-  if (Number.isNaN(baseMs)) return null
-  return new Date(baseMs + frequencyDays * 86_400_000).toISOString()
 }
-
-export function validateItem(item: PmItemDraft): PmItemValidationError | null {
-  if (!item.label_ar.trim() || !item.label_en.trim()) {
-    return 'label_required'
-  }
-  if (item.item_type === 'numeric') {
-    const min = item.min_value
-    const max = item.max_value
-    if (
-      min === null ||
-      max === null ||
-      typeof min !== 'number' ||
-      typeof max !== 'number' ||
-      Number.isNaN(min) ||
-      Number.isNaN(max)
-    ) {
-      return 'bounds_required'
-    }
-    if (min > max) {
-      return 'min_gt_max'
-    }
-  }
-  return null
-}
-
-function requireClient() {
-  if (!supabase) throw new Error('Supabase client is not configured.')
-  return supabase
-}
-
-export async function listPmTemplates(): Promise<PmTemplate[]> {
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_templates')
-    .select('*')
-    .order('created_at', { ascending: true })
-  if (error) throw error
-  return (data ?? []) as PmTemplate[]
-}
-
-export async function listPmTemplateItems(templateId: string): Promise<PmTemplateItem[]> {
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_template_items')
-    .select('*')
-    .eq('template_id', templateId)
-    .order('position', { ascending: true })
-  if (error) throw error
-  return (data ?? []).map((row) => ({
-    ...(row as PmTemplateItem),
-    min_value: row.min_value !== null && row.min_value !== undefined ? Number(row.min_value) : null,
-    max_value: row.max_value !== null && row.max_value !== undefined ? Number(row.max_value) : null,
-  }))
-}
-
-export async function createPmTemplate(input: {
-  name_ar: string
-  name_en: string
-  department: string | null
-  machine_id: string | null
-  frequency_days: number
-  is_active?: boolean
-}): Promise<PmTemplate> {
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_templates')
-    .insert({
-      name_ar: input.name_ar.trim(),
-      name_en: input.name_en.trim(),
-      department: input.department || null,
-      machine_id: input.machine_id || null,
-      frequency_days: input.frequency_days,
-      is_active: input.is_active ?? true,
-    })
-    .select('*')
-    .single()
-  if (error) throw error
-  return data as PmTemplate
-}
-
-export async function updatePmTemplate(
-  id: string,
-  patch: Partial<Pick<PmTemplate, 'name_ar' | 'name_en' | 'department' | 'machine_id' | 'frequency_days' | 'is_active'>>,
-): Promise<PmTemplate> {
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_templates')
-    .update(patch)
-    .eq('id', id)
-    .select('*')
-    .single()
-  if (error) throw error
-  return data as PmTemplate
-}
-
-export async function deletePmTemplate(id: string): Promise<void> {
-  const client = requireClient()
-  const { error } = await client.from('pm_templates').delete().eq('id', id)
-  if (error) throw error
-}
-
-export async function addPmTemplateItem(
-  templateId: string,
-  position: number,
-  draft: PmItemDraft,
-): Promise<PmTemplateItem> {
-  const validation = validateItem(draft)
-  if (validation) throw new Error(validation)
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_template_items')
-    .insert({
-      template_id: templateId,
-      position,
-      label_ar: draft.label_ar.trim(),
-      label_en: draft.label_en.trim(),
-      item_type: draft.item_type,
-      unit: draft.item_type === 'numeric' ? (draft.unit?.trim() || null) : null,
-      min_value: draft.item_type === 'numeric' ? draft.min_value : null,
-      max_value: draft.item_type === 'numeric' ? draft.max_value : null,
-      is_required: draft.is_required,
-    })
-    .select('*')
-    .single()
-  if (error) throw error
-  return data as PmTemplateItem
-}
-
-export async function updatePmTemplateItem(
-  id: string,
-  patch: Partial<Pick<PmTemplateItem, 'position' | 'label_ar' | 'label_en' | 'item_type' | 'unit' | 'min_value' | 'max_value' | 'is_required'>>,
-): Promise<PmTemplateItem> {
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_template_items')
-    .update(patch)
-    .eq('id', id)
-    .select('*')
-    .single()
-  if (error) throw error
-  return data as PmTemplateItem
-}
-
-export async function deletePmTemplateItem(id: string): Promise<void> {
-  const client = requireClient()
-  const { error } = await client.from('pm_template_items').delete().eq('id', id)
-  if (error) throw error
-}
-
-export async function generateDuePm(): Promise<number> {
-  const client = requireClient()
-  const { data, error } = await client.rpc('rpc_generate_due_pm')
-  if (error) throw error
-  return typeof data === 'number' ? data : Number(data ?? 0)
-}
-
-export async function listPmReadingsForWorkOrder(workOrderId: string): Promise<PmReading[]> {
-  const client = requireClient()
-  const { data, error } = await client
-    .from('pm_readings')
-    .select('*')
-    .eq('work_order_id', workOrderId)
-    .order('recorded_at', { ascending: true })
-  if (error) throw error
-  return (data ?? []).map((row) => ({
-    ...(row as PmReading),
-    numeric_value:
-      row.numeric_value !== null && row.numeric_value !== undefined
-        ? Number(row.numeric_value)
-        : null,
-  }))
-}
+export const recordReading = (orderId: string, itemId: string, value: { number?: number | null; pass?: boolean | null; comment?: string }) =>
+  call<PmReading>('rpc_record_pm_reading', { p_command_id: safeRandomUUID(), p_wo_id: orderId, p_item_id: itemId, p_numeric_value: value.number ?? null, p_pass: value.pass ?? null, p_comment: value.comment ?? null })

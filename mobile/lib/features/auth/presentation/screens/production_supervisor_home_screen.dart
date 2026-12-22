@@ -208,19 +208,7 @@ class SupervisorMachineRow extends StatelessWidget {
       title: machine.name.isNotEmpty ? machine.name : machine.code,
       titleMaxLines: 1,
       accentColor: tone,
-      leading: Container(
-        width: 36,
-        height: 36,
-        decoration: BoxDecoration(
-          color: tone.withValues(alpha: 0.12),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(
-          running ? Icons.play_arrow_rounded : Icons.stop_rounded,
-          color: tone,
-          size: 22,
-        ),
-      ),
+      icon: isoForDepartment(machine.effectiveDepartmentCode),
       badges: [
         if (hasOpenReport)
           StatusChip(

@@ -6,8 +6,6 @@ import ChangePasswordView from '../views/ChangePasswordView.vue'
 import AppShell from '../components/AppShell.vue'
 import { useConfigStore } from '../stores/config'
 
-export const HOME_PATH = '/dashboard'
-
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
@@ -15,19 +13,19 @@ const router = createRouter({
     { path: '/no-access', component: NoAccessView, meta: { public: true, noWebAccess: true } },
     { path: '/change-password', component: ChangePasswordView, meta: { changePassword: true } },
     { path: '/tv', component: () => import('../views/TvView.vue'), meta: { tv: true } },
-    { path: '/', redirect: HOME_PATH },
+    { path: '/', redirect: () => useConfigStore().home },
     { path: '/', component: AppShell, children: [
-      { path: 'dashboard', component: () => import('../views/DashboardView.vue') },
+      { path: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { orders: true } },
       { path: 'plant-floor', component: () => import('../views/LivePlantView.vue'), meta: { needs: 'page_plant' } },
       { path: 'machines/qr-print', component: () => import('../views/MachineQrPrintView.vue') },
       { path: 'machines/:id', component: () => import('../views/MachineDetailView.vue') },
       // The old downtime log never reached maintenance; reporting a breakdown is one page now.
       { path: 'downtime', redirect: (to) => ({ path: '/work-orders/new', query: to.query }) },
       { path: 'spare-parts', component: () => import('../views/SparePartsView.vue'), meta: { needs: 'page_parts' } },
-      { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue') },
+      { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue'), meta: { orders: true } },
       { path: 'work-orders/new', component: () => import('../views/CreateWorkOrderView.vue'), meta: { needs: 'order_create' } },
       { path: 'work-orders/:id', component: () => import('../views/WorkOrderDetailView.vue') },
-      { path: 'pm', component: () => import('../views/PmTemplatesView.vue'), meta: { needs: 'page_pm' } },
+      { path: 'pm', component: () => import('../views/PreventiveView.vue'), meta: { needs: 'page_pm' } },
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue'), meta: { needs: 'page_analytics' } },
       { path: 'reports/machines', component: () => import('../views/MachineReportView.vue'), meta: { needs: 'page_report' } },
       { path: 'internal-stops', component: () => import('../views/InternalStopsView.vue'), meta: { needs: 'stop_log' } },
@@ -40,31 +38,33 @@ const router = createRouter({
       // Everything the admin controls lives on one page, one address per section.
       { path: 'admin/:section?', component: () => import('../views/AdminView.vue'), props: true, meta: { adminOnly: true } },
     ] },
-    { path: '/:pathMatch(.*)*', redirect: HOME_PATH },
+    { path: '/:pathMatch(.*)*', redirect: () => useConfigStore().home },
   ],
 })
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   await auth.initialize()
+  const config = useConfigStore()
 
   if (to.path === '/login') {
     if (!auth.isAuthenticated) return true
     if (auth.mustChangePassword) return '/change-password'
-    return auth.webAccess ? HOME_PATH : '/no-access'
+    return auth.webAccess ? config.home : '/no-access'
   }
 
   if (!auth.isAuthenticated) return { path: '/login', query: { redirect: to.fullPath } }
   if (auth.mustChangePassword && to.path !== '/change-password') return '/change-password'
-  if (!auth.mustChangePassword && to.path === '/change-password') return auth.webAccess ? HOME_PATH : '/no-access'
+  if (!auth.mustChangePassword && to.path === '/change-password') return auth.webAccess ? config.home : '/no-access'
   if (!auth.webAccess && to.path !== '/no-access') return '/no-access'
-  if (auth.webAccess && (to.path === '/no-access' || to.path === '/login')) return HOME_PATH
-  if (to.matched.some((record) => record.meta.adminOnly) && !auth.isAdmin) return HOME_PATH
+  if (auth.webAccess && (to.path === '/no-access' || to.path === '/login')) return config.home
+  if (to.matched.some((record) => record.meta.adminOnly) && !auth.isAdmin) return config.home
   // The admin decides who opens which page. If the settings cannot be read, the database still guards the data.
-  const config = useConfigStore()
   if (config.data) {
-    if (to.matched.some((record) => record.meta.needs && !config.can(String(record.meta.needs)))) return HOME_PATH
-    if (to.matched.some((record) => record.meta.attendance) && !config.showAttendance) return HOME_PATH
+    if (to.matched.some((record) => record.meta.orders) && !config.seesOrders) return config.home
+    if (to.matched.some((record) => record.meta.needs && !config.can(String(record.meta.needs)))) return config.home
+    if (to.matched.some((record) => record.meta.attendance) && !config.showAttendance) return config.home
+    if (to.matched.some((record) => record.meta.needs === 'page_requests') && !config.requestsOpen) return config.home
   }
   return true
 })

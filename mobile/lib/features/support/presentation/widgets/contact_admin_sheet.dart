@@ -16,6 +16,7 @@ Future<void> showContactAdminSheet(
   String? userName,
   String? titleOverride,
   String? bodyOverride,
+  String? note,
 }) {
   return showCSheet<void>(
     context: context,
@@ -24,6 +25,7 @@ Future<void> showContactAdminSheet(
       userName: userName,
       titleOverride: titleOverride,
       bodyOverride: bodyOverride,
+      note: note,
     ),
   );
 }
@@ -34,12 +36,16 @@ class ContactAdminSheetContent extends StatefulWidget {
   final String? titleOverride;
   final String? bodyOverride;
 
+  /// What the message to the admin already says.
+  final String? note;
+
   const ContactAdminSheetContent({
     super.key,
     required this.repository,
     this.userName,
     this.titleOverride,
     this.bodyOverride,
+    this.note,
   });
 
   @override
@@ -65,7 +71,7 @@ class _ContactAdminSheetContentState extends State<ContactAdminSheetContent> {
   }
 
   Future<void> _sendEmail() async {
-    final uri = buildAdminMailto(_email, userName: widget.userName);
+    final uri = buildAdminMailto(_email, userName: widget.userName, note: widget.note);
     final launched = await launchUrl(
       uri,
       mode: LaunchMode.externalApplication,

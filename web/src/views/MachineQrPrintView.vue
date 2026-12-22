@@ -4,7 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight, CheckSquare, Printer, QrCode, Square } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import { machineQrDataUrl } from '../lib/machineQr'
-import { departmentLabel, departmentLabels } from '../lib/workOrders'
+import { departmentLabel } from '../lib/workOrders'
 import { useLocaleStore } from '../stores/locale'
 
 type MachineRow = {
@@ -26,7 +26,7 @@ const selectedCodes = ref<Set<string>>(new Set())
 const departmentFilter = ref('')
 const loading = ref(true)
 const error = ref('')
-const departmentKeys = Object.keys(departmentLabels)
+const departmentKeys = computed(() => [...new Set(machines.value.map((m) => m.department))].sort())
 
 const visibleMachines = computed(() =>
   machines.value.filter(

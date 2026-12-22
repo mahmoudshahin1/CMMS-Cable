@@ -220,6 +220,7 @@ class OpenBreakdownsNotice extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(bottom: AppSpace.xs),
             child: RecordRow(
+              icon: isoForWorkOrder(wo),
               title: wo.title,
               titleMaxLines: 1,
               accentColor: colors.danger,
