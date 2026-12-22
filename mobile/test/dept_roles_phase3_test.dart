@@ -2,7 +2,8 @@ import 'package:orning_and_evening_remembrances/core/navigation/role_nav_config.
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
 import 'package:orning_and_evening_remembrances/features/auth/domain/enums/user_role.dart';
 import 'package:orning_and_evening_remembrances/features/auth/domain/models/user_model.dart';
-import 'package:orning_and_evening_remembrances/features/auth/presentation/screens/supervisor_home_screen.dart';
+import 'package:orning_and_evening_remembrances/features/auth/presentation/screens/engineer_home_screen.dart';
+import 'package:orning_and_evening_remembrances/features/auth/presentation/screens/production_supervisor_home_screen.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/data/failure_codes_repository.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/priority.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_status.dart';
@@ -46,6 +47,7 @@ void main() {
     testWidgets('RoleNavConfig gives productionEngineer and maintenanceEngineer 4-tab supervisor nav', (tester) async {
       late RoleNavConfig prodNav;
       late RoleNavConfig maintNav;
+      late RoleNavConfig supNav;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -60,6 +62,7 @@ void main() {
             builder: (ctx) {
               prodNav = RoleNavConfig.build(ctx, UserRole.productionEngineer, 0);
               maintNav = RoleNavConfig.build(ctx, UserRole.maintenanceEngineer, 0);
+              supNav = RoleNavConfig.build(ctx, UserRole.productionSupervisor, 0);
               return const SizedBox.shrink();
             },
           ),
@@ -67,9 +70,11 @@ void main() {
       );
 
       expect(prodNav.tabs.length, 4);
-      expect(prodNav.screens.first, isA<SupervisorHomeScreen>());
+      expect(prodNav.screens.first, isA<EngineerHomeScreen>());
       expect(maintNav.tabs.length, 4);
-      expect(maintNav.screens.first, isA<SupervisorHomeScreen>());
+      expect(maintNav.screens.first, isA<EngineerHomeScreen>());
+      expect(supNav.screens.first, isA<ProductionSupervisorHomeScreen>());
+      expect(supNav.tabs.length, 2);
     });
   });
 

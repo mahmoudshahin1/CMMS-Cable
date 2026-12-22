@@ -3,6 +3,8 @@ import '../design/cmms_colors.dart';
 import '../../features/auth/domain/enums/user_role.dart';
 import '../../features/auth/presentation/screens/operator_home_screen.dart';
 import '../../features/auth/presentation/screens/supervisor_home_screen.dart';
+import '../../features/auth/presentation/screens/engineer_home_screen.dart';
+import '../../features/auth/presentation/screens/production_supervisor_home_screen.dart';
 import '../../features/auth/presentation/screens/technician_home_screen.dart';
 import '../../features/assets/presentation/screens/plant_overview_screen.dart';
 import '../../features/work_orders/presentation/screens/work_orders_list_screen.dart';
@@ -129,16 +131,36 @@ class RoleNavConfig {
           ],
         );
 
-      case UserRole.maintenanceSupervisor:
-      case UserRole.maintenanceEngineer:
       case UserRole.productionSupervisor:
-      case UserRole.productionEngineer:
         return RoleNavConfig(
           screens: const [
-            SupervisorHomeScreen(),
-            PlantOverviewScreen(),
+            ProductionSupervisorHomeScreen(),
             WorkOrdersListScreen(),
-            PlantAnalyticsScreen(),
+          ],
+          tabs: [
+            RoleNavTab(
+              icon: Icons.home_rounded,
+              label: context.tr('tab_home'),
+            ),
+            RoleNavTab(
+              icon: Icons.build_rounded,
+              label: context.tr('tab_work_orders'),
+            ),
+          ],
+        );
+
+      case UserRole.maintenanceSupervisor:
+      case UserRole.maintenanceEngineer:
+      case UserRole.productionEngineer:
+        return RoleNavConfig(
+          screens: [
+            if (role == UserRole.maintenanceSupervisor)
+              const SupervisorHomeScreen()
+            else
+              const EngineerHomeScreen(),
+            const PlantOverviewScreen(),
+            const WorkOrdersListScreen(),
+            const PlantAnalyticsScreen(),
           ],
           tabs: [
             RoleNavTab(
