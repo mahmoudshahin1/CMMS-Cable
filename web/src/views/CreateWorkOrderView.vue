@@ -5,14 +5,18 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Bolt,
   Camera,
-  CheckCircle2,
+  Check,
+  ChevronDown,
   Mic,
   Search,
   Send,
+  Settings2,
   Square,
   Trash2,
   Upload,
+  Zap,
 } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import StatusBadge from '../components/StatusBadge.vue'
@@ -22,7 +26,6 @@ import { useFactoryStore } from '../stores/factory'
 import { useLocaleStore } from '../stores/locale'
 import { safeRandomUUID } from '../lib/uuid'
 import {
-  BREAKDOWN_TYPES,
   type BreakdownType,
   createWorkOrder,
   departmentLabel,
@@ -41,7 +44,7 @@ type MachineRow = {
   name: string
   department: string
   status: string
-  sub_category: string | null
+  sub_category?: string | null
 }
 
 type PendingPhoto = {
@@ -71,10 +74,8 @@ const priority = ref<string>('high')
 const breakdownType = ref<BreakdownType | ''>('')
 const title = ref('')
 const description = ref('')
-const pendingPresetConfirm = ref<string | null>(null)
 
 const photos = ref<PendingPhoto[]>([])
-const draggingPhotos = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const audioInputRef = ref<HTMLInputElement | null>(null)
 
@@ -118,12 +119,16 @@ const selectedMachine = computed(() =>
   creatableMachines.value.find((m) => m.id === selectedMachineId.value) ?? null,
 )
 
-const presets = computed(() =>
-  QUICK_FAULT_PRESETS.map((p) => ({
-    key: p.key,
-    label: locale.locale === 'ar' ? p.ar : p.en,
-  })),
-)
+const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+const breakdownTypes: { key: BreakdownType; icon: typeof Zap }[] = [
+  { key: 'mechanical', icon: Settings2 },
+  { key: 'electrical', icon: Zap },
+  { key: 'mechanical_electrical', icon: Bolt },
+]
+// Only the common faults that fit the chosen type, so the list stays short.
+const presets = computed(() => QUICK_FAULT_PRESETS
+  .filter((p) => !breakdownType.value || breakdownType.value === 'mechanical_electrical' || p.kind === breakdownType.value)
+  .map((p) => tx(p.ar, p.en)))
 
 const formattedTimer = computed(() => {
   const mins = Math.floor(recordingSeconds.value / 60).toString().padStart(2, '0')
@@ -133,6 +138,7 @@ const formattedTimer = computed(() => {
 
 function selectMachineFromSearch(m: MachineRow) {
   selectedMachineId.value = m.id
+  machineSearch.value = ''
   machineDropdownOpen.value = false
 }
 
@@ -152,7 +158,8 @@ onMounted(async () => {
   try {
     const { data, error } = await supabase
       .from('v_machine_status_live')
-      .select('id, code, name, department, status, sub_category')
+      // Every column: `sub_category` is not in this view on every installation, and naming a missing one fails the page.
+      .select('*')
       .order('code')
     if (error) throw error
     machines.value = (data ?? []) as MachineRow[]
@@ -163,7 +170,8 @@ onMounted(async () => {
       )
       if (match) selectedMachineId.value = match.id
     }
-    if (!selectedMachineId.value && creatableMachines.value.length) {
+    // Never guess the machine: a report on the wrong one is worse than one more click.
+    if (!selectedMachineId.value && creatableMachines.value.length === 1) {
       selectedMachineId.value = creatableMachines.value[0]!.id
     }
   } catch (cause) {
@@ -180,21 +188,10 @@ onUnmounted(() => {
   if (voicePreviewUrl.value) URL.revokeObjectURL(voicePreviewUrl.value)
 })
 
-function selectPreset(label: string) {
-  const current = title.value.trim()
-  if (!current || current === label) {
-    title.value = label
-    pendingPresetConfirm.value = null
-    return
-  }
-  pendingPresetConfirm.value = label
-}
-
-function confirmReplaceTitle() {
-  if (pendingPresetConfirm.value) {
-    title.value = pendingPresetConfirm.value
-    pendingPresetConfirm.value = null
-  }
+function selectPreset(e: Event) {
+  const select = e.target as HTMLSelectElement
+  if (select.value) title.value = select.value
+  select.value = ''
 }
 
 function addPhotoFiles(fileList: FileList | null) {
@@ -214,11 +211,6 @@ function onPhotoInput(e: Event) {
   const input = e.target as HTMLInputElement
   addPhotoFiles(input.files)
   input.value = ''
-}
-
-function onDropPhotos(e: DragEvent) {
-  draggingPhotos.value = false
-  addPhotoFiles(e.dataTransfer?.files ?? null)
 }
 
 function removePhoto(id: string) {
@@ -316,12 +308,12 @@ async function handleSubmit() {
     submitError.value = t('workOrders.machineRequired')
     return
   }
-  if (!title.value.trim()) {
-    submitError.value = t('workOrders.titleRequired')
-    return
-  }
   if (type.value === 'breakdown' && !breakdownType.value) {
     submitError.value = t('workOrders.breakdownTypeRequired')
+    return
+  }
+  if (!title.value.trim()) {
+    submitError.value = t('workOrders.titleRequired')
     return
   }
 
@@ -359,7 +351,7 @@ async function handleSubmit() {
 
 <template>
   <section :dir="locale.direction">
-    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div class="mx-auto mb-4 max-w-3xl">
       <div>
         <RouterLink
           to="/work-orders"
@@ -371,8 +363,8 @@ async function handleSubmit() {
           />
           {{ t('workOrders.back') }}
         </RouterLink>
-        <h1 class="mt-2 text-2xl font-extrabold text-brand-navy">{{ t('workOrders.createPageTitle') }}</h1>
-        <p class="text-sm text-slate-500">{{ t('workOrders.createPageSubtitle') }}</p>
+        <h1 class="mt-2 text-2xl font-extrabold text-brand-navy">{{ t('nav.reportBreakdown') }}</h1>
+        <p class="text-sm text-slate-500">{{ tx('اختار الماكينة ونوع العطل وابعت. البلاغ بيوصل للصيانة على طول.', 'Choose the machine and the breakdown type, then send. Maintenance gets it right away.') }}</p>
       </div>
     </div>
 
@@ -384,355 +376,119 @@ async function handleSubmit() {
       {{ loadError }}
     </p>
 
-    <form v-else class="grid gap-6 lg:grid-cols-12" @submit.prevent="handleSubmit">
-      <!-- Main column -->
-      <div class="grid gap-6 lg:col-span-7">
-        <!-- 1. Machine selector -->
-        <section ref="machinePickerRef" class="panel p-5">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <h2 class="flex items-center gap-2 text-base font-extrabold text-brand-navy">
-              <span class="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">1</span>
-              {{ t('workOrders.machine') }}
-            </h2>
-            <span class="text-xs text-slate-500">
-              <template v-if="machineSearch.trim()">
-                {{ filteredMachines.length }} / {{ creatableMachines.length }}
-              </template>
-              <template v-else>
-                {{ creatableMachines.length }}
-              </template>
-              {{ t('analytics.machines') }}
-            </span>
-          </div>
-
-          <div class="relative mb-3">
-            <label class="relative block">
-              <Search :size="15" class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                v-model="machineSearch"
-                type="search"
-                class="form-control !min-h-10 !ps-9 !text-sm"
-                :placeholder="t('workOrders.searchMachinePlaceholder')"
-                @focus="machineDropdownOpen = true"
-                @input="machineDropdownOpen = true"
-                @keydown.escape="machineDropdownOpen = false"
-              />
-            </label>
-
-            <div
-              v-if="machineDropdownOpen && !loadingMachines"
-              class="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg"
-            >
-              <p v-if="!filteredMachines.length" class="p-3 text-center text-sm text-slate-500">
-                {{ t('workOrders.noCreatableMachines') }}
-              </p>
-              <button
-                v-for="m in filteredMachines"
-                :key="m.id"
-                type="button"
-                class="flex w-full items-center justify-between gap-2 border-b border-slate-100 px-3 py-2.5 text-start text-sm transition last:border-b-0 hover:bg-brand-50"
-                :class="m.id === selectedMachineId ? 'bg-brand-50/70 font-bold text-brand-navy' : 'text-slate-700'"
-                @click="selectMachineFromSearch(m)"
-              >
-                <span class="min-w-0 truncate">
-                  <span class="font-bold">{{ m.code }}</span> — {{ m.name }}
-                  <span class="text-xs text-slate-500">
-                    ({{ departmentLabel(m.department, locale.locale) }}{{ auth.isCoverDept(m.department) ? ` · ${t('workOrders.coverBadge')}` : '' }})
-                  </span>
-                </span>
-                <StatusBadge :status="m.status" />
-              </button>
-            </div>
-          </div>
-
-          <p v-if="loadingMachines" class="py-4 text-sm text-slate-500">{{ t('common.loading') }}</p>
-          <p v-else-if="!filteredMachines.length" class="rounded-lg border border-dashed p-4 text-center text-sm text-slate-500">
-            {{ t('workOrders.noCreatableMachines') }}
-          </p>
-          <div v-else class="grid gap-2">
-            <select
-              v-model="selectedMachineId"
-              required
-              data-testid="create-wo-machine-select"
-              class="form-control"
-            >
-              <option v-for="m in filteredMachines" :key="m.id" :value="m.id">
-                {{ m.code }} — {{ m.name }} ({{ departmentLabel(m.department, locale.locale) }}{{ auth.isCoverDept(m.department) ? ` · ${t('workOrders.coverBadge')}` : '' }})
-              </option>
-            </select>
-            <div v-if="selectedMachine" class="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-xs">
-              <span class="font-semibold text-slate-700">{{ selectedMachine.code }} · {{ departmentLabel(selectedMachine.department, locale.locale) }}</span>
-              <StatusBadge :status="selectedMachine.status" />
-            </div>
-          </div>
-        </section>
-
-        <!-- 2. Type, priority & breakdown type (all dropdowns) -->
-        <section class="panel p-5">
-          <h2 class="mb-4 flex items-center gap-2 text-base font-extrabold text-brand-navy">
-            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">2</span>
-            {{ t('workOrders.typeAndPriority') }}
-          </h2>
-
-          <div class="grid gap-4 sm:grid-cols-2">
-            <label class="grid gap-1.5 text-xs font-bold text-slate-600">
-              <span>{{ t('workOrders.type') }} <span class="text-red-600">*</span></span>
-              <select v-model="type" required data-testid="create-wo-type-select" class="form-control">
-                <option v-for="tp in workOrderTypes" :key="tp.value" :value="tp.value">
-                  {{ typeLabel(tp.value, locale.locale) }}
-                </option>
-              </select>
-            </label>
-
-            <label class="grid gap-1.5 text-xs font-bold text-slate-600">
-              <span>{{ t('workOrders.priority') }} <span class="text-red-600">*</span></span>
-              <select v-model="priority" required data-testid="create-wo-priority-select" class="form-control">
-                <option v-for="pr in workOrderPriorities" :key="pr.value" :value="pr.value">
-                  {{ priorityInfo(pr.value, locale.locale).label }}
-                </option>
-              </select>
-            </label>
-          </div>
-
-          <label v-if="type === 'breakdown'" class="mt-4 grid gap-1.5 border-t border-slate-100 pt-4 text-xs font-bold text-slate-700">
-            <span>{{ t('workOrders.breakdownTypeLabel') }} <span class="text-red-600">*</span></span>
-            <select v-model="breakdownType" required data-testid="create-wo-breakdown-type-select" class="form-control">
-              <option value="" disabled>{{ t('workOrders.breakdownTypePlaceholder') }}</option>
-              <option v-for="bt in BREAKDOWN_TYPES" :key="bt" :value="bt">
-                {{ t(`workOrders.breakdownTypes.${bt}`) }}
-              </option>
-            </select>
-          </label>
-        </section>
-
-        <!-- 3. Presets & description -->
-        <section class="panel p-5">
-          <h2 class="mb-4 flex items-center gap-2 text-base font-extrabold text-brand-navy">
-            <span class="flex h-6 w-6 items-center justify-center rounded-full bg-brand text-xs font-bold text-white">3</span>
-            {{ t('workOrders.issueDetails') }}
-          </h2>
-
-          <div class="mb-4">
-            <p class="mb-2 text-xs font-bold text-slate-600">{{ t('workOrders.quickPresets') }}</p>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="preset in presets"
-                :key="preset.key"
-                type="button"
-                class="rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition"
-                :class="title.trim() === preset.label ? 'border-accent bg-accent-50 text-accent-dark' : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-brand/40 hover:bg-brand-50/40'"
-                @click="selectPreset(preset.label)"
-              >
-                {{ preset.label }}
-              </button>
-            </div>
-
-            <div
-              v-if="pendingPresetConfirm"
-              class="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900"
-            >
-              <span>{{ t('workOrders.replaceTitleConfirm').replace('{title}', pendingPresetConfirm) }}</span>
-              <div class="flex gap-2">
-                <button type="button" class="rounded bg-white px-2.5 py-1 font-bold text-slate-700 ring-1 ring-slate-300" @click="pendingPresetConfirm = null">
-                  {{ t('workOrders.cancel') }}
-                </button>
-                <button type="button" class="rounded bg-brand px-2.5 py-1 font-bold text-white" @click="confirmReplaceTitle">
-                  {{ t('workOrders.replaceBtn') }}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="grid gap-3">
-            <label class="grid gap-1 text-sm font-semibold text-slate-700">
-              <span>{{ t('workOrders.heading') }} <span class="text-red-600">*</span></span>
-              <input
-                v-model="title"
-                required
-                maxlength="160"
-                class="form-control"
-                :placeholder="t('workOrders.titlePlaceholder')"
-              />
-            </label>
-            <label class="grid gap-1 text-sm font-semibold text-slate-700">
-              {{ t('workOrders.descriptionLabel') }}
-              <textarea
-                v-model="description"
-                rows="4"
-                maxlength="2000"
-                class="form-control"
-                :placeholder="t('workOrders.descriptionPlaceholder')"
-              />
-            </label>
-          </div>
-        </section>
-      </div>
-
-      <!-- Evidence + summary column -->
-      <div class="grid content-start gap-6 lg:col-span-5">
-        <!-- 4. Photos -->
-        <section class="panel p-5">
-          <div class="mb-3 flex items-center justify-between">
-            <h2 class="flex items-center gap-2 text-base font-extrabold text-brand-navy">
-              <Camera :size="18" class="text-brand" />
-              {{ t('workOrders.evidencePhotos') }}
-            </h2>
-            <span class="text-xs text-slate-400">{{ photos.length }}/6</span>
-          </div>
-
-          <div
-            class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-5 text-center transition"
-            :class="draggingPhotos ? 'border-brand bg-brand-50' : 'border-slate-300 bg-slate-50/70 hover:border-brand/60 hover:bg-slate-50'"
-            @dragover.prevent="draggingPhotos = true"
-            @dragleave.prevent="draggingPhotos = false"
-            @drop.prevent="onDropPhotos"
-            @click="fileInputRef?.click()"
-          >
-            <Upload :size="22" class="mb-2 text-brand" />
-            <p class="text-xs font-bold text-slate-700">{{ t('workOrders.dropPhotosHint') }}</p>
-            <p class="mt-1 text-[11px] text-slate-500">{{ t('workOrders.photoLimitHint') }}</p>
-            <input
-              ref="fileInputRef"
-              type="file"
-              accept="image/*"
-              multiple
-              class="hidden"
-              @change="onPhotoInput"
-            />
-          </div>
-
-          <div v-if="photos.length" class="mt-3 grid grid-cols-3 gap-2">
-            <div v-for="p in photos" :key="p.id" class="group relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100">
-              <img :src="p.previewUrl" :alt="p.file.name" class="h-24 w-full object-cover" />
-              <button
-                type="button"
-                :aria-label="t('common.delete')"
-                class="absolute end-1 top-1 rounded-full bg-slate-900/75 p-1 text-white opacity-90 transition hover:bg-red-600"
-                @click="removePhoto(p.id)"
-              >
-                <Trash2 :size="12" />
-              </button>
-            </div>
-          </div>
-        </section>
-
-        <!-- 5. Voice note -->
-        <section class="panel p-5">
-          <h2 class="mb-3 flex items-center gap-2 text-base font-extrabold text-brand-navy">
-            <Mic :size="18" class="text-brand" />
-            {{ t('workOrders.voiceNote') }}
-          </h2>
-
-          <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div v-if="isRecording" class="flex items-center justify-between gap-3">
-              <div class="flex items-center gap-2">
-                <span class="h-3 w-3 animate-pulse rounded-full bg-red-600"></span>
-                <span class="font-mono text-sm font-extrabold text-red-700">{{ formattedTimer }}</span>
-                <span class="text-xs text-slate-600">{{ t('workOrders.recordingNow') }}</span>
-              </div>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-700"
-                @click="stopRecording"
-              >
-                <Square :size="12" />
-                {{ t('workOrders.stopRecording') }}
-              </button>
-            </div>
-
-            <div v-else-if="voicePreviewUrl" class="space-y-3">
-              <audio :src="voicePreviewUrl" controls class="w-full" />
-              <div class="flex justify-end">
-                <button
-                  type="button"
-                  class="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-bold text-red-700 hover:bg-red-50"
-                  @click="discardVoiceNote"
-                >
-                  <Trash2 :size="12" />
-                  {{ t('workOrders.discardVoice') }}
-                </button>
-              </div>
-            </div>
-
-            <div v-else class="flex flex-wrap items-center gap-2">
-              <button
-                v-if="voiceSupported"
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 text-xs font-bold text-white hover:bg-brand-dark"
-                @click="startRecording"
-              >
-                <Mic :size="14" />
-                {{ t('workOrders.startRecording') }}
-              </button>
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100"
-                @click="audioInputRef?.click()"
-              >
-                <Upload :size="14" />
-                {{ t('workOrders.uploadAudioFile') }}
-              </button>
-              <input
-                ref="audioInputRef"
-                type="file"
-                accept="audio/*"
-                class="hidden"
-                @change="onAudioFileSelected"
-              />
-            </div>
-
-            <p v-if="voiceError" class="mt-2 text-xs text-red-700" role="alert">{{ voiceError }}</p>
-          </div>
-        </section>
-
-        <!-- Summary & Submit -->
-        <section class="panel border-brand/20 bg-brand-50/40 p-5">
-          <h2 class="mb-3 flex items-center gap-2 text-base font-extrabold text-brand-navy">
-            <CheckCircle2 :size="18" class="text-brand" />
-            {{ t('workOrders.summaryCard') }}
-          </h2>
-          <dl class="space-y-2 text-xs">
-            <div class="flex justify-between gap-2">
-              <dt class="text-slate-500">{{ t('workOrders.machine') }}</dt>
-              <dd class="font-bold text-slate-800">
-                {{ selectedMachine ? `${selectedMachine.code} — ${selectedMachine.name}` : '—' }}
-              </dd>
-            </div>
-            <div class="flex justify-between gap-2">
-              <dt class="text-slate-500">{{ t('workOrders.type') }}</dt>
-              <dd class="font-bold text-slate-800">{{ typeLabel(type, locale.locale) }}</dd>
-            </div>
-            <div class="flex justify-between gap-2">
-              <dt class="text-slate-500">{{ t('workOrders.priority') }}</dt>
-              <dd class="font-bold text-slate-800">{{ priorityInfo(priority, locale.locale).label }}</dd>
-            </div>
-            <div class="flex justify-between gap-2">
-              <dt class="text-slate-500">{{ t('workOrders.evidencePhotos') }}</dt>
-              <dd class="font-bold text-slate-800">{{ photos.length }}</dd>
-            </div>
-          </dl>
-
-          <p v-if="submitError" class="mt-3 flex items-start gap-2 rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-700" role="alert">
-            <AlertTriangle :size="15" class="mt-0.5 shrink-0" />
-            <span>{{ submitError }}</span>
-          </p>
-
-          <div class="mt-4 flex flex-wrap gap-2">
-            <RouterLink to="/work-orders" class="flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-center text-sm font-bold text-slate-700 hover:bg-slate-50">
-              {{ t('workOrders.cancel') }}
-            </RouterLink>
-            <button
-              type="submit"
-              data-testid="create-wo-submit"
-              :disabled="submitting || !selectedMachineId"
-              class="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-extrabold text-white shadow-sm hover:bg-brand-dark disabled:opacity-50"
-            >
-              <Send :size="15" />
-              {{ submitting ? (submitStep || t('workOrders.creating')) : t('workOrders.submitCreate') }}
+    <form v-else class="mx-auto grid max-w-3xl gap-4" @submit.prevent="handleSubmit">
+      <!-- 1. Machine -->
+      <section ref="machinePickerRef" class="panel p-4 sm:p-5">
+        <h2 class="step"><i>1</i>{{ t('workOrders.machine') }}</h2>
+        <button v-if="selectedMachine && !machineDropdownOpen" type="button" class="picked" data-testid="picked-machine" @click="machineDropdownOpen = true">
+          <Check :size="18" class="shrink-0 text-emerald-600" />
+          <span class="min-w-0 flex-1 text-start"><b class="block truncate"><bdi>{{ selectedMachine.code }} — {{ selectedMachine.name }}</bdi></b><small class="text-slate-500">{{ departmentLabel(selectedMachine.department, locale.locale) }}{{ auth.isCoverDept(selectedMachine.department) ? ` · ${t('workOrders.coverBadge')}` : '' }}</small></span>
+          <StatusBadge :status="selectedMachine.status" />
+          <span class="text-xs font-bold text-brand">{{ tx('تغيير', 'Change') }}</span>
+        </button>
+        <div v-else class="relative">
+          <Search :size="16" class="pointer-events-none absolute start-3 top-4 text-slate-400" />
+          <input
+            v-model="machineSearch"
+            type="search"
+            class="form-control !ps-10"
+            data-testid="create-wo-machine-search"
+            :placeholder="t('workOrders.searchMachinePlaceholder')"
+            :aria-label="t('workOrders.searchMachinePlaceholder')"
+            @focus="machineDropdownOpen = true"
+            @input="machineDropdownOpen = true"
+            @keydown.escape="machineDropdownOpen = false"
+          />
+          <p v-if="loadingMachines" class="pt-3 text-sm text-slate-500">{{ t('common.loading') }}</p>
+          <div v-else-if="machineDropdownOpen" class="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+            <p v-if="!filteredMachines.length" class="p-4 text-center text-sm text-slate-500">{{ t('workOrders.noCreatableMachines') }}</p>
+            <button v-for="m in filteredMachines" :key="m.id" type="button" class="option" :class="{ on: m.id === selectedMachineId }" :data-testid="`machine-option-${m.code}`" @click="selectMachineFromSearch(m)">
+              <span class="min-w-0 truncate"><b>{{ m.code }}</b> — {{ m.name }} <small class="text-slate-500">({{ departmentLabel(m.department, locale.locale) }})</small></span>
+              <StatusBadge :status="m.status" />
             </button>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
+
+      <!-- 2. What failed -->
+      <section class="panel p-4 sm:p-5">
+        <h2 class="step"><i>2</i>{{ tx('العطل إيه؟', 'What failed?') }}</h2>
+        <div v-if="type === 'breakdown'" class="mb-4 grid grid-cols-3 gap-2" role="radiogroup" :aria-label="t('workOrders.breakdownTypeLabel')">
+          <button v-for="bt in breakdownTypes" :key="bt.key" type="button" role="radio" class="kind" :class="{ on: breakdownType === bt.key }" :aria-checked="breakdownType === bt.key" :data-testid="`breakdown-type-${bt.key}`" @click="breakdownType = bt.key">
+            <component :is="bt.icon" :size="22" /><span>{{ t(`workOrders.breakdownTypes.${bt.key}`) }}</span>
+          </button>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-[1fr_14rem]">
+          <label class="field order-2 sm:order-1">{{ tx('وصف العطل في سطر', 'The problem in one line') }}
+            <input v-model="title" maxlength="160" class="form-control" data-testid="create-wo-title" :placeholder="t('workOrders.titlePlaceholder')" />
+          </label>
+          <label class="field order-1 sm:order-2">{{ tx('أو اختار عطل شائع', 'Or pick a common fault') }}
+            <select class="form-control" data-testid="create-wo-preset" @change="selectPreset">
+              <option value="">{{ tx('اختار…', 'Choose…') }}</option>
+              <option v-for="p in presets" :key="p" :value="p">{{ p }}</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- 3. Everything optional -->
+      <section class="panel p-4 sm:p-5">
+        <h2 class="step"><i>3</i>{{ tx('صورة أو تسجيل صوت', 'Photo or voice note') }} <small class="font-semibold text-slate-500">({{ tx('اختياري', 'optional') }})</small></h2>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn-outline" :disabled="photos.length >= 6" @click="fileInputRef?.click()"><Camera :size="15" />{{ t('workOrders.evidencePhotos') }}<b v-if="photos.length">{{ photos.length }}/6</b></button>
+          <input ref="fileInputRef" type="file" accept="image/*" multiple class="hidden" @change="onPhotoInput" />
+          <button v-if="isRecording" type="button" class="btn-danger" @click="stopRecording"><Square :size="13" />{{ t('workOrders.stopRecording') }} <span class="font-mono">{{ formattedTimer }}</span></button>
+          <template v-else-if="!voicePreviewUrl">
+            <button v-if="voiceSupported" type="button" class="btn-outline" @click="startRecording"><Mic :size="15" />{{ t('workOrders.startRecording') }}</button>
+            <button v-else type="button" class="btn-outline" @click="audioInputRef?.click()"><Upload :size="15" />{{ t('workOrders.uploadAudioFile') }}</button>
+          </template>
+          <input ref="audioInputRef" type="file" accept="audio/*" class="hidden" @change="onAudioFileSelected" />
+        </div>
+        <div v-if="photos.length" class="mt-3 flex flex-wrap gap-2">
+          <div v-for="p in photos" :key="p.id" class="relative overflow-hidden rounded-lg border border-slate-200">
+            <img :src="p.previewUrl" :alt="p.file.name" class="h-20 w-20 object-cover" />
+            <button type="button" :aria-label="t('common.delete')" class="absolute end-1 top-1 rounded-full bg-slate-900/75 p-1 text-white hover:bg-red-600" @click="removePhoto(p.id)"><Trash2 :size="12" /></button>
+          </div>
+        </div>
+        <div v-if="voicePreviewUrl" class="mt-3 flex items-center gap-2">
+          <audio :src="voicePreviewUrl" controls class="h-10 min-w-0 flex-1" />
+          <button type="button" class="btn-danger" :aria-label="t('workOrders.discardVoice')" @click="discardVoiceNote"><Trash2 :size="14" /></button>
+        </div>
+        <p v-if="voiceError" class="mt-2 text-xs text-red-700" role="alert">{{ voiceError }}</p>
+
+        <details class="group mt-4 border-t border-slate-100 pt-3" :open="type !== 'breakdown'">
+          <summary class="flex cursor-pointer list-none items-center gap-2 text-sm font-bold text-brand"><ChevronDown :size="16" class="transition-transform group-open:rotate-180" />{{ tx('تفاصيل أكتر', 'More details') }}</summary>
+          <div class="mt-3 grid gap-3 sm:grid-cols-2">
+            <label class="field">{{ t('workOrders.priority') }}
+              <select v-model="priority" class="form-control" data-testid="create-wo-priority-select"><option v-for="pr in workOrderPriorities" :key="pr.value" :value="pr.value">{{ priorityInfo(pr.value, locale.locale).label }}</option></select>
+            </label>
+            <label class="field">{{ t('workOrders.type') }}
+              <select v-model="type" class="form-control" data-testid="create-wo-type-select"><option v-for="tp in workOrderTypes" :key="tp.value" :value="tp.value">{{ typeLabel(tp.value, locale.locale) }}</option></select>
+            </label>
+            <label class="field sm:col-span-2">{{ t('workOrders.descriptionLabel') }}
+              <textarea v-model="description" rows="3" maxlength="2000" class="form-control" :placeholder="t('workOrders.descriptionPlaceholder')" />
+            </label>
+          </div>
+        </details>
+      </section>
+
+      <p v-if="submitError" class="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert"><AlertTriangle :size="16" class="mt-0.5 shrink-0" />{{ submitError }}</p>
+      <button type="submit" data-testid="create-wo-submit" :disabled="submitting" class="btn-primary w-full justify-center !py-3.5 !text-base">
+        <Send :size="17" />{{ submitting ? (submitStep || t('workOrders.creating')) : tx('إرسال البلاغ للصيانة', 'Send to maintenance') }}
+      </button>
     </form>
   </section>
 </template>
+
+<style scoped>
+.step { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; font-weight: 800; color: #082957; }
+.step i { display: grid; height: 1.5rem; width: 1.5rem; place-items: center; border-radius: 9999px; background: #0C4595; font-size: .75rem; font-style: normal; color: #fff; }
+.field { display: grid; min-width: 0; align-content: start; gap: .35rem; font-size: .8rem; font-weight: 700; color: #475569; }
+.picked { display: flex; width: 100%; align-items: center; gap: .75rem; border: 1px solid #cbd5e1; border-radius: .8rem; padding: .65rem .9rem; font-size: .9rem; color: #082957; transition: border-color .15s ease; }
+.picked:hover { border-color: #0C4595; }
+.option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .5rem; border-bottom: 1px solid #f1f5f9; padding: .65rem .85rem; text-align: start; font-size: .875rem; color: #334155; }
+.option:hover, .option.on { background: #eef4fc; }
+.kind { display: grid; justify-items: center; gap: .35rem; border: 1.5px solid #cbd5e1; border-radius: .8rem; padding: .85rem .4rem; text-align: center; font-size: .82rem; font-weight: 800; color: #475569; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
+.kind:hover { border-color: #0C4595; }
+.kind.on { border-color: #0C4595; background: #eef4fc; color: #0C4595; }
+</style>

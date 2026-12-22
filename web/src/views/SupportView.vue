@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 import { AlertTriangle, CheckCircle2, Headphones, Mail, Send } from 'lucide-vue-next'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import {
   createTicket,
   listMyTickets,
@@ -94,8 +94,7 @@ let channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
 onMounted(() => {
   void load()
   if (supabase) {
-    channel = supabase
-      .channel('web-my-support')
+    channel = liveChannel('web-my-support')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'support_tickets' }, () => live.request())
       .subscribe()
   }

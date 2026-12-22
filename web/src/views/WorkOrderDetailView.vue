@@ -6,7 +6,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import WoPhotos from '../components/wo/WoPhotos.vue'
 import WoComments from '../components/wo/WoComments.vue'
 import WoPmReadings from '../components/wo/WoPmReadings.vue'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { isMaintenanceLead, isProductionScoped, WORK_ORDER_ASSIGN_ROLES } from '../lib/roles'
@@ -679,7 +679,7 @@ watch(() => route.params.id, async () => {
   const id = Array.isArray(rawId) ? rawId[0] : rawId
   if (!supabase || typeof id !== 'string' || !id) return
 
-  detailChannel = supabase.channel(`wo-detail-${id}`)
+  detailChannel = liveChannel(`wo-detail-${id}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders', filter: `id=eq.${id}` }, () => liveRefresh.request())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'work_order_events', filter: `work_order_id=eq.${id}` }, () => liveRefresh.request())
     .subscribe((status) => { realtimeConnected.value = status === 'SUBSCRIBED' })

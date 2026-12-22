@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Maximize2, Minimize2 } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import { useLocaleStore } from '../stores/locale'
 import { departmentLabel, shortId } from '../lib/workOrders'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -110,7 +110,7 @@ onMounted(() => {
   pollTimer = setInterval(() => liveRefresh.request(), 60_000)
   document.addEventListener('fullscreenchange', onFullscreenChange)
   if (supabase) {
-    channel = supabase.channel('web-tv')
+    channel = liveChannel('web-tv')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders' }, () => liveRefresh.request())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'machines' }, () => liveRefresh.request())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'pm_readings' }, () => liveRefresh.request())
@@ -128,7 +128,7 @@ onUnmounted(() => {
 
 <template>
   <div class="tv-screen flex min-h-screen flex-col bg-[#060b18] text-white" :dir="locale.direction" :lang="locale.locale">
-    <header class="flex items-center gap-6 border-b border-white/10 px-8 py-4">
+    <header class="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-white/10 px-4 py-4 md:px-8">
       <img :src="logoUrl" alt="Energya Cables" class="h-12 rounded-lg bg-white px-3 py-1.5" />
       <div class="min-w-0">
         <h1 class="text-[30px] font-extrabold leading-tight">{{ t('tv.title') }}</h1>
@@ -150,12 +150,12 @@ onUnmounted(() => {
     <p v-if="error" class="mx-8 mt-4 rounded-lg bg-red-500/20 p-3 text-lg text-red-100" role="alert">{{ error }}</p>
 
     <main class="flex flex-1 flex-col gap-2 overflow-y-auto px-6 py-3">
-      <section v-for="row in rows" :key="row.department" class="flex min-h-[112px] flex-1 items-stretch gap-3 rounded-2xl border border-white/10 bg-white/[0.03] p-2.5" :data-tv-row="row.department">
-        <div class="flex w-56 shrink-0 flex-col justify-center rounded-xl bg-white/[0.06] px-4">
+      <section v-for="row in rows" :key="row.department" class="flex min-h-[112px] flex-1 flex-col items-stretch gap-3 rounded-2xl md:flex-row border border-white/10 bg-white/[0.03] p-2.5" :data-tv-row="row.department">
+        <div class="flex shrink-0 flex-col justify-center rounded-xl bg-white/[0.06] px-4 py-2 md:w-56">
           <h2 class="text-[28px] font-extrabold leading-tight">{{ departmentLabel(row.department, locale.locale) }}</h2>
           <p class="mt-1 text-base text-white/70">{{ t('tv.open') }}: <b class="text-white">{{ row.openCount }}</b> · {{ t('tv.breakdownsToday') }}: <b class="text-red-300">{{ row.breakdownsToday }}</b></p>
         </div>
-        <div class="grid min-w-0 flex-1 grid-cols-4 gap-2.5 2xl:grid-cols-8">
+        <div class="grid min-w-0 flex-1 grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
           <article v-for="card in row.cards" :key="card.wo.id" class="flex min-w-0 flex-col justify-between rounded-xl border-2 px-3 py-2" :class="colorClass[card.color]">
             <div class="flex items-baseline justify-between gap-2">
               <span class="font-mono text-xl font-extrabold" dir="ltr">{{ card.wo.machineCode }}</span>

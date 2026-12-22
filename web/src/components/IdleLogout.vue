@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Clock } from 'lucide-vue-next'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import { IDLE_DEFAULT_MINUTES, IDLE_SETTING_KEY, LAST_ACTIVITY_KEY, markActivity, readLastActivity } from '../lib/idle'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -72,7 +72,7 @@ async function loadSetting() {
   if (!supabase) return
   const { data } = await supabase.from('app_settings').select('value').eq('key', IDLE_SETTING_KEY).maybeSingle()
   if (data) applySetting(data.value as string)
-  settingsChannel = supabase.channel('web-idle-setting')
+  settingsChannel = liveChannel('web-idle-setting')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings', filter: `key=eq.${IDLE_SETTING_KEY}` }, (payload) => {
       applySetting((payload.new as { value?: string })?.value)
     })

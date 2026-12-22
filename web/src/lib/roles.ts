@@ -82,3 +82,8 @@ export function isMaintenanceLead(role: string | null | undefined): boolean {
 export function isDepartmentRequiredRole(role: string | null | undefined): boolean {
   return (DEPARTMENT_REQUIRED_ROLES as readonly string[]).includes((role ?? '').toUpperCase())
 }
+
+/** Internal stops belong to production: maintenance neither records them nor receives them. */
+export function canLogInternalStops(role: string | null | undefined): boolean {
+  return ['ADMIN', 'PLANT_MANAGER', ...PRODUCTION_SCOPED_ROLES].includes((role ?? '').toUpperCase())
+}

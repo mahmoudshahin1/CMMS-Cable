@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import { useLocaleStore } from '../stores/locale'
 import { useAuthStore } from '../stores/auth'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -179,7 +179,7 @@ async function onImportFile(event: Event) {
 
 onMounted(() => {
   void refresh()
-  if (supabase) channel = supabase.channel('web-spare-parts-live')
+  if (supabase) channel = liveChannel('web-spare-parts-live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'spare_parts' }, () => liveRefresh.request())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'machine_bom' }, () => liveRefresh.request())
     .subscribe()

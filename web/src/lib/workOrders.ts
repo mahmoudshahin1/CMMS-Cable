@@ -44,15 +44,15 @@ export const FAILURE_CATEGORIES = [
 ] as const
 
 export const QUICK_FAULT_PRESETS = [
-  { key: 'wire_break', ar: 'قطع سلك في الكابستان', en: 'Wire Break on Capstan' },
-  { key: 'motor_overload', ar: 'حمل زائد على المحرك', en: 'Motor Overload Inverter Trip' },
-  { key: 'belt_slip', ar: 'انزلاق سير الجر', en: 'Capstan Puller Belt Slip' },
-  { key: 'heater_high', ar: 'ارتفاع حرارة سخان المنطقة 3', en: 'Zone 3 Barrel Heater Temp High' },
-  { key: 'spark_arc', ar: 'قوس كهربي في جهاز اختبار الشرر', en: 'Spark Tester Insulation Arc' },
-  { key: 'pressure_drop', ar: 'انخفاض ضغط رأس البثق', en: 'Extruder Head Pressure Drop' },
-  { key: 'dancer_limit', ar: 'وصول ذراع الشد للحد الأقصى', en: 'Tension Dancer Limit Reached' },
-  { key: 'traverse_jam', ar: 'انحشار ميكانيزم التوزيع', en: 'Take-up Traverse Mechanism Jam' },
-  { key: 'pump_trip', ar: 'فصل طلمبة مياه حوض التبريد', en: 'Cooling Trough Water Pump Trip' },
+  { key: 'wire_break', kind: 'mechanical', ar: 'قطع سلك في الكابستان', en: 'Wire Break on Capstan' },
+  { key: 'motor_overload', kind: 'electrical', ar: 'حمل زائد على المحرك', en: 'Motor Overload Inverter Trip' },
+  { key: 'belt_slip', kind: 'mechanical', ar: 'انزلاق سير الجر', en: 'Capstan Puller Belt Slip' },
+  { key: 'heater_high', kind: 'electrical', ar: 'ارتفاع حرارة سخان المنطقة 3', en: 'Zone 3 Barrel Heater Temp High' },
+  { key: 'spark_arc', kind: 'electrical', ar: 'قوس كهربي في جهاز اختبار الشرر', en: 'Spark Tester Insulation Arc' },
+  { key: 'pressure_drop', kind: 'mechanical', ar: 'انخفاض ضغط رأس البثق', en: 'Extruder Head Pressure Drop' },
+  { key: 'dancer_limit', kind: 'mechanical', ar: 'وصول ذراع الشد للحد الأقصى', en: 'Tension Dancer Limit Reached' },
+  { key: 'traverse_jam', kind: 'mechanical', ar: 'انحشار ميكانيزم التوزيع', en: 'Take-up Traverse Mechanism Jam' },
+  { key: 'pump_trip', kind: 'mechanical', ar: 'فصل طلمبة مياه حوض التبريد', en: 'Cooling Trough Water Pump Trip' },
 ] as const
 
 type VersionedWorkOrder = { id: string; version: number }

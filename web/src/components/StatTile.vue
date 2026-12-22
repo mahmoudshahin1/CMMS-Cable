@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import type { Component } from 'vue'
+import { computed, type Component } from 'vue'
+import { RouterLink, type RouteLocationRaw } from 'vue-router'
 
-// Flat summary tile; the number takes the tone colour. With `interactive` it becomes a filter button.
-withDefaults(defineProps<{
+// Flat summary tile; the number takes the tone colour. With `to` it opens a page, with `interactive` it is a filter button.
+const props = withDefaults(defineProps<{
   label: string
   value: string | number
   tone?: 'brand' | 'red' | 'amber' | 'emerald' | 'violet'
@@ -10,17 +11,20 @@ withDefaults(defineProps<{
   hint?: string
   active?: boolean
   interactive?: boolean
+  to?: RouteLocationRaw
 }>(), { tone: 'brand' })
 defineEmits<{ select: [] }>()
+const tag = computed(() => (props.to ? RouterLink : props.interactive ? 'button' : 'div'))
 </script>
 
 <template>
   <component
-    :is="interactive ? 'button' : 'div'"
-    :type="interactive ? 'button' : undefined"
+    :is="tag"
+    :to="to"
+    :type="interactive && !to ? 'button' : undefined"
     class="stat-tile flex w-full items-center gap-3 text-start"
-    :class="[`tone-${tone}`, { 'is-active': active, 'cursor-pointer': interactive }]"
-    :aria-pressed="interactive ? Boolean(active) : undefined"
+    :class="[`tone-${tone}`, { 'is-active': active, 'cursor-pointer': interactive || to }]"
+    :aria-pressed="interactive && !to ? Boolean(active) : undefined"
     @click="interactive && $emit('select')"
   >
     <span v-if="icon" class="grid h-8 w-8 shrink-0 sm:h-10 sm:w-10 place-items-center rounded-xl bg-[rgb(var(--tone)/.14)] text-[rgb(var(--tone))]"><component :is="icon" :size="18" /></span>

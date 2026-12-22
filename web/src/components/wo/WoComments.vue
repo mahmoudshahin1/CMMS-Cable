@@ -2,7 +2,7 @@
 import { nextTick, onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { MessageSquare, Send } from 'lucide-vue-next'
-import { supabase } from '../../api/supabase'
+import { liveChannel, supabase } from '../../api/supabase'
 import { useLocaleStore } from '../../stores/locale'
 import { formatCommentTime } from '../../lib/commentTime'
 import { WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../../lib/roles'
@@ -143,8 +143,7 @@ watch(
     loading.value = true
     await loadComments(true)
     if (!supabase || !id) return
-    channel = supabase
-      .channel(`wo-comments-${id}`)
+    channel = liveChannel(`wo-comments-${id}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'work_order_comments', filter: `work_order_id=eq.${id}` },

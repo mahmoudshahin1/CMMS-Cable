@@ -2,7 +2,7 @@
 import { onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { Camera, X } from 'lucide-vue-next'
-import { supabase } from '../../api/supabase'
+import { liveChannel, supabase } from '../../api/supabase'
 import { useLocaleStore } from '../../stores/locale'
 import { formatDateTime } from '../../lib/workOrders'
 
@@ -75,8 +75,7 @@ watch(
     loading.value = true
     await loadPhotos()
     if (!supabase || !id) return
-    channel = supabase
-      .channel(`wo-photos-${id}`)
+    channel = liveChannel(`wo-photos-${id}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'work_order_attachments', filter: `work_order_id=eq.${id}` },

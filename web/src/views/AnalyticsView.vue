@@ -8,7 +8,7 @@ import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { RouterLink } from 'vue-router'
 import { Activity, OctagonAlert, RefreshCw, Timer, Wrench } from 'lucide-vue-next'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
 import { dayKey, fillDays, fmtDuration, fmtNumber, runningPercent, stoppedHours, stoppedMachines, summarize } from '../lib/machineReportStats'
@@ -58,9 +58,11 @@ const longestDept = computed(() => Math.max(1, ...departments.value.map((d) => d
 const breakdownTypes = computed(() => [
   { key: 'mechanical', label: tx('ميكانيكا', 'Mechanical'), count: summary.value.mechanical },
   { key: 'electrical', label: tx('كهرباء', 'Electrical'), count: summary.value.electrical },
-  { key: 'both', label: tx('ميكانيكا وكهرباء', 'Both'), count: summary.value.both },
+  { key: 'mechanical_electrical', label: tx('ميكانيكا وكهرباء', 'Both'), count: summary.value.both },
   { key: 'unspecified', label: tx('النوع مش متحدد', 'Type not set'), count: summary.value.unspecified },
 ])
+// Every number opens the report on the same days, department and type.
+const reportLink = (kind = '') => ({ path: '/reports/machines', query: { from: range.value.from, to: range.value.to, ...(dept.value && { dept: dept.value }), ...(kind && { kind }) } })
 const mostOfType = computed(() => Math.max(1, ...breakdownTypes.value.map((t) => t.count)))
 
 const trend = computed(() => (range.value.from
@@ -123,7 +125,7 @@ watch(departments, (list) => { if (dept.value && !list.some((d) => d.code === de
 onMounted(() => {
   void load()
   if (!supabase) return
-  channel = supabase.channel('web-analytics-live')
+  channel = liveChannel('web-analytics-live')
   for (const table of ['machines', 'work_orders', 'downtime_logs', 'machine_internal_stops']) {
     channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => liveRefresh.request())
   }
@@ -160,10 +162,10 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
       <div class="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
         <RunSummary :summary="summary" :title="dept ? label(dept) : tx('كل الماكينات', 'All machines')" />
         <div class="grid grid-cols-2 gap-3">
-          <StatTile :icon="OctagonAlert" tone="red" :value="summary.stoppedNow" :label="tx('واقفة دلوقتي', 'Stopped now')" :hint="`${tx('من', 'of')} ${summary.machines} ${tx('ماكينة', 'machines')}`" />
-          <StatTile :icon="Wrench" tone="amber" :value="summary.breakdowns" :label="tx('بلاغات أعطال', 'Breakdowns')" :hint="tx('في الفترة دي', 'in this period')" />
-          <StatTile :icon="Timer" :value="summary.repairHours === null ? '—' : fmtDuration(summary.repairHours, locale.locale)" :label="tx('متوسط مدة العطل', 'Average breakdown time')" :hint="summary.repairHours === null ? tx('مفيش عطل اتقفل لسه', 'No breakdown closed yet') : tx('من البلاغ لحد الإصلاح', 'from report to repair')" />
-          <StatTile :icon="Activity" tone="emerald" :value="summary.hoursBetween === null ? '—' : fmtDuration(summary.hoursBetween, locale.locale)" :label="tx('تشغيل بين كل عطلين', 'Run between breakdowns')" :hint="summary.hoursBetween === null ? tx('مفيش أعطال في الفترة', 'No breakdowns in this period') : tx('متوسط الماكينة الواحدة', 'average per machine')" />
+          <StatTile :icon="OctagonAlert" tone="red" :value="summary.stoppedNow" :to="{ path: '/plant-floor', query: { status: 'down', ...(dept && { dept }) } }" :label="tx('واقفة دلوقتي', 'Stopped now')" :hint="`${tx('من', 'of')} ${summary.machines} ${tx('ماكينة', 'machines')}`" />
+          <StatTile :icon="Wrench" tone="amber" :value="summary.breakdowns" :to="reportLink()" :label="tx('بلاغات أعطال', 'Breakdowns')" :hint="tx('في الفترة دي', 'in this period')" />
+          <StatTile :icon="Timer" :value="summary.repairHours === null ? '—' : fmtDuration(summary.repairHours, locale.locale)" :to="reportLink()" :label="tx('متوسط مدة العطل', 'Average breakdown time')" :hint="summary.repairHours === null ? tx('مفيش عطل اتقفل لسه', 'No breakdown closed yet') : tx('من البلاغ لحد الإصلاح', 'from report to repair')" />
+          <StatTile :icon="Activity" tone="emerald" :value="summary.hoursBetween === null ? '—' : fmtDuration(summary.hoursBetween, locale.locale)" :to="reportLink()" :label="tx('تشغيل بين كل عطلين', 'Run between breakdowns')" :hint="summary.hoursBetween === null ? tx('مفيش أعطال في الفترة', 'No breakdowns in this period') : tx('متوسط الماكينة الواحدة', 'average per machine')" />
         </div>
       </div>
 
@@ -197,11 +199,11 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
         <article class="chart-card">
           <h2 class="font-extrabold text-brand-navy">{{ tx('نوع الأعطال', 'Breakdown types') }}</h2>
           <ul v-if="summary.breakdowns" class="mt-3 space-y-1">
-            <li v-for="t in breakdownTypes" :key="t.key" class="rank">
+            <li v-for="t in breakdownTypes" :key="t.key"><RouterLink :to="reportLink(t.key)" class="rank">
               <span class="truncate text-sm font-semibold text-slate-700">{{ t.label }}</span>
               <span class="track"><i class="fill-brand" :style="{ width: `${(t.count / mostOfType) * 100}%` }" /></span>
               <b class="text-end text-sm tabular-nums text-brand-navy">{{ t.count }}</b>
-            </li>
+            </RouterLink></li>
           </ul>
           <p v-else class="grid h-28 place-items-center text-sm text-slate-500">{{ tx('مفيش بلاغات أعطال في الفترة دي.', 'No breakdowns in this period.') }}</p>
         </article>
@@ -210,7 +212,7 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
       <article class="surface-card overflow-hidden">
         <div class="flex items-center justify-between gap-3 px-5 py-4">
           <h2 class="font-extrabold text-brand-navy">{{ tx('أكتر ماكينات وقفت', 'Most stopped machines') }}</h2>
-          <RouterLink to="/reports/machines" class="text-sm font-bold text-brand hover:underline">{{ tx('تقرير الشهر', 'Month report') }}</RouterLink>
+          <RouterLink :to="reportLink()" class="text-sm font-bold text-brand hover:underline">{{ tx('افتح التقرير', 'Open the report') }}</RouterLink>
         </div>
         <MachineStopList v-if="worst.length" :rows="worst" :show-department="!dept && departments.length > 1" show-status class="border-t border-slate-100" />
         <p v-else class="border-t border-slate-100 px-5 py-8 text-center text-sm text-slate-500">{{ tx('مفيش ماكينة وقفت في الفترة دي.', 'No machine stopped in this period.') }}</p>
@@ -229,8 +231,8 @@ onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabas
 .period:hover { color: #0C4595; }
 .period.on { background: #082957; color: #fff; }
 .rank { display: grid; width: 100%; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 4.5rem; align-items: center; gap: .75rem; border-radius: .5rem; padding: .45rem .5rem; }
-button.rank { cursor: pointer; transition: background-color .15s ease; }
-button.rank:hover, button.rank.on { background: #f1f6fd; }
+.rank { cursor: pointer; transition: background-color .15s ease; }
+.rank:hover, .rank:focus-visible, .rank.on { background: #f1f6fd; }
 .track { display: block; height: 12px; }
 .track i { display: block; height: 100%; border-start-end-radius: 4px; border-end-end-radius: 4px; transition: width .45s cubic-bezier(.2,.75,.25,1); }
 .fill-brand { background: #1D63C4; }

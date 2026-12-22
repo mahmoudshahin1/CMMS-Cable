@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { KNOWN_TOUR_TARGETS, markTourDone, shouldAutoStart, tourStepsFor } from '../tour'
+import { describe, expect, it } from 'vitest'
+import { KNOWN_TOUR_TARGETS, tourStepsFor } from '../tour'
 
 const ROLES = ['ADMIN', 'PLANT_MANAGER', 'MAINTENANCE_SUPERVISOR', 'SUPERVISOR', 'PRODUCTION_SUPERVISOR', 'UNKNOWN_ROLE']
 
@@ -42,28 +42,7 @@ describe('tourStepsFor', () => {
     const maint = tourStepsFor('MAINTENANCE_SUPERVISOR', 'en').map((s) => s.target)
     const prod = tourStepsFor('PRODUCTION_SUPERVISOR', 'en').map((s) => s.target)
     expect(maint).toContain('nav-pm')
-    expect(prod).toContain('nav-downtime')
+    expect(prod).toContain('nav-work-orders-new')
     expect(maint).not.toEqual(prod)
-  })
-})
-
-describe('first-login auto start', () => {
-  beforeEach(() => {
-    const mem = new Map<string, string>()
-    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) })
-  })
-
-  it('starts once per user, then never again for that user', () => {
-    expect(shouldAutoStart('u1')).toBe(true)
-    markTourDone('u1')
-    expect(shouldAutoStart('u1')).toBe(false)
-    expect(shouldAutoStart('u2')).toBe(true)
-  })
-
-  it('never auto-starts without a user, and survives broken storage', () => {
-    expect(shouldAutoStart(null)).toBe(false)
-    vi.stubGlobal('localStorage', { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } })
-    expect(shouldAutoStart('u3')).toBe(false)
-    expect(() => markTourDone('u3')).not.toThrow()
   })
 })

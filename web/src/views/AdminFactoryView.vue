@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { Building2, CircleCheck, Cog, Pencil, Plus, RefreshCw, Search, Settings2, Trash2, TriangleAlert, X } from 'lucide-vue-next'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import {
   createMachine, deleteMachine, fetchFactoryDepartments, fetchMachines, fetchSetting, insertDepartment, saveSetting, updateDepartment, updateMachine,
   type DepartmentRow, type MachineRow,
@@ -69,7 +69,7 @@ const live = createLiveRefresh(() => loadAll(), 500)
 let channel: ReturnType<NonNullable<typeof supabase>['channel']> | null = null
 function startLive() {
   if (!supabase) return
-  channel = supabase.channel('web-admin-factory')
+  channel = liveChannel('web-admin-factory')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'machines' }, () => live.request())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'factory_departments' }, () => live.request())
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () => live.request())

@@ -116,7 +116,7 @@ textarea.form-control { min-height: 100px; }
 [dir='rtl'] .panel tbody tr:hover td:first-child { box-shadow: inset -3px 0 0 #F04E37; }
 
 .stat-tile { --tone: 12 69 149; padding: 1rem; border-radius: .75rem; border: 1px solid #e2e8f0; background: #fff; }
-button.stat-tile:hover { border-color: rgb(var(--tone) / .5); }
+button.stat-tile:hover, a.stat-tile:hover { border-color: rgb(var(--tone) / .5); }
 [data-status='running'] .stat-tile { --tone: 16 185 129; }
 [data-status='idle'] .stat-tile, [data-status='preventiveMaintenance'] .stat-tile { --tone: 245 158 11; }
 [data-status='downtimeProcess'] .stat-tile { --tone: 249 115 22; }
@@ -132,7 +132,7 @@ button.stat-tile:hover { border-color: rgb(var(--tone) / .5); }
 .stat-tile.tone-emerald { --tone: 16 185 129; --ink: 4 120 87; }
 .stat-tile.tone-violet { --tone: 139 92 246; --ink: 109 40 217; }
 .stat-tile.is-active { border-color: rgb(var(--tone)); box-shadow: 0 0 0 1px rgb(var(--tone)); }
-button.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outline-offset: 2px; }
+button.stat-tile:focus-visible, a.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outline-offset: 2px; }
 
 .chip { display: inline-flex; align-items: center; gap: .45rem; border-radius: 9999px; border: 1px solid rgb(203 213 225); background: #fff; padding: .4rem .8rem; font-size: .75rem; font-weight: 700; color: rgb(71 85 105); transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease; }
 .chip:hover { border-color: rgb(12 69 149 / .5); color: #0C4595; }

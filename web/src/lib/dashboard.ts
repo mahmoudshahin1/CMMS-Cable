@@ -1,41 +1,6 @@
 import type { Locale } from '../stores/locale'
 import { computePresetRange } from './breakdownReport'
 
-/** One bar of the downtime Pareto chart. */
-export interface ParetoRow {
-  label: string
-  minutes: number
-  events: number
-}
-
-export interface DashboardKpis {
-  open_count: number
-  overdue_count: number
-  pm_this_week: number
-  completed_this_month: number
-  assets_in_downtime: number
-}
-
-export interface MachineReliabilityRow {
-  machine_id: string
-  code: string
-  name: string
-  department: string
-  failures: number
-  downtime_minutes: number
-  mtbf_hours: number | null
-  mttr_minutes: number | null
-}
-
-export interface DepartmentReliabilityRow {
-  department: string
-  machine_count: number
-  failures: number
-  downtime_minutes: number
-  mtbf_hours: number | null
-  mttr_minutes: number | null
-}
-
 export interface RepeatFailureRow {
   machine_id: string
   code: string
@@ -55,7 +20,51 @@ export interface OpenWorkOrderRow {
   due_at: string | null
   created_at: string
   type?: string | null
+  breakdown_type?: string | null
   machine: { code: string; name: string; department: string } | null
+}
+
+/** Where a work order stands, in the words every page uses: new → being worked on → waiting to be closed → closed. */
+export type WorkStage = 'new' | 'active' | 'waiting' | 'closed'
+const STAGE_OF: Record<string, WorkStage> = {
+  open: 'new',
+  assigned: 'active',
+  inProgress: 'active',
+  pendingParts: 'active',
+  completed: 'waiting',
+  verified: 'waiting',
+}
+export const workStage = (status: string): WorkStage => STAGE_OF[status] ?? 'closed'
+
+/** The four machine groups shown on the dashboard and used as filters on the plant floor. */
+export type MachineGroup = 'running' | 'idle' | 'down' | 'repair'
+const GROUP_OF: Record<string, MachineGroup> = {
+  running: 'running',
+  downtimeProcess: 'down',
+  downtimeMaintenance: 'down',
+  down: 'down',
+  underRepair: 'repair',
+}
+export const machineGroup = (status: string): MachineGroup => GROUP_OF[status] ?? 'idle'
+
+export function countMachineGroups(machines: readonly { status: string }[]): Record<MachineGroup, number> {
+  const counts = { running: 0, idle: 0, down: 0, repair: 0 }
+  for (const m of machines) counts[machineGroup(m.status)] += 1
+  return counts
+}
+
+export interface DepartmentStops { code: string; stopped: number; total: number }
+
+/** Departments with their stopped machines (down or under repair), worst first. */
+export function stopsByDepartment(machines: readonly { status: string; department: string }[]): DepartmentStops[] {
+  const byCode = new Map<string, DepartmentStops>()
+  for (const m of machines) {
+    const row = byCode.get(m.department) ?? { code: m.department, stopped: 0, total: 0 }
+    row.total += 1
+    if (['down', 'repair'].includes(machineGroup(m.status))) row.stopped += 1
+    byCode.set(m.department, row)
+  }
+  return [...byCode.values()].sort((a, b) => b.stopped - a.stopped || a.code.localeCompare(b.code))
 }
 
 const OPEN_STATUS_SET = new Set(['open', 'assigned', 'inProgress', 'pendingParts'])
@@ -101,34 +110,6 @@ export function sortOpenWorkOrders<T extends OpenWorkOrderRow>(orders: readonly 
 
     return a.created_at.localeCompare(b.created_at)
   })
-}
-
-// Global Constraints machine status sets:
-// Running: running, idle
-// Maintenance strip bucket: underRepair, preventiveMaintenance
-// Stopped/Down: downtimeMaintenance, downtimeProcess, down, offline
-const RUNNING_STATUSES = new Set(['running', 'idle'])
-const MAINTENANCE_STATUSES = new Set(['underRepair', 'preventiveMaintenance'])
-
-export function statusBuckets(machines: readonly { status: string }[]): {
-  running: number
-  maintenance: number
-  stopped: number
-  total: number
-} {
-  let running = 0
-  let maintenance = 0
-  let stopped = 0
-  for (const m of machines) {
-    if (RUNNING_STATUSES.has(m.status)) {
-      running++
-    } else if (MAINTENANCE_STATUSES.has(m.status)) {
-      maintenance++
-    } else {
-      stopped++
-    }
-  }
-  return { running, maintenance, stopped, total: machines.length }
 }
 
 export function formatMtbfHours(hours: number | null | undefined, locale: Locale): string {

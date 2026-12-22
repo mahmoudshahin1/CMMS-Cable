@@ -5,7 +5,9 @@ import {
   formatMttrMinutes,
   isOrderOverdue,
   sortOpenWorkOrders,
-  statusBuckets,
+  countMachineGroups,
+  stopsByDepartment,
+  workStage,
   type OpenWorkOrderRow,
 } from '../dashboard'
 
@@ -60,21 +62,30 @@ describe('sortOpenWorkOrders', () => {
   })
 })
 
-describe('statusBuckets', () => {
-  it('groups machines into running, maintenance, and stopped using Global Constraints sets', () => {
-    const res = statusBuckets([
-      { status: 'running' },
-      { status: 'idle' },
-      { status: 'underRepair' },
-      { status: 'preventiveMaintenance' },
-      { status: 'downtimeMaintenance' },
-      { status: 'down' },
-      { status: 'downtimeProcess' },
+describe('machine groups', () => {
+  it('puts every status in one of the four groups', () => {
+    const machines = ['running', 'idle', 'preventiveMaintenance', 'offline', 'underRepair', 'downtimeProcess', 'downtimeMaintenance', 'down'].map((status) => ({ status }))
+    expect(countMachineGroups(machines)).toEqual({ running: 1, idle: 3, repair: 1, down: 3 })
+  })
+
+  it('lists departments with the most stopped machines first', () => {
+    expect(stopsByDepartment([
+      { status: 'running', department: 'ccv' },
+      { status: 'underRepair', department: 'drawing' },
+      { status: 'downtimeMaintenance', department: 'drawing' },
+      { status: 'running', department: 'armouring' },
+    ])).toEqual([
+      { code: 'drawing', stopped: 2, total: 2 },
+      { code: 'armouring', stopped: 0, total: 1 },
+      { code: 'ccv', stopped: 0, total: 1 },
     ])
-    expect(res.running).toBe(2)
-    expect(res.maintenance).toBe(2)
-    expect(res.stopped).toBe(3)
-    expect(res.total).toBe(7)
+  })
+})
+
+describe('workStage', () => {
+  it('follows the report from new to closed', () => {
+    expect(['open', 'assigned', 'inProgress', 'pendingParts', 'completed', 'verified', 'verifiedClosed'].map(workStage))
+      .toEqual(['new', 'active', 'active', 'active', 'waiting', 'waiting', 'closed'])
   })
 })
 

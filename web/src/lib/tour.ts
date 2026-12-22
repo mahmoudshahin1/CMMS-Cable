@@ -4,7 +4,7 @@ import type { Locale } from '../stores/locale'
 
 /** `data-tour` attributes that exist in AppShell (always mounted) or on the dashboard. */
 export const KNOWN_TOUR_TARGETS = [
-  'kpis', 'reliability', 'nav-plant-floor', 'nav-work-orders', 'nav-pm', 'nav-downtime',
+  'kpis', 'open-breakdowns', 'nav-plant-floor', 'nav-work-orders', 'nav-pm', 'nav-work-orders-new', 'nav-reports-machines',
   'nav-support', 'nav-admin-inbox', 'nav-tv', 'tour-replay',
 ] as const
 export type TourTarget = (typeof KNOWN_TOUR_TARGETS)[number]
@@ -14,12 +14,12 @@ export type TourStep = { target: TourTarget; title: string; description: string 
 type Copy = { title: [string, string]; body: [string, string] } // [ar, en]
 const COPY: Record<TourTarget, Copy> = {
   kpis: {
-    title: ['لوحة الأرقام', 'Key numbers'],
-    body: ['أول ما تدخل: أوامر الشغل المفتوحة والمتأخرة، الصيانة الوقائية المستحقة هذا الأسبوع، والمكتمل هذا الشهر.', 'Right after login: open and overdue work orders, preventive maintenance due this week, and what was completed this month.'],
+    title: ['الأعطال في أربع أرقام', 'Breakdowns in four numbers'],
+    body: ['بلاغات جديدة، شغالين عليها، خلصت ومستنية تتقفل، ومتأخرة. اضغط على أي رقم يفتحلك بلاغاته.', 'New, being worked on, waiting to be closed, and overdue. Click a number to open its reports.'],
   },
-  reliability: {
-    title: ['MTBF و MTTR', 'MTBF & MTTR'],
-    body: ['كم مرة تتعطل كل ماكينة وكل خط، وكم يستغرق الإصلاح. تنبيه أحمر لو نفس العطل اتكرر 3 مرات في 30 يومًا.', 'How often each machine and line fails and how long repairs take. A red alert appears when the same failure repeats 3 times in 30 days.'],
+  'open-breakdowns': {
+    title: ['أعطال محتاجة شغل', 'Breakdowns to work on'],
+    body: ['الأهم فوق، وتقدر تشوف الميكانيكا أو الكهرباء لوحدها. اضغط على العطل يفتح بلاغه.', 'Most urgent first, with mechanical or electrical on their own. Click a line to open its report.'],
   },
   'nav-plant-floor': {
     title: ['أرضية المصنع', 'Plant floor'],
@@ -33,9 +33,13 @@ const COPY: Record<TourTarget, Copy> = {
     title: ['الصيانة الوقائية', 'Preventive maintenance'],
     body: ['قوالب الفحص بحدود رقمية (مثل حرارة 20–50 °C)، وزر توليد أوامر الصيانة المستحقة.', 'Inspection templates with numeric limits (e.g. 20–50 °C) and a button that generates the PM work orders that are due.'],
   },
-  'nav-downtime': {
-    title: ['سجل التوقفات', 'Downtime log'],
-    body: ['سجّل توقف الخط وسببه، وتابع التوقفات النشطة ودقائق التوقف اليوم.', 'Record a line stoppage and its cause, and follow active stops and today’s downtime minutes.'],
+  'nav-work-orders-new': {
+    title: ['تسجيل بلاغ عطل', 'Report a breakdown'],
+    body: ['اختار الماكينة ونوع العطل وابعت. البلاغ بيوصل للصيانة على طول.', 'Choose the machine and the breakdown type, then send. Maintenance gets it right away.'],
+  },
+  'nav-reports-machines': {
+    title: ['التقرير', 'Report'],
+    body: ['أعطال أي فترة بالميكانيكا والكهرباء والتوقفات الداخلية، وتقدر تنزلها Excel أو تطبعها.', 'Any period’s mechanical, electrical and internal stops, ready to export to Excel or print.'],
   },
   'nav-support': {
     title: ['الدعم والشكاوى', 'Support & complaints'],
@@ -56,10 +60,10 @@ const COPY: Record<TourTarget, Copy> = {
 }
 
 const TOURS: Record<'manager' | 'admin' | 'maintenance' | 'production', TourTarget[]> = {
-  admin: ['kpis', 'reliability', 'nav-work-orders', 'nav-tv', 'nav-admin-inbox', 'tour-replay'],
-  manager: ['kpis', 'reliability', 'nav-plant-floor', 'nav-work-orders', 'nav-tv', 'tour-replay'],
-  maintenance: ['kpis', 'nav-plant-floor', 'nav-work-orders', 'nav-pm', 'reliability', 'tour-replay'],
-  production: ['kpis', 'nav-plant-floor', 'nav-work-orders', 'nav-downtime', 'nav-support', 'tour-replay'],
+  admin: ['kpis', 'open-breakdowns', 'nav-work-orders', 'nav-tv', 'nav-admin-inbox', 'tour-replay'],
+  manager: ['kpis', 'open-breakdowns', 'nav-plant-floor', 'nav-reports-machines', 'nav-tv', 'tour-replay'],
+  maintenance: ['kpis', 'open-breakdowns', 'nav-plant-floor', 'nav-work-orders', 'nav-pm', 'tour-replay'],
+  production: ['kpis', 'nav-work-orders-new', 'nav-plant-floor', 'nav-work-orders', 'nav-reports-machines', 'tour-replay'],
 }
 
 function tourFor(role: string): TourTarget[] {
@@ -75,21 +79,8 @@ export function tourStepsFor(role: string, locale: Locale): TourStep[] {
   return tourFor(role).map((target) => ({ target, title: COPY[target].title[i], description: COPY[target].body[i] }))
 }
 
-const doneKey = (userId: string) => `cmms-tour-done:${userId}`
-
-/** First login on this browser for this user → show the tour once. */
-export function shouldAutoStart(userId: string | null | undefined): boolean {
-  if (!userId) return false
-  try { return globalThis.localStorage?.getItem(doneKey(userId)) !== '1' } catch { return false }
-}
-
-export function markTourDone(userId: string | null | undefined) {
-  if (!userId) return
-  try { globalThis.localStorage?.setItem(doneKey(userId), '1') } catch { /* storage blocked: tour may show again, harmless */ }
-}
-
 /** Renders the tour with driver.js (loaded lazily so it is not in the main bundle). */
-export async function startTour(role: string, locale: Locale, onDone?: () => void) {
+export async function startTour(role: string, locale: Locale) {
   const [{ driver }] = await Promise.all([import('driver.js'), import('driver.js/dist/driver.css')])
   const rtl = locale === 'ar'
   const steps = tourStepsFor(role, locale)
@@ -107,7 +98,6 @@ export async function startTour(role: string, locale: Locale, onDone?: () => voi
     doneBtnText: rtl ? 'إنهاء' : 'Done',
     popoverClass: rtl ? 'cmms-tour cmms-tour-rtl' : 'cmms-tour',
     steps,
-    onDestroyed: () => onDone?.(),
   })
   tour.drive()
 }

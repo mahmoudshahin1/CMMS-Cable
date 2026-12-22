@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, computed, ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { Radio, Search, TriangleAlert, WifiOff, X } from 'lucide-vue-next'
 import StatusBadge from '../components/StatusBadge.vue'
 import { useDeptScopeStore } from '../stores/deptScope'
@@ -8,6 +8,7 @@ import { useLiveMonitoringStore, type Machine } from '../stores/liveMonitoring'
 import { useLocaleStore } from '../stores/locale'
 import { useFactoryStore } from '../stores/factory'
 import { liveDepartmentNames } from '../lib/departmentSync'
+import { countMachineGroups, machineGroup, type MachineGroup } from '../lib/dashboard'
 
 const deptScope = useDeptScopeStore()
 const factory = useFactoryStore()
@@ -32,24 +33,16 @@ const departments = computed<Record<string, string>>(() => {
   return out
 })
 const now = ref(Date.now())
-type StatusFilter = 'all' | 'running' | 'idle' | 'down' | 'repair'
-const statusGroups: Record<Exclude<StatusFilter, 'all'>, string[]> = {
-  running: ['running'],
-  idle: ['idle', 'preventiveMaintenance', 'offline'],
-  down: ['downtimeProcess', 'downtimeMaintenance'],
-  repair: ['underRepair'],
-}
-const statusFilter = ref<StatusFilter>('all')
+type StatusFilter = 'all' | MachineGroup
+// The dashboard links here with the filter already chosen: /plant-floor?status=down&dept=ccv
+const route = useRoute()
+const linked = String(route.query.status ?? '')
+const statusFilter = ref<StatusFilter>((['running', 'idle', 'down', 'repair'] as const).find((key) => key === linked) ?? 'all')
+const deptFilter = ref(String(route.query.dept ?? ''))
 const search = ref('')
-const filtering = computed(() => statusFilter.value !== 'all' || Boolean(search.value.trim()))
-const scopedMachines = computed(() => deptScope.filterItems(live.machines, (m) => m.department))
-const counts = computed(() => ({
-  all: scopedMachines.value.length,
-  running: scopedMachines.value.filter((m) => statusGroups.running.includes(m.status)).length,
-  idle: scopedMachines.value.filter((m) => statusGroups.idle.includes(m.status)).length,
-  down: scopedMachines.value.filter((m) => statusGroups.down.includes(m.status)).length,
-  repair: scopedMachines.value.filter((m) => statusGroups.repair.includes(m.status)).length,
-}))
+const filtering = computed(() => statusFilter.value !== 'all' || Boolean(deptFilter.value) || Boolean(search.value.trim()))
+const scopedMachines = computed(() => deptScope.filterItems(live.machines, (m) => m.department).filter((m) => !deptFilter.value || m.department === deptFilter.value))
+const counts = computed(() => ({ all: scopedMachines.value.length, ...countMachineGroups(scopedMachines.value) }))
 const filterChips = computed(() => [
   { key: 'all' as const, label: t('plant.filterAll'), dot: 'bg-slate-400' },
   { key: 'running' as const, label: t('plant.filterRunning'), dot: 'bg-status-running' },
@@ -58,14 +51,14 @@ const filterChips = computed(() => [
   { key: 'repair' as const, label: t('plant.filterRepair'), dot: 'bg-status-underRepair' },
 ])
 function matches(machine: Machine) {
-  if (statusFilter.value !== 'all' && !statusGroups[statusFilter.value].includes(machine.status)) return false
+  if (statusFilter.value !== 'all' && machineGroup(machine.status) !== statusFilter.value) return false
   const query = search.value.trim().toLowerCase()
   return !query || machine.code.toLowerCase().includes(query) || (machine.name ?? '').toLowerCase().includes(query)
 }
 const grouped = computed(() => {
   let offset = 0
   return Object.entries(departments.value)
-    .filter(([key]) => factory.matchesDept(key))
+    .filter(([key]) => factory.matchesDept(key) && (!deptFilter.value || key === deptFilter.value))
     .filter(([key]) => !deptScope.isScoped || deptScope.showOther || !deptScope.userDepts.length || deptScope.userDepts.includes(key))
     .sort(([a], [b]) => Number(deptScope.isOtherDept(a)) - Number(deptScope.isOtherDept(b)))
     .map(([key, name]) => {
@@ -82,13 +75,10 @@ const grouped = computed(() => {
 const matchCount = computed(() => grouped.value.reduce((sum, group) => sum + group.machines.length, 0))
 // Machines that need someone's attention right now, longest-down first.
 const attention = computed(() => scopedMachines.value
-  .filter((m) => [...statusGroups.down, ...statusGroups.repair].includes(m.status))
+  .filter((m) => ['down', 'repair'].includes(machineGroup(m.status)))
   .sort((a, b) => (b.active_downtime_minutes ?? 0) - (a.active_downtime_minutes ?? 0)))
-const totalRunning = computed(() => scopedMachines.value.filter((m) => m.status === 'running').length)
-const totalDown = computed(() => scopedMachines.value.filter((m) => m.status === 'downtimeProcess' || m.status === 'downtimeMaintenance' || m.status === 'underRepair').length)
+const totalDown = computed(() => counts.value.down + counts.value.repair)
 const isUrgent = (status: string) => status === 'downtimeProcess' || status === 'downtimeMaintenance'
-
-const shownRunning = totalRunning
 
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => { void live.subscribe(); timer = setInterval(() => { now.value = Date.now() }, 30000) })
@@ -105,7 +95,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
       </div>
       <div class="flex flex-wrap items-end gap-5 md:gap-7">
         <div>
-          <p class="text-3xl font-extrabold leading-none tabular-nums text-emerald-700">{{ shownRunning }}<span class="mx-1 text-base font-semibold text-slate-400">/ {{ scopedMachines.length }}</span></p>
+          <p class="text-3xl font-extrabold leading-none tabular-nums text-emerald-700">{{ counts.running }}<span class="mx-1 text-base font-semibold text-slate-400">/ {{ scopedMachines.length }}</span></p>
           <p class="mt-1 text-xs text-slate-500">{{ locale.locale === 'ar' ? 'ماكينة تعمل الآن' : 'machines running now' }}</p>
         </div>
         <div>
@@ -137,6 +127,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
           <i class="h-2 w-2 rounded-full" :class="chip.dot"></i>{{ chip.label }}<b>{{ counts[chip.key] }}</b>
         </button>
       </div>
+      <button v-if="deptFilter" type="button" class="chip is-on" @click="deptFilter = ''">{{ departments[deptFilter] ?? deptFilter }}<X :size="13" /></button>
       <label class="relative block w-full sm:w-64">
         <Search :size="15" class="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-slate-400" />
         <input v-model="search" type="search" class="form-control !min-h-10 !ps-9 !text-sm" :placeholder="t('plant.searchPlaceholder')" :aria-label="t('plant.searchPlaceholder')" />
@@ -150,7 +141,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
 
     <div v-else-if="filtering && !matchCount" class="rounded-2xl border border-dashed bg-white p-10 text-center text-slate-500">
       {{ t('plant.noMatch') }}
-      <button type="button" class="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold text-brand-dark hover:bg-brand-50" @click="statusFilter = 'all'; search = ''"><X :size="14" />{{ t('workOrders.clear') }}</button>
+      <button type="button" class="mt-3 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold text-brand-dark hover:bg-brand-50" @click="statusFilter = 'all'; deptFilter = ''; search = ''"><X :size="14" />{{ t('workOrders.clear') }}</button>
     </div>
     <div v-else class="space-y-9">
       <section v-for="group in grouped" :key="group.key" class="dept-section">

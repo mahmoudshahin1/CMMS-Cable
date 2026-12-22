@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { useLocaleStore } from './locale'
 
@@ -40,7 +40,7 @@ export const useLiveMonitoringStore = defineStore('live-monitoring', () => {
     await refresh()
     scheduler = createLiveRefresh(refresh)
     const onChange = () => scheduler?.request()
-    channel = supabase.channel('web-live-machines')
+    channel = liveChannel('web-live-machines')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'machines' }, onChange)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'downtime_logs' }, onChange)
       .subscribe((status) => { connected.value = status === 'SUBSCRIBED' })

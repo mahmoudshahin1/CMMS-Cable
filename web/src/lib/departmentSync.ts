@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 
 // Department names as the admin set them in the control panel, kept live over realtime.
 // departmentLabel() reads this first, so a rename shows up on every open screen.
@@ -18,8 +18,7 @@ function put(row: DepartmentRow | null | undefined) {
 
 export async function startDepartmentSync() {
   if (!supabase || channel) return
-  channel = supabase
-    .channel('web-factory-departments')
+  channel = liveChannel('web-factory-departments')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'factory_departments' }, (payload) => {
       if (payload.eventType === 'DELETE') {
         const code = (payload.old as Partial<DepartmentRow>)?.code

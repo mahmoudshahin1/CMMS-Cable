@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { CalendarDays, Camera, Check, CircleCheck, ClipboardList, Columns3, Download, Flame, LayoutList, Layers, MessageSquare, Plus, Search, SlidersHorizontal, Table2, X } from 'lucide-vue-next'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { AlarmClock, CalendarDays, Camera, Check, CircleCheck, Columns3, Download, LayoutList, Layers, MessageSquare, Plus, Search, SlidersHorizontal, Table2, TriangleAlert, Wrench, X } from 'lucide-vue-next'
 import StatTile from '../components/StatTile.vue'
 import WoCard, { type BoardWorkOrder } from '../components/wo/WoCard.vue'
 import WoBoard from '../components/wo/WoBoard.vue'
@@ -10,7 +10,7 @@ import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { WORK_ORDER_ASSIGN_ROLES, WORK_ORDER_CLOSE_ROLES } from '../lib/roles'
 import { allowedTargets, boardDropAction, loadWoView, saveWoView, type BoardStatus, type WoView } from '../lib/woBoard'
-import { supabase } from '../api/supabase'
+import { liveChannel, supabase } from '../api/supabase'
 import {
   assignWorkOrder,
   closeWorkOrder,
@@ -30,6 +30,7 @@ import {
   workOrderStatuses,
   workOrderTypes,
 } from '../lib/workOrders'
+import { isOrderOverdue, workStage } from '../lib/dashboard'
 import { useLocaleStore } from '../stores/locale'
 import { createLiveRefresh } from '../lib/liveRefresh'
 
@@ -56,6 +57,7 @@ type WorkOrder = {
 
 // Cap the payload so the page stays fast as the table grows over the years.
 const ROW_LIMIT = 500
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const deptScope = useDeptScopeStore()
@@ -67,11 +69,13 @@ const engagement = ref<Record<string, { photo_count: number; comment_count: numb
 const error = ref('')
 const loading = ref(true)
 const refreshing = ref(false)
-const departmentFilter = ref('')
-const statusFilter = ref('')
-const priorityFilter = ref('')
-const typeFilter = ref('')
-const specialtyFilter = ref('')
+// Links from other pages open the list already filtered: /work-orders?type=breakdown&quick=new
+const fromLink = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '')
+const departmentFilter = ref(fromLink('dept'))
+const statusFilter = ref(fromLink('status'))
+const priorityFilter = ref(fromLink('priority'))
+const typeFilter = ref(fromLink('type'))
+const specialtyFilter = ref(fromLink('specialty'))
 const technicianFilter = ref('')
 const showFilters = ref(false)
 const departmentKeys = Object.keys(departmentLabels)
@@ -176,9 +180,9 @@ const technicianOptions = computed(() => {
   return ids.map((id) => ({ id, name: people.value[id] || shortId(id) }))
 })
 
-const activeFilterCount = computed(() => [departmentFilter.value, statusFilter.value, priorityFilter.value, typeFilter.value, specialtyFilter.value, technicianFilter.value].filter(Boolean).length)
+const activeFilterCount = computed(() => [departmentFilter.value, statusFilter.value, priorityFilter.value, typeFilter.value, specialtyFilter.value, technicianFilter.value, quick.value === 'open'].filter(Boolean).length)
 
-const filteredRows = computed(() => scopedRows.value.filter((row) => {
+const baseRows = computed(() => scopedRows.value.filter((row) => {
   const machine = machineOf(row)
   const matchesSpecialty = !specialtyFilter.value
     || (specialtyFilter.value === 'mechanical' && (row.breakdown_type === 'mechanical' || row.breakdown_type === 'mechanical_electrical'))
@@ -190,31 +194,30 @@ const filteredRows = computed(() => scopedRows.value.filter((row) => {
     && (!typeFilter.value || row.type === typeFilter.value)
     && matchesSpecialty
     && (!technicianFilter.value || row.assigned_to_technician_id === technicianFilter.value)
-    && matchesQuick(row) && matchesSearch(row)
+    && matchesSearch(row)
 }))
+const filteredRows = computed(() => baseRows.value.filter((row) => matchesQuick(row, quick.value)))
 
 const truncated = computed(() => rows.value.length >= ROW_LIMIT)
-type Quick = 'all' | 'open' | 'critical' | 'closedToday'
-const quick = ref<Quick>('all')
+type Quick = 'all' | 'open' | 'new' | 'active' | 'waiting' | 'overdue'
+const QUICK: readonly Quick[] = ['all', 'open', 'new', 'active', 'waiting', 'overdue']
+const quick = ref<Quick>(QUICK.find((key) => key === fromLink('quick')) ?? 'all')
 const search = ref('')
-const isOpen = (row: WorkOrder) => ['open', 'assigned', 'inProgress', 'pendingParts'].includes(row.status)
-const isCriticalOpen = (row: WorkOrder) => row.priority === 'critical' && !['verified', 'verifiedClosed'].includes(row.status)
-const isClosedToday = (row: WorkOrder, since: Date) => ['completed', 'verified', 'verifiedClosed'].includes(row.status) && new Date(row.updated_at) >= since
-function startOfToday() { const day = new Date(); day.setHours(0, 0, 0, 0); return day }
-const openCount = computed(() => scopedRows.value.filter(isOpen).length)
-const criticalCount = computed(() => scopedRows.value.filter(isCriticalOpen).length)
-const completedTodayCount = computed(() => { const since = startOfToday(); return scopedRows.value.filter((row) => isClosedToday(row, since)).length })
+// The tiles count what the other filters leave, so a tile always matches the list it opens.
+const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+const countOf = (key: Quick) => baseRows.value.filter((row) => matchesQuick(row, key)).length
 const tiles = computed(() => [
-  { key: 'all', label: t('workOrders.tileAll'), value: scopedRows.value.length, tone: 'brand', icon: Layers },
-  { key: 'open', label: t('workOrders.openOrders'), value: openCount.value, tone: 'amber', icon: ClipboardList },
-  { key: 'critical', label: t('workOrders.criticalOpen'), value: criticalCount.value, tone: 'red', icon: Flame },
-  { key: 'closedToday', label: t('workOrders.closedToday'), value: completedTodayCount.value, tone: 'emerald', icon: CircleCheck },
+  { key: 'all', label: tx('الكل', 'All'), value: baseRows.value.length, tone: 'brand', icon: Layers },
+  { key: 'new', label: tx('جديدة', 'New'), value: countOf('new'), tone: 'red', icon: TriangleAlert },
+  { key: 'active', label: tx('شغالين عليها', 'Being worked on'), value: countOf('active'), tone: 'amber', icon: Wrench },
+  { key: 'waiting', label: tx('خلصت ومستنية تتقفل', 'Done, waiting to be closed'), value: countOf('waiting'), tone: 'emerald', icon: CircleCheck },
+  { key: 'overdue', label: tx('متأخرة', 'Overdue'), value: countOf('overdue'), tone: 'red', icon: AlarmClock },
 ] as const)
-function matchesQuick(row: WorkOrder) {
-  if (quick.value === 'open') return isOpen(row)
-  if (quick.value === 'critical') return isCriticalOpen(row)
-  if (quick.value === 'closedToday') return isClosedToday(row, startOfToday())
-  return true
+function matchesQuick(row: WorkOrder, key: Quick) {
+  if (key === 'all') return true
+  if (key === 'overdue') return isOrderOverdue(row)
+  const stage = workStage(row.status)
+  return key === 'open' ? stage === 'new' || stage === 'active' : stage === key
 }
 function matchesSearch(row: WorkOrder) {
   const query = search.value.trim().toLowerCase()
@@ -328,14 +331,14 @@ function clearFilters() {
   statusFilter.value = ''
   priorityFilter.value = ''
   typeFilter.value = ''
+  specialtyFilter.value = ''
   technicianFilter.value = ''
 }
 
 onMounted(() => {
   void refresh()
   if (supabase) {
-    channel = supabase
-      .channel('web-work-orders')
+    channel = liveChannel('web-work-orders')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders' }, () => liveRefresh.request())
       .subscribe()
   }
@@ -371,7 +374,7 @@ onUnmounted(() => { liveRefresh.dispose();
     <p v-else-if="error && !rows.length" class="rounded-lg bg-accent-50 p-4 text-accent-dark" role="alert">{{ error }}</p>
     <template v-else>
       <!-- summary tiles double as quick filters -->
-      <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="quick === tile.key" :label="tile.label" :value="tile.value" :tone="tile.tone" :icon="tile.icon" @select="quick = quick === tile.key ? 'all' : tile.key" />
       </div>
       <div class="mb-5 flex flex-wrap items-center gap-3">
