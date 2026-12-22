@@ -28,9 +28,9 @@ class CCard extends StatelessWidget {
   const CCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(16),
+    this.padding = const EdgeInsets.all(12),
     this.margin,
-    this.radius = 20,
+    this.radius = 12,
     this.onTap,
     this.color,
   });
@@ -99,7 +99,7 @@ class CAccentCard extends StatelessWidget {
                   Container(width: 5, color: accent),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(10),
                       child: child,
                     ),
                   ),
@@ -110,7 +110,7 @@ class CAccentCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(height: 5, color: accent),
-                Padding(padding: const EdgeInsets.all(14), child: child),
+                Padding(padding: const EdgeInsets.all(10), child: child),
               ],
             ),
     );
@@ -291,7 +291,7 @@ class CChip extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(30),
             boxShadow: selected || dark ? null : const [BoxShadow(color: Color(0x10082957), blurRadius: 12, offset: Offset(0, 4))],
@@ -380,8 +380,8 @@ class CStatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CCard(
-      radius: 18,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      radius: 14,
+      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

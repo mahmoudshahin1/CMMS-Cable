@@ -10,6 +10,7 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/enums/work_order_type.dart';
 import '../../domain/logic/my_work_filter.dart';
 import '../../domain/models/work_order_model.dart';
 import '../screens/work_order_detail_screen.dart';
@@ -55,6 +56,7 @@ class WorkOrderListCard extends StatelessWidget {
     final codeLine = '${woNumber(workOrder.id)} · $machineCode';
 
     final showLiveDowntime =
+        workOrder.type == WorkOrderType.breakdown &&
         workOrder.status.isActive &&
         workOrder.status != WorkOrderStatus.completed &&
         workOrder.status != WorkOrderStatus.verified &&
@@ -64,15 +66,21 @@ class WorkOrderListCard extends StatelessWidget {
     final techId = workOrder.assignedToTechnicianId;
     final techName = techId == null
         ? null
-        : (UserDirectoryHelper.resolveName(techId) ??
-              (techId.length > 8 ? techId.substring(0, 8) : techId));
+        : UserDirectoryHelper.resolveName(techId);
+
+    final hasFooter = isOverdue ||
+        showLiveDowntime ||
+        workOrder.acknowledgedAt != null ||
+        techName != null ||
+        photoCount > 0 ||
+        commentCount > 0;
 
     final metaStyle = AppText.caption(
       context,
     ).copyWith(color: colors.inkMuted, fontWeight: FontWeight.w600);
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.sm),
+      padding: const EdgeInsets.only(bottom: AppSpace.xs),
       child: RecordRow(
         code: codeLine,
         title: workOrder.title,
@@ -81,12 +89,12 @@ class WorkOrderListCard extends StatelessWidget {
         badges: [
           StatusChip.workOrder(context, workOrder.status, compact: true),
         ],
-        footer: Row(
-          children: [
-            Expanded(
-              // Wrap, not a horizontal scroller: an overdue row with a live
-              // downtime chip used to push the assignee out of sight.
-              child: Wrap(
+        meta: woAgeText(context, workOrder.createdAt),
+        // Wrap, not a horizontal scroller: an overdue row with a live
+        // downtime chip used to push the assignee out of sight.
+        footer: !hasFooter
+            ? null
+            : Wrap(
                 spacing: AppSpace.sm,
                 runSpacing: AppSpace.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -223,15 +231,6 @@ class WorkOrderListCard extends StatelessWidget {
                     ),
                 ],
               ),
-            ),
-            const SizedBox(width: AppSpace.sm),
-            Text(
-              woAgeText(context, workOrder.createdAt),
-              maxLines: 1,
-              style: metaStyle,
-            ),
-          ],
-        ),
         onTap: () {
           Navigator.of(context).push(
             MaterialPageRoute(

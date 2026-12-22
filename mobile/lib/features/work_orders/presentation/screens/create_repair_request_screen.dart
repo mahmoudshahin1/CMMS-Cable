@@ -254,19 +254,19 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(
-                      AppSpace.md,
-                      AppSpace.md,
-                      AppSpace.md,
-                      AppSpace.xl,
+                      AppSpace.sm,
+                      AppSpace.sm,
+                      AppSpace.sm,
+                      AppSpace.lg,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         // 1. الماكينة / Machine
                         SectionHeader(title: isAr ? 'الماكينة' : 'Machine'),
-                        const SizedBox(height: AppSpace.sm),
+                        const SizedBox(height: AppSpace.xs),
                         AppCard(
-                          padding: const EdgeInsets.all(AppSpace.md),
+                          padding: const EdgeInsets.all(AppSpace.sm),
                           child: CreateRequestMachineSelector(
                             selectableMachines: selectableMachines,
                             selectedMachineId: effectiveMachineId,
@@ -279,13 +279,13 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(height: AppSpace.md),
+                        const SizedBox(height: AppSpace.sm),
 
                         // 2. المشكلة / Issue
                         SectionHeader(title: isAr ? 'المشكلة' : 'Issue'),
-                        const SizedBox(height: AppSpace.sm),
+                        const SizedBox(height: AppSpace.xs),
                         AppCard(
-                          padding: const EdgeInsets.all(AppSpace.md),
+                          padding: const EdgeInsets.all(AppSpace.sm),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -298,7 +298,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                                     setState(() => _selectedPriority = p),
                               ),
                               if (_selectedType == WorkOrderType.breakdown) ...[
-                                const SizedBox(height: AppSpace.md),
+                                const SizedBox(height: AppSpace.sm),
                                 BreakdownTypeDropdown(
                                   value: _selectedBreakdownType,
                                   required: true,
@@ -311,12 +311,12 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                                   }),
                                 ),
                               ],
-                              const SizedBox(height: AppSpace.md),
+                              const SizedBox(height: AppSpace.sm),
                               CreateRequestQuickPresetsSection(
                                 quickFaults: quickFaults,
                                 onFaultSelected: _onPresetSelected,
                               ),
-                              const SizedBox(height: AppSpace.md),
+                              const SizedBox(height: AppSpace.sm),
                               CreateRequestDetailsFields(
                                 titleController: _titleController,
                                 descriptionController: _descriptionController,
@@ -324,7 +324,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: AppSpace.md),
+                        const SizedBox(height: AppSpace.sm),
 
                         // 3. الأدلة (صور وصوت) / Evidence (Photos & Voice)
                         SectionHeader(
@@ -332,9 +332,9 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                               ? 'الأدلة (صور وصوت)'
                               : 'Evidence (Photos & Voice)',
                         ),
-                        const SizedBox(height: AppSpace.sm),
+                        const SizedBox(height: AppSpace.xs),
                         AppCard(
-                          padding: const EdgeInsets.all(AppSpace.md),
+                          padding: const EdgeInsets.all(AppSpace.sm),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -352,9 +352,9 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                                 onRemove: (index) =>
                                     setState(() => _photos.removeAt(index)),
                               ),
-                              const SizedBox(height: AppSpace.md),
+                              const SizedBox(height: AppSpace.sm),
                               Divider(height: 1, color: colors.border),
-                              const SizedBox(height: AppSpace.md),
+                              const SizedBox(height: AppSpace.sm),
                               VoiceNoteRecorderWidget(
                                 label: context.tr('cwo_voice_fault_optional'),
                                 workOrderId: _draftWorkOrderId,

@@ -7,7 +7,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:orning_and_evening_remembrances/core/localization/locale_cubit.dart';
-import 'package:orning_and_evening_remembrances/features/analytics/presentation/cubit/analytics_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/analytics/presentation/screens/plant_analytics_screen.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/machine_status.dart';
@@ -28,6 +27,7 @@ import 'package:orning_and_evening_remembrances/features/work_orders/domain/repo
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_cubit.dart';
 
 import 'helpers/fake_auth_repository.dart';
+import 'helpers/fake_machine_report_repository.dart';
 
 class _FakeMachineRepo implements MachineRepository {
   final List<MachineModel> machines;
@@ -120,11 +120,6 @@ Future<void> _pump(
     machineRepository: repo,
   );
   final workOrders = WorkOrderCubit(_FakeWorkOrderRepo());
-  final analytics = AnalyticsCubit(
-    machineCubit: machineCubit,
-    downtimeCubit: downtime,
-    workOrderCubit: workOrders,
-  );
 
   await tester.pumpWidget(
     MultiBlocProvider(
@@ -134,7 +129,6 @@ Future<void> _pump(
         BlocProvider.value(value: machineCubit),
         BlocProvider.value(value: downtime),
         BlocProvider.value(value: workOrders),
-        BlocProvider.value(value: analytics),
       ],
       child: MaterialApp(
         locale: Locale(lang),
@@ -199,10 +193,11 @@ void main() {
       });
 
       testWidgets('analytics renders without overflow [$tag]', (t) async {
-        await _pump(t, const PlantAnalyticsScreen(),
+        await _pump(t, const PlantAnalyticsScreen(repository: FakeMachineReportRepository()),
             lang: lang, brightness: brightness);
         expect(find.byType(PlantAnalyticsScreen), findsOneWidget);
-        await t.drag(find.byType(SingleChildScrollView).first,
+        expect(find.byKey(const Key('report_running_percent')), findsOneWidget);
+        await t.drag(find.byType(SingleChildScrollView).last,
             const Offset(0, -900));
         await t.pump();
       });
@@ -250,7 +245,7 @@ void main() {
       const narrow = Size(320, 640);
       await _pump(t, const PlantOverviewScreen(),
           lang: lang, brightness: Brightness.light, size: narrow);
-      await _pump(t, const PlantAnalyticsScreen(),
+      await _pump(t, const PlantAnalyticsScreen(repository: FakeMachineReportRepository()),
           lang: lang, brightness: Brightness.light, size: narrow);
       await _pump(t, const QrMachineScannerScreen(),
           lang: lang, brightness: Brightness.light, size: narrow);

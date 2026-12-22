@@ -84,7 +84,7 @@ const Map<String, String> arRedesignHomeStrings = {
   // Home - supervisor
   'home_stat_stopped': 'متوقف',
   'home_stat_under_repair': 'قيد الإصلاح',
-  'home_stat_oee': 'OEE',
+  'home_stat_running_share': 'شغالة دلوقتي',
   'home_pending_verification': 'بانتظار تحققك',
   'home_n_requests': '{n} طلب',
   'home_verify': 'تحقق',

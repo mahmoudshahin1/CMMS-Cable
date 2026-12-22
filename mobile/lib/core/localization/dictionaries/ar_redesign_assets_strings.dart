@@ -20,29 +20,6 @@ const Map<String, String> arRedesignAssetsStrings = {
   'pf_view_downtime': 'عرض التوقف',
 
   // Analytics
-  'an_title': 'تحليلات OEE',
-  'an_overall_oee': 'OEE الإجمالي',
-  'an_basis_actual': 'الأداء مبني على السرعة الفعلية المسجلة',
-  'an_basis_mixed':
-      'الأداء: {actual} من {total} ماكينة بسرعة فعلية، والباقي بالسرعة التصميمية',
-  'an_basis_design': 'الأداء مبني على السرعة التصميمية (لا توجد قراءات فعلية)',
-  'an_performance_note_design':
-      'الأداء تقديري حسب السرعة التصميمية، سجّل السرعة الفعلية من شاشة مسح الماكينة',
-  'an_performance_note_actual': 'الأداء محسوب من السرعة الفعلية المسجلة',
-  'an_min_short': '{val} د',
-  'an_hour_short': '{val} س',
-  'an_scrap': 'الهالك',
-  'an_scrap_est': 'الهالك (تقديري)',
-  'an_reliability_baseline':
-      'لا توجد أوامر عمل مكتملة كافية، قيم MTTR / MTBF تقديرية',
-  'an_downtime_reasons': 'أسباب التوقف',
-  'an_downtime_baseline': 'لا توجد سجلات توقف، الأرقام المعروضة تقديرية',
-  'an_dept_compare': 'مقارنة الأقسام',
-  'an_production_summary': 'ملخص الإنتاج',
-  'an_prod_output': 'الإنتاج',
-  'an_total_downtime': 'إجمالي التوقف',
-  'an_scrap_rate': 'الهالك',
-  'an_parts_cost': 'قطع الغيار',
 
   // QR scanner
   'qs_title': 'مسح الماكينة',
@@ -90,6 +67,6 @@ const Map<String, String> arRedesignAssetsStrings = {
   'pu_saved_snack': 'تم تسجيل السرعة والإنتاج',
   'pu_failed_snack': 'تعذر حفظ القراءة',
   'pu_local_note':
-      'تُحفظ القراءة على هذا الجهاز وتُستخدم في حساب الأداء وOEE.',
+      'تُحفظ القراءة على هذا الجهاز.',
   'pu_save': 'حفظ القراءة',
 };

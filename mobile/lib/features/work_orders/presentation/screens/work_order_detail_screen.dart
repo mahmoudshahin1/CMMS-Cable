@@ -587,7 +587,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         );
 
         final timerChips = <Widget>[
-          if (!isCompleted) LiveDowntimeCounterWidget.fromWorkOrder(wo),
+          if (!isCompleted && wo.type == WorkOrderType.breakdown)
+            LiveDowntimeCounterWidget.fromWorkOrder(wo),
           if (wo.status == WorkOrderStatus.inProgress)
             _timerPill(
               context,
@@ -734,10 +735,10 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
               Expanded(
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(
-                    AppSpace.md,
-                    AppSpace.md,
-                    AppSpace.md,
-                    AppSpace.xl,
+                    AppSpace.sm,
+                    AppSpace.sm,
+                    AppSpace.sm,
+                    AppSpace.lg,
                   ),
                   child: _buildBody(
                     context,
@@ -887,9 +888,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         WorkOrderStatusTimelineBar(currentStatus: wo.status),
-        const SizedBox(height: AppSpace.sm),
+        const SizedBox(height: AppSpace.xs),
         _buildMaintenanceReceiptBanner(context, wo),
-        const SizedBox(height: AppSpace.sm + 4),
+        const SizedBox(height: AppSpace.xs),
         if (wo.type == WorkOrderType.breakdown)
           SpecialtyTracksCard(
             workOrderId: wo.id,
@@ -914,7 +915,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             testRunNotesController: _testRunNotesController,
             showTestRunValidationError: _showTestRunValidationError,
           ),
-          const SizedBox(height: AppSpace.sm + 4),
+          const SizedBox(height: AppSpace.xs),
         ] else if (rejectionNotes != null &&
             rejectionNotes.trim().isNotEmpty) ...[
           Container(

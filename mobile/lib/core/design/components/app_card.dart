@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../cmms_colors.dart';
 import '../tokens.dart';
+import 'motion.dart';
 
 /// Surface styles for [AppCard].
 enum AppCardVariant {
@@ -37,10 +38,10 @@ class AppCard extends StatelessWidget {
     required this.child,
     this.variant = AppCardVariant.outlined,
     this.accentColor,
-    this.padding = const EdgeInsets.all(AppSpace.md),
+    this.padding = const EdgeInsets.all(AppSpace.sm),
     this.onTap,
     this.semanticsLabel,
-    this.borderRadius = AppRadius.lg,
+    this.borderRadius = AppRadius.md,
   });
 
   @override
@@ -112,7 +113,7 @@ class AppCard extends StatelessWidget {
       return Semantics(
         button: true,
         label: semanticsLabel,
-        child: surface,
+        child: PressableScale(child: surface),
       );
     }
 

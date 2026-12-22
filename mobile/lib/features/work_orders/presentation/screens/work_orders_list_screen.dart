@@ -325,7 +325,8 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                   RoleGuard(
                     allowedRoles: const [
                       UserRole.operator,
-                      UserRole.productionSupervisor,
+                      // Production supervisors report from their machine
+                      // list on Home (one tap on the machine).
                       UserRole.productionEngineer,
                       UserRole.maintenanceSupervisor,
                       UserRole.maintenanceEngineer,
@@ -354,10 +355,10 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
               Container(
                 color: colors.surface,
                 padding: const EdgeInsets.fromLTRB(
-                  AppSpace.md,
                   AppSpace.sm,
-                  AppSpace.md,
-                  AppSpace.sm + 2,
+                  AppSpace.xs,
+                  AppSpace.sm,
+                  AppSpace.xs,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -419,7 +420,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: AppSpace.sm),
+                    const SizedBox(height: AppSpace.xs),
                     SegmentedTabs<MyWorkTab>(
                       selected: _selectedTab,
                       scrollable: true,
@@ -533,7 +534,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
     if (filteredList.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppSpace.md),
+        padding: const EdgeInsets.all(AppSpace.sm),
         children: [
           const DepartmentScopeToggle(),
           WorkOrderScopeBanner(
@@ -556,15 +557,16 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
       );
     }
 
-    return CustomScrollView(
+    return AppEntrance(
+      child: CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpace.md,
-              AppSpace.sm + 4,
-              AppSpace.md,
+              AppSpace.sm,
+              AppSpace.xs,
+              AppSpace.sm,
               0,
             ),
             child: Column(
@@ -583,10 +585,10 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
         ),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
-            AppSpace.md,
-            AppSpace.xs,
-            AppSpace.md,
-            AppSpace.xl,
+            AppSpace.sm,
+            0,
+            AppSpace.sm,
+            AppSpace.lg,
           ),
           sliver: SliverList(
             delegate: SliverChildBuilderDelegate(
@@ -605,6 +607,7 @@ class _WorkOrdersListScreenState extends State<WorkOrdersListScreen> {
           ),
         ),
       ],
+    ),
     );
   }
 

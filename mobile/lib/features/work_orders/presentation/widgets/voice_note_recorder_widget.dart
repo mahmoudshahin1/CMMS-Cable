@@ -276,7 +276,7 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
     }
 
     return CCard(
-      radius: 20,
+      radius: 14,
       padding: const EdgeInsets.all(14),
       child: content,
     );

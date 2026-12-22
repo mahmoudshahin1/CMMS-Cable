@@ -84,7 +84,7 @@ const Map<String, String> enRedesignHomeStrings = {
   // Home - supervisor
   'home_stat_stopped': 'Stopped',
   'home_stat_under_repair': 'Under repair',
-  'home_stat_oee': 'OEE',
+  'home_stat_running_share': 'Running now',
   'home_pending_verification': 'Awaiting your verification',
   'home_n_requests': '{n} requests',
   'home_verify': 'Verify',

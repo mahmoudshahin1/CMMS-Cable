@@ -1,11 +1,12 @@
 import { supabase } from '../api/supabase'
 import { safeRandomUUID } from './uuid'
 
-export type MachineMonthRow = {
+export type MachineReportRow = {
   machine_id: string
   code: string
   name: string
   department: string
+  status: string
   calendar_hours: number
   running_hours: number
   downtime_hours: number
@@ -15,7 +16,11 @@ export type MachineMonthRow = {
   both_count: number
   internal_stop_hours: number
   internal_stop_count: number
+  finished_count: number
+  finished_hours: number
 }
+
+export type StopDay = { day: string; department: string; breakdown_hours: number; other_hours: number }
 
 export type InternalStop = {
   id: string
@@ -29,18 +34,30 @@ export type InternalStop = {
 export type InternalStopCategory = 'mechanical' | 'electrical' | 'mechanical_electrical' | 'internal'
 export const INTERNAL_STOP_CATEGORIES: readonly InternalStopCategory[] = ['internal', 'mechanical', 'electrical', 'mechanical_electrical']
 
-/** First day of a "YYYY-MM" month key as an ISO date. */
-export const monthStart = (key: string) => `${key}-01`
-export const currentMonthKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+const numericFields = [
+  'calendar_hours', 'running_hours', 'downtime_hours', 'breakdown_count', 'mechanical_count', 'electrical_count',
+  'both_count', 'internal_stop_hours', 'internal_stop_count', 'finished_count', 'finished_hours',
+] as const
 
-export async function fetchMachineMonthReport(monthKey: string, department?: string): Promise<MachineMonthRow[]> {
+/** Running, breakdown and internal-stop hours of every machine between two moments. */
+export async function fetchMachineReport(from: Date, to: Date): Promise<MachineReportRow[]> {
   if (!supabase) throw new Error('Supabase is not configured')
-  const { data, error } = await supabase.rpc('rpc_machine_month_report', { p_month: monthStart(monthKey), p_department: department ?? null })
+  const { data, error } = await supabase.rpc('rpc_machine_report', { p_from: from.toISOString(), p_to: to.toISOString(), p_department: null })
   if (error) throw new Error(error.message)
-  return ((data ?? []) as MachineMonthRow[]).map((r) => ({
-    ...r,
-    calendar_hours: Number(r.calendar_hours), running_hours: Number(r.running_hours), downtime_hours: Number(r.downtime_hours),
-    internal_stop_hours: Number(r.internal_stop_hours),
+  return ((data ?? []) as MachineReportRow[]).map((row) => {
+    const clean = { ...row }
+    for (const field of numericFields) clean[field] = Number(row[field]) || 0
+    return clean
+  })
+}
+
+/** Stopped hours per day and department. Days without stops are missing from the result. */
+export async function fetchStopDays(fromDay: string, toDay: string): Promise<StopDay[]> {
+  if (!supabase) throw new Error('Supabase is not configured')
+  const { data, error } = await supabase.rpc('rpc_stop_hours_daily', { p_from: fromDay, p_to: toDay })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as StopDay[]).map((row) => ({
+    ...row, breakdown_hours: Number(row.breakdown_hours) || 0, other_hours: Number(row.other_hours) || 0,
   }))
 }
 
@@ -61,5 +78,3 @@ export async function logInternalStop(input: { machineId: string; startedAt: Dat
   if (error) throw new Error(error.message)
   return data as string
 }
-
-export const fmtHours = (h: number) => `${h.toLocaleString('en', { maximumFractionDigits: 1 })}`

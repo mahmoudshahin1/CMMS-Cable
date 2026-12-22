@@ -99,9 +99,9 @@ class ScreenHeader extends StatelessWidget {
       child: Padding(
         padding: EdgeInsetsDirectional.fromSTEB(
           effectiveLeading != null ? AppSpace.xs : AppSpace.md,
-          isHero ? AppSpace.md : AppSpace.sm + 2,
+          isHero ? AppSpace.sm : AppSpace.xs,
           AppSpace.md,
-          isHero ? AppSpace.lg : AppSpace.sm + 4,
+          isHero ? AppSpace.sm : AppSpace.xs,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -123,7 +123,10 @@ class ScreenHeader extends StatelessWidget {
                         title,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppText.title(context).copyWith(color: fg),
+                        style: AppText.title(context).copyWith(
+                          color: fg,
+                          fontSize: isHero ? 20 : 18,
+                        ),
                       ),
                       if (subtitle != null && subtitle!.isNotEmpty) ...[
                         const SizedBox(height: 2),
@@ -147,7 +150,7 @@ class ScreenHeader extends StatelessWidget {
               ],
             ),
             if (bottom != null) ...[
-              const SizedBox(height: AppSpace.sm + 4),
+              const SizedBox(height: AppSpace.xs),
               bottom!,
             ],
           ],
@@ -193,8 +196,12 @@ class ScreenHeader extends StatelessWidget {
           ),
           child: Stack(
             children: [
-              if (showWatermark)
-                Positioned.fill(
+              if (showWatermark && bottom != null)
+                // Sits in the empty end corner beside [bottom]. A one-line
+                // header has no free corner: it would end up behind the icons.
+                PositionedDirectional(
+                  end: AppSpace.md,
+                  bottom: AppSpace.xs,
                   child: IgnorePointer(
                     child: Center(
                       child: ColorFiltered(
@@ -206,7 +213,7 @@ class ScreenHeader extends StatelessWidget {
                           opacity: 0.12,
                           child: Image.asset(
                             'assets/images/logo.png',
-                            width: 170,
+                            width: 120,
                             errorBuilder: (_, __, ___) =>
                                 const SizedBox.shrink(),
                           ),

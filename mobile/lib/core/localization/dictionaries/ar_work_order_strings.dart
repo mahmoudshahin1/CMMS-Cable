@@ -34,13 +34,13 @@ const Map<String, String> arWorkOrderStrings = {
   'complete_wo_btn': 'إنهاء الصيانة وإعادة تشغيل الماكينة',
 
   // Work Orders List Screen
-  'wo_screen_title': 'أوامر الصيانة والأعطال',
+  'wo_screen_title': 'أوامر الصيانة',
   'new_breakdown_tooltip': 'تقديم بلاغ عطل جديد',
   'more_btn': 'المزيد',
   'refresh_btn': 'تحديث',
-  'dept_scope_label': 'نطاق القسم: {dept}',
+  'dept_scope_label': '{dept}',
   'dept_scope_sub': 'أنت مقيد برؤية ومتابعة تذاكر ماكينات قسمك فقط',
-  'ticket_count': '{count} تذكرة',
+  'ticket_count': '{count} أمر',
   'plant_mgr_scope': 'رؤية مدير المصنع: متابعة شاملة لجميع تذاكر الأقسام الثمانية',
   'tech_scope_electrical': 'مهام الصيانة الكهربائية المسندة إليك',
   'tech_scope_mechanical': 'مهام الصيانة الميكانيكية المسندة إليك',

@@ -30,8 +30,23 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 select.form-control { cursor: pointer; }
 textarea.form-control { min-height: 100px; }
 
-/* Pages appear at once: no slide, fade or blur between routes. */
-/* Entrance animations are kept for the login page only (its design was approved separately). */
+/* Gentle motion: a page rises in once when it opens, summary tiles follow one after the other,
+   and a card lifts a little under the mouse. Nothing loops, and prefers-reduced-motion (below)
+   switches it all off. The entrance uses "backwards" only: a transform left on a page would
+   break position:fixed dialogs inside it. */
+.page-enter-active { animation: page-in .3s cubic-bezier(.2,.75,.25,1) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(12px); } }
+.stat-tile { animation: page-in .34s cubic-bezier(.2,.75,.25,1) backwards; }
+.stat-tile:nth-child(2) { animation-delay: 45ms; }
+.stat-tile:nth-child(3) { animation-delay: 90ms; }
+.stat-tile:nth-child(4) { animation-delay: 135ms; }
+.stat-tile:nth-child(n + 5) { animation-delay: 180ms; }
+.stat-tile, .machine-card, .chart-card, .surface-card, .panel, main .rounded-2xl.border.bg-white { transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, background-color .18s ease; }
+@media (hover: hover) {
+  .chart-card:hover, .surface-card:hover, .panel:hover, main .rounded-2xl.border.bg-white:hover { box-shadow: 0 6px 18px -10px rgb(8 41 87 / .28); }
+  .stat-tile:hover, .machine-card:hover, main a.rounded-2xl.border.bg-white:hover, main button.rounded-2xl.border.bg-white:hover { transform: translateY(-2px); box-shadow: 0 10px 22px -12px rgb(8 41 87 / .35); }
+}
+.stat-tile:is(button):active, .machine-card:active { transform: scale(.985); }
 .login-split .rise-in { animation: rise-in .52s cubic-bezier(.2,.75,.25,1) both; animation-delay: var(--rise-delay, 0ms); }
 .chart-card, .surface-card { border: 1px solid #e2e8f0; border-radius: .75rem; background: #fff; }
 .chart-card { padding: 1.1rem; }
@@ -47,7 +62,7 @@ textarea.form-control { min-height: 100px; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(15px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes shimmer { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 .field-wrap { position: relative; }
@@ -60,7 +75,7 @@ textarea.form-control { min-height: 100px; }
 .dept-section { content-visibility: auto; contain-intrinsic-size: auto 300px; }
 
 /* Machine card: white card, a stripe in the status colour on the start edge. */
-.machine-card { --tone: 100 116 139; position: relative; display: block; border-radius: .75rem; border: 1px solid #e2e8f0; border-inline-start: 4px solid rgb(var(--tone)); background: #fff; transition: border-color .15s ease, background-color .15s ease; }
+.machine-card { --tone: 100 116 139; position: relative; display: block; border-radius: .75rem; border: 1px solid #e2e8f0; border-inline-start: 4px solid rgb(var(--tone)); background: #fff; }
 .machine-card:hover, .machine-card:focus-visible { border-color: rgb(var(--tone) / .6); border-inline-start-color: rgb(var(--tone)); background: #fbfcfe; }
 .machine-card[data-status='running'] { --tone: 16 185 129; }
 .machine-card[data-status='idle'], .machine-card[data-status='preventiveMaintenance'] { --tone: 245 158 11; }
@@ -100,7 +115,7 @@ textarea.form-control { min-height: 100px; }
 .panel tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 #F04E37; }
 [dir='rtl'] .panel tbody tr:hover td:first-child { box-shadow: inset -3px 0 0 #F04E37; }
 
-.stat-tile { --tone: 12 69 149; padding: 1rem; border-radius: .75rem; border: 1px solid #e2e8f0; background: #fff; transition: border-color .15s ease; }
+.stat-tile { --tone: 12 69 149; padding: 1rem; border-radius: .75rem; border: 1px solid #e2e8f0; background: #fff; }
 button.stat-tile:hover { border-color: rgb(var(--tone) / .5); }
 [data-status='running'] .stat-tile { --tone: 16 185 129; }
 [data-status='idle'] .stat-tile, [data-status='preventiveMaintenance'] .stat-tile { --tone: 245 158 11; }
@@ -168,3 +183,8 @@ button.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outl
     min-height: 100vh;
   }
 }
+
+/* The three ways a machine spends its time, on every report page (checked for colour-blind readers). */
+.fill-run { background: #1D63C4; }
+.fill-breakdown { background: #E5484D; }
+.fill-other { background: #F59E0B; }

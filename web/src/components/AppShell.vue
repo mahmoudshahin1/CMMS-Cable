@@ -170,8 +170,8 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
 
     <div class="min-w-0 flex-1">
       <header class="print:hidden sticky top-0 z-10 flex min-h-[76px] items-center justify-between gap-4 border-b border-slate-200/80 bg-white/95 px-4 md:px-8">
-        <div class="min-w-0"><div class="flex items-center gap-2 text-xs text-slate-400"><Gauge :size="14" class="text-brand" /><span>{{ t('nav.operations') }}</span><span>/</span><span class="truncate font-semibold text-slate-600">{{ activePage }}</span></div><p class="mt-1 hidden text-[11px] text-slate-400 sm:block">{{ today }}</p></div>
-        <div class="flex shrink-0 items-center gap-2.5 md:gap-4">
+        <div class="hidden min-w-0 sm:block"><div class="flex items-center gap-2 text-xs text-slate-400"><Gauge :size="14" class="text-brand" /><span>{{ t('nav.operations') }}</span><span>/</span><span class="truncate font-semibold text-slate-600">{{ activePage }}</span></div><p class="mt-1 hidden text-[11px] text-slate-400 sm:block">{{ today }}</p></div>
+        <div class="flex w-full flex-wrap items-center justify-end gap-2 py-2 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:gap-2.5 sm:py-0 md:gap-4">
           <!-- Factory switcher: only for users the database lets see more than one factory -->
           <label v-if="factory.isMulti" class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 ps-2.5 text-xs font-bold text-slate-700 focus-within:border-brand" data-testid="factory-switcher">
             <Building2 :size="15" class="text-brand" />

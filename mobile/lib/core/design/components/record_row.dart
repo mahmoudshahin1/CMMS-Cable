@@ -4,6 +4,7 @@ import '../../utils/bidi_text.dart';
 import '../app_typography.dart';
 import '../cmms_colors.dart';
 import '../tokens.dart';
+import 'motion.dart';
 
 /// Compact scannable row for Work Orders, Machines, and Tickets.
 ///
@@ -23,6 +24,10 @@ class RecordRow extends StatelessWidget {
   final String? semanticsLabel;
   final int titleMaxLines;
 
+  /// Short muted text at the end of the first line (e.g. the record's age).
+  /// Replaces the chevron.
+  final String? meta;
+
   const RecordRow({
     super.key,
     required this.title,
@@ -36,6 +41,7 @@ class RecordRow extends StatelessWidget {
     this.onTap,
     this.semanticsLabel,
     this.titleMaxLines = 2,
+    this.meta,
   });
 
   @override
@@ -44,15 +50,15 @@ class RecordRow extends StatelessWidget {
 
     final body = Padding(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.sm + 4,
+        horizontal: AppSpace.sm,
+        vertical: AppSpace.xs + 1,
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (leading != null) ...[
             leading!,
-            const SizedBox(width: AppSpace.sm + 4),
+            const SizedBox(width: AppSpace.sm),
           ],
           Expanded(
             child: Column(
@@ -61,7 +67,7 @@ class RecordRow extends StatelessWidget {
               children: [
                 if (code != null && code!.isNotEmpty || badges.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpace.xs),
+                    padding: const EdgeInsets.only(bottom: 3),
                     child: Wrap(
                       spacing: AppSpace.xs,
                       runSpacing: AppSpace.xs,
@@ -89,7 +95,8 @@ class RecordRow extends StatelessWidget {
                   maxLines: titleMaxLines,
                   overflow: TextOverflow.ellipsis,
                   textDirection: textDirectionFor(title),
-                  style: AppText.heading(context).copyWith(color: colors.ink),
+                  style: AppText.heading(context)
+                      .copyWith(color: colors.ink, fontSize: 14),
                 ),
                 if (subtitle != null && subtitle!.isNotEmpty) ...[
                   const SizedBox(height: 2),
@@ -104,24 +111,31 @@ class RecordRow extends StatelessWidget {
                   ),
                 ],
                 if (footer != null) ...[
-                  const SizedBox(height: AppSpace.xs + 2),
+                  const SizedBox(height: AppSpace.xxs),
                   footer!,
                 ],
               ],
             ),
           ),
-          if (trailing != null) ...[
+          if (meta != null && trailing == null) ...[
+            const SizedBox(width: AppSpace.xs),
+            Text(
+              meta!,
+              maxLines: 1,
+              style: AppText.caption(context).copyWith(
+                color: colors.inkMuted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ] else if (trailing != null) ...[
             const SizedBox(width: AppSpace.sm),
             trailing!,
           ] else if (onTap != null) ...[
             const SizedBox(width: AppSpace.xs),
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                Icons.chevron_right_rounded,
-                size: AppIconSize.md,
-                color: colors.inkMuted,
-              ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: AppIconSize.md,
+              color: colors.inkMuted,
             ),
           ],
         ],
@@ -143,16 +157,16 @@ class RecordRow extends StatelessWidget {
 
     final row = Material(
       color: colors.surface,
-      borderRadius: AppRadius.lgAll,
+      borderRadius: AppRadius.mdAll,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
-        borderRadius: AppRadius.lgAll,
+        borderRadius: AppRadius.mdAll,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              borderRadius: AppRadius.lgAll,
+              borderRadius: AppRadius.mdAll,
               border: Border.all(color: colors.border),
             ),
             child: content,
@@ -164,7 +178,7 @@ class RecordRow extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       label: semanticsLabel ?? (code != null ? '$code $title' : title),
-      child: row,
+      child: PressableScale(enabled: onTap != null, child: row),
     );
   }
 }

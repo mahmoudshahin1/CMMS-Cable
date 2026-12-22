@@ -20,7 +20,6 @@ import 'core/sync/manager/sync_manager.dart';
 import 'features/assets/presentation/cubit/machine_cubit.dart';
 import 'features/downtime/presentation/cubit/downtime_cubit.dart';
 import 'features/work_orders/presentation/cubit/work_order_cubit.dart';
-import 'features/analytics/presentation/cubit/analytics_cubit.dart';
 
 import 'features/auth/domain/repositories/auth_repository.dart';
 import 'features/auth/presentation/cubit/auth_cubit.dart';
@@ -61,13 +60,6 @@ class CableCmmsApp extends StatelessWidget {
         ),
         BlocProvider<WorkOrderCubit>(
           create: (_) => getIt<WorkOrderCubit>()..loadWorkOrders(),
-        ),
-        BlocProvider<AnalyticsCubit>(
-          create: (context) => AnalyticsCubit(
-            machineCubit: context.read<MachineCubit>(),
-            downtimeCubit: context.read<DowntimeCubit>(),
-            workOrderCubit: context.read<WorkOrderCubit>(),
-          ),
         ),
       ],
       child: BlocBuilder<LocaleCubit, Locale>(

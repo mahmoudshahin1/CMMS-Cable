@@ -159,7 +159,7 @@ class TechnicianHomeScreen extends StatelessWidget {
               subtitle: context.tr('home_no_tasks_hint'),
             ),
           ),
-        const SizedBox(height: AppSpace.md),
+        const SizedBox(height: AppSpace.sm),
 
         // 2. Three compact tappable stat tiles (equal height)
         IntrinsicHeight(
@@ -176,7 +176,7 @@ class TechnicianHomeScreen extends StatelessWidget {
                   onTap: () => _goToMyWork(context),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
                   key: const Key('tech_stat_requests'),
@@ -187,7 +187,7 @@ class TechnicianHomeScreen extends StatelessWidget {
                   onTap: () => _goToMyWork(context),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
                   key: const Key('tech_stat_down_machines'),
@@ -204,7 +204,7 @@ class TechnicianHomeScreen extends StatelessWidget {
 
         // 3. "My queue" — next 3 WOs as compact RecordRows
         if (queueOrders.isNotEmpty) ...[
-          const SizedBox(height: AppSpace.md),
+          const SizedBox(height: AppSpace.sm),
           SectionHeader(
             title: context.isArabic ? 'قائمتي' : 'My queue',
             count: totalActiveWorkOrders,
@@ -213,7 +213,7 @@ class TechnicianHomeScreen extends StatelessWidget {
           ),
           const SizedBox(height: AppSpace.xs),
           for (var i = 0; i < queueOrders.length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpace.sm),
+            if (i > 0) const SizedBox(height: AppSpace.xs),
             Builder(
               builder: (_) {
                 final wo = queueOrders[i];
@@ -333,7 +333,7 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
     return AppCard(
       variant: AppCardVariant.accentEdge,
       accentColor: prioStyle.fg,
-      padding: const EdgeInsets.all(AppSpace.md),
+      padding: const EdgeInsets.all(AppSpace.sm),
       onTap: () => _openDetails(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -410,7 +410,7 @@ class _NextWorkOrderHeroCardState extends State<_NextWorkOrderHeroCard> {
               PriorityChip(priority: wo.priority, compact: true),
             ],
           ),
-          const SizedBox(height: AppSpace.md),
+          const SizedBox(height: AppSpace.sm),
           AppButton.primary(
             key: const Key('tech_next_wo_primary_btn'),
             label: primaryLabel,

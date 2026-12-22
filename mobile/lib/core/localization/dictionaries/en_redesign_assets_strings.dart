@@ -20,29 +20,6 @@ const Map<String, String> enRedesignAssetsStrings = {
   'pf_view_downtime': 'View downtime',
 
   // Analytics
-  'an_title': 'OEE Analytics',
-  'an_overall_oee': 'Overall OEE',
-  'an_basis_actual': 'Performance based on logged actual speed',
-  'an_basis_mixed':
-      'Performance: {actual} of {total} machines on actual speed, the rest on design speed',
-  'an_basis_design': 'Performance based on design speed (no actual readings)',
-  'an_performance_note_design':
-      'Performance is estimated from design speed. Log actual speed from the machine scan screen.',
-  'an_performance_note_actual': 'Performance is calculated from logged actual speed',
-  'an_min_short': '{val} min',
-  'an_hour_short': '{val} h',
-  'an_scrap': 'Scrap',
-  'an_scrap_est': 'Scrap (est.)',
-  'an_reliability_baseline':
-      'Not enough completed work orders, MTTR / MTBF are estimates',
-  'an_downtime_reasons': 'Downtime reasons',
-  'an_downtime_baseline': 'No downtime logged, the figures shown are estimates',
-  'an_dept_compare': 'Department comparison',
-  'an_production_summary': 'Production summary',
-  'an_prod_output': 'Output',
-  'an_total_downtime': 'Total downtime',
-  'an_scrap_rate': 'Scrap',
-  'an_parts_cost': 'Parts cost',
 
   // QR scanner
   'qs_title': 'Scan Machine',
@@ -90,6 +67,6 @@ const Map<String, String> enRedesignAssetsStrings = {
   'pu_saved_snack': 'Speed and output recorded',
   'pu_failed_snack': 'Could not save the reading',
   'pu_local_note':
-      'The reading is stored on this device and used for performance / OEE.',
+      'The reading is stored on this device.',
   'pu_save': 'Save reading',
 };

@@ -49,9 +49,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     if (!rawEmail.contains('@') && !rawEmail.contains(' ')) {
       final isNumericCode = RegExp(r'^\d+$').hasMatch(rawEmail);
-      _emailController.text = isNumericCode
-          ? '$rawEmail@energya.local'
-          : '$rawEmail@cable.com';
+      _emailController.text =
+          isNumericCode ? '$rawEmail@energya.local' : '$rawEmail@cable.com';
     }
     if (_formKey.currentState?.validate() ?? false) {
       final email = _emailController.text.trim();
@@ -67,59 +66,6 @@ class _LoginScreenState extends State<LoginScreen> {
     required bool compact,
     required bool isLandscape,
   }) {
-    final mq = MediaQuery.of(context);
-    final bottomInset = mq.viewInsets.bottom > 0 ? 0.0 : mq.viewPadding.bottom;
-    final form = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!compact) ...[
-          Text(
-            context.tr('c_login_eyebrow'),
-            textAlign: TextAlign.center,
-            style: AppText.caption(context).copyWith(
-              color: colors.accent,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
-            ),
-          ),
-          const SizedBox(height: AppSpace.xxs),
-        ],
-        Text(
-          context.tr('c_login_form_heading'),
-          textAlign: TextAlign.center,
-          style: (compact ? AppText.heading(context) : AppText.title(context))
-              .copyWith(color: colors.ink),
-        ),
-        if (!compact) ...[
-          const SizedBox(height: AppSpace.xxs),
-          Text(
-            context.tr('c_login_tagline'),
-            textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: AppText.caption(context).copyWith(color: colors.inkMuted),
-          ),
-        ],
-        SizedBox(height: compact ? AppSpace.sm : AppSpace.md),
-        LoginFormCard(
-          isDark: isDark,
-          formKey: _formKey,
-          emailController: _emailController,
-          passwordController: _passwordController,
-          autovalidate: _hasAttemptedSubmit,
-          onSignIn: _onSignIn,
-        ),
-        SizedBox(height: compact ? AppSpace.xs : AppSpace.md),
-        const LoginHelpLinks(),
-      ],
-    );
-    final footer = Text(
-      context.tr('c_login_footer_brand'),
-      textAlign: TextAlign.center,
-      style: AppText.caption(context).copyWith(color: colors.inkMuted),
-    );
-
     return Container(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -129,9 +75,9 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       padding: EdgeInsets.fromLTRB(
         AppSpace.lg,
-        compact ? AppSpace.md : (isLandscape ? AppSpace.lg : AppSpace.xl),
+        compact ? AppSpace.md : AppSpace.lg,
         AppSpace.lg,
-        AppSpace.lg + (isLandscape ? 0 : bottomInset),
+        AppSpace.lg,
       ),
       child: Center(
         child: ConstrainedBox(
@@ -140,8 +86,53 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              form,
-              if (!compact) ...[const SizedBox(height: AppSpace.md), footer],
+              if (!compact) ...[
+                Text(
+                  context.tr('c_login_eyebrow'),
+                  textAlign: TextAlign.center,
+                  style: AppText.caption(context).copyWith(
+                    color: colors.accent,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.1,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xxs),
+              ],
+              Text(
+                context.tr('c_login_form_heading'),
+                textAlign: TextAlign.center,
+                style: (compact ? AppText.heading(context) : AppText.title(context))
+                    .copyWith(color: colors.ink),
+              ),
+              if (!compact) ...[
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  context.tr('c_login_tagline'),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption(context).copyWith(color: colors.inkMuted),
+                ),
+              ],
+              SizedBox(height: compact ? AppSpace.sm : AppSpace.md),
+              LoginFormCard(
+                isDark: isDark,
+                formKey: _formKey,
+                emailController: _emailController,
+                passwordController: _passwordController,
+                autovalidate: _hasAttemptedSubmit,
+                onSignIn: _onSignIn,
+              ),
+              SizedBox(height: compact ? AppSpace.xs : AppSpace.md),
+              const LoginHelpLinks(),
+              if (!compact) ...[
+                const SizedBox(height: AppSpace.md),
+                Text(
+                  context.tr('c_login_footer_brand'),
+                  textAlign: TextAlign.center,
+                  style: AppText.caption(context).copyWith(color: colors.inkMuted),
+                ),
+              ],
             ],
           ),
         ),
@@ -205,30 +196,25 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ],
               )
-            : CustomScrollView(
-                keyboardDismissBehavior:
-                    ScrollViewKeyboardDismissBehavior.onDrag,
-                slivers: [
-                  // Header on top, the form sheet takes ALL the remaining height
-                  // (scrolls only when the keyboard / a small screen needs it).
-                  SliverFillRemaining(
-                    hasScrollBody: false,
+            : LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
                     child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // The hero takes whatever height the form does not need.
-                        Expanded(
-                          child: LoginBrandHeader(
-                            isDark: isDark,
-                            isArabic: isArabic,
-                            isLandscape: false,
-                            compact: compact,
-                            expand: true,
-                            onToggleLanguage: () =>
-                                context.read<LocaleCubit>().toggleLanguage(),
-                            onToggleTheme: () =>
-                                context.read<ThemeCubit>().toggleTheme(),
-                          ),
+                        LoginBrandHeader(
+                          isDark: isDark,
+                          isArabic: isArabic,
+                          isLandscape: false,
+                          compact: compact,
+                          onToggleLanguage: () =>
+                              context.read<LocaleCubit>().toggleLanguage(),
+                          onToggleTheme: () =>
+                              context.read<ThemeCubit>().toggleTheme(),
                         ),
                         Transform.translate(
                           offset: Offset(0, compact ? -12 : -24),
@@ -240,10 +226,11 @@ class _LoginScreenState extends State<LoginScreen> {
                             isLandscape: false,
                           ),
                         ),
+                        const SizedBox.shrink(),
                       ],
                     ),
                   ),
-                ],
+                ),
               ),
       ),
     );

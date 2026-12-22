@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/chronology/plant_shift.dart';
+import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/status_styles.dart';
@@ -198,10 +199,18 @@ class HomeScaffold extends StatelessWidget {
           Expanded(
             child: RefreshIndicator(
               onRefresh: onRefresh,
-              child: ListView(
+              // Built once as a whole (not lazily) so the entrance motion
+              // does not replay while scrolling back up.
+              child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
-                children: children,
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < children.length; i++)
+                      AppEntrance(index: i, child: children[i]),
+                  ],
+                ),
               ),
             ),
           ),
@@ -304,56 +313,100 @@ class HomeStatRow extends StatelessWidget {
 }
 
 class HomeShortcut {
+  final Key? key;
   final IconData icon;
   final String label;
+  final Color? tone;
+  final int? badge;
   final VoidCallback onTap;
 
   const HomeShortcut({
+    this.key,
     required this.icon,
     required this.label,
+    this.tone,
+    this.badge,
     required this.onTap,
   });
 }
 
-/// Row of shortcut tiles (icon over label).
+/// Small shortcut tiles (icon over label), laid out three per row.
 class HomeShortcutRow extends StatelessWidget {
+  static const int _perRow = 3;
+
   final List<HomeShortcut> items;
 
   const HomeShortcutRow({super.key, required this.items});
 
   @override
   Widget build(BuildContext context) {
-    final iconColor = (Theme.of(context).brightness == Brightness.dark) ? CmmsColors.of(context).brand : CmmsColors.of(context).brand;
-    return Row(
+    return Column(
       children: [
-        for (var i = 0; i < items.length; i++) ...[
-          if (i > 0) const SizedBox(width: 10),
-          Expanded(
-            child: CCard(
-              radius: 18,
-              onTap: items[i].onTap,
-              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(items[i].icon, color: iconColor, size: 24),
-                  const SizedBox(height: 8),
-                  Text(
-                    items[i].label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: cTitleColor(context),
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                    ),
+        for (var start = 0; start < items.length; start += _perRow) ...[
+          if (start > 0) const SizedBox(height: AppSpace.xs),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = start; i < start + _perRow; i++) ...[
+                  if (i > start) const SizedBox(width: AppSpace.xs),
+                  Expanded(
+                    child: i < items.length
+                        ? _ShortcutTile(key: items[i].key, item: items[i])
+                        : const SizedBox.shrink(),
                   ),
                 ],
-              ),
+              ],
             ),
           ),
         ],
       ],
+    );
+  }
+}
+
+class _ShortcutTile extends StatelessWidget {
+  final HomeShortcut item;
+
+  const _ShortcutTile({super.key, required this.item});
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = item.tone ?? CmmsColors.of(context).brand;
+    final icon = Container(
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: tone.withValues(alpha: 0.12),
+        shape: BoxShape.circle,
+      ),
+      child: Icon(item.icon, color: tone, size: 19),
+    );
+    return AppCard(
+      onTap: item.onTap,
+      semanticsLabel: item.label,
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.xs, horizontal: 4),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if ((item.badge ?? 0) > 0)
+            Badge(label: Text('${item.badge}'), child: icon)
+          else
+            icon,
+          const SizedBox(height: AppSpace.xxs),
+          Text(
+            item.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: AppText.caption(context).copyWith(
+              color: CmmsColors.of(context).ink,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

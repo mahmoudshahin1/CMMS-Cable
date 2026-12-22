@@ -35,7 +35,6 @@ class FactorySelectorBar extends StatelessWidget {
     if (scopeCubit == null) return const SizedBox.shrink();
 
     final isArabic = context.isArabic;
-    final colors = CmmsColors.of(context);
     final listenable = FactoryCatalog.listenable();
 
     Widget buildBody() {
@@ -44,42 +43,8 @@ class FactorySelectorBar extends StatelessWidget {
           .where((f) => user.canAccessFactory(f.code))
           .toList();
 
-      if (!user.isCrossFactory) {
-        final onlyFactory = factories.isNotEmpty
-            ? factories.first.localizedName(isArabic)
-            : FactoryCatalog.labelFor(
-                user.accessibleFactoryCodes.first,
-                isArabic: isArabic,
-              );
-        return Padding(
-          padding: padding,
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: colors.brand.withValues(alpha: 0.08),
-                borderRadius: AppRadius.pillAll,
-                border: Border.all(color: colors.brand.withValues(alpha: 0.25)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.factory_outlined, size: 14, color: colors.brand),
-                  const SizedBox(width: 6),
-                  Text(
-                    onlyFactory,
-                    style: AppText.caption(context).copyWith(
-                      color: colors.brand,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
+      // Nothing to choose with a single factory, so take no space.
+      if (!user.isCrossFactory) return const SizedBox.shrink();
 
       void onSelect(String code) {
         scopeCubit.selectFactory(code);

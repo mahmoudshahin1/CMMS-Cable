@@ -111,7 +111,7 @@ class OperatorHomeScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: AppSpace.sm),
+            const SizedBox(width: AppSpace.xs),
             Expanded(
               flex: 2,
               child: AppButton.tonal(
@@ -129,7 +129,7 @@ class OperatorHomeScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppSpace.md),
+        const SizedBox(height: AppSpace.sm),
 
         // 2. Three tappable stat tiles (equal height)
         IntrinsicHeight(
@@ -145,7 +145,7 @@ class OperatorHomeScreen extends StatelessWidget {
                   onTap: () => _goToOrders(context),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
                   value: num(running),
@@ -155,7 +155,7 @@ class OperatorHomeScreen extends StatelessWidget {
                   onTap: () => _goToFactory(context),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
                   value: num(idle),
@@ -168,7 +168,7 @@ class OperatorHomeScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: AppSpace.md),
+        const SizedBox(height: AppSpace.sm),
 
         // 3. Department machines as compact status RecordRows
         SectionHeader(
@@ -195,7 +195,7 @@ class OperatorHomeScreen extends StatelessWidget {
           )
         else ...[
           for (var i = 0; i < shown.length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpace.sm),
+            if (i > 0) const SizedBox(height: AppSpace.xs),
             Builder(
               builder: (_) {
                 final m = shown[i];

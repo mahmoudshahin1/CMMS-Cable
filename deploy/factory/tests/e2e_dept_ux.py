@@ -73,6 +73,37 @@ def main():
         s, rep_d = rpc("rpc_machine_month_report", eng, p_department="stranding")
         check("MR3: department filter", s == 200 and rep_d and all(r["department"] == "stranding" for r in rep_d), (s, len(rep_d) if rep_d else rep_d))
 
+        # Breakdown work orders count as stopped hours, and their overlap with an
+        # internal stop (3h ago..1h ago) is subtracted only once.
+        idle_m = sql(f"SELECT m.id FROM public.machines m WHERE m.department='drawing' AND m.id <> '{draw_m}'"
+                     " AND NOT EXISTS (SELECT 1 FROM public.work_orders w WHERE w.machine_id = m.id AND w.type = 'breakdown')"
+                     " AND NOT EXISTS (SELECT 1 FROM public.machine_internal_stops i WHERE i.machine_id = m.id) ORDER BY m.code LIMIT 1;").strip()
+        old_status = sql(f"SELECT status FROM public.machines WHERE id='{idle_m}';").strip()
+        wo_done, wo_open = str(uuid.uuid4()), str(uuid.uuid4())
+        t4, t2 = iso(now - timedelta(hours=4)), iso(now - timedelta(hours=2))
+
+        def add_breakdown(wo_id, status, created, completed):
+            sql("INSERT INTO public.work_orders (id, title, machine_id, type, status, priority, breakdown_type, reported_by, created_at, completed_at) "
+                f"VALUES ('{wo_id}', 'e2e month report', '{idle_m}', 'breakdown', '{status}', 'high', 'mechanical', '{ps_id}', '{created}', {completed});")
+
+        def idle_row():
+            _, rows = rpc("rpc_machine_month_report", eng)
+            return next(r for r in rows if r["machine_id"] == idle_m)
+
+        try:
+            s_ov, id_ov = rpc("rpc_log_internal_stop", eng, p_command_id=str(uuid.uuid4()), p_machine_id=idle_m, p_started_at=iso(start), p_ended_at=iso(end), p_category="mechanical_electrical", p_reason="e2e overlap")
+            if s_ov == 200: stops.append(id_ov)
+            add_breakdown(wo_done, "completed", t4, f"'{t2}'")
+            r = idle_row()
+            check("MR4: finished breakdown counts until the repair ended (~2h)", 1.9 <= float(r["downtime_hours"]) <= 2.1 and r["breakdown_count"] == 1, r)
+            check("MR5: overlapping stops are subtracted once (~3h in total)", 2.8 <= float(r["calendar_hours"]) - float(r["running_hours"]) <= 3.2, r)
+            add_breakdown(wo_open, "open", t2, "NULL")
+            r = idle_row()
+            check("MR6: open breakdown counts until now (~4h)", 3.9 <= float(r["downtime_hours"]) <= 4.1 and r["breakdown_count"] == 2, r)
+        finally:
+            sql(f"DELETE FROM public.work_orders WHERE id IN ('{wo_done}', '{wo_open}');")
+            sql(f"UPDATE public.machines SET status='{old_status}' WHERE id='{idle_m}';")
+
         # ---- facility requests ----
         s, u = req("POST", "/rest/v1/facility_units", admin, body={"kind": "forklift", "code": "E2E-" + uuid.uuid4().hex[:6], "name": "e2e"}, headers={"Prefer": "return=representation"})
         uid = u[0]["id"] if s == 201 else None

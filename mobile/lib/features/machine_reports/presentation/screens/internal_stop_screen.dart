@@ -11,7 +11,7 @@ import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../data/machine_report_repository.dart';
-import '../../domain/models/machine_month_row.dart';
+import '../../domain/models/internal_stop_category.dart';
 
 /// Logs a stop that stays on the machine only (wire break, size change…).
 /// It never creates a work order, so maintenance is not bothered.
@@ -93,31 +93,41 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
     }
   }
 
-  Widget _catButton(InternalStopCategory c, IconData icon, String label) {
-    final colors = CmmsColors.of(context);
-    final sel = _category == c;
-    return Expanded(
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: _saving ? null : () => setState(() => _category = c),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-          decoration: BoxDecoration(
-            color: sel ? colors.brand : colors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: sel ? colors.brand : colors.border, width: 2),
-          ),
-          child: Column(children: [
-            Icon(icon, color: sel ? colors.onBrand : colors.ink),
-            const SizedBox(height: 4),
-            Text(label,
-                textAlign: TextAlign.center,
-                style: AppText.label(context, color: sel ? colors.onBrand : colors.ink)),
-          ]),
-        ),
-      ),
-    );
+  /// Sets "from" so the stop lasted [minutes] up to now.
+  void _quick(int minutes) {
+    final now = DateTime.now();
+    setState(() {
+      _to = TimeOfDay.fromDateTime(now);
+      _from = TimeOfDay.fromDateTime(now.subtract(Duration(minutes: minutes)));
+    });
   }
+
+  /// Stop length in minutes; a "from" later than "to" means yesterday.
+  int get _minutes {
+    final d = (_to.hour * 60 + _to.minute) - (_from.hour * 60 + _from.minute);
+    return d > 0 ? d : d + 24 * 60;
+  }
+
+  String _durationLabel(int minutes, bool isAr) {
+    if (isAr && minutes == 60) return 'ساعة';
+    if (isAr && minutes == 120) return 'ساعتين';
+    final h = minutes ~/ 60, m = minutes % 60;
+    return [
+      if (h > 0) '$h ${isAr ? 'س' : 'h'}',
+      if (m > 0) '$m ${isAr ? 'د' : 'min'}',
+    ].join(isAr ? ' و' : ' ');
+  }
+
+  Widget _catButton(InternalStopCategory c, IconData icon, String label) =>
+      Expanded(
+        child: ChoiceTile(
+          key: Key('internal_cat_${c.code}'),
+          icon: icon,
+          label: label,
+          selected: _category == c,
+          onTap: _saving ? null : () => setState(() => _category = c),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -146,37 +156,63 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
       body: Column(children: [
         ScreenHeader.compact(title: isAr ? 'توقف داخلي' : 'Internal stop'),
         Expanded(
-          child: ListView(padding: const EdgeInsets.all(AppSpace.md), children: [
+          child: ListView(padding: const EdgeInsets.all(AppSpace.sm), children: [
             Text(
               isAr
-                  ? 'التوقف ده بيتسجل على الماكينة بس، ومبيروحش للصيانة.'
-                  : 'This stays on the machine only and is not sent to maintenance.',
-              style: AppText.body(context, color: colors.inkMuted),
+                  ? 'بيتسجل على الماكينة بس، ومبيروحش للصيانة.'
+                  : 'Stays on the machine only; not sent to maintenance.',
+              style: AppText.caption(context, color: colors.inkMuted),
             ),
-            const SizedBox(height: AppSpace.md),
-            Text(isAr ? 'الماكينة' : 'Machine', style: AppText.title(context)),
             const SizedBox(height: AppSpace.sm),
+            SectionHeader(title: isAr ? 'الماكينة' : 'Machine'),
+            const SizedBox(height: AppSpace.xs),
             DropdownButtonFormField<String>(
               key: const Key('internal_stop_machine'),
               initialValue: machines.any((m) => m.id == _machineId) ? _machineId : null,
               isExpanded: true,
+              hint: Text(isAr ? 'اختار الماكينة' : 'Choose a machine'),
               items: [
                 for (final m in machines)
                   DropdownMenuItem(value: m.id, child: Text('${m.code} — ${m.name}', overflow: TextOverflow.ellipsis)),
               ],
               onChanged: _saving ? null : (v) => setState(() => _machineId = v),
             ),
-            const SizedBox(height: AppSpace.lg),
-            Text(isAr ? 'نوع التوقف' : 'Type', style: AppText.title(context)),
             const SizedBox(height: AppSpace.sm),
-            Row(children: [
-              _catButton(InternalStopCategory.internal, Icons.tune_rounded, isAr ? 'داخلي' : 'Internal'),
-              const SizedBox(width: AppSpace.xs),
-              _catButton(InternalStopCategory.mechanical, Icons.settings_rounded, isAr ? 'ميكانيكا' : 'Mech'),
-              const SizedBox(width: AppSpace.xs),
-              _catButton(InternalStopCategory.electrical, Icons.bolt_rounded, isAr ? 'كهرباء' : 'Elec'),
+            SectionHeader(title: isAr ? 'نوع التوقف' : 'Type'),
+            const SizedBox(height: AppSpace.xs),
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                _catButton(InternalStopCategory.internal, Icons.tune_rounded, isAr ? 'داخلي' : 'Internal'),
+                const SizedBox(width: AppSpace.xs),
+                _catButton(InternalStopCategory.mechanical, Icons.settings_rounded, isAr ? 'ميكانيكا' : 'Mech'),
+                const SizedBox(width: AppSpace.xs),
+                _catButton(InternalStopCategory.electrical, Icons.bolt_rounded, isAr ? 'كهرباء' : 'Elec'),
+                const SizedBox(width: AppSpace.xs),
+                _catButton(InternalStopCategory.mechanicalElectrical, Icons.miscellaneous_services_rounded,
+                    isAr ? 'الاتنين' : 'Both'),
+              ]),
+            ),
+            const SizedBox(height: AppSpace.sm),
+            SectionHeader(
+              title: isAr ? 'وقفت قد إيه؟' : 'How long?',
+              trailing: Text(
+                _durationLabel(_minutes, isAr),
+                key: const Key('internal_stop_duration'),
+                style: AppText.heading(context, color: colors.warning),
+              ),
+            ),
+            const SizedBox(height: AppSpace.xs),
+            Wrap(spacing: AppSpace.xs, children: [
+              for (final q in const [15, 30, 60, 120])
+                ChoiceChip(
+                  key: Key('internal_quick_$q'),
+                  label: Text(_durationLabel(q, isAr)),
+                  showCheckmark: false,
+                  selected: _minutes == q,
+                  onSelected: _saving ? null : (_) => _quick(q),
+                ),
             ]),
-            const SizedBox(height: AppSpace.lg),
+            const SizedBox(height: AppSpace.xs),
             Row(children: [
               Expanded(
                 child: AppButton.tonal(
@@ -186,7 +222,7 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                   onPressed: _saving ? null : () => _pick(true),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: AppButton.tonal(
                   label: '${isAr ? 'إلى' : 'To'} ${_to.format(context)}',
@@ -196,13 +232,13 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                 ),
               ),
             ]),
-            const SizedBox(height: AppSpace.lg),
-            Text(isAr ? 'إيه اللي حصل؟ (اختياري)' : 'What happened? (optional)', style: AppText.title(context)),
             const SizedBox(height: AppSpace.sm),
+            SectionHeader(title: isAr ? 'إيه اللي حصل؟ (اختياري)' : 'What happened? (optional)'),
+            const SizedBox(height: AppSpace.xs),
             TextField(
               controller: _reason,
               enabled: !_saving,
-              minLines: 2,
+              minLines: 1,
               maxLines: 3,
               decoration: InputDecoration(
                 hintText: isAr ? 'قطع سلك، تغيير مقاس…' : 'Wire break, size change…',

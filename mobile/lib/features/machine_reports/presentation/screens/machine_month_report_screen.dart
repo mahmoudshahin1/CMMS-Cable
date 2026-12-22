@@ -7,25 +7,32 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/widgets/department_chip_bar.dart';
+import '../../../../core/widgets/department_names_builder.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../data/machine_report_repository.dart';
-import '../../domain/models/machine_month_row.dart';
+import '../../domain/models/machine_report.dart';
+import '../report_format.dart';
+import '../widgets/report_widgets.dart';
 
-/// Per-month report for engineers: for each of their departments, how long each
-/// machine ran, how long it was down, how many breakdowns and internal stops.
+/// One month of the engineer's departments: how much the machines ran, which
+/// ones stopped and why. Machines that never stopped are folded away.
 class MachineMonthReportScreen extends StatefulWidget {
-  final MachineReportRepository? repository;
-  const MachineMonthReportScreen({super.key, this.repository});
+  final MachineReportRepository repository;
+  const MachineMonthReportScreen({super.key, this.repository = const MachineReportRepository()});
 
   @override
   State<MachineMonthReportScreen> createState() => _MachineMonthReportScreenState();
 }
 
 class _MachineMonthReportScreenState extends State<MachineMonthReportScreen> {
-  late final MachineReportRepository _repo = widget.repository ?? MachineReportRepository();
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  List<MachineMonthRow>? _rows;
-  Object? _error;
+  final DateTime _thisMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  late DateTime _month = _thisMonth;
+  String? _department;
+  MachineReport? _report;
+  bool _failed = false;
+
+  bool get _isCurrent => _month == _thisMonth;
 
   @override
   void initState() {
@@ -34,142 +41,179 @@ class _MachineMonthReportScreenState extends State<MachineMonthReportScreen> {
   }
 
   Future<void> _load() async {
-    setState(() {
-      _rows = null;
-      _error = null;
-    });
+    final month = _month;
     try {
-      final rows = await _repo.monthReport(_month);
-      if (mounted) setState(() => _rows = rows);
-    } catch (e) {
-      if (mounted) setState(() => _error = e);
+      final report = await widget.repository.report(month, DateTime(month.year, month.month + 1));
+      if (mounted && month == _month) {
+        setState(() {
+          _report = report;
+          _failed = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && month == _month) setState(() => _failed = true);
     }
   }
 
   void _shift(int delta) {
-    setState(() => _month = DateTime(_month.year, _month.month + delta));
+    setState(() {
+      _month = DateTime(_month.year, _month.month + delta);
+      _report = null;
+      _failed = false;
+    });
     _load();
   }
 
-  String _monthLabel(bool isAr) {
-    const ar = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-    const en = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    return '${(isAr ? ar : en)[_month.month - 1]} ${_month.year}';
+  void _retry() {
+    setState(() => _failed = false);
+    _load();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final user = context.read<AuthCubit>().currentUser;
-    final owned = user?.allDepartmentCodes ?? const <String>[];
-    final rows = (_rows ?? const <MachineMonthRow>[])
-        .where((r) => owned.isEmpty || owned.contains(r.department.toLowerCase()) || owned.contains(r.department))
-        .toList();
-    final depts = <String>[];
-    for (final r in rows) {
-      if (!depts.contains(r.department)) depts.add(r.department);
-    }
+    final owned = context.read<AuthCubit>().currentUser?.allDepartmentCodes ?? const <String>[];
+    final report = _report?.where((r) => owned.isEmpty || owned.contains(r.department));
 
     return Scaffold(
       backgroundColor: colors.bg,
       body: Column(children: [
         ScreenHeader.compact(title: isAr ? 'تقرير الماكينات' : 'Machine report'),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.md, vertical: AppSpace.sm),
-          child: Row(children: [
-            IconButton(onPressed: () => _shift(-1), icon: const Icon(Icons.chevron_left_rounded)),
-            Expanded(
-              child: Text(_monthLabel(isAr), textAlign: TextAlign.center, style: AppText.title(context)),
-            ),
-            IconButton(onPressed: () => _shift(1), icon: const Icon(Icons.chevron_right_rounded)),
-          ]),
+          padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.sm, AppSpace.sm, 0),
+          child: _MonthStepper(
+            label: '${context.monthName(_month.month)} ${_month.year}',
+            onPrevious: () => _shift(-1),
+            onNext: _isCurrent ? null : () => _shift(1),
+          ),
         ),
         Expanded(
-          child: _error != null
-              ? EmptyView(
-                  icon: Icons.cloud_off_rounded,
-                  title: isAr ? 'مفيش اتصال. حاول تاني.' : 'No connection. Try again.',
+          child: _failed
+              ? ErrorView(
+                  message: isAr ? 'مفيش اتصال. حاول تاني.' : 'No connection. Try again.',
+                  onRetry: _retry,
                 )
-              : _rows == null
+              : report == null
                   ? const LoadingView(itemCount: 3)
-                  : rows.isEmpty
+                  : report.rows.isEmpty
                       ? EmptyView(icon: Icons.bar_chart_rounded, title: isAr ? 'مفيش بيانات' : 'No data')
                       : RefreshIndicator(
                           onRefresh: _load,
-                          child: ListView(
-                            padding: const EdgeInsets.all(AppSpace.md),
-                            children: [
-                              for (final d in depts) ...[
-                                _DeptSection(
-                                  code: d,
-                                  rows: rows.where((r) => r.department == d).toList(),
-                                ),
-                                const SizedBox(height: AppSpace.md),
-                              ],
-                            ],
-                          ),
+                          child: DepartmentNamesBuilder(builder: (context) => _body(context, report)),
                         ),
         ),
       ]),
     );
   }
+
+  Widget _body(BuildContext context, MachineReport all) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    final departments = all.departments;
+    final department = departments.contains(_department) ? _department : null;
+    final report = all.ofDepartment(department);
+    final stopped = report.stopped;
+    // The status is today's, so it can only be compared with the running month.
+    final unexplained = _isCurrent ? report.unexplained : const <MachineReportRow>[];
+    final healthy = report.rows.where((r) => !r.split.hasStop && !unexplained.contains(r)).toList();
+
+    final cards = [
+      RunSummaryCard(
+        report: report,
+        title: department == null
+            ? (isAr ? 'كل الماكينات' : 'All machines')
+            : DepartmentCatalog.labelFor(department, isArabic: isAr),
+      ),
+      ReportListCard(
+        title: isAr ? 'ماكينات وقفت' : 'Machines that stopped',
+        trailing: '${stopped.length}',
+        emptyText: isAr ? 'مفيش توقفات متسجلة في الشهر ده.' : 'No stops were recorded this month.',
+        children: [
+          for (final r in stopped)
+            StoppedMachineRow(
+              row: r,
+              showDepartment: department == null && departments.length > 1,
+              showStatus: _isCurrent,
+            ),
+        ],
+      ),
+      if (unexplained.isNotEmpty)
+        MachineCodesFold(
+          icon: Icons.warning_amber_rounded,
+          tone: colors.warning,
+          title: isAr ? 'واقفة دلوقتي من غير بلاغ' : 'Stopped now without a report',
+          note: isAr ? 'ساعات وقوفها مش محسوبة' : 'Their stopped hours are not counted',
+          rows: unexplained,
+        ),
+      if (healthy.isNotEmpty)
+        MachineCodesFold(
+          icon: Icons.check_circle_rounded,
+          tone: colors.success,
+          title: isAr ? 'شغالة من غير توقف' : 'Ran without a stop',
+          rows: healthy,
+        ),
+    ];
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: AppSpace.lg),
+      children: [
+        if (departments.length > 1)
+          DepartmentChipBar(
+            availableDepartmentCodes: departments,
+            selectedDepartmentCode: department,
+            onDepartmentCodeSelected: (code) => setState(() => _department = code),
+          )
+        else
+          const SizedBox(height: AppSpace.sm),
+        for (var i = 0; i < cards.length; i++)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(AppSpace.sm, 0, AppSpace.sm, AppSpace.sm),
+            child: AppEntrance(index: i, child: cards[i]),
+          ),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpace.sm),
+          child: ReportFootnote(),
+        ),
+      ],
+    );
+  }
 }
 
-class _DeptSection extends StatelessWidget {
-  final String code;
-  final List<MachineMonthRow> rows;
-  const _DeptSection({required this.code, required this.rows});
+class _MonthStepper extends StatelessWidget {
+  final String label;
+  final VoidCallback onPrevious;
+  final VoidCallback? onNext;
+  const _MonthStepper({required this.label, required this.onPrevious, required this.onNext});
 
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    double sum(double Function(MachineMonthRow) f) => rows.fold(0, (a, r) => a + f(r));
-    String h(double v) => v.toStringAsFixed(1);
-    return AppCard(
-      padding: const EdgeInsets.all(AppSpace.md),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(DepartmentCatalog.labelFor(code, isArabic: isAr), style: AppText.heading(context)),
-        const SizedBox(height: AppSpace.sm),
-        Row(children: [
-          _num(context, h(sum((r) => r.runningHours)), isAr ? 'ساعات تشغيل' : 'Running h', colors.success),
-          _num(context, h(sum((r) => r.downtimeHours)), isAr ? 'ساعات أعطال' : 'Breakdown h', colors.danger),
-          _num(context, h(sum((r) => r.internalStopHours)), isAr ? 'توقف داخلي' : 'Internal h', colors.warning),
-        ]),
-        const Divider(height: AppSpace.lg),
-        for (final r in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(children: [
-              Expanded(
-                flex: 3,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(r.code, style: AppText.label(context)),
-                  Text(
-                    '${isAr ? 'أعطال' : 'Breakdowns'}: ${r.breakdownCount}'
-                    '${r.internalStopCount > 0 ? ' · ${isAr ? 'توقفات' : 'stops'}: ${r.internalStopCount}' : ''}',
-                    style: AppText.caption(context, color: colors.inkMuted),
-                  ),
-                ]),
-              ),
-              Expanded(
-                flex: 2,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('${h(r.runningHours)} ${isAr ? 'س' : 'h'}', style: AppText.label(context, color: colors.success)),
-                  Text('${r.runningPercent}%', style: AppText.caption(context, color: colors.inkMuted)),
-                ]),
-              ),
-            ]),
-          ),
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: AppRadius.mdAll,
+        border: Border.all(color: colors.border),
+      ),
+      child: Row(children: [
+        IconButton(
+          key: const Key('month_previous'),
+          onPressed: onPrevious,
+          tooltip: isAr ? 'الشهر اللي قبله' : 'Previous month',
+          color: colors.brand,
+          icon: const Icon(Icons.chevron_left_rounded),
+        ),
+        Expanded(child: Text(label, textAlign: TextAlign.center, style: AppText.label(context))),
+        IconButton(
+          key: const Key('month_next'),
+          onPressed: onNext,
+          tooltip: isAr ? 'الشهر اللي بعده' : 'Next month',
+          color: colors.brand,
+          icon: const Icon(Icons.chevron_right_rounded),
+        ),
       ]),
     );
   }
-
-  Widget _num(BuildContext context, String v, String label, Color c) => Expanded(
-        child: Column(children: [
-          Text(v, style: AppText.title(context, color: c)),
-          Text(label, style: AppText.caption(context, color: CmmsColors.of(context).inkMuted), textAlign: TextAlign.center),
-        ]),
-      );
 }

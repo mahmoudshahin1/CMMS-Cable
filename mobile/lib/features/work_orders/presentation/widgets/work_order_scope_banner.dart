@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/scope/department_scope_cubit.dart';
+import '../../../../core/design/tokens.dart';
 import '../../../../core/widgets/c_kit.dart';
 import '../../../assets/domain/enums/department_type.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 
-/// Scope & RBAC indicator banner displayed at the top of the Work Orders list
-/// (Concept C soft card with tinted icon tile and count pill).
+/// One-line scope indicator at the top of the Work Orders list: whose orders
+/// these are and how many.
 class WorkOrderScopeBanner extends StatelessWidget {
   final UserModel? currentUser;
   final int scopedCount;
@@ -42,9 +43,10 @@ class WorkOrderScopeBanner extends StatelessWidget {
           icon: Icons.shield_outlined,
           color: CmmsColors.of(context).brand,
           title: context.trArgs('dept_scope_label', {
-            'dept': userDept.localizedName(context.isArabic),
+            'dept': currentUser!.allDepartments
+                .map((d) => d.localizedName(context.isArabic))
+                .join(context.isArabic ? '، ' : ', '),
           }),
-          subtitle: context.tr('dept_scope_sub'),
           badgeText: context.trArgs('ticket_count', {
             'count': scopedCount.toString(),
           }),
@@ -65,10 +67,7 @@ class WorkOrderScopeBanner extends StatelessWidget {
 
     if (children.isEmpty) return const SizedBox.shrink();
 
-    return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 0),
-      child: Column(mainAxisSize: MainAxisSize.min, children: children),
-    );
+    return Column(mainAxisSize: MainAxisSize.min, children: children);
   }
 
   Widget _scopeCard({
@@ -76,40 +75,26 @@ class WorkOrderScopeBanner extends StatelessWidget {
     required IconData icon,
     required Color color,
     required String title,
-    String? subtitle,
     required String badgeText,
   }) {
-    return CCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      radius: 18,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.xs),
       child: Row(
         children: [
-          CIconTile(icon: icon, color: color, size: 40),
-          const SizedBox(width: 12),
+          Icon(icon, color: color, size: AppIconSize.sm),
+          const SizedBox(width: AppSpace.xs),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: cTitleColor(context),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                  ),
-                ),
-                if (subtitle != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(color: cMutedColor(context), fontSize: 11),
-                  ),
-                ],
-              ],
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.label(context).copyWith(
+                color: cTitleColor(context),
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: AppSpace.xs),
           CStatusPill(label: badgeText, color: color),
         ],
       ),
@@ -125,7 +110,6 @@ class WorkOrderScopeBanner extends StatelessWidget {
       title: isElectrical
           ? context.tr('tech_scope_electrical')
           : context.tr('tech_scope_mechanical'),
-      subtitle: context.tr('tech_scope_sub'),
       badgeText: context.trArgs('ticket_count', {
         'count': scopedCount.toString(),
       }),
@@ -134,11 +118,11 @@ class WorkOrderScopeBanner extends StatelessWidget {
 
   Widget _buildUrgentAlert(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      margin: const EdgeInsets.only(bottom: AppSpace.xs),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: CmmsColors.of(context).accent.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppRadius.mdAll,
       ),
       child: Row(
         children: [

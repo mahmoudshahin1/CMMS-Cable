@@ -65,7 +65,7 @@ class WorkOrderStatusTimelineBar extends StatelessWidget {
     );
 
     return CCard(
-      radius: 22,
+      radius: 14,
       padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,

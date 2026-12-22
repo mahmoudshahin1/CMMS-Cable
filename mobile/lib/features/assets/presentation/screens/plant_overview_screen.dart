@@ -44,7 +44,7 @@ class PlantOverviewScreen extends StatelessWidget {
                 padding: EdgeInsets.fromLTRB(AppSpace.md, AppSpace.sm, AppSpace.md, 0),
               ),
             ),
-            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.sm)),
+            const SliverToBoxAdapter(child: SizedBox(height: AppSpace.xs)),
             const SliverToBoxAdapter(child: PlantDepartmentFilterBar()),
             const SliverToBoxAdapter(child: SizedBox(height: AppSpace.xs)),
             PlantMachineSliverGrid(

@@ -66,19 +66,16 @@ class HiveService {
     }
     UserDirectoryHelper.registerUsers(usersBox.values);
 
-    // Populate initial factory work orders seed data
-    if (workOrdersBox.isEmpty) {
-      final initialOrders = FactorySeedData.getInitialWorkOrders();
-      for (final order in initialOrders) {
-        await workOrdersBox.put(order.id, order);
-      }
-    } else if (!workOrdersBox.containsKey('WO-ELEC-001')) {
-      final initialOrders = FactorySeedData.getInitialWorkOrders();
-      for (final order in initialOrders) {
-        if (!workOrdersBox.containsKey(order.id)) {
-          await workOrdersBox.put(order.id, order);
-        }
-      }
-    }
+    // Earlier versions stored these sample orders on every phone, where they
+    // looked like real breakdowns.
+    await workOrdersBox.deleteAll(_sampleWorkOrderIds);
   }
+
+  static const _sampleWorkOrderIds = [
+    'WO-ELEC-001',
+    'WO-ELEC-002',
+    'WO-MECH-001',
+    'WO-MECH-002',
+    'WO-DR-003',
+  ];
 }

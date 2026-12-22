@@ -34,13 +34,13 @@ const Map<String, String> enWorkOrderStrings = {
   'complete_wo_btn': 'Complete Work Order & Restore Machine',
 
   // Work Orders List Screen
-  'wo_screen_title': 'Work Orders & Breakdowns',
+  'wo_screen_title': 'Work orders',
   'new_breakdown_tooltip': 'Submit new breakdown ticket',
   'more_btn': 'More',
   'refresh_btn': 'Refresh',
-  'dept_scope_label': 'Dept. Scope: {dept}',
+  'dept_scope_label': '{dept}',
   'dept_scope_sub': 'You can only view and track tickets for machines in your department',
-  'ticket_count': '{count} tickets',
+  'ticket_count': '{count} orders',
   'plant_mgr_scope': 'Plant Manager View: Full visibility across all 8 departments',
   'tech_scope_electrical': 'Electrical maintenance tasks assigned to you',
   'tech_scope_mechanical': 'Mechanical maintenance tasks assigned to you',

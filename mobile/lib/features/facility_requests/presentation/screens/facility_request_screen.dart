@@ -126,10 +126,10 @@ class _FacilityRequestScreenState extends State<FacilityRequestScreen> {
       body: Column(children: [
         ScreenHeader.compact(title: title),
         Expanded(
-          child: ListView(padding: const EdgeInsets.all(AppSpace.md), children: [
-            Text(isForklift ? (isAr ? 'أنهي فورك ليفت؟' : 'Which forklift?') : (isAr ? 'أنهي تكييف؟' : 'Which AC unit?'),
-                style: AppText.title(context)),
-            const SizedBox(height: AppSpace.sm),
+          child: ListView(padding: const EdgeInsets.all(AppSpace.sm), children: [
+            SectionHeader(
+                title: isForklift ? (isAr ? 'أنهي فورك ليفت؟' : 'Which forklift?') : (isAr ? 'أنهي تكييف؟' : 'Which AC unit?')),
+            const SizedBox(height: AppSpace.xs),
             DropdownButtonFormField<String>(
               key: const Key('facility_unit'),
               initialValue: _unitId,
@@ -138,33 +138,34 @@ class _FacilityRequestScreenState extends State<FacilityRequestScreen> {
               items: [for (final u in _units) DropdownMenuItem(value: u.id, child: Text(u.label, overflow: TextOverflow.ellipsis))],
               onChanged: _saving ? null : (v) => setState(() => _unitId = v),
             ),
-            const SizedBox(height: AppSpace.md),
+            const SizedBox(height: AppSpace.sm),
             TextField(
               controller: _loc,
               enabled: !_saving,
               decoration: InputDecoration(hintText: isAr ? 'المكان (لو مش في القائمة)' : 'Place (if not in the list)'),
             ),
-            const SizedBox(height: AppSpace.md),
-            Text(isAr ? 'المشكلة' : 'Problem', style: AppText.title(context)),
             const SizedBox(height: AppSpace.sm),
+            SectionHeader(title: isAr ? 'المشكلة' : 'Problem'),
+            const SizedBox(height: AppSpace.xs),
             TextField(
               key: const Key('facility_desc'),
               controller: _desc,
               enabled: !_saving,
-              minLines: 3,
-              maxLines: 5,
+              minLines: 2,
+              maxLines: 4,
               decoration: InputDecoration(hintText: isAr ? 'اكتب باختصار' : 'Write a few words'),
             ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              dense: true,
               title: Text(isAr ? 'مستعجل' : 'Urgent', style: AppText.label(context)),
               value: _urgent,
               onChanged: _saving ? null : (v) => setState(() => _urgent = v),
             ),
             if (_error != null) Text(_error!, style: AppText.caption(context, color: colors.danger)),
-            const SizedBox(height: AppSpace.lg),
-            Text(isAr ? 'الطلبات السابقة' : 'Previous requests', style: AppText.title(context)),
             const SizedBox(height: AppSpace.sm),
+            SectionHeader(title: isAr ? 'الطلبات السابقة' : 'Previous requests'),
+            const SizedBox(height: AppSpace.xs),
             if (_loading)
               const LoadingView(itemCount: 2)
             else if (_requests.isEmpty)
@@ -172,7 +173,6 @@ class _FacilityRequestScreenState extends State<FacilityRequestScreen> {
             else
               for (final r in _requests) ...[
                 AppCard(
-                  padding: const EdgeInsets.all(AppSpace.md),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Expanded(
@@ -183,9 +183,15 @@ class _FacilityRequestScreenState extends State<FacilityRequestScreen> {
                         ),
                       ),
                       if (r.urgent) Icon(Icons.priority_high_rounded, color: colors.danger),
-                      Text(_statusLabel(r.status, isAr), style: AppText.label(context, color: r.status == 'done' ? colors.success : colors.warning)),
+                      StatusChip(
+                        label: _statusLabel(r.status, isAr),
+                        fg: r.status == 'done' ? colors.success : colors.warning,
+                        bg: (r.status == 'done' ? colors.success : colors.warning).withValues(alpha: 0.12),
+                        icon: r.status == 'done' ? Icons.check_rounded : Icons.schedule_rounded,
+                        compact: true,
+                      ),
                     ]),
-                    if (r.description.isNotEmpty) Text(r.description, style: AppText.body(context, color: colors.inkMuted)),
+                    if (r.description.isNotEmpty) Text(r.description, style: AppText.caption(context, color: colors.inkMuted)),
                     if (canHandle && r.status != 'done')
                       Align(
                         alignment: AlignmentDirectional.centerEnd,
@@ -197,7 +203,7 @@ class _FacilityRequestScreenState extends State<FacilityRequestScreen> {
                       ),
                   ]),
                 ),
-                const SizedBox(height: AppSpace.sm),
+                const SizedBox(height: AppSpace.xs),
               ],
           ]),
         ),

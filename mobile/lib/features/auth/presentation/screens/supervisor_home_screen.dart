@@ -8,8 +8,6 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/scope/department_scope_toggle.dart';
-import '../../../analytics/presentation/cubit/analytics_cubit.dart';
-import '../../../analytics/presentation/cubit/analytics_state.dart';
 import '../../../analytics/presentation/screens/plant_analytics_screen.dart';
 import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
@@ -32,7 +30,7 @@ import '../widgets/home/repeat_failure_alert_card.dart';
 /// Layout hierarchy:
 /// 1. Hero greeting header with inline scoped open-forms pill, support, settings.
 /// 2. Three tappable KPI [StatTile]s with chevrons (stopped assets sheet,
-///    under-repair → WO list, OEE → Analytics tab).
+///    under-repair → WO list, running share → Analytics tab).
 /// 3. Repeat-failure alert card (when applicable).
 /// 4. "Waiting for review" [RecordRow]s each with a real "Review" button.
 /// 5. Shift summary footer (active technicians + average response time).
@@ -46,7 +44,6 @@ class SupervisorHomeScreen extends StatelessWidget {
       context.read<MachineCubit>().loadMachines(silent: true),
       context.read<WorkOrderCubit>().loadWorkOrders(silent: true),
     ]);
-    if (context.mounted) context.read<AnalyticsCubit>().computeAnalytics();
   }
 
   void _showDownMachinesSheet(
@@ -69,7 +66,7 @@ class SupervisorHomeScreen extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             for (var i = 0; i < downMachines.length; i++) ...[
-              if (i > 0) const SizedBox(height: AppSpace.sm),
+              if (i > 0) const SizedBox(height: AppSpace.xs),
               Builder(
                 builder: (_) {
                   final m = downMachines[i];
@@ -118,11 +115,9 @@ class SupervisorHomeScreen extends StatelessWidget {
       user,
       showOther: scope?.state ?? false,
     );
-    final dept = lockToOwn ? user?.department : null;
 
     final machineState = context.watch<MachineCubit>().state;
     final woState = context.watch<WorkOrderCubit>().state;
-    final analyticsState = context.watch<AnalyticsCubit>().state;
 
     final machinesLoaded = machineState is MachineLoaded;
     final List<MachineModel> machines = machineState is MachineLoaded
@@ -150,13 +145,12 @@ class SupervisorHomeScreen extends StatelessWidget {
     final underRepair =
         machines.where((m) => m.status == MachineStatus.underRepair).length;
 
-    String oeeText = '—';
-    if (analyticsState is AnalyticsLoaded) {
-      final deptKpi =
-          dept == null ? null : analyticsState.data.departmentKpis[dept];
-      final oee = deptKpi?.oee ?? analyticsState.data.overallOee;
-      oeeText = '${oee.round()}%';
-    }
+    final running = machines
+        .where((m) => m.status == MachineStatus.running || m.status == MachineStatus.idle)
+        .length;
+    final runningText = machines.isEmpty
+        ? '—'
+        : '${(running / machines.length * 100).round()}%';
 
     final pending = orders
         .where(
@@ -206,7 +200,7 @@ class SupervisorHomeScreen extends StatelessWidget {
                   onTap: () => _showDownMachinesSheet(context, downMachines),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
                   key: const Key('sup_under_repair_tile'),
@@ -224,14 +218,14 @@ class SupervisorHomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: AppSpace.sm),
+              const SizedBox(width: AppSpace.xs),
               Expanded(
                 child: StatTile(
-                  key: const Key('sup_oee_tile'),
-                  value: oeeText,
-                  label: context.tr('home_stat_oee'),
-                  icon: Icons.speed_rounded,
-                  tone: colors.brand,
+                  key: const Key('sup_running_tile'),
+                  value: runningText,
+                  label: context.tr('home_stat_running_share'),
+                  icon: Icons.check_circle_outline_rounded,
+                  tone: colors.success,
                   onTap: () => homeGoToTab(
                     context,
                     3,
@@ -242,7 +236,7 @@ class SupervisorHomeScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: AppSpace.md),
+        const SizedBox(height: AppSpace.sm),
 
         // 2. Repeat-failure alert card (keeps key 'repeat_failure_alert_card')
         const RepeatFailureAlertCard(),
@@ -276,7 +270,7 @@ class SupervisorHomeScreen extends StatelessWidget {
           )
         else ...[
           for (var i = 0; i < pending.take(_maxRows).length; i++) ...[
-            if (i > 0) const SizedBox(height: AppSpace.sm),
+            if (i > 0) const SizedBox(height: AppSpace.xs),
             Builder(
               builder: (_) {
                 final wo = pending[i];
@@ -317,11 +311,11 @@ class SupervisorHomeScreen extends StatelessWidget {
             ),
           ],
         ],
-        const SizedBox(height: AppSpace.md),
+        const SizedBox(height: AppSpace.sm),
 
         // 4. Compact shift summary metrics
         AppCard(
-          padding: const EdgeInsets.all(AppSpace.md),
+          padding: const EdgeInsets.all(AppSpace.sm),
           child: Column(
             children: [
               KeyValueRow(

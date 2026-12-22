@@ -97,17 +97,18 @@ class SegmentedTabs<T> extends StatelessWidget {
         child: Material(
           key: item.key,
           color: bg,
+          animationDuration: AppDurations.fast,
           borderRadius: AppRadius.mdAll,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => onChanged(item.value),
             borderRadius: AppRadius.mdAll,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              constraints: const BoxConstraints(minHeight: 40, minWidth: 48),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpace.sm + 4,
-                  vertical: AppSpace.xs,
+                  vertical: AppSpace.xxs,
                 ),
                 child: Center(child: labelWidget),
               ),
@@ -118,10 +119,10 @@ class SegmentedTabs<T> extends StatelessWidget {
     }
 
     final container = Container(
-      padding: const EdgeInsets.all(AppSpace.xs),
+      padding: const EdgeInsets.all(AppSpace.xxs),
       decoration: BoxDecoration(
         color: colors.surfaceAlt,
-        borderRadius: AppRadius.lgAll,
+        borderRadius: AppRadius.mdAll,
         border: Border.all(color: colors.border),
       ),
       child: isScrollable

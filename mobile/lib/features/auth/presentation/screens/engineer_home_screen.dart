@@ -100,7 +100,7 @@ class EngineerHomeScreen extends StatelessWidget {
               tone: colors.success,
             ),
           ),
-          const SizedBox(width: AppSpace.sm),
+          const SizedBox(width: AppSpace.xs),
           Expanded(
             child: StatTile(
               value: loaded ? '$stopped' : '—',
@@ -109,7 +109,7 @@ class EngineerHomeScreen extends StatelessWidget {
               tone: colors.danger,
             ),
           ),
-          const SizedBox(width: AppSpace.sm),
+          const SizedBox(width: AppSpace.xs),
           Expanded(
             child: StatTile(
               value: openBreakdowns?.toString() ?? '—',
@@ -120,9 +120,9 @@ class EngineerHomeScreen extends StatelessWidget {
             ),
           ),
         ]),
-        const SizedBox(height: AppSpace.lg),
-        Text(isAr ? 'الأقسام' : 'Departments', style: AppText.title(context)),
         const SizedBox(height: AppSpace.sm),
+        SectionHeader(title: isAr ? 'الأقسام' : 'Departments'),
+        const SizedBox(height: AppSpace.xs),
         if (!loaded)
           const LoadingView(itemCount: 2)
         else if (codes.isEmpty)
@@ -142,71 +142,62 @@ class EngineerHomeScreen extends StatelessWidget {
                   builder: (_) => DepartmentMachinesScreen(
                       deptCode: c, machines: groups[c]!))),
             ),
-            const SizedBox(height: AppSpace.sm),
+            const SizedBox(height: AppSpace.xs),
           ],
-        const SizedBox(height: AppSpace.md),
-        Text(isAr ? 'تقارير' : 'Reports', style: AppText.title(context)),
-        const SizedBox(height: AppSpace.sm),
-        AppButton.primary(
-          key: const Key('engineer_month_report_btn'),
-          label: isAr ? 'تقرير تشغيل الماكينات (الشهر)' : 'Machine uptime report (month)',
-          icon: Icons.bar_chart_rounded,
-          expanded: true,
-          onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const MachineMonthReportScreen())),
-        ),
-        const SizedBox(height: AppSpace.sm),
-        AppButton.tonal(
-          label: isAr ? 'تحليلات المصنع' : 'Plant analytics',
-          icon: Icons.insights_rounded,
-          expanded: true,
-          onPressed: () => homeGoToTab(context, 3, () => const PlantAnalyticsScreen()),
-        ),
-        const SizedBox(height: AppSpace.sm),
-        AppButton.tonal(
-          key: const Key('engineer_internal_stop_btn'),
-          label: isAr ? 'تسجيل توقف داخلي' : 'Log internal stop',
-          icon: Icons.timer_outlined,
-          expanded: true,
-          onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const InternalStopScreen())),
-        ),
-        const SizedBox(height: AppSpace.sm),
-        Row(children: [
-          Expanded(
-            child: AppButton.tonal(
-              key: const Key('home_forklift_btn'),
-              label: isAr ? 'فورك ليفت' : 'Forklift',
-              icon: Icons.local_shipping_rounded,
-              expanded: true,
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const FacilityRequestScreen(kind: FacilityKind.forklift))),
-            ),
+        const SizedBox(height: AppSpace.xs),
+        SectionHeader(title: isAr ? 'تقارير وطلبات' : 'Reports and requests'),
+        const SizedBox(height: AppSpace.xs),
+        HomeShortcutRow(items: [
+          HomeShortcut(
+            key: const Key('engineer_month_report_btn'),
+            icon: Icons.bar_chart_rounded,
+            label: isAr ? 'تقرير الشهر' : 'Month report',
+            tone: colors.success,
+            onTap: () => _push(context, const MachineMonthReportScreen()),
           ),
-          const SizedBox(width: AppSpace.sm),
-          Expanded(
-            child: AppButton.tonal(
-              key: const Key('home_ac_btn'),
-              label: isAr ? 'تكييف' : 'AC',
-              icon: Icons.ac_unit_rounded,
-              expanded: true,
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const FacilityRequestScreen(kind: FacilityKind.ac))),
-            ),
+          HomeShortcut(
+            key: const Key('engineer_review_btn'),
+            icon: Icons.fact_check_outlined,
+            label: isAr ? 'للمراجعة' : 'To review',
+            badge: waitingReview,
+            onTap: () =>
+                homeGoToTab(context, 2, () => const WorkOrdersListScreen()),
+          ),
+          HomeShortcut(
+            key: const Key('engineer_internal_stop_btn'),
+            icon: Icons.timer_outlined,
+            label: isAr ? 'توقف داخلي' : 'Internal stop',
+            tone: colors.warning,
+            onTap: () => _push(context, const InternalStopScreen()),
+          ),
+          HomeShortcut(
+            icon: Icons.insights_rounded,
+            label: isAr ? 'تحليلات' : 'Analytics',
+            onTap: () =>
+                homeGoToTab(context, 3, () => const PlantAnalyticsScreen()),
+          ),
+          HomeShortcut(
+            key: const Key('home_forklift_btn'),
+            icon: Icons.local_shipping_rounded,
+            label: isAr ? 'فورك ليفت' : 'Forklift',
+            onTap: () => _push(context,
+                const FacilityRequestScreen(kind: FacilityKind.forklift)),
+          ),
+          HomeShortcut(
+            key: const Key('home_ac_btn'),
+            icon: Icons.ac_unit_rounded,
+            label: isAr ? 'تكييف' : 'AC',
+            tone: colors.info,
+            onTap: () =>
+                _push(context, const FacilityRequestScreen(kind: FacilityKind.ac)),
           ),
         ]),
-        const SizedBox(height: AppSpace.sm),
-        AppButton.tonal(
-          label: isAr
-              ? 'بانتظار المراجعة${waitingReview == null ? '' : ' ($waitingReview)'}'
-              : 'Waiting for review${waitingReview == null ? '' : ' ($waitingReview)'}',
-          icon: Icons.fact_check_outlined,
-          expanded: true,
-          onPressed: () => homeGoToTab(context, 2, () => const WorkOrdersListScreen()),
-        ),
       ],
     );
   }
+
+  void _push(BuildContext context, Widget screen) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 }
 
 class _DeptCard extends StatelessWidget {
@@ -221,53 +212,54 @@ class _DeptCard extends StatelessWidget {
     final isAr = context.isArabic;
     final running = machines.where((m) => m.status == MachineStatus.running).length;
     final stopped = machines.length - running;
-    return InkWell(
+    Widget count(int n, String label, Color c) => Text.rich(
+          TextSpan(children: [
+            TextSpan(
+              text: '$n ',
+              style: AppText.heading(context, color: c),
+            ),
+            TextSpan(
+              text: label,
+              style: AppText.caption(context, color: colors.inkMuted),
+            ),
+          ]),
+        );
+    return AppCard(
       key: Key('dept_card_$code'),
-      borderRadius: BorderRadius.circular(18),
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(AppSpace.md),
-        decoration: BoxDecoration(
-          color: colors.surface,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: colors.border),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(children: [
-              Expanded(
-                child: Text(DepartmentCatalog.labelFor(code, isArabic: isAr),
-                    style: AppText.heading(context)),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm, vertical: AppSpace.xs + 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(children: [
+            Expanded(
+              child: Text(
+                DepartmentCatalog.labelFor(code, isArabic: isAr),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.heading(context).copyWith(fontSize: 15),
               ),
-              Icon(Icons.chevron_right_rounded, color: colors.inkMuted),
-            ]),
-            const SizedBox(height: AppSpace.sm),
-            Row(children: [
-              _pill(context, colors.success, Icons.check_circle_rounded,
-                  '$running ${isAr ? 'شغالة' : 'running'}'),
-              const SizedBox(width: AppSpace.sm),
-              _pill(context, stopped > 0 ? colors.danger : colors.inkMuted,
-                  Icons.warning_amber_rounded,
-                  '$stopped ${isAr ? 'واقفة' : 'stopped'}'),
-            ]),
-          ],
-        ),
+            ),
+            count(running, isAr ? 'شغالة' : 'running', colors.success),
+            const SizedBox(width: AppSpace.sm),
+            count(stopped, isAr ? 'واقفة' : 'stopped',
+                stopped > 0 ? colors.danger : colors.inkMuted),
+            const SizedBox(width: AppSpace.xxs),
+            Icon(Icons.chevron_right_rounded,
+                size: AppIconSize.md, color: colors.inkMuted),
+          ]),
+          const SizedBox(height: AppSpace.xs),
+          // Green share = running machines, the rest = stopped.
+          AnimatedShareBar(
+            value: machines.isEmpty ? 0 : running / machines.length,
+            color: colors.success,
+            background: colors.danger.withValues(alpha: stopped > 0 ? 0.55 : 0.1),
+          ),
+        ],
       ),
     );
   }
-
-  Widget _pill(BuildContext context, Color c, IconData i, String t) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-            color: c.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(20)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(i, size: 18, color: c),
-          const SizedBox(width: 6),
-          Text(t, style: AppText.label(context, color: c)),
-        ]),
-      );
 }
 
 /// Machines of one department: green running, red stopped.
@@ -288,9 +280,9 @@ class DepartmentMachinesScreen extends StatelessWidget {
             title: DepartmentCatalog.labelFor(deptCode, isArabic: isAr)),
         Expanded(
           child: ListView.separated(
-            padding: const EdgeInsets.all(AppSpace.md),
+            padding: const EdgeInsets.all(AppSpace.sm),
             itemCount: sorted.length,
-            separatorBuilder: (_, __) => const SizedBox(height: AppSpace.sm),
+            separatorBuilder: (_, __) => const SizedBox(height: AppSpace.xs),
             itemBuilder: (_, i) {
               final m = sorted[i];
               final ok = m.status == MachineStatus.running;

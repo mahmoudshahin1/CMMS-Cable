@@ -6,6 +6,7 @@ import '../design/app_typography.dart';
 import '../design/cmms_colors.dart';
 import '../design/tokens.dart';
 import '../localization/app_strings.dart';
+import 'department_names_builder.dart';
 
 /// Scrollable department filter chip bar backed by [DepartmentCatalog].
 ///
@@ -34,16 +35,7 @@ class DepartmentChipBar extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final listenable = DepartmentCatalog.listenable();
-    if (listenable != null) {
-      return ValueListenableBuilder(
-        valueListenable: listenable,
-        builder: (context, _, __) => _buildContent(context),
-      );
-    }
-    return _buildContent(context);
-  }
+  Widget build(BuildContext context) => DepartmentNamesBuilder(builder: _buildContent);
 
   Widget _buildContent(BuildContext context) {
     final isArabic = context.isArabic;

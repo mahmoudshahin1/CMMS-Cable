@@ -38,7 +38,7 @@ const Map<String, String> enRedesignTourStrings = {
       'Review finished repairs and approve closure after the test run.',
   'tour_mgr_kpi_title': 'Performance KPIs',
   'tour_mgr_kpi_body':
-      'Follow OEE, MTTR, MTBF, downtime reasons and department comparison.',
+      'See how long machines stop, which departments and machines stop most, and repair time.',
   'tour_done_title': "You're all set!",
   'tour_done_body': 'You can replay this tour any time from Settings.',
 };

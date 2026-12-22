@@ -8,6 +8,7 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../assets/domain/models/machine_model.dart';
+import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../domain/enums/priority.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
@@ -18,6 +19,7 @@ import '../cubit/work_order_state.dart';
 import '../widgets/create_request/create_request_controller.dart';
 import '../widgets/photos/photo_picker_row.dart';
 import '../widgets/voice_note_recorder_widget.dart';
+import '../widgets/wo_visuals.dart';
 import 'work_order_detail_screen.dart';
 
 /// Super-simple breakdown report for production supervisors.
@@ -95,49 +97,21 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
     }
   }
 
-  Widget _typeButton(String code, IconData icon, String label) {
-    final colors = CmmsColors.of(context);
-    final selected = _type == code;
-    return Expanded(
-      child: InkWell(
-        key: Key('simple_type_$code'),
-        borderRadius: BorderRadius.circular(16),
-        onTap: _submitting
-            ? null
-            : () => setState(() {
-                  _type = code;
-                  _typeError = false;
-                }),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
-          decoration: BoxDecoration(
-            color: selected ? colors.brand : colors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: _typeError && !selected
-                  ? colors.danger
-                  : (selected ? colors.brand : colors.border),
-              width: 2,
-            ),
-          ),
-          child: Column(
-            children: [
-              Icon(icon,
-                  size: 40, color: selected ? colors.onBrand : colors.ink),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: AppText.heading(context,
-                    color: selected ? colors.onBrand : colors.ink),
-              ),
-            ],
-          ),
+  Widget _typeButton(String code, IconData icon, String label) => Expanded(
+        child: ChoiceTile(
+          key: Key('simple_type_$code'),
+          icon: icon,
+          label: label,
+          selected: _type == code,
+          hasError: _typeError,
+          onTap: _submitting
+              ? null
+              : () => setState(() {
+                    _type = code;
+                    _typeError = false;
+                  }),
         ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -168,66 +142,62 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpace.md, AppSpace.md, AppSpace.md, AppSpace.xl),
+                padding: const EdgeInsets.all(AppSpace.sm),
                 children: [
                   _OpenBreakdowns(machine: m),
-                  Text(
-                    isAr ? 'ايه نوع العطل؟' : 'What kind of breakdown?',
-                    style: AppText.title(context),
+                  SectionHeader(
+                    title: isAr ? 'ايه نوع العطل؟' : 'What kind of breakdown?',
                   ),
-                  const SizedBox(height: AppSpace.sm),
-                  Row(
-                    children: [
-                      _typeButton('mechanical', Icons.settings_rounded,
-                          isAr ? 'ميكانيكا' : 'Mechanical'),
-                      const SizedBox(width: AppSpace.sm),
-                      _typeButton('electrical', Icons.bolt_rounded,
-                          isAr ? 'كهرباء' : 'Electrical'),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpace.sm),
-                  Row(
-                    children: [
-                      _typeButton('mechanical_electrical',
-                          Icons.miscellaneous_services_rounded,
-                          isAr ? 'ميكانيكا وكهرباء' : 'Both'),
-                    ],
+                  const SizedBox(height: AppSpace.xs),
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _typeButton('mechanical', Icons.settings_rounded,
+                            isAr ? 'ميكانيكا' : 'Mechanical'),
+                        const SizedBox(width: AppSpace.xs),
+                        _typeButton('electrical', Icons.bolt_rounded,
+                            isAr ? 'كهرباء' : 'Electrical'),
+                        const SizedBox(width: AppSpace.xs),
+                        _typeButton('mechanical_electrical',
+                            Icons.miscellaneous_services_rounded,
+                            isAr ? 'ميكانيكا وكهرباء' : 'Both'),
+                      ],
+                    ),
                   ),
                   if (_typeError)
                     Padding(
-                      padding: const EdgeInsets.only(top: AppSpace.xs),
+                      padding: const EdgeInsets.only(top: AppSpace.xxs),
                       child: Text(
                         isAr ? 'اختار نوع العطل' : 'Choose the breakdown type',
                         style: AppText.caption(context, color: colors.danger),
                       ),
                     ),
-                  const SizedBox(height: AppSpace.lg),
-                  Text(
-                    isAr ? 'السبب (اختياري)' : 'Reason (optional)',
-                    style: AppText.title(context),
-                  ),
                   const SizedBox(height: AppSpace.sm),
+                  SectionHeader(
+                    title: isAr ? 'السبب (اختياري)' : 'Reason (optional)',
+                  ),
+                  const SizedBox(height: AppSpace.xs),
                   TextField(
                     key: const Key('simple_breakdown_reason'),
                     controller: _reasonController,
                     enabled: !_submitting,
-                    minLines: 2,
-                    maxLines: 4,
+                    minLines: 1,
+                    maxLines: 3,
                     decoration: InputDecoration(
                       hintText: isAr
                           ? 'اكتب باختصار لو حابب'
                           : 'Write a few words if you like',
                     ),
                   ),
-                  const SizedBox(height: AppSpace.lg),
-                  Text(
-                    isAr ? 'صورة وصوت (اختياري)' : 'Photo and voice (optional)',
-                    style: AppText.title(context),
-                  ),
                   const SizedBox(height: AppSpace.sm),
+                  SectionHeader(
+                    title: isAr
+                        ? 'صورة وصوت (اختياري)'
+                        : 'Photo and voice (optional)',
+                  ),
+                  const SizedBox(height: AppSpace.xs),
                   AppCard(
-                    padding: const EdgeInsets.all(AppSpace.md),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -239,9 +209,7 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
                                   id: const Uuid().v4(), localPath: path))),
                           onRemove: (i) => setState(() => _photos.removeAt(i)),
                         ),
-                        const SizedBox(height: AppSpace.md),
-                        Divider(height: 1, color: colors.border),
-                        const SizedBox(height: AppSpace.md),
+                        Divider(height: AppSpace.md, color: colors.border),
                         VoiceNoteRecorderWidget(
                           label: isAr ? 'تسجيل صوت' : 'Record voice',
                           workOrderId: _draftId,
@@ -252,6 +220,19 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
                         ),
                       ],
                     ),
+                  ),
+                  const SizedBox(height: AppSpace.xs),
+                  TextButton.icon(
+                    key: const Key('simple_breakdown_internal_stop'),
+                    onPressed: _submitting
+                        ? null
+                        : () => Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) =>
+                                InternalStopScreen(initialMachine: m))),
+                    icon: const Icon(Icons.timer_outlined, size: AppIconSize.sm),
+                    label: Text(isAr
+                        ? 'مش عطل صيانة؟ سجّله توقف داخلي'
+                        : 'Not for maintenance? Log an internal stop'),
                   ),
                 ],
               ),
@@ -283,31 +264,30 @@ class _OpenBreakdowns extends StatelessWidget {
         : const [];
     if (open.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpace.lg),
+      padding: const EdgeInsets.only(bottom: AppSpace.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            isAr
-                ? 'فيه بلاغ عطل مفتوح على الماكينة دي'
-                : 'This machine already has an open breakdown',
-            style: AppText.title(context, color: colors.danger),
+          SectionHeader(
+            title: isAr ? 'بلاغات مفتوحة' : 'Open breakdowns',
+            count: open.length,
           ),
-          const SizedBox(height: AppSpace.sm),
+          const SizedBox(height: AppSpace.xs),
           for (final wo in open)
             Padding(
-              padding: const EdgeInsets.only(bottom: AppSpace.sm),
+              padding: const EdgeInsets.only(bottom: AppSpace.xs),
               child: RecordRow(
-                code: machine.code,
                 title: wo.title,
+                titleMaxLines: 1,
                 accentColor: colors.danger,
                 badges: [StatusChip.workOrder(context, wo.status, compact: true)],
+                meta: woAgeText(context, wo.createdAt),
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => WorkOrderDetailScreen(workOrder: wo))),
               ),
             ),
           Text(
-            isAr ? 'عاوز تضيف عطل تاني؟ كمّل تحت.' : 'Add another one below.',
+            isAr ? 'عطل تاني غير ده؟ كمّل تحت.' : 'A different one? Continue below.',
             style: AppText.caption(context, color: colors.inkMuted),
           ),
         ],

@@ -1,26 +1,40 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
-import '../domain/models/machine_month_row.dart';
+import '../domain/models/internal_stop_category.dart';
+import '../domain/models/machine_report.dart';
 
-/// Reads the monthly machine report and writes internal stops through RPCs.
+/// Reads the machine reports and writes internal stops through RPCs.
 class MachineReportRepository {
-  final SupabaseClient _client;
+  final SupabaseClient? _injected;
   final Uuid _uuid;
 
-  MachineReportRepository({SupabaseClient? client, Uuid? uuid})
-      : _client = client ?? Supabase.instance.client,
-        _uuid = uuid ?? const Uuid();
+  const MachineReportRepository({SupabaseClient? client, Uuid uuid = const Uuid()})
+      : _injected = client,
+        _uuid = uuid;
 
-  Future<List<MachineMonthRow>> monthReport(DateTime month) async {
-    final first = DateTime(month.year, month.month, 1);
-    final data = await _client.rpc('rpc_machine_month_report', params: {
-      'p_month': first.toIso8601String().substring(0, 10),
+  SupabaseClient get _client => _injected ?? Supabase.instance.client;
+
+  /// Hours of every machine between two moments.
+  Future<MachineReport> report(DateTime from, DateTime to) async {
+    final data = await _client.rpc('rpc_machine_report', params: {
+      'p_from': from.toUtc().toIso8601String(),
+      'p_to': to.toUtc().toIso8601String(),
       'p_department': null,
     });
-    return (data as List<dynamic>)
-        .map((e) => MachineMonthRow.fromJson(Map<String, dynamic>.from(e as Map)))
-        .toList();
+    return MachineReport([
+      for (final row in data as List<dynamic>)
+        MachineReportRow.fromJson(Map<String, dynamic>.from(row as Map)),
+    ]);
+  }
+
+  /// Stopped hours per day and department.
+  Future<List<StopDay>> stopDays(DateTime from, DateTime to) async {
+    String day(DateTime d) => DateTime(d.year, d.month, d.day).toIso8601String().substring(0, 10);
+    final data = await _client.rpc('rpc_stop_hours_daily', params: {'p_from': day(from), 'p_to': day(to)});
+    return [
+      for (final row in data as List<dynamic>) StopDay.fromJson(Map<String, dynamic>.from(row as Map)),
+    ];
   }
 
   Future<void> logInternalStop({

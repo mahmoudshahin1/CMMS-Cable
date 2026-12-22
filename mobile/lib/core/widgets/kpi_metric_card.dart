@@ -23,7 +23,7 @@ class KpiMetricCard extends StatelessWidget {
     return SizedBox(
       width: 155,
       child: CCard(
-        radius: 18,
+        radius: 14,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

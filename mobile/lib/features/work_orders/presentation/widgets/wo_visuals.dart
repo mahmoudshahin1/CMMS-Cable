@@ -287,7 +287,7 @@ class WoMetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CCard(
-      radius: 18,
+      radius: 14,
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,

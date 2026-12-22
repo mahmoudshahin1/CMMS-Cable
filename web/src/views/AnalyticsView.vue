@@ -1,257 +1,237 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import VChart from 'vue-echarts'
 import { use } from 'echarts/core'
-import { BarChart, LineChart, PieChart } from 'echarts/charts'
-import { GridComponent, LegendComponent, TooltipComponent } from 'echarts/components'
+import { BarChart } from 'echarts/charts'
+import { GridComponent, TooltipComponent } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
-import { Activity, ArrowDownLeft, ArrowUpLeft, ClipboardList, Factory, RefreshCw, Timer, TriangleAlert, Zap } from 'lucide-vue-next'
+import { RouterLink } from 'vue-router'
+import { Activity, OctagonAlert, RefreshCw, Timer, Wrench } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
-import { departmentLabels, statusLabel } from '../lib/workOrders'
-import { downtimeCategoryLabel } from '../lib/downtime'
+import { createLiveRefresh } from '../lib/liveRefresh'
+import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
+import { dayKey, fillDays, fmtDuration, fmtNumber, runningPercent, stoppedHours, stoppedMachines, summarize } from '../lib/machineReportStats'
+import { departmentLabel } from '../lib/workOrders'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLocaleStore } from '../stores/locale'
-import type { Machine } from '../stores/liveMonitoring'
-import { createLiveRefresh } from '../lib/liveRefresh'
+import MachineStopList from '../components/reports/MachineStopList.vue'
+import RunSummary from '../components/reports/RunSummary.vue'
+import StatTile from '../components/StatTile.vue'
 
-use([BarChart, LineChart, PieChart, GridComponent, LegendComponent, TooltipComponent, CanvasRenderer])
+use([BarChart, GridComponent, TooltipComponent, CanvasRenderer])
 
-type Availability = { department: string; production_date: string; machine_count: number; downtime_minutes: number; availability_pct: number }
-type Pareto = { department: string; category: string; event_count: number; total_minutes: number; avg_minutes: number }
-type Mttr = { department: string; closed_count: number; mttr_minutes: number | null }
-type BadActor = { id: string; code: string; name: string; department: string; breakdown_count: number; total_downtime_minutes: number }
-type Funnel = { status: string; count: number }
-type ShiftSplit = { production_date: string; department: string; shift1_morning_minutes: number; shift2_evening_minutes: number; shift3_night_minutes: number }
+const PERIODS = [7, 30, 90] as const
+const TOP_MACHINES = 5
 
-const colors = ['#0C4595', '#F04E37', '#24B47E', '#F3A63B', '#7C6CE7', '#082957', '#5AA6B9']
-const router = useRouter()
-const deptScope = useDeptScopeStore()
 const locale = useLocaleStore()
-const t = (key: string) => locale.t(`analytics.${key}`)
-const departmentName = (key: string) => locale.t(`analytics.departments.${key}`) || key
-const machines = ref<Machine[]>([])
-const availability = ref<Availability[]>([])
-const pareto = ref<Pareto[]>([])
-const mttr = ref<Mttr[]>([])
-const badActors = ref<BadActor[]>([])
-const funnel = ref<Funnel[]>([])
-const scopedWoRows = ref<{ status: string; machine: { department: string } | { department: string }[] | null }[]>([])
-const shifts = ref<ShiftSplit[]>([])
+const deptScope = useDeptScopeStore()
+const ar = computed(() => locale.locale === 'ar')
+const tx = (a: string, e: string) => (ar.value ? a : e)
+const label = (code: string) => departmentLabel(code, locale.locale)
+
+const days = ref<(typeof PERIODS)[number]>(30)
+const dept = ref('')
+const rows = ref<MachineReportRow[]>([])
+const stopDays = ref<StopDay[]>([])
+const range = ref({ from: '', to: '' })
 const loading = ref(true)
 const refreshing = ref(false)
 const error = ref('')
-const connected = ref(false)
-const selectedDepartment = ref('')
-const updatedAt = ref<Date | null>(null)
-const liveRefresh = createLiveRefresh(refresh)
+let request = 0
 let channel: RealtimeChannel | null = null
+const liveRefresh = createLiveRefresh(load)
 
-const scopedMachines = computed(() => deptScope.filterItems(machines.value, (m) => m.department))
-const scopedAvailability = computed(() => deptScope.filterItems(availability.value, (r) => r.department))
-const scopedPareto = computed(() => deptScope.filterItems(pareto.value, (r) => r.department))
-const scopedMttr = computed(() => deptScope.filterItems(mttr.value, (r) => r.department))
-const scopedBadActors = computed(() => deptScope.filterItems(badActors.value, (r) => r.department))
-const scopedShifts = computed(() => deptScope.filterItems(shifts.value, (r) => r.department))
-const effectiveFunnel = computed<Funnel[]>(() => {
-  if (!deptScope.isScoped) return funnel.value
-  const counts = new Map<string, number>()
-  const filtered = deptScope.filterItems(scopedWoRows.value, (r) => Array.isArray(r.machine) ? r.machine[0]?.department : r.machine?.department)
-  for (const row of filtered) counts.set(row.status, (counts.get(row.status) ?? 0) + 1)
-  return [...counts.entries()].map(([status, count]) => ({ status, count }))
-})
+const inDept = <T extends { department: string }>(items: T[]) => items.filter((r) => !dept.value || r.department === dept.value)
+const scoped = computed(() => deptScope.filterItems(rows.value, (r) => r.department))
+const visible = computed(() => inDept(scoped.value))
+const summary = computed(() => summarize(visible.value))
+const worst = computed(() => stoppedMachines(visible.value).slice(0, TOP_MACHINES))
+const departments = computed(() => [...new Set(scoped.value.map((r) => r.department))].map((code) => {
+  const total = summarize(scoped.value.filter((r) => r.department === code))
+  return { code, hours: stoppedHours(total), percent: runningPercent(total) }
+}).sort((a, b) => b.hours - a.hours || a.code.localeCompare(b.code)))
+const stoppedDepts = computed(() => departments.value.filter((d) => d.hours >= 0.1))
+const quietDepts = computed(() => departments.value.length - stoppedDepts.value.length)
+const longestDept = computed(() => Math.max(1, ...departments.value.map((d) => d.hours)))
 
-const departments = computed(() => Object.keys(departmentLabels).filter((key) => scopedAvailability.value.some((row) => row.department === key) || scopedMachines.value.some((m) => m.department === key)))
-const latestDate = computed(() => scopedAvailability.value.reduce((latest, row) => row.production_date > latest ? row.production_date : latest, ''))
-const dataLagDays = computed(() => latestDate.value ? Math.max(0, Math.floor((Date.now() - new Date(`${latestDate.value}T12:00:00Z`).getTime()) / 86400000)) : null)
-const latestAvailability = computed(() => scopedAvailability.value.filter((row) => row.production_date === latestDate.value && (!selectedDepartment.value || row.department === selectedDepartment.value)))
-const visibleAvailability = computed(() => scopedAvailability.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
-const visiblePareto = computed(() => scopedPareto.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
-const visibleShifts = computed(() => scopedShifts.value.filter((row) => !selectedDepartment.value || row.department === selectedDepartment.value))
-const downtimeByCause = computed(() => {
-  const groups = new Map<string, { minutes: number; events: number }>()
-  for (const row of visiblePareto.value) {
-    const current = groups.get(row.category) ?? { minutes: 0, events: 0 }
-    current.minutes += Number(row.total_minutes) || 0
-    current.events += Number(row.event_count) || 0
-    groups.set(row.category, current)
-  }
-  return [...groups.entries()].map(([category, values]) => ({ category, ...values })).sort((a, b) => b.minutes - a.minutes).slice(0, 8)
-})
-const availabilityScore = computed(() => {
-  const totalMachines = latestAvailability.value.reduce((sum, row) => sum + Number(row.machine_count), 0)
-  if (!totalMachines) return null
-  return latestAvailability.value.reduce((sum, row) => sum + Number(row.availability_pct) * Number(row.machine_count), 0) / totalMachines
-})
-const runningCount = computed(() => scopedMachines.value.filter((machine) => machine.status === 'running').length)
-const activeStops = computed(() => scopedMachines.value.filter((machine) => machine.active_downtime_id))
-const unloggedDowntimeMachines = computed(() => scopedMachines.value.filter((machine) => !machine.active_downtime_id && ['downtimeProcess', 'downtimeMaintenance', 'underRepair', 'preventiveMaintenance'].includes(machine.status)))
-const openOrders = computed(() => effectiveFunnel.value.filter((item) => !['completed', 'verified', 'verifiedClosed'].includes(item.status)).reduce((sum, item) => sum + Number(item.count), 0))
-const closedOrders = computed(() => effectiveFunnel.value.find((item) => item.status === 'verifiedClosed')?.count ?? 0)
-const averageMttr = computed(() => {
-  const rows = scopedMttr.value.filter((row) => row.mttr_minutes !== null && Number(row.mttr_minutes) > 0 && Number(row.closed_count) > 0)
-  const count = rows.reduce((sum, row) => sum + Number(row.closed_count), 0)
-  return count ? rows.reduce((sum, row) => sum + Number(row.mttr_minutes) * Number(row.closed_count), 0) / count : null
-})
-const downtimeMinutesNow = computed(() => activeStops.value.reduce((sum, machine) => sum + Number(machine.active_downtime_minutes ?? 0), 0))
-const departmentAvailability = computed(() => [...latestAvailability.value].sort((a, b) => Number(b.availability_pct) - Number(a.availability_pct)))
-const topActors = computed(() => [...scopedBadActors.value].sort((a, b) => Number(b.total_downtime_minutes) - Number(a.total_downtime_minutes)).slice(0, 7))
-const workOrderStatus = computed(() => [...effectiveFunnel.value].sort((a, b) => Number(b.count) - Number(a.count)))
-const shiftsByDate = computed(() => {
-  const values = new Map<string, { morning: number; evening: number; night: number }>()
-  for (const row of visibleShifts.value) {
-    const current = values.get(row.production_date) ?? { morning: 0, evening: 0, night: 0 }
-    current.morning += Number(row.shift1_morning_minutes) || 0
-    current.evening += Number(row.shift2_evening_minutes) || 0
-    current.night += Number(row.shift3_night_minutes) || 0
-    values.set(row.production_date, current)
-  }
-  return [...values.entries()].sort(([a], [b]) => a.localeCompare(b)).slice(-7)
-})
+const breakdownTypes = computed(() => [
+  { key: 'mechanical', label: tx('ميكانيكا', 'Mechanical'), count: summary.value.mechanical },
+  { key: 'electrical', label: tx('كهرباء', 'Electrical'), count: summary.value.electrical },
+  { key: 'both', label: tx('ميكانيكا وكهرباء', 'Both'), count: summary.value.both },
+  { key: 'unspecified', label: tx('النوع مش متحدد', 'Type not set'), count: summary.value.unspecified },
+])
+const mostOfType = computed(() => Math.max(1, ...breakdownTypes.value.map((t) => t.count)))
 
-const dateLabel = (value: string) => new Intl.DateTimeFormat(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'Africa/Cairo' }).format(new Date(`${value}T12:00:00Z`))
-const number = (value: number | string | null | undefined, digits = 0) => value === null || value === undefined ? '—' : Number(value).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: digits })
-const availabilityTrendOption = computed<Record<string, unknown>>(() => {
-  const dates = [...new Set(visibleAvailability.value.map((row) => row.production_date))].sort()
-  const seriesDepartments = selectedDepartment.value ? [selectedDepartment.value] : departments.value
+const trend = computed(() => (range.value.from
+  ? fillDays(inDept(deptScope.filterItems(stopDays.value, (r) => r.department)), range.value.from, range.value.to)
+  : []))
+const hasTrend = computed(() => trend.value.some((d) => d.breakdown + d.other > 0))
+const dayLabel = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(ar.value ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+
+const trendOption = computed(() => {
+  const list = trend.value
+  const rtl = ar.value
+  const names = { breakdown: tx('أعطال', 'Breakdowns'), other: tx('توقف داخلي', 'Internal stops') }
+  const bar = (key: 'breakdown' | 'other', color: string) => ({
+    type: 'bar', stack: 'stops', name: names[key], barMaxWidth: 24, barCategoryGap: '35%',
+    // The white edge is the 2px gap between the two parts of a day.
+    itemStyle: { color, borderRadius: [4, 4, 0, 0], borderColor: '#fff', borderWidth: list.length > 40 ? 0 : 1 },
+    data: list.map((d) => Number(d[key].toFixed(1))),
+  })
   return {
-    color: colors,
-    tooltip: { trigger: 'axis', valueFormatter: (value: number) => `${number(value, 1)}%` },
-    legend: { bottom: 0, type: 'scroll', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } },
-    grid: { top: 22, left: 8, right: 16, bottom: 48, containLabel: true },
-    xAxis: { type: 'category', boundaryGap: false, data: dates.map(dateLabel), axisLine: { lineStyle: { color: '#e2e8f0' } }, axisLabel: { color: '#64748b', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' } },
-    yAxis: { type: 'value', min: 0, max: 100, axisLabel: { formatter: '{value}%', color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
-    series: seriesDepartments.map((department) => ({ name: departmentName(department), type: 'line', smooth: true, symbol: 'circle', symbolSize: 6, emphasis: { focus: 'series' }, areaStyle: { opacity: .055 }, data: dates.map((date) => visibleAvailability.value.find((row) => row.production_date === date && row.department === department)?.availability_pct ?? null) })),
+    animationDuration: 500,
+    textStyle: { fontFamily: 'Cairo Variable, Cairo, sans-serif' },
+    grid: { top: 12, bottom: 4, left: 4, right: 4, containLabel: true },
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(12,69,149,.06)' } }, borderColor: '#e2e8f0',
+      formatter: (items: { dataIndex: number }[]) => {
+        const d = list[items[0]?.dataIndex ?? 0]
+        if (!d) return ''
+        const unit = tx('ساعة', 'h')
+        return `<div dir="${rtl ? 'rtl' : 'ltr'}"><b>${dayLabel(d.day)}</b><br/>${names.breakdown}: <b>${fmtNumber(d.breakdown)}</b> ${unit}<br/>${names.other}: <b>${fmtNumber(d.other)}</b> ${unit}</div>`
+      },
+    },
+    xAxis: { type: 'category', inverse: rtl, data: list.map((d) => dayLabel(d.day)), axisTick: { show: false }, axisLine: { lineStyle: { color: '#cbd5e1' } }, axisLabel: { color: '#64748b', fontSize: 11, hideOverlap: true } },
+    yAxis: { type: 'value', position: rtl ? 'right' : 'left', splitNumber: 4, splitLine: { lineStyle: { color: '#eef2f7' } }, axisLabel: { color: '#64748b', fontSize: 11, formatter: (v: number) => fmtNumber(v) } },
+    series: [bar('breakdown', '#E5484D'), bar('other', '#F59E0B')],
   }
-})
-const causesOption = computed<Record<string, unknown>>(() => ({
-  color: ['#082957', '#0C4595', '#F04E37', '#24B47E', '#F3A63B', '#7C6CE7', '#F06464', '#5AA6B9', '#94A3B8'],
-  tooltip: { trigger: 'item', formatter: (params: { name: string; value: number; percent: number }) => `${downtimeCategoryLabel(params.name, locale.locale)}<br/><b>${number(params.value)} ${t('minuteUnit')}</b> · ${params.percent}%` },
-  series: [{ type: 'pie', radius: ['56%', '78%'], center: ['50%', '48%'], avoidLabelOverlap: true, itemStyle: { borderColor: '#fff', borderWidth: 4, borderRadius: 7 }, label: { show: false }, emphasis: { scale: true, scaleSize: 8 }, data: downtimeByCause.value.map((row) => ({ name: row.category, value: Math.round(row.minutes) })) }],
-}))
-const departmentOption = computed<Record<string, unknown>>(() => ({
-  color: ['#0C4595'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: number) => `${number(value, 1)}%` },
-  grid: { top: 12, left: 8, right: 20, bottom: 4, containLabel: true }, xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%', color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
-  yAxis: { type: 'category', data: departmentAvailability.value.map((row) => departmentName(row.department)).reverse(), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' }, axisLine: { show: false }, axisTick: { show: false } },
-  series: [{ type: 'bar', barWidth: 15, showBackground: true, backgroundStyle: { color: '#f1f5f9', borderRadius: 8 }, itemStyle: { borderRadius: [0, 8, 8, 0], color: (params: { value: number }) => params.value >= 90 ? '#24B47E' : params.value >= 75 ? '#F3A63B' : '#F06464' }, data: departmentAvailability.value.map((row) => Number(row.availability_pct)).reverse() }],
-}))
-const workOrderOption = computed<Record<string, unknown>>(() => ({
-  color: ['#0C4595'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } }, grid: { top: 10, left: 8, right: 20, bottom: 4, containLabel: true },
-  xAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf2f7' } }, axisLabel: { color: '#94a3b8' } }, yAxis: { type: 'category', data: workOrderStatus.value.map((row) => statusLabel(row.status, locale.locale)).reverse(), axisLabel: { color: '#475569', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' }, axisLine: { show: false }, axisTick: { show: false } },
-  series: [{ type: 'bar', barWidth: 17, itemStyle: { borderRadius: [0, 8, 8, 0], color: '#123B66' }, data: workOrderStatus.value.map((row) => Number(row.count)).reverse(), label: { show: true, position: 'insideRight', color: '#fff', fontWeight: 'bold' } }],
-}))
-const shiftOption = computed<Record<string, unknown>>(() => ({
-  color: ['#0C4595', '#F04E37', '#082957'], tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (value: number) => `${number(value)} ${t('minuteUnit')}` }, legend: { bottom: 0, textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } },
-  grid: { top: 20, left: 8, right: 15, bottom: 45, containLabel: true }, xAxis: { type: 'category', data: shiftsByDate.value.map(([date]) => dateLabel(date)), axisLabel: { color: '#64748b', fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable' } }, yAxis: { type: 'value', axisLabel: { color: '#94a3b8' }, splitLine: { lineStyle: { color: '#edf2f7' } } },
-  series: [
-    { name: t('shifts.morning'), type: 'bar', stack: 'total', barMaxWidth: 25, itemStyle: { borderRadius: [0, 0, 4, 4] }, data: shiftsByDate.value.map(([, value]) => Math.round(value.morning)) },
-    { name: t('shifts.evening'), type: 'bar', stack: 'total', itemStyle: { borderRadius: [0, 0, 4, 4] }, data: shiftsByDate.value.map(([, value]) => Math.round(value.evening)) },
-    { name: t('shifts.night'), type: 'bar', stack: 'total', itemStyle: { borderRadius: [5, 5, 0, 0] }, data: shiftsByDate.value.map(([, value]) => Math.round(value.night)) },
-  ],
-}))
-const machineStatusLabel = (status: string) => t(`statuses.${status}`)
-const machineStatusOption = computed<Record<string, unknown>>(() => {
-  const statuses = new Map<string, number>()
-  for (const machine of scopedMachines.value) statuses.set(machine.status, (statuses.get(machine.status) ?? 0) + 1)
-  const statusNames: Record<string, string> = { running: machineStatusLabel('running'), idle: machineStatusLabel('idle'), downtimeProcess: machineStatusLabel('downtimeProcess'), downtimeMaintenance: machineStatusLabel('downtimeMaintenance'), underRepair: machineStatusLabel('underRepair'), preventiveMaintenance: machineStatusLabel('preventiveMaintenance'), offline: machineStatusLabel('offline') }
-  const statusColors: Record<string, string> = { running: '#24B47E', idle: '#CBD5E1', downtimeProcess: '#F06464', downtimeMaintenance: '#DC4C64', underRepair: '#F97362', preventiveMaintenance: '#F3A63B', offline: '#475569' }
-  return { tooltip: { trigger: 'item', formatter: (params: { name: string; value: number; percent: number }) => `${params.name}<br/><b>${number(params.value)}</b> ${t('machines')} · ${params.percent}%` }, legend: { bottom: 0, left: 'center', textStyle: { fontFamily: locale.locale === 'ar' ? 'Cairo Variable' : 'Inter Variable', fontSize: 10 } }, series: [{ type: 'pie', radius: ['54%', '76%'], center: ['50%', '43%'], itemStyle: { borderColor: '#fff', borderWidth: 4 }, label: { show: false }, data: [...statuses.entries()].map(([key, value]) => ({ name: statusNames[key] ?? key, value, itemStyle: { color: statusColors[key] ?? '#94A3B8' } })) }] }
 })
 
-async function refresh() {
-  if (!supabase) { error.value = t('supabaseError'); loading.value = false; return }
-  refreshing.value = !loading.value
-  const results = await Promise.all([
-    supabase.from('v_machine_status_live').select('*').order('code'),
-    supabase.from('v_line_availability_daily').select('*').order('production_date', { ascending: true }),
-    supabase.from('v_downtime_pareto').select('*').order('total_minutes', { ascending: false }),
-    supabase.from('v_mttr_by_department').select('*'),
-    supabase.from('v_bad_actors_30d').select('*').order('total_downtime_minutes', { ascending: false }).limit(10),
-    deptScope.isScoped
-      ? supabase.from('work_orders').select('status, machine:machines!work_orders_machine_id_fkey(department)').limit(1000)
-      : supabase.from('v_work_order_funnel').select('*'),
-    supabase.from('v_shift_downtime_split').select('*').order('production_date', { ascending: true }),
-  ])
-  const errors = results.flatMap((result) => result.error ? [result.error.message] : [])
-  machines.value = (results[0].data ?? []) as Machine[]
-  availability.value = (results[1].data ?? []) as Availability[]
-  pareto.value = (results[2].data ?? []) as Pareto[]
-  mttr.value = (results[3].data ?? []) as Mttr[]
-  badActors.value = (results[4].data ?? []) as BadActor[]
-  if (deptScope.isScoped) {
-    scopedWoRows.value = (results[5].data ?? []) as unknown as typeof scopedWoRows.value
-    funnel.value = []
-  } else {
-    funnel.value = (results[5].data ?? []) as Funnel[]
+async function load() {
+  const mine = ++request
+  refreshing.value = true
+  error.value = ''
+  const to = new Date()
+  const from = new Date(to.getFullYear(), to.getMonth(), to.getDate() - days.value + 1)
+  const next = { from: dayKey(from), to: dayKey(to) }
+  try {
+    const [report, perDay] = await Promise.all([fetchMachineReport(from, to), fetchStopDays(next.from, next.to)])
+    if (mine !== request) return
+    rows.value = report
+    stopDays.value = perDay
+    range.value = next
+  } catch (e) {
+    if (mine === request) error.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    if (mine === request) { loading.value = false; refreshing.value = false }
   }
-  shifts.value = (results[6].data ?? []) as ShiftSplit[]
-  error.value = errors.length ? errors.join(' · ') : ''
-  updatedAt.value = new Date()
-  loading.value = false
-  refreshing.value = false
 }
-function availabilityColor(value: number) { return value >= 90 ? 'text-emerald-600' : value >= 75 ? 'text-amber-600' : 'text-red-600' }
-function progressWidth(value: number) { return `${Math.max(0, Math.min(100, value))}%` }
-function openMachine(code: string) { void router.push(`/machines/${encodeURIComponent(code)}`) }
+
+watch(days, load)
+watch(departments, (list) => { if (dept.value && !list.some((d) => d.code === dept.value)) dept.value = '' })
 onMounted(() => {
-  void refresh()
-  if (supabase) channel = supabase.channel('web-analytics-live')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'machines' }, () => liveRefresh.request())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'downtime_logs' }, () => liveRefresh.request())
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'work_orders' }, () => liveRefresh.request())
-    .subscribe((status) => { connected.value = status === 'SUBSCRIBED' })
+  void load()
+  if (!supabase) return
+  channel = supabase.channel('web-analytics-live')
+  for (const table of ['machines', 'work_orders', 'downtime_logs', 'machine_internal_stops']) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => liveRefresh.request())
+  }
+  channel.subscribe()
 })
 onUnmounted(() => { liveRefresh.dispose(); if (supabase && channel) void supabase.removeChannel(channel) })
 </script>
 
 <template>
-  <section class="space-y-6">
+  <section class="space-y-4">
     <header class="page-head !mb-0">
       <div>
-        <h1>{{ t('title') }} <span class="ms-1 align-middle rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-600">{{ t('period') }}</span></h1>
-        <p class="sub flex flex-wrap items-center gap-x-2 gap-y-1">{{ t('lastSync') }} {{ updatedAt ? updatedAt.toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-US', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }) : '—' }} <span v-if="latestDate">· {{ t('productionThrough') }} {{ dateLabel(latestDate) }}</span><span v-if="dataLagDays !== null && dataLagDays >= 1" class="rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">{{ t('stalePrefix') }} {{ number(dataLagDays) }} {{ t('days') }}</span></p>
+        <h1>{{ tx('التحليلات', 'Analytics') }}</h1>
+        <p class="sub">{{ tx('المصنع واقف فين، وبقاله قد إيه، وليه.', 'Where the plant stops, for how long, and why.') }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <label :title="t('filterHint')" class="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"><Factory :size="15" class="text-slate-500"/><select v-model="selectedDepartment" class="max-w-40 bg-transparent font-semibold text-slate-800 outline-none"><option value="">{{ t('allDepartments') }}</option><option v-for="department in departments" :key="department" :value="department">{{ departmentName(department) }}</option></select></label>
-        <span class="flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold" :class="connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'"><i class="h-2 w-2 rounded-full" :class="connected ? 'bg-emerald-500' : 'bg-red-500'"></i>{{ connected ? t('connected') : t('disconnected') }}</span>
-        <button class="btn-outline" :disabled="refreshing" @click="refresh"><RefreshCw :size="14" :class="refreshing ? 'animate-spin' : ''"/>{{ refreshing ? t('refreshing') : t('refresh') }}</button>
+        <div class="flex rounded-xl border border-slate-300 bg-white p-1" role="group" :aria-label="tx('الفترة', 'Period')">
+          <button v-for="p in PERIODS" :key="p" type="button" class="period" :class="{ on: days === p }" :aria-pressed="days === p" @click="days = p">{{ p }} {{ tx('يوم', 'days') }}</button>
+        </div>
+        <button type="button" class="btn-outline" :disabled="refreshing" @click="load"><RefreshCw :size="14" :class="{ 'animate-spin': refreshing }" />{{ tx('تحديث', 'Refresh') }}</button>
       </div>
     </header>
 
-    <div v-if="error" class="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900" role="status"><TriangleAlert :size="18" class="mt-0.5 shrink-0"/><div><p class="font-bold">{{ t('sourceError') }}</p><p class="mt-1 text-xs leading-5">{{ error }}</p></div></div>
-
-    <div v-if="unloggedDowntimeMachines.length" class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-amber-950" role="status">
-      <div class="flex items-start gap-3"><TriangleAlert :size="18" class="mt-0.5 shrink-0 text-amber-700"/><div class="min-w-0 flex-1"><div class="flex flex-wrap items-center gap-2"><p class="font-bold">{{ t('unloggedTitle') }}</p><span class="rounded-full bg-amber-200 px-2 py-0.5 text-xs font-extrabold">{{ number(unloggedDowntimeMachines.length) }}</span></div><p class="mt-1 text-xs leading-5 text-amber-900/80">{{ t('unloggedDescription') }}</p><div class="mt-3 flex flex-wrap gap-2"><span v-for="machine in unloggedDowntimeMachines.slice(0, 8)" :key="machine.id" class="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-white px-2.5 py-1.5 text-xs"><b dir="ltr">{{ machine.code }}</b><span class="text-amber-800">{{ machineStatusLabel(machine.status) }}</span><span v-if="deptScope.isOtherDept(machine.department)" class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{{ locale.t('deptScope.otherDeptBadge') }}</span></span><span v-if="unloggedDowntimeMachines.length > 8" class="rounded-lg px-2.5 py-1.5 text-xs font-semibold">+{{ number(unloggedDowntimeMachines.length - 8) }} {{ t('moreMachines') }}</span></div></div></div>
+    <div v-if="departments.length > 1" class="dept-chips">
+      <button type="button" class="chip" :class="{ 'is-on': !dept }" :aria-pressed="!dept" @click="dept = ''">{{ tx('كل الأقسام', 'All departments') }}</button>
+      <button v-for="d in departments" :key="d.code" type="button" class="chip" :class="{ 'is-on': dept === d.code }" :aria-pressed="dept === d.code" @click="dept = dept === d.code ? '' : d.code">{{ label(d.code) }}</button>
     </div>
 
-    <div v-if="loading" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5"><div v-for="i in 5" :key="i" class="h-32 rounded-xl border border-slate-200 bg-white"><div class="skeleton m-4 h-4 w-24 rounded"></div><div class="skeleton mx-4 mt-5 h-8 w-20 rounded"></div></div></div>
-    <template v-else>
-      <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <article class="surface-card p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('availability') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight" :class="availabilityScore === null ? 'text-slate-400' : availabilityColor(availabilityScore)">{{ availabilityScore === null ? '—' : `${number(availabilityScore, 1)}%` }}</p><p class="mt-1 text-[10px] text-slate-400">{{ t('weightedLastDay') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600"><Activity :size="19"/></span></div></article>
-        <article class="surface-card p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('machinesRunning') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ number(runningCount) }}<span class="mx-1 text-sm font-semibold text-slate-400">/ {{ number(scopedMachines.length) }}</span></p><p class="mt-1 text-[10px] text-slate-400">{{ t('machinesVisible') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-accent-50 text-brand-dark"><Zap :size="19"/></span></div></article>
-        <article class="surface-card p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('activeDowntimes') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-red-600">{{ number(activeStops.length) }}</p><p class="mt-1 text-[10px] text-slate-400">{{ t('accumulatedTime') }} {{ number(downtimeMinutesNow / 60, 1) }} {{ t('hour') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-red-50 text-red-600"><Timer :size="19"/></span></div></article>
-        <article class="surface-card p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('openOrders') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ number(openOrders) }}</p><p class="mt-1 text-[10px] text-slate-400">{{ number(closedOrders) }} {{ t('verifiedClosed') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-amber-50 text-amber-600"><ClipboardList :size="19"/></span></div></article>
-        <article class="surface-card p-4"><div class="flex items-start justify-between"><div><p class="text-xs font-bold text-slate-500">{{ t('mttr') }}</p><p class="mt-3 text-3xl font-extrabold tracking-tight text-brand-navy">{{ averageMttr === null ? '—' : number(averageMttr < 60 ? averageMttr : averageMttr / 60, 1) }}<span v-if="averageMttr !== null" class="mx-1 text-sm font-semibold text-slate-400">{{ averageMttr < 60 ? t('minute') : t('hour') }}</span></p><p class="mt-1 text-[10px] text-slate-400">{{ averageMttr === null ? t('noCompletedRepair') : t('weightedClosed') }}</p></div><span class="grid h-10 w-10 place-items-center rounded-xl bg-violet-50 text-violet-600"><ArrowDownLeft :size="19"/></span></div></article>
+    <p v-if="error" class="rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error }}</p>
+    <div v-if="loading" class="space-y-4" aria-busy="true"><div class="skeleton h-48 rounded-xl" /><div class="skeleton h-72 rounded-xl" /></div>
+    <p v-else-if="!visible.length && !error" class="surface-card p-10 text-center text-sm text-slate-500">{{ tx('مفيش بيانات للعرض.', 'Nothing to show.') }}</p>
+
+    <template v-else-if="visible.length">
+      <div class="grid gap-4 xl:grid-cols-[1.4fr_1fr]">
+        <RunSummary :summary="summary" :title="dept ? label(dept) : tx('كل الماكينات', 'All machines')" />
+        <div class="grid grid-cols-2 gap-3">
+          <StatTile :icon="OctagonAlert" tone="red" :value="summary.stoppedNow" :label="tx('واقفة دلوقتي', 'Stopped now')" :hint="`${tx('من', 'of')} ${summary.machines} ${tx('ماكينة', 'machines')}`" />
+          <StatTile :icon="Wrench" tone="amber" :value="summary.breakdowns" :label="tx('بلاغات أعطال', 'Breakdowns')" :hint="tx('في الفترة دي', 'in this period')" />
+          <StatTile :icon="Timer" :value="summary.repairHours === null ? '—' : fmtDuration(summary.repairHours, locale.locale)" :label="tx('متوسط مدة العطل', 'Average breakdown time')" :hint="summary.repairHours === null ? tx('مفيش عطل اتقفل لسه', 'No breakdown closed yet') : tx('من البلاغ لحد الإصلاح', 'from report to repair')" />
+          <StatTile :icon="Activity" tone="emerald" :value="summary.hoursBetween === null ? '—' : fmtDuration(summary.hoursBetween, locale.locale)" :label="tx('تشغيل بين كل عطلين', 'Run between breakdowns')" :hint="summary.hoursBetween === null ? tx('مفيش أعطال في الفترة', 'No breakdowns in this period') : tx('متوسط الماكينة الواحدة', 'average per machine')" />
+        </div>
       </div>
 
-      <div class="grid gap-4 xl:grid-cols-[1.65fr_1fr]">
-        <article class="chart-card"><div class="mb-1 flex items-start justify-between gap-3"><div><h2 class="font-extrabold text-brand-navy">{{ t('trend') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('trendSubtitle') }}</p></div><span class="rounded-lg bg-accent-50 px-2.5 py-1.5 text-[10px] font-bold text-brand-dark">{{ selectedDepartment ? departmentName(selectedDepartment) : t('compareDepartments') }}</span></div><VChart v-if="visibleAvailability.length" :option="availabilityTrendOption" autoresize class="chart-wrap h-[280px] w-full"/><div v-else class="grid h-[280px] place-items-center text-sm text-slate-400">{{ t('insufficient') }}</div></article>
-        <article class="chart-card"><div><h2 class="font-extrabold text-brand-navy">{{ t('downtimeSources') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('downtimeSubtitle') }}</p></div><div class="relative"><VChart v-if="downtimeByCause.length" :option="causesOption" autoresize class="chart-wrap h-[250px] w-full"/><div v-else class="grid h-[250px] place-items-center text-sm text-slate-400">{{ t('noDowntime') }}</div><div v-if="downtimeByCause.length" class="pointer-events-none absolute inset-0 grid place-items-center pb-2"><div class="text-center"><p class="text-[10px] text-slate-400">{{ t('totalMinutes') }}</p><p class="mt-1 text-2xl font-extrabold text-brand-navy">{{ number(downtimeByCause.reduce((sum, row) => sum + row.minutes, 0) / 60, 1) }}<span class="mx-1 text-xs font-bold text-slate-400">{{ t('hour') }}</span></p></div></div></div><div class="-mt-1 space-y-2"><div v-for="(item, i) in downtimeByCause.slice(0, 4)" :key="item.category" class="flex items-center gap-2 text-[11px]"><i class="h-2 w-2 shrink-0 rounded-full" :style="{background: colors[i]}"/><span class="min-w-0 flex-1 truncate text-slate-600">{{ downtimeCategoryLabel(item.category, locale.locale) }}</span><b class="text-slate-700">{{ number(item.minutes) }} {{ t('minutesShort') }}</b></div></div></article>
+      <article class="chart-card">
+        <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+          <h2 class="font-extrabold text-brand-navy">{{ tx('ساعات الوقوف كل يوم', 'Stopped hours per day') }}</h2>
+          <ul class="flex gap-4 text-xs text-slate-600">
+            <li class="flex items-center gap-1.5"><i class="fill-breakdown h-2.5 w-2.5 rounded-sm" />{{ tx('أعطال', 'Breakdowns') }}</li>
+            <li class="flex items-center gap-1.5"><i class="fill-other h-2.5 w-2.5 rounded-sm" />{{ tx('توقف داخلي', 'Internal stops') }}</li>
+          </ul>
+        </div>
+        <VChart v-if="hasTrend" class="mt-3 h-64 w-full" :option="trendOption" autoresize :aria-label="tx('رسم ساعات الوقوف كل يوم', 'Chart of stopped hours per day')" />
+        <p v-else class="grid h-40 place-items-center text-sm text-slate-500">{{ tx('مفيش توقفات متسجلة في الفترة دي.', 'No stops were recorded in this period.') }}</p>
+      </article>
+
+      <div class="grid items-start gap-4" :class="departments.length > 1 ? 'xl:grid-cols-2' : ''">
+        <article v-if="departments.length > 1" class="chart-card">
+          <h2 class="font-extrabold text-brand-navy">{{ tx('ساعات الوقوف حسب القسم', 'Stopped hours by department') }}</h2>
+          <ul class="mt-3 space-y-1">
+            <li v-for="d in stoppedDepts" :key="d.code">
+              <button type="button" class="rank" :class="{ on: dept === d.code }" :aria-pressed="dept === d.code" :title="`${tx('شغالة', 'Running')} ${d.percent}%`" @click="dept = dept === d.code ? '' : d.code">
+                <span class="truncate text-start text-sm font-semibold text-slate-700">{{ label(d.code) }}</span>
+                <span class="track"><i class="fill-brand" :style="{ width: `${(d.hours / longestDept) * 100}%` }" /></span>
+                <b class="text-end text-sm tabular-nums text-brand-navy">{{ fmtNumber(d.hours) }} {{ tx('س', 'h') }}</b>
+              </button>
+            </li>
+          </ul>
+          <p v-if="quietDepts" class="px-2 pt-2 text-sm text-slate-500">{{ tx(`${quietDepts} أقسام من غير أي توقف متسجل`, `${quietDepts} departments without a recorded stop`) }}</p>
+        </article>
+
+        <article class="chart-card">
+          <h2 class="font-extrabold text-brand-navy">{{ tx('نوع الأعطال', 'Breakdown types') }}</h2>
+          <ul v-if="summary.breakdowns" class="mt-3 space-y-1">
+            <li v-for="t in breakdownTypes" :key="t.key" class="rank">
+              <span class="truncate text-sm font-semibold text-slate-700">{{ t.label }}</span>
+              <span class="track"><i class="fill-brand" :style="{ width: `${(t.count / mostOfType) * 100}%` }" /></span>
+              <b class="text-end text-sm tabular-nums text-brand-navy">{{ t.count }}</b>
+            </li>
+          </ul>
+          <p v-else class="grid h-28 place-items-center text-sm text-slate-500">{{ tx('مفيش بلاغات أعطال في الفترة دي.', 'No breakdowns in this period.') }}</p>
+        </article>
       </div>
 
-      <div class="grid gap-4 xl:grid-cols-2">
-        <article class="chart-card"><div><h2 class="font-extrabold text-brand-navy">{{ t('departmentAvailability') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('thresholds') }}</p></div><VChart v-if="departmentAvailability.length" :option="departmentOption" autoresize class="chart-wrap h-[290px] w-full"/><div v-else class="grid h-[290px] place-items-center text-sm text-slate-400">{{ t('insufficient') }}</div></article>
-        <article class="chart-card"><div><h2 class="font-extrabold text-brand-navy">{{ t('workOrderDistribution') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('currentStatus') }}</p></div><VChart v-if="workOrderStatus.length" :option="workOrderOption" autoresize class="chart-wrap h-[290px] w-full"/><div v-else class="grid h-[290px] place-items-center text-sm text-slate-400">{{ t('noOrders') }}</div></article>
-      </div>
+      <article class="surface-card overflow-hidden">
+        <div class="flex items-center justify-between gap-3 px-5 py-4">
+          <h2 class="font-extrabold text-brand-navy">{{ tx('أكتر ماكينات وقفت', 'Most stopped machines') }}</h2>
+          <RouterLink to="/reports/machines" class="text-sm font-bold text-brand hover:underline">{{ tx('تقرير الشهر', 'Month report') }}</RouterLink>
+        </div>
+        <MachineStopList v-if="worst.length" :rows="worst" :show-department="!dept && departments.length > 1" show-status class="border-t border-slate-100" />
+        <p v-else class="border-t border-slate-100 px-5 py-8 text-center text-sm text-slate-500">{{ tx('مفيش ماكينة وقفت في الفترة دي.', 'No machine stopped in this period.') }}</p>
+      </article>
 
-      <div class="grid gap-4 xl:grid-cols-[1.35fr_1fr]">
-        <article class="chart-card"><div><h2 class="font-extrabold text-brand-navy">{{ t('shiftDowntime') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('shiftSubtitle') }}</p></div><VChart v-if="shiftsByDate.length" :option="shiftOption" autoresize class="chart-wrap h-[280px] w-full"/><div v-else class="grid h-[280px] place-items-center text-sm text-slate-400">{{ t('noShiftData') }}</div></article>
-        <article class="chart-card"><div><h2 class="font-extrabold text-brand-navy">{{ t('machineStatus') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('machineStatusSubtitle') }}</p></div><div class="relative"><VChart v-if="scopedMachines.length" :option="machineStatusOption" autoresize class="chart-wrap h-[250px] w-full"/><div v-else class="grid h-[250px] place-items-center text-sm text-slate-400">{{ t('noMachineData') }}</div><div v-if="scopedMachines.length" class="pointer-events-none absolute inset-0 grid place-items-center pb-6"><div class="text-center"><p class="text-[10px] text-slate-400">{{ t('total') }}</p><p class="text-2xl font-extrabold text-brand-navy">{{ number(scopedMachines.length) }}</p></div></div></div><div class="flex flex-wrap gap-x-4 gap-y-2 text-[10px] text-slate-500"><span v-for="status in [{label:t('running'),key:'running',color:'#24B47E'},{label:t('stoppedOrMaintenance'),key:'downtime',color:'#F06464'},{label:t('other'),key:'idle',color:'#CBD5E1'}]" :key="status.key" class="flex items-center gap-1.5"><i class="h-2 w-2 rounded-full" :style="{background:status.color}"/>{{ status.label }}</span></div></article>
-      </div>
-
-      <article class="chart-card overflow-hidden p-0"><div class="flex flex-wrap items-end justify-between gap-2 p-5 pb-4"><div><h2 class="font-extrabold text-brand-navy">{{ t('badActors') }}</h2><p class="mt-1 text-xs text-slate-400">{{ t('badActorsSubtitle') }}</p></div><span class="rounded-lg bg-red-50 px-2.5 py-1.5 text-[10px] font-bold text-red-600">{{ topActors.length }} {{ t('machines') }}</span></div><div v-if="!topActors.length" class="border-t border-dashed p-8 text-center text-sm text-slate-400">{{ t('noRecentBreakdowns') }}</div><div v-else class="table-scroll overflow-x-auto"><table :class="['w-full min-w-[650px] text-sm', locale.direction === 'rtl' ? 'text-right' : 'text-left']"><thead class="bg-slate-50 text-[11px] text-slate-500"><tr><th class="px-5 py-3 font-bold">{{ t('machine') }}</th><th class="px-4 py-3 font-bold">{{ t('department') }}</th><th class="px-4 py-3 font-bold">{{ t('breakdowns') }}</th><th class="px-4 py-3 font-bold">{{ t('downtime') }}</th><th class="px-5 py-3 font-bold">{{ t('lastImpact') }}</th></tr></thead><tbody><tr v-for="(machine, i) in topActors" :key="machine.id" class="group cursor-pointer border-t border-slate-100 transition hover:bg-sky-50/70" @click="openMachine(machine.code)"><td class="px-5 py-3.5"><div class="flex items-center gap-3"><span class="grid h-8 w-8 place-items-center rounded-lg text-[10px] font-extrabold" :class="i < 3 ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'">{{ i + 1 }}</span><span><b class="block text-xs text-brand-navy">{{ machine.code }} · {{ machine.name }}</b><small class="mt-0.5 block text-[10px] text-slate-400">{{ t('clickMachine') }}</small></span></div></td><td class="px-4 py-3.5 text-xs text-slate-600">{{ departmentName(machine.department) }} <span v-if="deptScope.isOtherDept(machine.department)" class="ms-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">{{ locale.t('deptScope.otherDeptBadge') }}</span></td><td class="px-4 py-3.5"><span class="rounded-lg bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">{{ number(machine.breakdown_count) }}</span></td><td class="px-4 py-3.5"><div class="min-w-32"><div class="mb-1 flex items-center justify-between text-[10px]"><span class="font-bold text-slate-700">{{ number(Number(machine.total_downtime_minutes) / 60, 1) }} {{ t('hour') }}</span><span class="text-slate-400">{{ t('days30') }}</span></div><div class="h-1.5 overflow-hidden rounded-full bg-slate-100"><span class="block h-full rounded-full bg-red-500" :style="{width:progressWidth(Number(machine.total_downtime_minutes) / Math.max(...topActors.map((row) => Number(row.total_downtime_minutes)),1) * 100)}"/></div></div></td><td class="px-5 py-3.5"><span class="inline-flex items-center gap-1 text-[10px] font-semibold text-brand-dark group-hover:gap-2">{{ t('viewDetails') }} <ArrowUpLeft :size="13"/></span></td></tr></tbody></table></div></article>
-      <footer class="flex items-center justify-between px-1 pb-2 text-[10px] text-slate-400"><span>{{ t('dataSource') }}</span><span>{{ t('availabilityWindow') }}</span></footer>
+      <p class="px-1 text-xs text-slate-500">{{ tx('الساعات محسوبة على مدار اليوم كله (24 ساعة)، من بلاغات الأعطال والتوقفات المتسجلة.', 'Hours cover the full 24-hour day and come from recorded breakdowns and stops.') }}</p>
     </template>
   </section>
 </template>
+
+<style scoped>
+.dept-chips { display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; }
+.dept-chips .chip { flex-shrink: 0; }
+@media (min-width: 640px) { .dept-chips { flex-wrap: wrap; } }
+.period { border-radius: .55rem; padding: .4rem .8rem; font-size: .8rem; font-weight: 700; color: #475569; transition: background-color .15s ease, color .15s ease; }
+.period:hover { color: #0C4595; }
+.period.on { background: #082957; color: #fff; }
+.rank { display: grid; width: 100%; grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr) 4.5rem; align-items: center; gap: .75rem; border-radius: .5rem; padding: .45rem .5rem; }
+button.rank { cursor: pointer; transition: background-color .15s ease; }
+button.rank:hover, button.rank.on { background: #f1f6fd; }
+.track { display: block; height: 12px; }
+.track i { display: block; height: 100%; border-start-end-radius: 4px; border-end-end-radius: 4px; transition: width .45s cubic-bezier(.2,.75,.25,1); }
+.fill-brand { background: #1D63C4; }
+</style>

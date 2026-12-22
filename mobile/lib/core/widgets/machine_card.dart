@@ -69,8 +69,8 @@ class MachineCard extends StatelessWidget {
       variant: AppCardVariant.accentEdge,
       accentColor: statusStyle.fg,
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpace.md,
-        vertical: AppSpace.sm + 4,
+        horizontal: AppSpace.sm,
+        vertical: AppSpace.xs + 1,
       ),
       onTap: onTap,
       child: Row(
@@ -98,13 +98,14 @@ class MachineCard extends StatelessWidget {
                     StatusChip.machine(context, machine.status, compact: true),
                   ],
                 ),
-                const SizedBox(height: AppSpace.xs),
+                const SizedBox(height: 3),
                 Text(
                   machine.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textDirection: textDirectionFor(machine.name),
-                  style: AppText.heading(context).copyWith(color: colors.ink),
+                  style: AppText.heading(context)
+                      .copyWith(color: colors.ink, fontSize: 14),
                 ),
                 const SizedBox(height: 2),
                 Wrap(

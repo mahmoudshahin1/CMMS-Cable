@@ -23,11 +23,11 @@ defineEmits<{ select: [] }>()
     :aria-pressed="interactive ? Boolean(active) : undefined"
     @click="interactive && $emit('select')"
   >
-    <span v-if="icon" class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[rgb(var(--tone)/.14)] text-[rgb(var(--tone))]"><component :is="icon" :size="18" /></span>
+    <span v-if="icon" class="grid h-8 w-8 shrink-0 sm:h-10 sm:w-10 place-items-center rounded-xl bg-[rgb(var(--tone)/.14)] text-[rgb(var(--tone))]"><component :is="icon" :size="18" /></span>
     <span class="min-w-0">
-      <span class="block text-2xl font-extrabold tabular-nums text-[rgb(var(--ink))]">{{ value }}</span>
-      <span class="block truncate text-[11px] font-semibold text-slate-500">{{ label }}</span>
-      <span v-if="hint" class="block truncate text-[10px] text-slate-400">{{ hint }}</span>
+      <span class="block whitespace-nowrap text-xl font-extrabold tabular-nums sm:text-2xl text-[rgb(var(--ink))]">{{ value }}</span>
+      <span class="line-clamp-2 text-[11px] leading-tight font-semibold text-slate-500">{{ label }}</span>
+      <span v-if="hint" class="line-clamp-2 text-[10px] leading-tight text-slate-400">{{ hint }}</span>
     </span>
   </component>
 </template>
