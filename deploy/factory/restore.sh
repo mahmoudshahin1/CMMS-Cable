@@ -52,6 +52,13 @@ require_running_db
 PGPW="$(env_get POSTGRES_PASSWORD)"; DB="$(env_get POSTGRES_DB)"
 su() { docker exec -i -e PGPASSWORD="$PGPW" "$DB_CONTAINER" "$@"; }
 
+if [ -f "$SRC/vault.key" ]; then
+  docker exec -i -u root "$DB_CONTAINER" sh -c 'cat > /etc/postgresql-custom/pgsodium_root.key && chown postgres:postgres /etc/postgresql-custom/pgsodium_root.key && chmod 600 /etc/postgresql-custom/pgsodium_root.key' < "$SRC/vault.key"
+  docker restart "$DB_CONTAINER" >/dev/null
+  for _ in $(seq 1 60); do docker inspect -f '{{.State.Health.Status}}' "$DB_CONTAINER" 2>/dev/null | grep -q healthy && break; sleep 2; done
+  require_running_db
+fi
+
 log "4/5 restoring database"
 # Roles created lazily by services (e.g. supabase_realtime_admin) must exist
 # before objects owned by / granted to them are restored.
@@ -62,8 +69,11 @@ grep -oE '^CREATE ROLE [A-Za-z0-9_"]+' "$SRC/roles.sql" | awk '{print $3}' | tr 
 restore_as_clean_role "$SRC/db.dump" \
   || die "pg_restore failed. Previous data is untouched in volumes/*.pre_restore_$STAMP"
 
-log "5/5 restoring storage files and starting all services"
+log "5/5 restoring storage files, bringing the database up to this version, starting all services"
 tar -C "$DEPLOY_DIR/volumes" -xzf "$SRC/storage.tar.gz"
+# The sign-in service asks the database about locked accounts: an older backup has no such
+# function, and nobody could sign in. So the database is brought up to date before it starts.
+"$(dirname "$0")/apply-migrations.sh"
 compose up -d >/dev/null
 
 for t in public.work_orders public.machines public.user_profiles auth.users storage.objects; do

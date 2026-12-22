@@ -87,3 +87,34 @@ require_running_db() {
 
 # Local API base for scripts running ON the server (bypasses TLS/proxy).
 local_api() { local p; p="$(env_get API_GW_HTTP_PORT)"; printf 'http://127.0.0.1:%s' "${p:-8000}"; }
+
+# For maintenance jobs that delete with session_replication_role = replica (no triggers, no
+# cascades): afterwards every row that points at something gone is removed, or its link is
+# emptied when the column allows it. Repeats until nothing is left hanging.
+ORPHAN_SWEEP_SQL=$(cat <<'SWEEP'
+DO $sweep$
+DECLARE f record; n bigint; changed bigint;
+BEGIN
+  FOR i IN 1..6 LOOP
+    changed := 0;
+    FOR f IN
+      SELECT c.conrelid::regclass AS child, a.attname AS col, a.attnotnull AS must, c.confrelid::regclass AS parent, b.attname AS key
+      FROM pg_constraint c
+      JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+      JOIN pg_attribute b ON b.attrelid = c.confrelid AND b.attnum = c.confkey[1]
+      JOIN pg_namespace s ON s.oid = c.connamespace
+      WHERE c.contype = 'f' AND cardinality(c.conkey) = 1 AND s.nspname IN ('public', 'private', 'auth')
+    LOOP
+      IF f.must THEN
+        EXECUTE format('DELETE FROM %s x WHERE NOT EXISTS (SELECT 1 FROM %s p WHERE p.%I = x.%I)', f.child, f.parent, f.key, f.col);
+      ELSE
+        EXECUTE format('UPDATE %s x SET %I = NULL WHERE x.%I IS NOT NULL AND NOT EXISTS (SELECT 1 FROM %s p WHERE p.%I = x.%I)', f.child, f.col, f.col, f.parent, f.key, f.col);
+      END IF;
+      GET DIAGNOSTICS n = ROW_COUNT;
+      changed := changed + n;
+    END LOOP;
+    EXIT WHEN changed = 0;
+  END LOOP;
+END $sweep$;
+SWEEP
+)

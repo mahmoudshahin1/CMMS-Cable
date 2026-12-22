@@ -212,8 +212,26 @@ export async function createWorkOrder(payload: {
   return woId
 }
 
-export async function uploadWorkOrderPhoto(woId: string, file: File): Promise<string> {
+const MAX_SIDE = 1920
+/** A phone picture is far bigger than anyone needs here, and over 10 MB the server refuses it. */
+async function smaller(file: File): Promise<File> {
+  if (file.size < 1_500_000 || typeof createImageBitmap === 'undefined') return file
+  try {
+    const picture = await createImageBitmap(file)
+    const k = Math.min(1, MAX_SIDE / Math.max(picture.width, picture.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(picture.width * k)
+    canvas.height = Math.round(picture.height * k)
+    canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.85))
+    return blob && blob.size < file.size ? new File([blob], `${file.name.replace(/\.[^.]+$/, '')}.jpg`, { type: 'image/jpeg' }) : file
+  } catch { return file }
+}
+
+export async function uploadWorkOrderPhoto(woId: string, picked: File): Promise<string> {
   const client = requireSupabase()
+  const file = await smaller(picked)
+  if (file.size > 10 * 1024 * 1024) throw new Error('FILE_TOO_BIG')
   const rawExt = file.name.split('.').pop()?.toLowerCase() ?? 'jpg'
   const ext = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(rawExt) ? rawExt : 'jpg'
   const storagePath = `${woId}/${safeRandomUUID()}.${ext}`

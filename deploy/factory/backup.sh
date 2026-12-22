@@ -26,13 +26,15 @@ log "archiving storage files and functions"
 tar -C "$DEPLOY_DIR/volumes" -czf "$OUT/storage.tar.gz" storage
 tar -C "$REPO_DIR/supabase" -czf "$OUT/functions.tar.gz" functions
 cp "$ENV_FILE" "$OUT/env.backup"
+# The key that opens the saved mail and WhatsApp passwords. Without it they must be typed again.
+docker exec "$DB_CONTAINER" cat /etc/postgresql-custom/pgsodium_root.key > "$OUT/vault.key" 2>/dev/null || { rm -f "$OUT/vault.key"; warn "vault key not found; mail and WhatsApp passwords would need typing again after a restore"; }
 
 # Integrity: the dump must be readable and list the core tables.
 docker exec -i "$DB_CONTAINER" pg_restore --list < "$OUT/db.dump" > "$OUT/db.toc"
 for t in work_orders machines user_profiles; do
   grep -q "TABLE DATA public $t " "$OUT/db.toc" || die "backup TOC missing public.$t"
 done
-( cd "$OUT" && sha256sum db.dump roles.sql storage.tar.gz functions.tar.gz env.backup > SHA256SUMS )
+( cd "$OUT" && sha256sum db.dump roles.sql storage.tar.gz functions.tar.gz env.backup $([ -f vault.key ] && echo vault.key) > SHA256SUMS )
 log "backup OK: $OUT ($(du -sh "$OUT" | cut -f1))"
 
 if [ -n "$REMOTE" ]; then

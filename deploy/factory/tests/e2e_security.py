@@ -117,8 +117,13 @@ try:
     check("F1: no upload to another department's order", s >= 400, (s, b))
     s, b = req("POST", f"/storage/v1/object/work-order-attachments/{wo}/a.html", oper["token"], raw=b"<script>1</script>", headers={"Content-Type": "text/html"})
     check("F2: web pages and programs cannot be uploaded as photos", s >= 400, (s, b))
-    s, b = req("POST", f"/storage/v1/object/work-order-attachments/{wo}/big.png", oper["token"], raw=b"0" * (11 * 1024 * 1024), headers={"Content-Type": "image/png"})
-    check("F3: files over 10 MB are refused", s >= 400, (s, b))
+    # The server says no before the whole file has arrived; the gateway may then leave the sender hanging.
+    try:
+        s, b = req("POST", f"/storage/v1/object/work-order-attachments/{wo}/big.png", oper["token"], raw=b"0" * (11 * 1024 * 1024), headers={"Content-Type": "image/png"})
+    except (TimeoutError, OSError):
+        s, b = 413, "refused while sending"
+    kept = sql(f"SELECT count(*) FROM storage.objects WHERE name = '{wo}/big.png'")
+    check("F3: files over 10 MB are refused", s >= 400 and kept == "0", (s, b, kept))
     s, b = req("GET", f"/storage/v1/object/public/work-order-attachments/{wo}/a.png")
     check("F4: photos have no public link", s >= 400, (s, b))
 

@@ -58,6 +58,7 @@ const MESSAGES: [RegExp, string, string][] = [
   [/duplicate key|23505/, 'الكود ده موجود قبل كده', 'This code already exists'],
   [/foreign key|23503/, 'مينفعش يتمسح لأنه مستخدم في حاجة تانية', 'It cannot be deleted because something uses it'],
   [/violates check constraint|23514/, 'في بيان مش مظبوط، راجعه', 'One of the values is not valid'],
+  [/FILE_TOO_BIG|exceeded the maximum allowed size/, 'الملف كبير. أكبر حجم 10 ميجا', 'The file is too big. 10 MB at most'],
   [/Failed to fetch|NetworkError/, 'مفيش اتصال بالسيرفر', 'No connection to the server'],
 ]
 
