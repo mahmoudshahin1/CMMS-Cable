@@ -8,6 +8,8 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../analytics/presentation/screens/plant_analytics_screen.dart';
+import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
+import '../../../machine_reports/presentation/screens/machine_month_report_screen.dart';
 import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
@@ -143,16 +145,30 @@ class EngineerHomeScreen extends StatelessWidget {
         const SizedBox(height: AppSpace.md),
         Text(isAr ? 'تقارير' : 'Reports', style: AppText.title(context)),
         const SizedBox(height: AppSpace.sm),
-        Row(children: [
-          Expanded(
-            child: AppButton.tonal(
-              label: isAr ? 'تقرير الأعطال والتشغيل' : 'Breakdown & uptime report',
-              icon: Icons.bar_chart_rounded,
-              expanded: true,
-              onPressed: () => homeGoToTab(context, 3, () => const PlantAnalyticsScreen()),
-            ),
-          ),
-        ]),
+        AppButton.primary(
+          key: const Key('engineer_month_report_btn'),
+          label: isAr ? 'تقرير تشغيل الماكينات (الشهر)' : 'Machine uptime report (month)',
+          icon: Icons.bar_chart_rounded,
+          expanded: true,
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const MachineMonthReportScreen())),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        AppButton.tonal(
+          label: isAr ? 'تحليلات المصنع' : 'Plant analytics',
+          icon: Icons.insights_rounded,
+          expanded: true,
+          onPressed: () => homeGoToTab(context, 3, () => const PlantAnalyticsScreen()),
+        ),
+        const SizedBox(height: AppSpace.sm),
+        AppButton.tonal(
+          key: const Key('engineer_internal_stop_btn'),
+          label: isAr ? 'تسجيل توقف داخلي' : 'Log internal stop',
+          icon: Icons.timer_outlined,
+          expanded: true,
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const InternalStopScreen())),
+        ),
         const SizedBox(height: AppSpace.sm),
         AppButton.tonal(
           label: isAr

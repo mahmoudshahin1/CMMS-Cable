@@ -10,6 +10,7 @@ import '../../../assets/domain/enums/machine_status.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
+import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/screens/simple_breakdown_screen.dart';
 import '../cubit/auth_cubit.dart';
@@ -69,6 +70,15 @@ class ProductionSupervisorHomeScreen extends StatelessWidget {
               ? 'دوس على الماكينة علشان تبلّغ عن عطل'
               : 'Tap a machine to report a breakdown',
           style: AppText.body(context, color: colors.inkMuted),
+        ),
+        const SizedBox(height: AppSpace.md),
+        AppButton.tonal(
+          key: const Key('supervisor_internal_stop_btn'),
+          label: isAr ? 'تسجيل توقف داخلي (من غير صيانة)' : 'Log internal stop (no maintenance)',
+          icon: Icons.timer_outlined,
+          expanded: true,
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const InternalStopScreen())),
         ),
         const SizedBox(height: AppSpace.md),
         if (machineState is! MachineLoaded)
