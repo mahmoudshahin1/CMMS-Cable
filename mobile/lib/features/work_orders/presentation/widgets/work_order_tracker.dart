@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/auth/user_directory_helper.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -47,12 +48,14 @@ class WorkOrderTracker extends StatelessWidget {
     final isAr = context.isArabic;
     final wo = workOrder;
     final done = stepsDone(wo);
+    // The admin's own names win over the built-in ones.
+    String name(String status, String ar, String en) => AppConfig.instance.stepName(status, isAr) ?? (isAr ? ar : en);
     final steps = [
-      (isAr ? 'اتبلّغ' : 'Reported', wo.createdAt),
-      (isAr ? 'الصيانة شافته' : 'Seen', wo.acknowledgedAt),
-      (isAr ? 'شغالين' : 'In work', wo.startedAt),
-      (isAr ? 'اتصلح' : 'Repaired', wo.completedAt),
-      (isAr ? 'اتقفل' : 'Closed', _closedAt),
+      (name('open', 'اتبلّغ', 'Reported'), wo.createdAt),
+      (name('assigned', 'الصيانة شافته', 'Seen'), wo.acknowledgedAt),
+      (name('inProgress', 'شغالين', 'In work'), wo.startedAt),
+      (name('completed', 'اتصلح', 'Repaired'), wo.completedAt),
+      (name('verifiedClosed', 'اتقفل', 'Closed'), _closedAt),
     ];
     return AppCard(
       padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.sm, AppSpace.xs, AppSpace.sm),

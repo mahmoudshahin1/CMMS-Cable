@@ -1,3 +1,4 @@
+import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/security_exceptions.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/domain/enums/department_type.dart';
@@ -8,11 +9,13 @@ import '../models/work_order_model.dart';
 /// Domain security rules enforcing Role-Based Access Control (RBAC)
 /// across the 5-step maintenance handshake.
 class WorkOrderSecurityGuard {
+  /// The admin's answer when the app has it, otherwise the built-in rule.
+  static bool _can(String action, bool builtIn) => AppConfig.instance.can(action, orElse: builtIn);
+
   static void validateCreate(UserModel? caller, [MachineModel? machine]) {
     if (caller != null &&
-        !caller.role.isProductionSide &&
-        !caller.role.isMaintenanceLead &&
-        caller.role != UserRole.plantManager) {
+        !_can('order_create',
+            caller.role.isProductionSide || caller.role.isMaintenanceLead || caller.role == UserRole.plantManager)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Operator or Supervisor',
         actualRole: caller.role.name,
@@ -35,7 +38,7 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateAssign(UserModel? caller) {
-    if (caller != null && !caller.role.isMaintenanceLead) {
+    if (caller != null && !_can('order_assign', caller.role.isMaintenanceLead)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Maintenance Supervisor',
         actualRole: caller.role.name,
@@ -46,8 +49,7 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateStartRepair(UserModel caller, WorkOrderModel wo) {
-    if (caller.role != UserRole.maintenanceTech &&
-        !caller.role.isMaintenanceLead) {
+    if (!_can('order_execute', caller.role == UserRole.maintenanceTech || caller.role.isMaintenanceLead)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Maintenance Technician or Lead',
         actualRole: caller.role.name,
@@ -69,8 +71,7 @@ class WorkOrderSecurityGuard {
 
   static void validateAddSparePart(UserModel? caller, WorkOrderModel wo) {
     if (caller != null &&
-        caller.role != UserRole.maintenanceTech &&
-        !caller.role.isMaintenanceLead) {
+        !_can('order_execute', caller.role == UserRole.maintenanceTech || caller.role.isMaintenanceLead)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Maintenance Technician or Lead',
         actualRole: caller.role.name,
@@ -91,8 +92,7 @@ class WorkOrderSecurityGuard {
 
   static void validateComplete(UserModel? caller, WorkOrderModel wo) {
     if (caller != null &&
-        caller.role != UserRole.maintenanceTech &&
-        !caller.role.isMaintenanceLead) {
+        !_can('order_execute', caller.role == UserRole.maintenanceTech || caller.role.isMaintenanceLead)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Maintenance Technician or Lead',
         actualRole: caller.role.name,
@@ -112,7 +112,7 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateConfirmTestRun(UserModel caller, [MachineModel? machine]) {
-    if (!caller.role.isProductionSide) {
+    if (!_can('order_test', caller.role.isProductionSide)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Operator or Production Lead',
         actualRole: caller.role.name,
@@ -121,7 +121,8 @@ class WorkOrderSecurityGuard {
       );
     }
 
-    if (caller.allDepartments.isNotEmpty &&
+    if (caller.role.isProductionSide &&
+        caller.allDepartments.isNotEmpty &&
         machine != null &&
         !caller.ownsDepartment(machine.department)) {
       throw UnauthorizedRoleException(
@@ -134,9 +135,8 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateApproveAndClose(UserModel caller) {
-    if (!caller.role.isMaintenanceLead &&
-        !caller.role.isProductionLead &&
-        caller.role != UserRole.plantManager) {
+    if (!_can('order_close',
+        caller.role.isMaintenanceLead || caller.role.isProductionLead || caller.role == UserRole.plantManager)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Supervisor',
         actualRole: caller.role.name,
@@ -147,9 +147,8 @@ class WorkOrderSecurityGuard {
   }
 
   static void validateReopen(UserModel caller, [MachineModel? machine]) {
-    if (!caller.role.isMaintenanceLead &&
-        !caller.role.isProductionLead &&
-        caller.role != UserRole.plantManager) {
+    if (!_can('order_reopen',
+        caller.role.isMaintenanceLead || caller.role.isProductionLead || caller.role == UserRole.plantManager)) {
       throw UnauthorizedRoleException(
         requiredRole: 'Supervisor or Engineer',
         actualRole: caller.role.name,

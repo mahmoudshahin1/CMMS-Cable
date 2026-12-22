@@ -5,7 +5,6 @@ import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
-import '../../../assets/domain/enums/department_type.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/models/work_order_model.dart';

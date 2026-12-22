@@ -1,8 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:excel/excel.dart' as xl;
-
-import '../../../core/share/file_share.dart';
+import '../../../core/share/excel_book.dart';
 import '../domain/models/machine_report.dart';
 import '../domain/models/report_period.dart';
 import '../domain/models/stop_event.dart';
@@ -35,10 +33,8 @@ class StopReportData {
   String get fileName => 'cmms-report-${_day(period.from)}_${_day(period.lastDay)}.xlsx';
 }
 
-const _xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
 Future<void> shareStopReport(StopReportData data) =>
-    FileShare.share(buildStopReportFile(data), name: data.fileName, type: _xlsxType);
+    shareExcel(buildStopReportFile(data), data.fileName);
 
 /// The same three sheets as the web: a summary, every stop, one line per machine.
 Uint8List buildStopReportFile(StopReportData d) {
@@ -54,33 +50,8 @@ Uint8List buildStopReportFile(StopReportData d) {
     return kind == StopKind.internal || kind == StopKind.unspecified ? '' : kind.label(d.isArabic);
   }
 
-  final book = xl.Excel.createExcel();
-  final firstSheet = book.getDefaultSheet()!;
-
-  void write(String name, List<double> widths, List<List<Object?>> rows, {required int headerRow}) {
-    final sheet = book[name];
-    for (final row in rows) {
-      sheet.appendRow([
-        for (final value in row)
-          switch (value) {
-            null => null,
-            int v => xl.IntCellValue(v),
-            double v => xl.DoubleCellValue(v),
-            _ => xl.TextCellValue(value.toString()),
-          },
-      ]);
-    }
-    for (var c = 0; c < rows[headerRow].length; c++) {
-      sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: c, rowIndex: headerRow)).cellStyle =
-          xl.CellStyle(bold: true);
-    }
-    for (var c = 0; c < widths.length; c++) {
-      sheet.setColumnWidth(c, widths[c]);
-    }
-  }
-
-  final summary = tx('الملخص', 'Summary');
-  write(summary, const [26, 30, 12], [
+  return buildExcel([
+    (name: tx('الملخص', 'Summary'), widths: const [26, 30, 12], headerRow: 4, rows: [
     [tx('الفترة', 'Period'), '${d._day(d.period.from)} → ${d._day(d.period.lastDay)}'],
     [tx('التقرير عن', 'Report for'), d.scope],
     [tx('عدد الماكينات', 'Machines'), d.machines.rows.length],
@@ -93,9 +64,8 @@ Uint8List buildStopReportFile(StopReportData d) {
         hoursOf(d.events.where((e) => e.kind == kind)),
       ],
     [tx('الإجمالي', 'Total'), d.events.length, hoursOf(d.events)],
-  ], headerRow: 4);
-
-  write(tx('التفاصيل', 'Details'), const [14, 17, 17, 11, 26, 16, 18, 34, 24, 30, 22, 12, 16], [
+    ]),
+    (name: tx('التفاصيل', 'Details'), widths: const [14, 17, 17, 11, 26, 16, 18, 34, 24, 30, 22, 12, 16], headerRow: 0, rows: [
     [
       tx('كود الأمر', 'Order'), tx('البداية', 'Start'), tx('النهاية', 'End'), tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'),
       tx('القسم', 'Department'), tx('النوع', 'Type'), tx('العطل', 'Problem'), tx('السبب', 'Cause'),
@@ -107,9 +77,8 @@ Uint8List buildStopReportFile(StopReportData d) {
         e.workOrderCode ?? '', when(e.startedAt), when(e.endedAt), e.code, e.name, d.departmentName(e.department),
         e.kind.label(d.isArabic), e.title, cause(e), e.actionTaken, e.technician, round(e.hours), d.statusName(e),
       ],
-  ], headerRow: 0);
-
-  write(tx('حسب الماكينة', 'By machine'), const [11, 26, 16, 11, 14, 19, 13, 11, 11, 11], [
+    ]),
+    (name: tx('حسب الماكينة', 'By machine'), widths: const [11, 26, 16, 11, 14, 19, 13, 11, 11, 11], headerRow: 0, rows: [
     [
       tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department'),
       tx('تشغيل %', 'Running %'), tx('ساعات الأعطال', 'Breakdown hours'),
@@ -121,16 +90,6 @@ Uint8List buildStopReportFile(StopReportData d) {
         r.code, r.name, d.departmentName(r.department), r.split.runningPercent, round(r.split.breakdown),
         round(r.split.other), r.breakdownCount, r.mechanicalCount, r.electricalCount, r.bothCount,
       ],
-  ], headerRow: 0);
-
-  book
-    ..setDefaultSheet(summary)
-    ..delete(firstSheet)
-    // The package forgets the direction of a new sheet the first time it is
-    // written, so it is set on sheets that were written once already.
-    ..encode();
-  for (final sheet in book.sheets.values) {
-    sheet.isRTL = d.isArabic;
-  }
-  return Uint8List.fromList(book.encode()!);
+    ]),
+  ], isArabic: d.isArabic);
 }

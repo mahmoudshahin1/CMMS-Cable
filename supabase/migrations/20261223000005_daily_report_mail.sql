@@ -278,6 +278,8 @@ AS $$
     'can_do_work', (SELECT coalesce(jsonb_agg(p.role_code), '[]') FROM public.role_permissions p WHERE p.action = 'order_execute'),
     'attendance', u.is_active AND (upper(u.role) = 'ADMIN' AND private.setting('attendance')::jsonb ->> 'status' <> 'off'
                   OR private.setting('attendance')::jsonb ->> 'status' = 'on' AND private.role_has(u.role, 'attendance_manage')),
+    -- Is there any kind of request open to this person at all?
+    'requests_open', EXISTS (SELECT 1 FROM public.request_flows f WHERE f.status = 'active' OR (f.status = 'trial' AND upper(u.role) = 'ADMIN')),
     'settings', (SELECT jsonb_object_agg(s.key, s.value) FROM public.app_settings s WHERE private.is_public_setting(s.key)))
   FROM public.user_profiles u WHERE u.id = auth.uid() AND u.is_active
 $$;

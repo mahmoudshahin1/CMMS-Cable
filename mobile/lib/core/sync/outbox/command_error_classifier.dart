@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../errors/friendly_error.dart';
 import 'outbox_command.dart';
 
 /// Semantic classification of outbox command dispatch failures.
@@ -89,6 +90,18 @@ class CommandErrorClassifier {
         terminalStatus: OutboxCommandStatus.failedRejected,
         userMessageEn: 'You are not assigned to this ticket or lack permission.',
         userMessageAr: 'لست الفني المعين لهذا التذكرة أو لا تملك الصلاحية.',
+      );
+    }
+
+    // 3. A rule of the path the admin set (approval first, photo needed...).
+    final rule = friendlyRule(error.toString(), true);
+    if (rule != null) {
+      return CommandClassification(
+        type: CommandFailureType.terminalMissingData,
+        isRetryable: false,
+        terminalStatus: OutboxCommandStatus.failedRejected,
+        userMessageEn: friendlyRule(error.toString(), false)!,
+        userMessageAr: rule,
       );
     }
 

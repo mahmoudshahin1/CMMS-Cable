@@ -5,6 +5,7 @@ import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 
 import 'auth_state.dart';
+import '../../../../core/config/app_config.dart';
 import '../../domain/models/user_model.dart';
 import '../../domain/enums/user_role.dart';
 import '../../domain/enums/app_permission.dart';
@@ -270,27 +271,28 @@ class AuthCubit extends Cubit<AuthState> {
   bool can(AppPermission permission) {
     if (state is! Authenticated) return false;
     final role = (state as Authenticated).user.role;
+    final config = AppConfig.instance;
 
     switch (permission) {
       case AppPermission.logDowntime:
         return role.isProductionSide || role.isMaintenanceLead;
       case AppPermission.confirmTestRun:
-        return role.isProductionSide;
+        return config.can('order_test', orElse: role.isProductionSide);
       case AppPermission.recordProcessLogs:
         return role == UserRole.operator;
       case AppPermission.assignTechnician:
-        return role.isMaintenanceLead;
+        return config.can('order_assign', orElse: role.isMaintenanceLead);
       case AppPermission.startRepair:
       case AppPermission.addSpareParts:
       case AppPermission.completeRepair:
-        return role == UserRole.maintenanceTech || role.isMaintenanceLead;
+        return config.can('order_execute', orElse: role == UserRole.maintenanceTech || role.isMaintenanceLead);
       case AppPermission.reclassifyDowntime:
         return role.isProductionLead || role.isMaintenanceLead;
       case AppPermission.approveAndClose:
-        return role.isMaintenanceLead || role.isProductionLead;
+        return config.can('order_close', orElse: role.isMaintenanceLead || role.isProductionLead || role == UserRole.plantManager);
       case AppPermission.viewAnalytics:
       case AppPermission.exportReports:
-        return true;
+        return config.can('page_report', orElse: true);
     }
   }
 }

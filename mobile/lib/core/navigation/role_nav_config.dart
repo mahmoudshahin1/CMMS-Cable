@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../config/app_config.dart';
 import '../design/cmms_colors.dart';
 import '../../features/auth/domain/enums/user_role.dart';
 import '../../features/auth/presentation/screens/operator_home_screen.dart';
@@ -30,10 +31,27 @@ class RoleNavConfig {
   final List<Widget> screens;
   final List<RoleNavTab> tabs;
 
+  /// For each tab, its place before the ones the admin hid were taken out.
+  final List<int> slots;
+
   const RoleNavConfig({
     required this.screens,
     required this.tabs,
+    this.slots = const [0, 1, 2, 3],
   });
+
+  /// Without the pages the admin hid from this role; home always stays.
+  RoleNavConfig _allowed(Map<int, String> pageOf) {
+    final keep = [
+      for (var i = 0; i < tabs.length; i++)
+        if (pageOf[i] == null || AppConfig.instance.can(pageOf[i]!, orElse: true)) i,
+    ];
+    return RoleNavConfig(
+      screens: [for (final i in keep) screens[i]],
+      tabs: [for (final i in keep) tabs[i]],
+      slots: keep,
+    );
+  }
 
   /// Backward-compatible getter returning standard [BottomNavigationBarItem]s.
   List<BottomNavigationBarItem> get navItems => tabs.map((tab) {
@@ -106,7 +124,7 @@ class RoleNavConfig {
               label: context.tr('tab_work_orders'),
             ),
           ],
-        );
+        )._allowed(const {1: 'page_plant'});
 
       case UserRole.productionSupervisor:
         return RoleNavConfig(
@@ -158,7 +176,7 @@ class RoleNavConfig {
               label: context.tr('tab_analytics'),
             ),
           ],
-        );
+        )._allowed(const {1: 'page_plant', 3: 'page_analytics'});
     }
   }
 }

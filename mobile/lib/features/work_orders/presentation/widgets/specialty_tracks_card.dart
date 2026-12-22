@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/config/app_config.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
@@ -63,23 +64,19 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
   bool _canManage(SpecialtyTrackItem track) {
     final user = widget.currentUser;
     if (user == null || track.status == 'completed') return false;
-    final role = user.role;
-    if (role == UserRole.plantManager ||
-        role == UserRole.maintenanceEngineer) {
-      return true;
+    if (!AppConfig.instance.can('order_assign', orElse: user.role.isMaintenanceLead || user.role == UserRole.plantManager)) {
+      return false;
     }
-    if (role == UserRole.maintenanceSupervisor) {
-      final spec = (user.speciality ?? '').trim().toLowerCase();
-      return spec.isEmpty || spec == 'both' || spec == track.specialty;
-    }
-    return false;
+    // A supervisor of one trade manages only that half.
+    final spec = user.role == UserRole.maintenanceSupervisor ? (user.speciality ?? '').trim().toLowerCase() : '';
+    return spec.isEmpty || spec == 'both' || spec == track.specialty;
   }
 
   bool _canExecute(SpecialtyTrackItem track) {
     if (_canManage(track)) return true;
     final user = widget.currentUser;
     if (user == null || track.status == 'completed') return false;
-    return user.role == UserRole.maintenanceTech &&
+    return AppConfig.instance.can('order_execute', orElse: user.role == UserRole.maintenanceTech) &&
         track.assignedTo == user.id;
   }
 

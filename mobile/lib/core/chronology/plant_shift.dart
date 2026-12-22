@@ -1,6 +1,7 @@
 // ignore_for_file: constant_identifier_names
 
 import 'package:flutter/material.dart';
+import '../config/app_config.dart';
 import '../design/cmms_colors.dart';
 import 'package:hive/hive.dart';
 
@@ -41,9 +42,12 @@ class ShiftAllocation {
     final hour = localTime.hour;
     final minute = localTime.minute;
     final timeInMinutes = hour * 60 + minute;
+    // The admin sets when each shift starts.
+    final first = AppConfig.instance.shiftStart('shift1', 450);
+    final second = AppConfig.instance.shiftStart('shift2', 930);
+    final third = AppConfig.instance.shiftStart('shift3', 1380);
 
-    // Shift 1 (Morning): 07:30 (450m) to 15:30 (930m)
-    if (timeInMinutes >= 450 && timeInMinutes < 930) {
+    if (timeInMinutes >= first && timeInMinutes < second) {
       return ShiftAllocation(
         shift: PlantShift.shift1_Morning,
         shiftNameAr: "الوردية الأولى (صباحية)",
@@ -51,8 +55,7 @@ class ShiftAllocation {
         productionDate: _formatDate(localTime),
       );
     }
-    // Shift 2 (Evening): 15:30 (930m) to 23:00 (1380m)
-    else if (timeInMinutes >= 930 && timeInMinutes < 1380) {
+    else if (timeInMinutes >= second && timeInMinutes < third) {
       return ShiftAllocation(
         shift: PlantShift.shift2_Evening,
         shiftNameAr: "الوردية الثانية (مسائية)",
@@ -60,10 +63,9 @@ class ShiftAllocation {
         productionDate: _formatDate(localTime),
       );
     }
-    // Shift 3 (Night): 23:00 (1380m) to 07:30 (450m next morning)
     else {
-      // If between 00:00 and 07:29, production date belongs to yesterday's night shift
-      final prodDate = timeInMinutes < 450
+      // Before the first shift, the production date is still yesterday's night shift.
+      final prodDate = timeInMinutes < first
           ? localTime.subtract(const Duration(days: 1))
           : localTime;
       return ShiftAllocation(

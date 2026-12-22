@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -15,6 +16,7 @@ import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../data/failure_codes_repository.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/enums/work_order_type.dart';
+import '../../domain/logic/order_rights.dart';
 import '../../domain/logic/work_order_security_guard.dart';
 import '../../domain/models/repair_step_model.dart';
 import '../../domain/models/work_order_model.dart';
@@ -40,6 +42,7 @@ import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
+import '../widgets/order_approvals_card.dart';
 import '../widgets/work_order_tracker.dart';
 
 /// Work Order detail screen:
@@ -470,27 +473,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     UserModel? user,
     MachineModel? machine,
   ) {
-    if (user == null) return false;
-    if (wo.assignedToTechnicianId != null &&
-        wo.assignedToTechnicianId == user.id) {
-      return false;
-    }
-    final role = user.role;
-    final isOwnDept =
-        user.allDepartments.isNotEmpty &&
-        machine != null &&
-        user.ownsDepartment(machine.department);
-    final canLeadClose =
-        (role.isMaintenanceLead &&
-            (wo.status == WorkOrderStatus.verified ||
-                wo.status == WorkOrderStatus.completed)) ||
-        (role == UserRole.plantManager &&
-            (wo.status == WorkOrderStatus.verified ||
-                wo.status == WorkOrderStatus.completed)) ||
-        (role.isProductionLead &&
-            isOwnDept &&
-            wo.status == WorkOrderStatus.verified);
-    return canLeadClose;
+    return user != null && canReviewOrder(wo, user, machine);
   }
 
   Widget _timerPill(
@@ -551,17 +534,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         final isTechActiveRepair = _canEditRepair(wo, currentUser);
         final isSupervisorAssign =
             wo.status == WorkOrderStatus.open &&
-            (currentUser?.role.isMaintenanceLead ?? false);
+            currentUser != null &&
+            canAssignOrders(currentUser);
         final isTechStart = _canStartRepair(wo, currentUser);
         final machine = woFindMachine(context, wo.machineId);
-        final isOperatorTestRun =
-            wo.status == WorkOrderStatus.completed &&
-            currentUser != null &&
-            currentUser.role.isProductionSide &&
-            ((currentUser.role == UserRole.operator &&
-                    currentUser.allDepartments.isEmpty) ||
-                (machine != null &&
-                    currentUser.ownsDepartment(machine.department)));
+        final isOperatorTestRun = currentUser != null && canConfirmTest(wo, currentUser, machine);
         final isSupervisorReview = _canSupervisorReview(
           wo,
           currentUser,
@@ -576,6 +553,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           rootCauseOverride: _rootCauseController.text,
           actionsTakenOverride: _actionsTakenController.text,
           failureCodeOverride: _failureCode ?? wo.failureCode,
+          requireFailureCode: AppConfig.instance.requireFailureCode,
+          requireRootCause: AppConfig.instance.requireRootCause,
           pmChecklistComplete:
               !isPreventive || wo.pmTemplateId == null || _pmChecklistComplete,
         );
@@ -604,7 +583,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         ];
 
         Widget? bottomBar;
-        if (isSupervisorAssign && currentUser != null) {
+        if (isSupervisorAssign) {
           bottomBar = StickyActionBar(
             secondary: AppButton.tonal(
               key: const Key('cwo_hs_self_assign_btn'),
@@ -773,6 +752,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       children: [
         WorkOrderTracker(workOrder: wo),
         const SizedBox(height: AppSpace.xs),
+        OrderApprovalsCard(
+          workOrderId: wo.id,
+          revision: (wo.status, wo.version),
+          onApproved: () => context.read<WorkOrderCubit>().loadWorkOrders(silent: true),
+        ),
         if (wo.type == WorkOrderType.breakdown)
           SpecialtyTracksCard(
             workOrderId: wo.id,

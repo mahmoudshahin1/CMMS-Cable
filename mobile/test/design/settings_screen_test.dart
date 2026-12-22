@@ -81,7 +81,7 @@ void main() {
     expect(find.byKey(const Key('settings_theme_system')), findsOneWidget);
     expect(find.byKey(const Key('settings_theme_light')), findsOneWidget);
     expect(find.byKey(const Key('settings_theme_dark')), findsOneWidget);
-    expect(find.textContaining('مهندس صيانة'), findsOneWidget);
+    expect(find.textContaining('مشرف صيانة'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('settings_theme_dark')));
     await tester.pumpAndSettle();

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../../../../core/config/feature_flags.dart';
+import '../../../../../core/config/app_config.dart';
+import '../../../../../core/departments/department_catalog.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
 import '../../../../../core/design/status_styles.dart';
@@ -8,10 +9,11 @@ import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../assets/domain/models/machine_model.dart';
 import '../../../../assets/presentation/screens/machine_list_screen.dart';
-import '../../../../facility_requests/data/facility_repository.dart';
-import '../../../../facility_requests/presentation/screens/facility_request_screen.dart';
+import '../../../../assets/presentation/widgets/plant_map.dart';
+import '../../../../attendance/presentation/screens/attendance_screen.dart';
 import '../../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../../machine_reports/presentation/screens/stop_report_screen.dart';
+import '../../../../requests/presentation/screens/requests_screen.dart';
 import '../../../../work_orders/domain/logic/my_work_filter.dart';
 import '../../../../work_orders/domain/logic/work_order_code.dart';
 import '../../../../work_orders/domain/models/work_order_model.dart';
@@ -68,8 +70,10 @@ class LeadActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAr = context.isArabic;
+    final config = AppConfig.instance;
+    final report = config.can('order_create', orElse: true), read = config.can('page_report', orElse: true);
     return Row(children: [
-      Expanded(
+      if (report) Expanded(
         child: AppButton.danger(
           key: const Key('home_report_breakdown_btn'),
           label: isAr ? 'بلاغ عطل' : 'Report breakdown',
@@ -80,8 +84,8 @@ class LeadActions extends StatelessWidget {
           onPressed: () => homeOpen(context, const CreateRepairRequestScreen()),
         ),
       ),
-      const SizedBox(width: AppSpace.xs),
-      Expanded(
+      if (report && read) const SizedBox(width: AppSpace.xs),
+      if (read) Expanded(
         child: AppButton.tonal(
           key: const Key('home_stop_report_btn'),
           label: isAr ? 'التقرير' : 'Report',
@@ -130,6 +134,56 @@ class MachineCountTiles extends StatelessWidget {
             isAr ? 'ماكينات واقفة' : 'Stopped machines', Icons.warning_amber_rounded, colors.danger, false),
       ]),
     );
+  }
+}
+
+/// The machines of each department as solid blocks, two departments to a line.
+class DepartmentMap extends StatelessWidget {
+  final List<MachineModel> machines;
+
+  /// Department codes that come first.
+  final List<String> order;
+  const DepartmentMap({super.key, required this.machines, this.order = const []});
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<MachineModel>>{};
+    for (final m in machines) {
+      groups.putIfAbsent(m.effectiveDepartmentCode, () => []).add(m);
+    }
+    final codes = [
+      ...order.where(groups.containsKey),
+      ...groups.keys.where((c) => !order.contains(c)),
+    ];
+    final ids = {for (final m in machines) m.id};
+    Widget block(String code) {
+      final name = DepartmentCatalog.labelFor(code, isArabic: context.isArabic);
+      return DepartmentBlocks(
+        key: Key('dept_card_$code'),
+        name: name,
+        machines: groups[code]!,
+        onTap: () => homeOpen(
+          context,
+          MachineListScreen(title: name, where: (m) => m.effectiveDepartmentCode == code && ids.contains(m.id)),
+        ),
+      );
+    }
+
+    return Column(children: [
+      for (var i = 0; i < codes.length; i += 2)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.xs),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: block(codes[i])),
+              if (i + 1 < codes.length) ...[
+                const SizedBox(width: AppSpace.xs),
+                Expanded(child: block(codes[i + 1])),
+              ],
+            ]),
+          ),
+        ),
+    ]);
   }
 }
 
@@ -183,9 +237,10 @@ class HomeWorkOrderList extends StatelessWidget {
   }
 }
 
-/// What is not final yet, kept together at the bottom of the page: internal
-/// stops on trial (production only), forklift and AC coming soon.
+/// The other things this person may do, as the admin allows: internal stops,
+/// requests (workshops, forklifts...) and attendance.
 class HomeUpcomingRow extends StatelessWidget {
+  /// The built-in rule for internal stops, used until the admin's settings arrive.
   final bool internalStops;
   const HomeUpcomingRow({super.key, required this.internalStops});
 
@@ -193,32 +248,40 @@ class HomeUpcomingRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    const open = FeatureFlags.facilityRequests;
-    final soon = open ? null : (isAr ? 'قريباً' : 'Soon');
-    return HomeShortcutRow(items: [
-      if (internalStops)
-        HomeShortcut(
-          key: const Key('home_internal_stop_btn'),
-          icon: Icons.timer_outlined,
-          label: isAr ? 'توقف داخلي' : 'Internal stop',
-          tag: isAr ? 'تجريبي' : 'Trial',
-          tone: colors.warning,
-          onTap: () => homeOpen(context, const InternalStopScreen()),
-        ),
-      HomeShortcut(
-        key: const Key('home_forklift_btn'),
-        icon: Icons.local_shipping_rounded,
-        label: isAr ? 'فورك ليفت' : 'Forklift',
-        tag: soon,
-        onTap: open ? () => homeOpen(context, const FacilityRequestScreen(kind: FacilityKind.forklift)) : null,
-      ),
-      HomeShortcut(
-        key: const Key('home_ac_btn'),
-        icon: Icons.ac_unit_rounded,
-        label: isAr ? 'تكييف' : 'AC',
-        tag: soon,
-        onTap: open ? () => homeOpen(context, const FacilityRequestScreen(kind: FacilityKind.ac)) : null,
-      ),
-    ]);
+    final config = AppConfig.instance;
+    return ListenableBuilder(
+      listenable: config,
+      builder: (context, _) {
+        final stops = config.internalStops;
+        final items = [
+          if (stops != 'off' && config.can('stop_log', orElse: internalStops))
+            HomeShortcut(
+              key: const Key('home_internal_stop_btn'),
+              icon: Icons.timer_outlined,
+              label: isAr ? 'توقف داخلي' : 'Internal stop',
+              tag: stops == 'trial' ? (isAr ? 'تجريبي' : 'Trial') : null,
+              tone: colors.warning,
+              onTap: () => homeOpen(context, const InternalStopScreen()),
+            ),
+          if (config.requestsOpen && config.can('page_requests', orElse: false))
+            HomeShortcut(
+              key: const Key('home_requests_btn'),
+              icon: Icons.hardware_rounded,
+              label: isAr ? 'الطلبات' : 'Requests',
+              onTap: () => homeOpen(context, const RequestsScreen()),
+            ),
+          if (config.showAttendance)
+            HomeShortcut(
+              key: const Key('home_attendance_btn'),
+              icon: Icons.groups_rounded,
+              label: isAr ? 'الحضور' : 'Attendance',
+              tag: config.attendanceOnTrial ? (isAr ? 'مبدئي' : 'Draft') : null,
+              onTap: () => homeOpen(context, const AttendanceScreen()),
+            ),
+        ];
+        if (items.isEmpty) return const SizedBox.shrink();
+        return Padding(padding: const EdgeInsets.only(top: AppSpace.xs), child: HomeShortcutRow(items: items));
+      },
+    );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../../core/config/app_config.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
@@ -19,23 +20,26 @@ import '../photos/photo_picker_row.dart';
 import '../voice_note_recorder_widget.dart';
 import '../wo_visuals.dart';
 
-/// Faults seen often on cable lines, by localization key.
-const _electricalFaults = ['cwo_qf_motor_overload', 'cwo_qf_heater_high', 'cwo_qf_spark_arc'];
-const _mechanicalFaults = [
-  'cwo_qf_wire_break',
-  'cwo_qf_belt_slip',
-  'cwo_qf_pressure_drop',
-  'cwo_qf_dancer_limit',
-  'cwo_qf_traverse_jam',
-  'cwo_qf_pump_trip',
+/// Used until the admin's own list arrives, by localization key.
+const _builtInFaults = [
+  ('mechanical', 'cwo_qf_wire_break'),
+  ('mechanical', 'cwo_qf_belt_slip'),
+  ('mechanical', 'cwo_qf_pressure_drop'),
+  ('mechanical', 'cwo_qf_dancer_limit'),
+  ('mechanical', 'cwo_qf_traverse_jam'),
+  ('mechanical', 'cwo_qf_pump_trip'),
+  ('electrical', 'cwo_qf_motor_overload'),
+  ('electrical', 'cwo_qf_heater_high'),
+  ('electrical', 'cwo_qf_spark_arc'),
 ];
 
 /// The common faults that fit [type]; all of them for "both" or no choice yet.
-List<String> commonFaultKeys(String? type) => switch (type) {
-      'mechanical' => _mechanicalFaults,
-      'electrical' => _electricalFaults,
-      _ => [..._mechanicalFaults, ..._electricalFaults],
-    };
+List<String> commonFaults(BuildContext context, String? type) {
+  bool fits(String kind) => type != 'mechanical' && type != 'electrical' || kind == type;
+  final own = AppConfig.instance.commonFaults;
+  if (own.isNotEmpty) return [for (final f in own) if (fits(f.kind)) f.label(context.isArabic)];
+  return [for (final (kind, key) in _builtInFaults) if (fits(kind)) context.tr(key)];
+}
 
 /// "DR03: motor overload", or the type alone when nothing was written.
 String breakdownTitle(MachineModel machine, String type, String fault, bool isArabic) =>
@@ -102,13 +106,13 @@ class FaultField extends StatelessWidget {
       context,
       title: context.isArabic ? 'أعطال شائعة' : 'Common faults',
       body: (sheet) => Column(mainAxisSize: MainAxisSize.min, children: [
-        for (final key in commonFaultKeys(type))
+        for (final fault in commonFaults(sheet, type))
           ListTile(
-            key: Key(key),
+            key: Key('fault_$fault'),
             dense: true,
             contentPadding: EdgeInsets.zero,
-            title: Text(sheet.tr(key), style: AppText.body(sheet)),
-            onTap: () => Navigator.of(sheet).pop(sheet.tr(key)),
+            title: Text(fault, style: AppText.body(sheet)),
+            onTap: () => Navigator.of(sheet).pop(fault),
           ),
       ]),
     );

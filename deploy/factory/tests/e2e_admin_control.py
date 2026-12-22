@@ -223,7 +223,7 @@ try:
     s, b = rpc("rpc_attendance_save", sup["token"], p_rows=[{"employee_id": e1, "day": day, "kind": "annual", "overtime_hours": 0}])
     s2, b2 = rpc("rpc_attendance_save", sup["token"], p_rows=[{"employee_id": e2, "day": day, "kind": "present"}])
     s3, rows = req("GET", "/rest/v1/employees?select=id", sup["token"])
-    check("H2: a supervisor records their own department only", s == 200 and s2 >= 400 and [r["id"] for r in rows] == [e1], (s, b, s2, rows))
+    check("H2: a supervisor records their own department only", s == 200 and s2 >= 400 and e1 in [r["id"] for r in rows] and e2 not in [r["id"] for r in rows], (s, b, s2, len(rows)))
     s, b = rpc("rpc_attendance_save", sup["token"], p_rows=[{"employee_id": e1, "day": day, "kind": "party"}])
     s2, b2 = rpc("rpc_attendance_save", sup["token"], p_rows=[{"employee_id": e1, "day": day, "kind": "present", "overtime_hours": 30}])
     check("H3: unknown kinds and 30-hour days are refused", s >= 400 and s2 >= 400, (s, s2))

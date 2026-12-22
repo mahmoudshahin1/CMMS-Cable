@@ -20,7 +20,6 @@ import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/create_repair_request_screen.dart';
 import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../../work_orders/presentation/widgets/work_order_list_card.dart';
-import '../../domain/enums/department_type.dart';
 import '../../domain/enums/machine_status.dart';
 import '../../domain/logic/breakdown_history.dart';
 import '../../domain/models/machine_model.dart';

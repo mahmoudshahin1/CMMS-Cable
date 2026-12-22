@@ -259,6 +259,7 @@ class TechnicianHomeScreen extends StatelessWidget {
             ),
           ],
         ],
+        const HomeUpcomingRow(internalStops: false),
       ],
     );
   }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../features/assets/domain/enums/department_type.dart';
 import '../../features/assets/domain/enums/machine_status.dart';
 import '../../features/assets/domain/models/machine_model.dart';
 import '../../features/work_orders/domain/models/work_order_model.dart';

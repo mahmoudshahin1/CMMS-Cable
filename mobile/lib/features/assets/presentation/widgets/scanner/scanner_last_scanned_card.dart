@@ -7,7 +7,6 @@ import '../../../../../core/design/status_styles.dart' as ds;
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/utils/bidi_text.dart';
-import '../../../domain/enums/department_type.dart';
 import '../../../domain/models/machine_model.dart';
 
 /// "Last scanned" summary card on the scanner screen.

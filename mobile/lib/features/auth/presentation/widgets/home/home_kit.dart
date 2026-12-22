@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../../core/config/app_config.dart';
 import '../../../../../core/chronology/plant_shift.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
@@ -80,6 +81,7 @@ String homeFirstName(BuildContext context, UserModel? user) {
 /// Localized role label ("مشغّل خط", "فني كهرباء", "مشرف صيانة" ...).
 String homeRoleLabel(BuildContext context, UserModel? user) {
   if (user == null) return '';
+  if (AppConfig.instance.isAdmin) return context.isArabic ? 'مدير النظام' : 'System admin';
   switch (user.role) {
     case UserRole.operator:
       return context.tr('home_role_operator');
@@ -338,19 +340,21 @@ class HomeShortcutRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // One or two share the whole width instead of leaving a hole.
+    final columns = items.length < _perRow ? items.length : _perRow;
     return Column(
       children: [
-        for (var start = 0; start < items.length; start += _perRow) ...[
+        for (var start = 0; start < items.length; start += columns) ...[
           if (start > 0) const SizedBox(height: AppSpace.xs),
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (var i = start; i < start + _perRow; i++) ...[
+                for (var i = start; i < start + columns; i++) ...[
                   if (i > start) const SizedBox(width: AppSpace.xs),
                   Expanded(
                     child: i < items.length
-                        ? _ShortcutTile(key: items[i].key, item: items[i])
+                        ? _ShortcutTile(key: items[i].key, item: items[i], inline: columns < _perRow)
                         : const SizedBox.shrink(),
                   ),
                 ],
@@ -366,7 +370,10 @@ class HomeShortcutRow extends StatelessWidget {
 class _ShortcutTile extends StatelessWidget {
   final HomeShortcut item;
 
-  const _ShortcutTile({super.key, required this.item});
+  /// Icon beside the words, for a tile with room.
+  final bool inline;
+
+  const _ShortcutTile({super.key, required this.item, this.inline = false});
 
   @override
   Widget build(BuildContext context) {
@@ -382,34 +389,28 @@ class _ShortcutTile extends StatelessWidget {
       ),
       child: Icon(item.icon, color: tone, size: 19),
     );
+    final label = Text(
+      item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: TextAlign.center,
+      style: AppText.caption(context).copyWith(color: off ? colors.inkMuted : colors.ink, fontWeight: FontWeight.w700),
+    );
     return AppCard(
       onTap: item.onTap,
       semanticsLabel: [item.label, if (item.tag != null) item.tag!].join(' · '),
       padding: const EdgeInsets.symmetric(vertical: AppSpace.xs, horizontal: 4),
-      child: Column(
+      child: Flex(
+        direction: inline ? Axis.horizontal : Axis.vertical,
         mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: inline ? MainAxisSize.max : MainAxisSize.min,
         children: [
-          if ((item.badge ?? 0) > 0)
-            Badge(label: Text('${item.badge}'), child: icon)
-          else
-            icon,
-          const SizedBox(height: AppSpace.xxs),
-          Text(
-            item.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: AppText.caption(context).copyWith(
-              color: off ? colors.inkMuted : colors.ink,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          if ((item.badge ?? 0) > 0) Badge(label: Text('${item.badge}'), child: icon) else icon,
+          const SizedBox(height: AppSpace.xxs, width: AppSpace.xs),
+          if (inline) Flexible(child: label) else label,
+          if (inline) const SizedBox(width: AppSpace.xs),
           if (item.tag != null)
-            Text(
-              item.tag!,
-              style: AppText.caption(context, color: tone).copyWith(fontSize: 11),
-            ),
+            Text(item.tag!, style: AppText.caption(context, color: tone).copyWith(fontSize: 11)),
         ],
       ),
     );

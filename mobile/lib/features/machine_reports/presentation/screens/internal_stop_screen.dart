@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -156,7 +157,10 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
       ),
       body: Column(children: [
         ScreenHeader.compact(
-          title: isAr ? 'توقف داخلي (تجريبي)' : 'Internal stop (trial)',
+          title: [
+            isAr ? 'توقف داخلي' : 'Internal stop',
+            if (AppConfig.instance.internalStops == 'trial') isAr ? '(تجريبي)' : '(trial)',
+          ].join(' '),
           subtitle: isAr ? 'للإنتاج بس، ومبيروحش للصيانة' : 'Production only, not sent to maintenance',
         ),
         Expanded(
@@ -236,6 +240,11 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                 hintText: isAr ? 'قطع سلك، تغيير مقاس…' : 'Wire break, size change…',
               ),
             ),
+            const SizedBox(height: AppSpace.xs),
+            Wrap(spacing: AppSpace.xs, children: [
+              for (final r in AppConfig.instance.internalStopReasons)
+                ActionChip(label: Text(r), onPressed: _saving ? null : () => _reason.text = r),
+            ]),
             if (_error != null) ...[
               const SizedBox(height: AppSpace.sm),
               Text(_error!, style: AppText.caption(context, color: colors.danger)),

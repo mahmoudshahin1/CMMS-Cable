@@ -12,6 +12,7 @@ import '../../../domain/models/work_order_model.dart';
   String? actionsTakenOverride,
   String? failureCodeOverride,
   bool requireFailureCode = true,
+  bool requireRootCause = true,
   bool pmChecklistComplete = false,
 }) {
   final missing = <String>[];
@@ -32,7 +33,7 @@ import '../../../domain/models/work_order_model.dart';
   }
 
   // Root cause (required for breakdown / corrective; optional for preventive / inspection)
-  if (!isInspectionOrPreventive) {
+  if (!isInspectionOrPreventive && requireRootCause) {
     total++;
     final rc = (rootCauseOverride ?? wo.rootCause ?? '').trim();
     if (rc.isEmpty) {

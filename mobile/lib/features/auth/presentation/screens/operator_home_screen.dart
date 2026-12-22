@@ -255,6 +255,7 @@ class OperatorHomeScreen extends StatelessWidget {
             ),
           ],
         ],
+        const HomeUpcomingRow(internalStops: true),
       ],
     );
   }

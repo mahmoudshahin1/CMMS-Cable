@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/database/hive_boxes.dart';
 import '../../../../core/errors/auth_exceptions.dart';
 import '../../../../core/auth/user_directory_helper.dart';
@@ -123,7 +124,7 @@ class SupabaseAuthRepository implements AuthRepository {
               .select('factory_code')
               .eq('user_id', userId)
               .timeout(const Duration(seconds: 3));
-          if (factoryRows is List && factoryRows.isNotEmpty) {
+          if (factoryRows.isNotEmpty) {
             enriched['factory_access'] = factoryRows
                 .map((r) => (r as Map)['factory_code']?.toString() ?? '')
                 .where((c) => c.isNotEmpty)
@@ -136,7 +137,7 @@ class SupabaseAuthRepository implements AuthRepository {
               .select('machine_id, kind')
               .eq('user_id', userId)
               .timeout(const Duration(seconds: 3));
-          if (assignRows is List && assignRows.isNotEmpty) {
+          if (assignRows.isNotEmpty) {
             enriched['assigned_machine_ids'] = assignRows
                 .map((r) => (r as Map)['machine_id']?.toString() ?? '')
                 .where((c) => c.isNotEmpty)
@@ -152,6 +153,9 @@ class SupabaseAuthRepository implements AuthRepository {
             }
           }
         } catch (_) {}
+        await AppConfig.instance.refresh(userId);
+        // A role the admin added works like one of the built-in roles.
+        enriched['role'] = AppConfig.instance.actsAs ?? enriched['role'];
         final authUser = _client.auth.currentUser;
         final email = authUser?.email ?? '';
         final profile = UserModel.fromSupabaseProfile(
@@ -168,6 +172,7 @@ class SupabaseAuthRepository implements AuthRepository {
     }
 
     // 2. Fallback: Restore from local Hive cache if available
+    if (!AppConfig.instance.isLoaded) await AppConfig.instance.refresh(userId);
     final localProfile = _getLocalUserProfile(userId);
     if (localProfile != null) {
       debugPrint('📦 SupabaseAuthRepository: restored profile from Hive for $userId');
@@ -213,6 +218,7 @@ class SupabaseAuthRepository implements AuthRepository {
   Future<void> signOut() async {
     try {
       await _client.auth.signOut();
+      await AppConfig.instance.clear();
       _cachedUser = null;
     } on SocketException {
       throw const NetworkException();
@@ -238,12 +244,8 @@ class SupabaseAuthRepository implements AuthRepository {
       var query = _client.from('user_profiles').select();
 
       if (isTechRole) {
-        query = query.inFilter('role', [
-          'TECHNICIAN',
-          'technician',
-          'MAINTENANCE_TECH',
-          'maintenance_tech',
-        ]);
+        final codes = {'TECHNICIAN', 'MAINTENANCE_TECH', ...AppConfig.instance.workerRoles};
+        query = query.eq('is_active', true).inFilter('role', [for (final c in codes) ...[c, c.toLowerCase()]]);
       } else {
         query = query.inFilter('role', [role.toUpperCase(), role.toLowerCase()]);
       }

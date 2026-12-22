@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/auth/idle_timeout_service.dart';
+import 'core/config/app_config.dart';
 import 'core/design/cmms_colors.dart';
 import 'core/di/service_locator.dart';
 import 'core/localization/locale_cubit.dart';
@@ -257,6 +258,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
       unawaited(IdleTimeoutService.instance.refreshFromServer());
+      unawaited(AppConfig.instance.refreshAgain());
       _checkIdleTimeout(fromResume: true);
       context.read<AuthCubit>().validateSession();
     }

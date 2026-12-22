@@ -66,6 +66,7 @@ class SupervisorHomeScreen extends StatelessWidget {
       children: [
         const DepartmentScopeToggle(),
         const LeadActions(),
+        const HomeUpcomingRow(internalStops: false),
         const SizedBox(height: AppSpace.sm),
         SectionHeader(title: isAr ? 'الأعطال' : 'Breakdowns'),
         const SizedBox(height: AppSpace.xs),
@@ -88,8 +89,8 @@ class SupervisorHomeScreen extends StatelessWidget {
         SectionHeader(title: isAr ? 'الماكينات' : 'Machines'),
         const SizedBox(height: AppSpace.xs),
         MachineCountTiles(machines: machines),
-        const SizedBox(height: AppSpace.sm),
-        const HomeUpcomingRow(internalStops: false),
+        const SizedBox(height: AppSpace.xs),
+        if (machines != null) DepartmentMap(machines: machines, order: user?.allDepartmentCodes ?? const []),
       ],
     );
   }

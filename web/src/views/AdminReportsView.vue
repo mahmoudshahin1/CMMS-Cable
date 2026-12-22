@@ -86,7 +86,7 @@ const most = <T,>(list: readonly T[], pick: (row: T) => number) => Math.max(1, .
 const hours = (minutes: number) => num(Number(minutes) / 60, 1)
 
 const num = (v: number | string | null | undefined, digits = 0) =>
-  v === null || v === undefined ? '—' : Number(v).toLocaleString(locale.locale === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: digits })
+  v === null || v === undefined ? '—' : Number(v).toLocaleString('en-US', { maximumFractionDigits: digits })
 
 onMounted(async () => {
   try { departments.value = await fetchDepartments() } catch { /* fallback to departmentLabel */ }

@@ -1,4 +1,6 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orning_and_evening_remembrances/core/config/app_config.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/department_type.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/enums/machine_status.dart';
 import 'package:orning_and_evening_remembrances/features/assets/domain/models/machine_model.dart';
@@ -28,10 +30,24 @@ void main() {
     expect(WorkOrderTracker.stepsDone(_wo(WorkOrderStatus.verifiedClosed)), WorkOrderTracker.stepCount);
   });
 
-  test('common faults follow the chosen type and the title always names the machine', () {
-    expect(commonFaultKeys('electrical'), isNot(contains('cwo_qf_belt_slip')));
-    expect(commonFaultKeys('mechanical'), isNot(contains('cwo_qf_spark_arc')));
-    expect(commonFaultKeys(null).toSet().length, 9);
+  testWidgets('common faults follow the chosen type, and the admin list replaces the built-in one', (tester) async {
+    late BuildContext ctx;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      ctx = c;
+      return const SizedBox();
+    })));
+    final all = commonFaults(ctx, null);
+    expect(all.toSet().length, 9);
+    expect(commonFaults(ctx, 'electrical').length + commonFaults(ctx, 'mechanical').length, 9);
+    AppConfig.instance.setForTest({
+      'settings': {'common_faults': '[{"kind":"electrical","ar":"فيوز محروق","en":"Blown fuse"}]'},
+    });
+    addTearDown(() => AppConfig.instance.setForTest(null));
+    expect(commonFaults(ctx, 'mechanical'), isEmpty);
+    expect(commonFaults(ctx, 'electrical').single, anyOf('Blown fuse', 'فيوز محروق'));
+  });
+
+  test('the title always names the machine', () {
     expect(breakdownTitle(machine, 'mechanical', '  ', true), startsWith('DR03: '));
     expect(breakdownTitle(machine, 'mechanical', ' قطع سلك ', true), 'DR03: قطع سلك');
   });

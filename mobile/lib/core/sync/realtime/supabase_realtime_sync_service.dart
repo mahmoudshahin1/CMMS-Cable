@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../auth/idle_timeout_service.dart';
+import '../../config/app_config.dart';
 import '../../database/hive_boxes.dart';
 import '../../departments/department_catalog.dart';
 import '../../factories/factory_catalog.dart';
@@ -117,16 +118,11 @@ class SupabaseRealtimeSyncService {
       callback: (payload) => _handleDepartmentChange(payload),
     );
 
-    // 5. Listen to app_settings (idle_timeout_minutes)
+    // 5. Listen to app_settings (everything the admin sets)
     _channel!.onPostgresChanges(
       event: PostgresChangeEvent.all,
       schema: 'public',
       table: 'app_settings',
-      filter: PostgresChangeFilter(
-        type: PostgresChangeFilterType.eq,
-        column: 'key',
-        value: IdleTimeoutService.settingKey,
-      ),
       callback: (payload) => _handleAppSettingsChange(payload),
     );
 
@@ -259,8 +255,11 @@ class SupabaseRealtimeSyncService {
     final record = payload.newRecord;
     if (record.isEmpty) return;
     final key = record['key']?.toString();
-    if (key != IdleTimeoutService.settingKey) return;
-    IdleTimeoutService.instance.applyRawValue(record['value']?.toString());
+    if (key == IdleTimeoutService.settingKey) {
+      IdleTimeoutService.instance.applyRawValue(record['value']?.toString());
+    } else {
+      AppConfig.instance.refreshSoon();
+    }
     _changeEventController.add('app_settings:$key');
   }
 

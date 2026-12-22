@@ -65,6 +65,9 @@ class PhotoPickerRow extends StatelessWidget {
   final ValueChanged<int>? onRetry;
   final ValueChanged<PendingPhotoItem>? onTapPhoto;
   final bool editable;
+
+  /// Replaces "photos of the fault or repair".
+  final String? title;
   final Future<String?> Function(ImageSource source)? pickImageOverride;
 
   const PhotoPickerRow({
@@ -75,6 +78,7 @@ class PhotoPickerRow extends StatelessWidget {
     this.onRetry,
     this.onTapPhoto,
     this.editable = true,
+    this.title,
     this.pickImageOverride,
   });
 
@@ -182,7 +186,7 @@ class PhotoPickerRow extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                context.tr('wo_photos_title'),
+                title ?? context.tr('wo_photos_title'),
                 style: AppText.label(context).copyWith(color: colors.ink),
               ),
             ),

@@ -23,7 +23,6 @@ import '../../../machine_reports/domain/models/report_period.dart';
 import '../../../machine_reports/domain/models/stop_event.dart';
 import '../../../machine_reports/presentation/report_format.dart';
 import '../../../machine_reports/presentation/screens/stop_report_screen.dart';
-import '../../../machine_reports/presentation/widgets/hours_bar.dart';
 import '../../../machine_reports/presentation/widgets/report_widgets.dart';
 import '../../../machine_reports/presentation/widgets/stop_trend_chart.dart';
 

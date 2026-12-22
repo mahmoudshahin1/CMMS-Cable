@@ -71,10 +71,9 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
                 // Lets the role home dashboards switch tabs from their shortcuts.
                 return HomeNavScope(
-                  selectTab: (i) {
-                    if (i >= 0 && i < config.screens.length) {
-                      setState(() => _currentIndex = i);
-                    }
+                  selectTab: (slot) {
+                    final i = config.slots.indexOf(slot);
+                    if (i >= 0 && i < config.screens.length) setState(() => _currentIndex = i);
                   },
                   child: isWideScreen
                       ? _buildDesktopLayout(

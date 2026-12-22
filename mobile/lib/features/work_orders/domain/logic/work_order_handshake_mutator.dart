@@ -1,3 +1,4 @@
+import '../../../../core/config/app_config.dart';
 import '../../../../core/auth/user_directory_helper.dart';
 import '../../../../core/errors/security_exceptions.dart';
 import '../../../assets/domain/models/machine_model.dart';
@@ -136,6 +137,7 @@ class WorkOrderHandshakeMutator {
 
     if ((wo.type == WorkOrderType.breakdown ||
             wo.type == WorkOrderType.corrective) &&
+        AppConfig.instance.requireFailureCode &&
         (failureCode == null || failureCode.trim().isEmpty)) {
       throw ArgumentError('failure_code_required');
     }
@@ -208,8 +210,10 @@ class WorkOrderHandshakeMutator {
     UserModel caller,
   ) {
     final isAssignee = wo.assignedToTechnicianId == caller.id;
-    final isMaintSup = caller.role.isMaintenanceLead ||
-        caller.role == UserRole.plantManager;
+    final isMaintSup = AppConfig.instance.can(
+      'order_assign',
+      orElse: caller.role.isMaintenanceLead || caller.role == UserRole.plantManager,
+    );
     if (!isAssignee && !isMaintSup) {
       throw UnauthorizedRoleException(
         requiredRole: 'Assignee or Maintenance Supervisor',

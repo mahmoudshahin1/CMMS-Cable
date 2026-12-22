@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../domain/logic/order_rights.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
@@ -129,7 +130,7 @@ class _InteractiveWorkOrderActionCardState
     );
 
     // Step 2: Maintenance Lead Assigns or Self-Assigns
-    if (status == WorkOrderStatus.open && role.isMaintenanceLead) {
+    if (status == WorkOrderStatus.open && canAssignOrders(user)) {
       return ActionCardSupervisorAssignSection(
         workOrder: widget.workOrder,
         currentUser: user,
@@ -163,12 +164,7 @@ class _InteractiveWorkOrderActionCardState
 
     // Step 4: Production side (Operator / Production Supervisor / Engineer) Confirms Test Run
     final testRunMachine = woFindMachine(context, widget.workOrder.machineId);
-    final ownsTestRunDept =
-        (role == UserRole.operator && user.allDepartments.isEmpty) ||
-        (testRunMachine != null && user.ownsDepartment(testRunMachine.department));
-    if (status == WorkOrderStatus.completed &&
-        role.isProductionSide &&
-        ownsTestRunDept) {
+    if (canConfirmTest(widget.workOrder, user, testRunMachine)) {
       return ActionCardOperatorTestRunSection(
         isProcessing: _isProcessing,
         hideActionButtons: widget.hideActionButtons,
@@ -187,26 +183,7 @@ class _InteractiveWorkOrderActionCardState
     }
 
     // Step 5: Lead Reviews (Approve & Close or Reject back to tech)
-    final machine = woFindMachine(context, widget.workOrder.machineId);
-    final isOwnDept =
-        user.allDepartments.isNotEmpty &&
-        machine != null &&
-        user.ownsDepartment(machine.department);
-    final notSelfAssigned =
-        widget.workOrder.assignedToTechnicianId == null ||
-        widget.workOrder.assignedToTechnicianId != user.id;
-    final canReview =
-        notSelfAssigned &&
-        ((role.isMaintenanceLead &&
-                (status == WorkOrderStatus.verified ||
-                    status == WorkOrderStatus.completed)) ||
-            (role == UserRole.plantManager &&
-                (status == WorkOrderStatus.verified ||
-                    status == WorkOrderStatus.completed)) ||
-            (role.isProductionLead &&
-                isOwnDept &&
-                status == WorkOrderStatus.verified));
-    if (canReview) {
+    if (canReviewOrder(widget.workOrder, user, testRunMachine)) {
       return ActionCardSupervisorReviewSection(
         workOrder: widget.workOrder,
         currentUser: user,
