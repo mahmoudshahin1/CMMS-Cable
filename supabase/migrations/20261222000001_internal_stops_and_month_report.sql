@@ -109,17 +109,20 @@ AS $$
   )
   SELECT m.id, m.code, m.name, m.department,
     round(w.cal_h, 1),
-    round(greatest(w.cal_h - coalesce(d.mins, 0) / 60.0 - coalesce(i.mins, 0) / 60.0, 0), 1),
+    -- running = elapsed − every logged stop (process stops included) − internal stops
+    round(greatest(w.cal_h - coalesce(d.all_mins, 0) / 60.0 - coalesce(i.mins, 0) / 60.0, 0), 1),
     round(coalesce(d.mins, 0) / 60.0, 1),
     coalesce(wo.total, 0)::int, coalesce(wo.mech, 0)::int, coalesce(wo.elec, 0)::int, coalesce(wo.both, 0)::int,
     round(coalesce(i.mins, 0) / 60.0, 1), coalesce(i.cnt, 0)::int
   FROM public.machines m
   CROSS JOIN win w
   LEFT JOIN LATERAL (
-    SELECT sum(greatest(extract(epoch FROM (least(coalesce(l.ended_at, now()), w.me) - greatest(l.started_at, w.ms))) / 60.0, 0)) AS mins
+    SELECT
+      sum(greatest(extract(epoch FROM (least(coalesce(l.ended_at, now()), w.me) - greatest(l.started_at, w.ms))) / 60.0, 0))
+        FILTER (WHERE l.is_maintenance_requested OR l.category IN ('mechanicalBreakdown','electricalBreakdown','utilityFailure')) AS mins,
+      sum(greatest(extract(epoch FROM (least(coalesce(l.ended_at, now()), w.me) - greatest(l.started_at, w.ms))) / 60.0, 0)) AS all_mins
     FROM public.downtime_logs l
     WHERE l.machine_id = m.id AND l.started_at < w.me AND coalesce(l.ended_at, now()) > w.ms
-      AND (l.is_maintenance_requested OR l.category IN ('mechanicalBreakdown','electricalBreakdown','utilityFailure'))
   ) d ON true
   LEFT JOIN LATERAL (
     SELECT sum(greatest(extract(epoch FROM (least(s.ended_at, w.me) - greatest(s.started_at, w.ms))) / 60.0, 0)) AS mins, count(*) AS cnt

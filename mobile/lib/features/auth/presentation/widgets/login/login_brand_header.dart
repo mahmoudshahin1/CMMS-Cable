@@ -13,6 +13,10 @@ class LoginBrandHeader extends StatelessWidget {
   final bool isArabic;
   final bool isLandscape;
   final bool compact;
+
+  /// When true the header fills the height its parent gives it (logo on top,
+  /// platform line + status chip anchored to the bottom of the hero).
+  final bool expand;
   final VoidCallback onToggleLanguage;
   final VoidCallback onToggleTheme;
 
@@ -22,6 +26,7 @@ class LoginBrandHeader extends StatelessWidget {
     required this.isArabic,
     required this.isLandscape,
     this.compact = false,
+    this.expand = false,
     required this.onToggleLanguage,
     required this.onToggleTheme,
   });
@@ -29,6 +34,23 @@ class LoginBrandHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final taglineBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(height: AppSpace.md),
+        Text(
+          context.tr('c_login_platform_line'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.heading(
+            context,
+          ).copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: AppSpace.xs),
+        const _ConnectedWebChip(),
+      ],
+    );
     final headerContent = Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
@@ -41,9 +63,7 @@ class LoginBrandHeader extends StatelessWidget {
         fit: StackFit.passthrough,
         children: [
           Positioned.fill(
-            child: IgnorePointer(
-              child: CustomPaint(painter: _GridPainter()),
-            ),
+            child: IgnorePointer(child: CustomPaint(painter: _GridPainter())),
           ),
           SafeArea(
             bottom: false,
@@ -58,7 +78,9 @@ class LoginBrandHeader extends StatelessWidget {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: isLandscape ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisSize: (isLandscape || expand)
+                    ? MainAxisSize.max
+                    : MainAxisSize.min,
                 mainAxisAlignment: isLandscape
                     ? MainAxisAlignment.spaceBetween
                     : MainAxisAlignment.start,
@@ -81,20 +103,17 @@ class LoginBrandHeader extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (!compact) ...[
-                    SizedBox(height: isLandscape ? AppSpace.md : AppSpace.md),
-                    Text(
-                      context.tr('c_login_platform_line'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.heading(context).copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpace.xs),
-                    const _ConnectedWebChip(),
-                  ],
+                  if (!compact)
+                    if (expand)
+                      // Hero fills the height: tagline sits in the middle of it.
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: taglineBlock,
+                        ),
+                      )
+                    else
+                      taglineBlock,
                 ],
               ),
             ),
@@ -128,10 +147,11 @@ class _ConnectedWebChipState extends State<_ConnectedWebChip>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final disableAnim = MediaQuery.disableAnimationsOf(context) ||
-        WidgetsBinding.instance.runtimeType
-            .toString()
-            .contains('TestWidgetsFlutterBinding');
+    final disableAnim =
+        MediaQuery.disableAnimationsOf(context) ||
+        WidgetsBinding.instance.runtimeType.toString().contains(
+          'TestWidgetsFlutterBinding',
+        );
     if (disableAnim) {
       _controller?.dispose();
       _controller = null;
@@ -175,7 +195,10 @@ class _ConnectedWebChipState extends State<_ConnectedWebChip>
         children: [
           if (_controller != null)
             FadeTransition(
-              opacity: Tween<double>(begin: 0.45, end: 1.0).animate(_controller!),
+              opacity: Tween<double>(
+                begin: 0.45,
+                end: 1.0,
+              ).animate(_controller!),
               child: dot,
             )
           else
