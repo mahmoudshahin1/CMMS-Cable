@@ -130,7 +130,7 @@ void main() {
 
     // 1. Initially Arabic:
     expect(find.text('تسجيل الدخول'), findsAtLeastNWidgets(1));
-    expect(find.text('البريد الإلكتروني'), findsOneWidget);
+    expect(find.text('كود الموظف أو الإيميل'), findsOneWidget);
     expect(find.text('كلمة المرور'), findsOneWidget);
     expect(find.text('English'), findsOneWidget); // Language button shows 'English'
 
@@ -140,7 +140,7 @@ void main() {
 
     // 3. Now English:
     expect(find.text('Sign In'), findsAtLeastNWidgets(1));
-    expect(find.text('Email Address'), findsOneWidget);
+    expect(find.text('Employee code or e-mail'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('عربي'), findsOneWidget); // Language button shows 'عربي'
 

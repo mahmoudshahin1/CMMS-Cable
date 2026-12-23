@@ -1,0 +1,49 @@
+# Docker Desktop (Windows) overlay, loaded after docker-compose.factory.yml.
+#   * Postgres data and uploaded files live in named Docker volumes: Windows
+#     folders do not support the file permissions / xattrs they need.
+#   * The app is served like the MES: plain http://<host>:3400 only.
+#     No HTTPS (443/80), no Studio (8443) and no host ports for the API
+#     gateway or the database pooler; the factory scripts reach them inside
+#     Docker (deploy/windows/cmms.ps1).
+services:
+  db:
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  storage:
+    volumes:
+      - storage-data:/var/lib/storage
+
+  imgproxy:
+    volumes:
+      - storage-data:/var/lib/storage
+
+  api-gw:
+    ports: !reset []
+
+  supavisor:
+    ports: !reset []
+
+  # Studio (database admin UI) is not started; run it only when needed:
+  #   docker compose --profile studio up -d studio
+  studio:
+    profiles: ["studio"]
+
+  functions:
+    environment:
+      ADMIN_ALLOWED_ORIGIN: http://${PROXY_DOMAIN}:3400
+
+  caddy:
+    ports: !override
+      - "3400:3400"
+    depends_on: !override
+      api-gw:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3400/healthz"]
+    volumes:
+      - ./volumes/proxy/caddy/Caddyfile.windows:/etc/caddy/Caddyfile.factory:ro
+
+volumes:
+  db-data:
+  storage-data:
