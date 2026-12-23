@@ -8,6 +8,7 @@ const Map<String, String> enRedesignAssetsStrings = {
   'c_status_breakdown': 'Breakdown',
   'c_status_pm': 'Preventive maintenance',
   'c_status_repair': 'Under repair',
+  'c_status_partial': 'Runs in part',
   'c_status_offline': 'Offline',
 
   // Plant floor

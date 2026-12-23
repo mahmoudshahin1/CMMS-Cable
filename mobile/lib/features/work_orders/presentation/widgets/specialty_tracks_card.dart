@@ -92,9 +92,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
     if (!AppConfig.instance.can('order_assign', orElse: user.role.isMaintenanceLead || user.role == UserRole.plantManager)) {
       return false;
     }
-    // A supervisor of one trade manages only that half.
-    final spec = user.role == UserRole.maintenanceSupervisor ? (user.speciality ?? '').trim().toLowerCase() : '';
-    return spec.isEmpty || spec == 'both' || spec == track.specialty;
+    return leadsTrade(user, track.specialty);
   }
 
   bool get _mayRepair => switch (widget.currentUser) {
@@ -163,6 +161,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
           widget.workOrderId,
           localPath: path,
           kind: kind,
+          phase: 'after',
         ),
       );
     }

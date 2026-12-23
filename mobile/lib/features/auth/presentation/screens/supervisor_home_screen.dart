@@ -72,7 +72,7 @@ class SupervisorHomeScreen extends StatelessWidget {
         const SizedBox(height: AppSpace.sm),
         if (breakdowns == null) const LoadingView(itemCount: 2),
         HomeWorkOrderList(
-          title: isAr ? 'جديدة محتاجة فني' : 'New, need a technician',
+          title: isAr ? 'جديدة: ابدأ فيها' : 'New: start on them',
           orders: stage(MyWorkTab.requests),
           machineById: byId,
           tab: MyWorkTab.requests,

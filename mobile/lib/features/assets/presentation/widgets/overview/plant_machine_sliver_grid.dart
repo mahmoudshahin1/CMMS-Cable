@@ -133,8 +133,9 @@ int _urgency(MachineStatus status) => switch (status) {
       MachineStatus.downtimeMaintenance => 0,
       MachineStatus.downtimeProcess => 1,
       MachineStatus.underRepair => 2,
-      MachineStatus.idle => 3,
-      MachineStatus.preventiveMaintenance => 4,
-      MachineStatus.running => 5,
-      MachineStatus.offline => 6,
+      MachineStatus.partial => 3,
+      MachineStatus.idle => 4,
+      MachineStatus.preventiveMaintenance => 5,
+      MachineStatus.running => 6,
+      MachineStatus.offline => 7,
     };

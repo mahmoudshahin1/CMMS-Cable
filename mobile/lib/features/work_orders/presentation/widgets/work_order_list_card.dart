@@ -9,7 +9,9 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../assets/domain/models/machine_model.dart';
+import '../../../assets/domain/enums/machine_status.dart';
 import '../../domain/enums/work_order_status.dart';
+import '../../domain/field_facts.dart';
 import '../../domain/enums/work_order_type.dart';
 import '../../domain/logic/my_work_filter.dart';
 import '../../domain/models/work_order_model.dart';
@@ -79,6 +81,8 @@ class WorkOrderListCard extends StatelessWidget {
       context,
     ).copyWith(color: colors.inkMuted, fontWeight: FontWeight.w600);
 
+    final isDone = const {WorkOrderStatus.completed, WorkOrderStatus.verified, WorkOrderStatus.verifiedClosed}.contains(workOrder.status);
+    final partialTone = MachineStatusStyle.of(MachineStatus.partial, brightness: Theme.of(context).brightness).fg;
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpace.xs),
       child: RecordRow(
@@ -89,6 +93,10 @@ class WorkOrderListCard extends StatelessWidget {
         accentColor: prioStyle.fg,
         badges: [
           StatusChip.workOrder(context, workOrder.status, compact: true),
+          if (workOrder.status == WorkOrderStatus.pendingParts && workOrder.holdReason != null)
+            StatusChip(label: holdLabel(workOrder.holdReason, isAr: context.isArabic) ?? '', bg: colors.warning.withValues(alpha: 0.14), fg: colors.warning, icon: Icons.hourglass_bottom_rounded, compact: true),
+          if (workOrder.runningPercent != null && !isDone)
+            StatusChip(label: partialLabel(workOrder.runningPercent!, isAr: context.isArabic), bg: partialTone.withValues(alpha: 0.14), fg: partialTone, icon: Icons.speed_rounded, compact: true),
         ],
         meta: woAgeText(context, workOrder.createdAt),
         // Wrap, not a horizontal scroller: an overdue row with a live

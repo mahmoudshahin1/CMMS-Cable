@@ -183,8 +183,9 @@ class WorkOrderHandshakeMutator {
   static WorkOrderModel applySetPendingParts(
     WorkOrderModel wo,
     String note,
-    UserModel caller,
-  ) {
+    UserModel caller, {
+    String reason = 'spare_part',
+  }) {
     WorkOrderSecurityGuard.validateComplete(caller, wo);
     if (note.trim().isEmpty) {
       throw ArgumentError('note_required');
@@ -197,12 +198,13 @@ class WorkOrderHandshakeMutator {
     final log = WorkOrderActivityLogger.createLog(
       stepName: 'WAITING_FOR_PARTS',
       caller: caller,
-      actionSummary: 'Waiting for spare parts: ${note.trim()}',
-      details: {'note': note.trim()},
+      actionSummary: note.trim(),
+      details: {'note': note.trim(), 'reason': reason},
     );
 
     return wo.copyWith(
       status: WorkOrderStatus.pendingParts,
+      holdReason: reason,
       activityLogs: [...wo.activityLogs, log],
     );
   }

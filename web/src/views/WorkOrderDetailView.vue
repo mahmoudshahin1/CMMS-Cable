@@ -475,11 +475,6 @@ async function submitAssignment() {
   }
 }
 
-async function assignToMe() {
-  if (!order.value || !auth.user?.id || !canAssign.value) return
-  selectedTechnician.value = auth.user.id
-  await submitAssignment()
-}
 
 function toggleRepairCategory(cat: string) {
   if (repairCategories.value.includes(cat)) {
@@ -505,12 +500,18 @@ async function handleStartRepair() {
   } finally { actionLoading.value = false }
 }
 
-async function handleSelfAssignAndStart() {
+/** A maintenance lead begins at once, without giving the work out first. With two trades their own one starts. */
+const canStartNow = computed(() => canAssign.value && isLead.value && config.can('order_execute') && (twoTrades.value ? tracksToStart.value.length > 0 : !isAssignee.value))
+const tracksToStart = computed(() => specialtyTracks.value.filter((tr) => ['open', 'assigned'].includes(tr.status) && canAssignTrack(tr)))
+async function startNow() {
   if (!order.value || !auth.user?.id) return
   actionLoading.value = true; actionError.value = ''; notice.value = ''
   try {
-    await assignWorkOrder(order.value, auth.user.id)
-    await startWorkOrder({ id: order.value.id, version: order.value.version + 1 })
+    if (twoTrades.value) for (const tr of tracksToStart.value) await startSpecialtyTrack(order.value.id, tr.specialty)
+    else {
+      await assignWorkOrder(order.value, auth.user.id)
+      await startWorkOrder({ id: order.value.id, version: order.value.version + 1 })
+    }
     notice.value = t('workOrders.repairStartedSuccess')
     await load(true)
   } catch (cause) {
@@ -730,9 +731,8 @@ onUnmounted(() => { liveRefresh.dispose();
           <div class="flex flex-wrap items-center gap-2">
             <button v-if="canClose && !canConfirmTestRun" class="btn-primary" @click="closeDialogOpen = true; actionError = ''">{{ t('workOrders.approveAndClose') }}</button>
             <button v-if="canClose && !canConfirmTestRun" class="btn-danger" @click="rejectDialogOpen = true; actionError = ''">{{ t('workOrders.reject') }}</button>
-            <button v-if="canAssign" :class="canClose ? 'btn-outline' : 'btn-primary'" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
-            <button v-if="canAssign && isLead && !isAssignee && order.status !== 'open'" :disabled="actionLoading" class="btn-outline" @click="assignToMe">{{ t('workOrders.assignToMe') }}</button>
-            <button v-if="canAssign && isLead && config.can('order_execute') && order.status === 'open' && !twoTrades" :disabled="actionLoading" class="btn-outline" @click="handleSelfAssignAndStart">{{ t('workOrders.selfAssignAndStart') }}</button>
+            <button v-if="canStartNow" :disabled="actionLoading" class="btn-primary" data-testid="start-now" @click="startNow">{{ locale.locale === 'ar' ? 'ابدأ الإصلاح' : 'Start the repair' }}</button>
+            <button v-if="canAssign" :class="canClose || canStartNow ? 'btn-outline' : 'btn-primary'" @click="openAssignDialog">{{ order.assigned_to_technician_id ? t('workOrders.changeTech') : t('workOrders.assign') }}</button>
             <button v-if="canReopen" class="btn-outline" @click="reopenDialogOpen = true; actionError = ''">{{ t('workOrders.reopen') }}</button>
           </div>
         </div>

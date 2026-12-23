@@ -15,6 +15,7 @@ import '../../../../attendance/presentation/screens/attendance_screen.dart';
 import '../../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../../machine_reports/presentation/screens/stop_report_screen.dart';
 import '../../../../preventive/presentation/screens/preventive_screen.dart';
+import '../../../../shift/shift_screen.dart';
 import '../../../../stock/presentation/screens/stock_screen.dart';
 import '../../../../requests/presentation/screens/requests_screen.dart';
 import '../../../../work_orders/domain/enums/work_order_status.dart';
@@ -23,7 +24,9 @@ import '../../../../work_orders/domain/logic/order_rights.dart';
 import '../../../../work_orders/domain/logic/work_order_code.dart';
 import '../../../../work_orders/domain/models/work_order_model.dart';
 import '../../../../work_orders/presentation/screens/create_repair_request_screen.dart';
+import '../../../../work_orders/domain/logic/repair_rights.dart';
 import '../../../../work_orders/presentation/screens/work_order_detail_screen.dart';
+import '../../../../work_orders/presentation/start_repair.dart';
 import '../../../../work_orders/presentation/screens/work_orders_list_screen.dart';
 import '../../../../work_orders/presentation/widgets/assign_technician_dialog.dart';
 import '../../../../work_orders/presentation/widgets/wo_visuals.dart';
@@ -262,13 +265,27 @@ class HomeWorkOrderList extends StatelessWidget {
               titleMaxLines: 1,
               accentColor: PriorityStyle.of(wo.priority, brightness: brightness).fg,
               badges: [StatusChip.workOrder(context, wo.status, compact: true)],
-              trailing: tab == MyWorkTab.requests && mayAssign
-                  ? AppButton.tonal(
-                      key: Key('home_assign_${wo.id}'),
-                      label: context.isArabic ? 'وزّع' : 'Assign',
-                      onPressed: () => AssignTechnicianDialog.show(context, wo),
-                    )
-                  : null,
+              trailing: tab != MyWorkTab.requests || !mayAssign
+                  ? null
+                  : Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (canExecuteRepairs(user))
+                        AppButton.tonal(
+                          key: Key('home_start_${wo.id}'),
+                          label: context.isArabic ? 'ابدأ' : 'Start',
+                          onPressed: () async {
+                            final navigator = Navigator.of(context);
+                            if (await startRepairNow(context, wo, user)) {
+                              navigator.push(MaterialPageRoute<void>(builder: (_) => WorkOrderDetailScreen(workOrder: wo)));
+                            }
+                          },
+                        ),
+                      IconButton(
+                        key: Key('home_assign_${wo.id}'),
+                        tooltip: context.isArabic ? 'وزّع على فني' : 'Give to a technician',
+                        icon: const Icon(Icons.person_add_alt_1_rounded),
+                        onPressed: () => AssignTechnicianDialog.show(context, wo),
+                      ),
+                    ]),
               onTap: () => homeOpen(context, WorkOrderDetailScreen(workOrder: wo)),
             ),
           ),
@@ -312,6 +329,13 @@ class HomeUpcomingRow extends StatelessWidget {
               icon: Icons.bar_chart_rounded,
               label: isAr ? 'التقرير' : 'Report',
               onTap: () => homeOpen(context, const StopReportScreen()),
+            ),
+          if (config.can('order_assign', orElse: false) || config.can('order_execute', orElse: false) || stopReport)
+            HomeShortcut(
+              key: const Key('home_shift_btn'),
+              icon: Icons.groups_2_rounded,
+              label: isAr ? 'الوردية' : 'The shift',
+              onTap: () => homeOpen(context, const ShiftScreen()),
             ),
           if (config.can('page_pm', orElse: false))
             HomeShortcut(

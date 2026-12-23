@@ -39,6 +39,8 @@ class PlantFactoryKpiBar extends StatelessWidget {
 
         final items = [
           (value: '${counts.running}', label: context.tr('pf_stat_running'), color: colors.success),
+          if (counts.partial > 0)
+            (value: '${counts.partial}', label: context.tr('c_status_partial'), color: MachineStatusStyle.of(MachineStatus.partial, brightness: Theme.of(context).brightness).fg),
           (value: '${counts.idle}', label: context.tr('pf_stat_idle'), color: colors.warning),
           (value: '${counts.stopped}', label: context.tr('pf_stat_stopped'), color: colors.danger),
           (value: '${counts.underRepair}', label: context.tr('pf_stat_repair'), color: MachineStatusStyle.of(MachineStatus.underRepair, brightness: Theme.of(context).brightness).fg),

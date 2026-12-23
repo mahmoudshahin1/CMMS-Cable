@@ -5,7 +5,7 @@ const Map<String, String> enRedesignWoStrings = {
   'cwo_st_open': 'New',
   'cwo_st_assigned': 'Assigned',
   'cwo_st_inProgress': 'In repair',
-  'cwo_st_pendingParts': 'Awaiting parts',
+  'cwo_st_pendingParts': 'On hold',
   'cwo_st_completed': 'Completed',
   'cwo_st_verified': 'Tested',
   'cwo_st_verifiedClosed': 'Closed',

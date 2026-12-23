@@ -27,6 +27,9 @@ class PendingPhotoItem {
   final PhotoUploadState state;
   final double progress;
 
+  /// `before` or `after` the repair; null on a photo that is not on the server yet.
+  final String? phase;
+
   const PendingPhotoItem({
     required this.id,
     this.localPath,
@@ -34,6 +37,7 @@ class PendingPhotoItem {
     this.storagePath,
     this.state = PhotoUploadState.idle,
     this.progress = 0,
+    this.phase,
   });
 
   PendingPhotoItem copyWith({
@@ -50,6 +54,7 @@ class PendingPhotoItem {
       storagePath: storagePath ?? this.storagePath,
       state: state ?? this.state,
       progress: progress ?? this.progress,
+      phase: phase,
     );
   }
 }
@@ -297,6 +302,22 @@ class _PhotoThumbTile extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
               child: _buildImage(context),
             ),
+            if (item.phase != null)
+              PositionedDirectional(
+                bottom: 4,
+                start: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: item.phase == 'after' ? const Color(0xFF0B5F43) : const Color(0xFF9B1C1C),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    context.isArabic ? (item.phase == 'after' ? 'بعد' : 'قبل') : (item.phase == 'after' ? 'After' : 'Before'),
+                    style: AppText.caption(context).copyWith(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
             if (item.state == PhotoUploadState.uploading)
               Container(
                 decoration: BoxDecoration(
@@ -460,7 +481,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
     try {
       final rows = await client
           .from('work_order_attachments')
-          .select('id, kind, storage_path, created_at')
+          .select()
           .eq('work_order_id', widget.workOrderId)
           .order('created_at', ascending: true);
       final attachmentService = AttachmentService(client: client);
@@ -483,6 +504,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
             storagePath: path,
             remoteUrl: signed,
             state: PhotoUploadState.uploaded,
+            phase: map['phase'] as String?,
           ),
         );
       }

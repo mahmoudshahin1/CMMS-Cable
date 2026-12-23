@@ -41,6 +41,8 @@ import '../widgets/repair/failure_code_dropdown.dart';
 import '../widgets/repair/pending_parts_sheet.dart';
 import '../widgets/repair/repair_action_bar.dart';
 import '../widgets/repair/repair_progress.dart';
+import '../start_repair.dart';
+import '../widgets/work_order_field_card.dart';
 import '../widgets/repair/repair_timer.dart';
 import '../widgets/repair/used_part_row.dart';
 import '../widgets/wo_visuals.dart';
@@ -230,13 +232,14 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       }
       return;
     }
-    final note = await showPendingPartsSheet(context);
-    if (!mounted || note == null || note.isEmpty) return;
+    final hold = await showPendingPartsSheet(context);
+    if (!mounted || hold == null) return;
     setState(() => _isSubmitting = true);
     try {
       await context.read<WorkOrderCubit>().setPendingParts(
             wo.id,
-            note: note,
+            note: hold.note,
+            reason: hold.reason,
             caller: currentUser,
           );
     } finally {
@@ -274,6 +277,21 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  bool _worksOn(WorkOrderModel wo) {
+    final user = context.read<AuthCubit>().currentUser;
+    return user != null && canExecuteRepairs(user) &&
+        (wo.assignedToTechnicianId == user.id || _tracks.any((t) => t.assignedTo == user.id));
+  }
+
+  /// Production knows how its own machine runs.
+  bool _runsMachine(WorkOrderModel wo) {
+    final user = context.read<AuthCubit>().currentUser;
+    final department = woFindMachine(context, wo.machineId)?.departmentCode;
+    return user != null && department != null &&
+        AppConfig.instance.can('order_test', orElse: false) &&
+        user.allDepartmentCodes.contains(department);
   }
 
   /// The chosen code says what kind of fault it really was, next to what was
@@ -492,10 +510,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
     if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
     try {
-      await context.read<WorkOrderCubit>().selfAssignAndStart(
-            wo.id,
-            caller: user,
-          );
+      await startRepairNow(context, wo, user);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -658,34 +673,32 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
 
         Widget? bottomBar;
         if (isSupervisorAssign) {
+          // The repair begins at once; giving it to somebody is there for who wants to.
+          final begins = canExecuteRepairs(currentUser);
+          final start = AppButton.primary(
+            key: const Key('cwo_hs_self_assign_btn'),
+            label: context.isArabic ? 'ابدأ الإصلاح' : 'Start the repair',
+            icon: Icons.play_arrow_rounded,
+            loading: _isSubmitting,
+            large: true,
+            expanded: true,
+            fitLabel: true,
+            onPressed: _isSubmitting ? null : () => _onSelfAssignAndStart(wo, currentUser),
+          );
+          final assign = (begins ? AppButton.outline : AppButton.primary)(
+            key: const Key('cwo_hs_assign_btn'),
+            label: begins
+                ? (context.isArabic ? 'وزّع على فني' : 'Give to a technician')
+                : context.tr('cwo_hs_assign_btn'),
+            icon: Icons.person_add_alt_1_rounded,
+            large: true,
+            expanded: true,
+            fitLabel: true,
+            onPressed: _isSubmitting ? null : () => AssignTechnicianDialog.show(context, wo),
+          );
           bottomBar = StickyActionBar(
-            secondary: !canExecuteRepairs(currentUser)
-                ? null
-                : AppButton.tonal(
-                    key: const Key('cwo_hs_self_assign_btn'),
-                    label: context.isArabic
-                        ? 'استلام الإصلاح بنفسي'
-                        : 'Take & Start Repair',
-                    icon: Icons.handyman_rounded,
-                    loading: _isSubmitting,
-                    large: true,
-                    expanded: true,
-                    fitLabel: true,
-                    onPressed: _isSubmitting
-                        ? null
-                        : () => _onSelfAssignAndStart(wo, currentUser),
-                  ),
-            primary: AppButton.primary(
-              key: const Key('cwo_hs_assign_btn'),
-              label: context.tr('cwo_hs_assign_btn'),
-              icon: Icons.person_add_alt_1_rounded,
-              large: true,
-              expanded: true,
-              fitLabel: true,
-              onPressed: _isSubmitting
-                  ? null
-                  : () => AssignTechnicianDialog.show(context, wo),
-            ),
+            secondary: begins ? assign : null,
+            primary: begins ? start : assign,
           );
         } else if (isTechStart && currentUser != null) {
           bottomBar = StickyActionBar(
@@ -706,7 +719,21 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             ),
           );
         } else if (canChangeTechnician) {
-          bottomBar = StickyActionBar(primary: changeTechnician);
+          bottomBar = StickyActionBar(
+            secondary: !canExecuteRepairs(currentUser)
+                ? null
+                : AppButton.tonal(
+                    key: const Key('cwo_hs_self_assign_btn'),
+                    label: context.isArabic ? 'ابدأ أنا' : 'Start it myself',
+                    icon: Icons.play_arrow_rounded,
+                    loading: _isSubmitting,
+                    large: true,
+                    expanded: true,
+                    fitLabel: true,
+                    onPressed: _isSubmitting ? null : () => _onSelfAssignAndStart(wo, currentUser),
+                  ),
+            primary: changeTechnician,
+          );
         } else if (isTechActiveRepair) {
           bottomBar = RepairActionBar(
             readyToComplete: progress.missingKeys.isEmpty,
@@ -854,6 +881,12 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
       children: [
         WorkOrderTracker(workOrder: wo),
         const SizedBox(height: AppSpace.xs),
+        WorkOrderFieldCard(
+          workOrder: wo,
+          canRun: _worksOn(wo) || _runsMachine(wo),
+          hasHoldButton: isTechActiveRepair,
+          onChanged: () => context.read<WorkOrderCubit>().refreshOrder(wo.id),
+        ),
         OrderApprovalsCard(
           workOrderId: wo.id,
           revision: (wo.status, wo.version),

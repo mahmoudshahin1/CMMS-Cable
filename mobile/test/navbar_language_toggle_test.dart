@@ -61,7 +61,7 @@ class _FakeWorkOrderRepository implements WorkOrderRepository {
     dynamic caller,
   }) async {}
   @override
-  Future<void> setPendingParts(String id, {required String note, required dynamic caller}) async {}
+  Future<void> setPendingParts(String id, {required String note, String reason = 'spare_part', required dynamic caller}) async {}
   @override
   Future<void> resumeWorkOrder(String id, {required dynamic caller}) async {}
   @override

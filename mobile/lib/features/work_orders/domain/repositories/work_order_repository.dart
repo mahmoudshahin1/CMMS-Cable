@@ -43,6 +43,7 @@ abstract class WorkOrderRepository {
   Future<void> setPendingParts(
     String workOrderId, {
     required String note,
+    String reason,
     required UserModel caller,
   });
   Future<void> resumeWorkOrder(

@@ -273,6 +273,7 @@ class InMemorySecureWorkOrderRepository implements WorkOrderRepository {
   Future<void> setPendingParts(
     String workOrderId, {
     required String note,
+    String reason = 'spare_part',
     required UserModel caller,
   }) async {}
 

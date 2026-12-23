@@ -50,16 +50,9 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
     if (_formKey.currentState?.validate() ?? false) {
-      context.read<AuthCubit>().signIn(email: _loginEmail(rawEmail), password: _passwordController.text);
+      context.read<AuthCubit>().signIn(email: rawEmail, password: _passwordController.text);
     }
   }
-
-  /// What was typed stays on the screen; the sign-in service gets an e-mail.
-  static String _loginEmail(String typed) => typed.contains('@')
-      ? typed
-      : RegExp(r'^\d+$').hasMatch(typed)
-          ? '$typed@energya.local'
-          : '$typed@cable.com';
 
   Widget _buildFormSheet(
     BuildContext context, {

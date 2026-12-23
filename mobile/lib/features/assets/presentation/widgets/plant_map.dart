@@ -13,6 +13,7 @@ import '../../domain/models/machine_model.dart';
 enum _Look {
   running(7, Color(0xFF4CC79A), Color(0xFF1F9D72), Color(0xFF15785A)),
   repair(17, Color(0xFFB9A0EC), Color(0xFF7C5CD6), Color(0xFF573AAE)),
+  partial(12, Color(0xFF7FD3E0), Color(0xFF1C93A8), Color(0xFF0E6676)),
   down(30, Color(0xFFF6907F), Color(0xFFF04E37), Color(0xFFB93524)),
   idle(7, Color(0xFFFBC35A), Color(0xFFDE9512), Color(0xFFAE720B));
 
@@ -25,6 +26,7 @@ enum _Look {
   static _Look of(MachineStatus s) => switch (s) {
         MachineStatus.running => running,
         MachineStatus.underRepair => repair,
+        MachineStatus.partial => partial,
         MachineStatus.downtimeMaintenance || MachineStatus.downtimeProcess => down,
         _ => idle,
       };

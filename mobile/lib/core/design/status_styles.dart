@@ -170,6 +170,14 @@ abstract final class MachineStatusStyle {
           icon: Icons.handyman_rounded,
           labelKey: 'c_status_repair',
         );
+      case MachineStatus.partial:
+        final cyan = brightness == Brightness.dark ? const Color(0xFF67D4E6) : const Color(0xFF0E7490);
+        return (
+          fg: cyan,
+          bg: _tonal(cyan, brightness),
+          icon: Icons.speed_rounded,
+          labelKey: 'c_status_partial',
+        );
       case MachineStatus.preventiveMaintenance:
         return (
           fg: c.info,

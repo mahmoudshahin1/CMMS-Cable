@@ -10,6 +10,12 @@ bool canExecuteRepairs(UserModel user) => AppConfig.instance.can(
       orElse: user.role == UserRole.maintenanceTech || user.role.isMaintenanceLead,
     );
 
+/// A supervisor of one trade manages only that one; the others lead both.
+bool leadsTrade(UserModel user, String specialty) {
+  final spec = user.role == UserRole.maintenanceSupervisor ? (user.speciality ?? '').trim().toLowerCase() : '';
+  return spec.isEmpty || spec == 'both' || spec == specialty;
+}
+
 /// A repair with two trades where the halves were given out: each technician
 /// finishes their own, and the order has no form of its own. It has one again
 /// when both are done and the order was sent back.

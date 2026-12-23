@@ -1,10 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
+import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
+import '../../../domain/field_facts.dart';
 
-Future<String?> showPendingPartsSheet(BuildContext context) {
-  return showModalBottomSheet<String>(
+typedef HoldAnswer = ({String reason, String note});
+
+/// What the work waits for. The reason is enough; details are for who has them.
+Future<HoldAnswer?> showPendingPartsSheet(BuildContext context) {
+  return showModalBottomSheet<HoldAnswer>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -23,6 +30,7 @@ class _PendingPartsSheetContent extends StatefulWidget {
 
 class _PendingPartsSheetContentState extends State<_PendingPartsSheetContent> {
   final _noteController = TextEditingController();
+  FieldChoice? _reason;
 
   @override
   void dispose() {
@@ -32,19 +40,47 @@ class _PendingPartsSheetContentState extends State<_PendingPartsSheetContent> {
 
   @override
   Widget build(BuildContext context) {
-    final canSubmit = _noteController.text.trim().isNotEmpty;
+    final isAr = context.isArabic;
+    final reason = _reason;
     return AppSheet(
-      title: context.tr('pp_sheet_title'),
-      subtitle: context.tr('pp_sheet_subtitle'),
-      body: TextField(
-        key: const Key('pp_note_field'),
-        controller: _noteController,
-        maxLines: 3,
-        onChanged: (_) => setState(() {}),
-        decoration: InputDecoration(
-          labelText: context.tr('pp_note_label'),
-          hintText: context.tr('pp_note_hint'),
-        ),
+      title: isAr ? 'الشغل متعلّق على إيه؟' : 'What is the work waiting for?',
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpace.xs,
+            runSpacing: AppSpace.xs,
+            children: [
+              for (final r in holdReasons)
+                ChoiceChip(
+                  key: Key('hold_${r.code}'),
+                  label: Text(isAr ? r.ar : r.en),
+                  showCheckmark: false,
+                  selected: reason == r,
+                  onSelected: (_) => setState(() => _reason = r),
+                ),
+            ],
+          ),
+          if (reason != null && reason.outside) ...[
+            const SizedBox(height: AppSpace.xs),
+            Text(
+              isAr ? 'الوقت ده مش محسوب على الصيانة.' : 'This time does not count against maintenance.',
+              style: AppText.caption(context).copyWith(color: CmmsColors.of(context).inkMuted),
+            ),
+          ],
+          const SizedBox(height: AppSpace.sm),
+          TextField(
+            key: const Key('pp_note_field'),
+            controller: _noteController,
+            minLines: 1,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: isAr ? 'تفاصيل (اختياري)' : 'Details (optional)',
+              hintText: isAr ? 'القطعة، المورد، الورشة...' : 'The part, the supplier...',
+            ),
+          ),
+        ],
       ),
       actions: [
         AppButton.outline(
@@ -53,12 +89,18 @@ class _PendingPartsSheetContentState extends State<_PendingPartsSheetContent> {
         ),
         AppButton.primary(
           key: const Key('pp_confirm_btn'),
-          label: context.tr('pp_confirm_btn'),
+          label: isAr ? 'علّق الشغل' : 'Put on hold',
           icon: Icons.hourglass_top_rounded,
           fitLabel: true,
-          onPressed: canSubmit
-              ? () => Navigator.of(context).pop(_noteController.text.trim())
-              : null,
+          onPressed: reason == null
+              ? null
+              : () {
+                  final note = _noteController.text.trim();
+                  Navigator.of(context).pop((
+                    reason: reason.code,
+                    note: note.isEmpty ? reason.ar : note,
+                  ));
+                },
         ),
       ],
     );

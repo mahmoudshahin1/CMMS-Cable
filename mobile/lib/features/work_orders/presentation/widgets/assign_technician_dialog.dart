@@ -16,6 +16,8 @@ import '../../../../core/localization/app_strings.dart';
 import '../../../../core/utils/bidi_text.dart';
 import '../../../../core/auth/user_directory_helper.dart';
 import 'wo_visuals.dart';
+import '../../data/field_service.dart';
+import '../../domain/field_facts.dart';
 import '../../domain/logic/work_order_code.dart';
 
 /// "Assign technician" bottom sheet built on [AppSheet]: work order summary,
@@ -48,10 +50,23 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
   bool _failed = false;
   String? _assigningId;
 
+  /// What each one is on now, as the server knows it; empty without a connection.
+  Map<String, TechnicianLoad> _loads = const {};
+
   @override
   void initState() {
     super.initState();
     _loadTechnicians();
+    _loadWork();
+  }
+
+  Future<void> _loadWork() async {
+    try {
+      final list = await const FieldService().technicians();
+      if (mounted) setState(() => _loads = {for (final t in list) t.id: t});
+    } catch (e) {
+      debugPrint('AssignTechnicianDialog: $e');
+    }
   }
 
   Future<void> _loadTechnicians() async {
@@ -159,6 +174,10 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
                 _filterChip(context.tr('cwo_spec_electrical'), 'Electrical'),
                 const SizedBox(width: AppSpace.sm),
                 _filterChip(context.tr('cwo_spec_mechanical'), 'Mechanical'),
+                const SizedBox(width: AppSpace.sm),
+                _filterChip(specialtyLabel('welding', isAr: context.isArabic), 'Welding'),
+                const SizedBox(width: AppSpace.sm),
+                _filterChip(specialtyLabel('machining', isAr: context.isArabic), 'Machining'),
               ],
             ),
           ),
@@ -202,17 +221,25 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
     }
 
     final woState = context.watch<WorkOrderCubit>().state;
+    int weight(UserModel u) {
+      final load = _loads[u.id];
+      return load == null ? 0 : (load.isBusy ? 1000 : 0) + load.orders;
+    }
+
+    // Free people first, once the server has said who is free.
+    final technicians = [..._technicians]..sort((a, b) => weight(a).compareTo(weight(b)));
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (int i = 0; i < _technicians.length; i++) ...[
+        for (int i = 0; i < technicians.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpace.sm),
           _TechnicianRow(
-            tech: _technicians[i],
-            activeTasks: _activeTasks(woState, _technicians[i].id),
-            selected: _technicians[i].id == widget.workOrder.assignedToTechnicianId,
-            assigning: _technicians[i].id == _assigningId,
-            onTap: _assigningId == null ? () => _assign(_technicians[i]) : null,
+            tech: technicians[i],
+            load: _loads[technicians[i].id],
+            activeTasks: _activeTasks(woState, technicians[i].id),
+            selected: technicians[i].id == widget.workOrder.assignedToTechnicianId,
+            assigning: technicians[i].id == _assigningId,
+            onTap: _assigningId == null ? () => _assign(technicians[i]) : null,
           ),
         ],
       ],
@@ -243,6 +270,7 @@ class _AssignTechnicianDialogState extends State<AssignTechnicianDialog> {
 class _TechnicianRow extends StatelessWidget {
   final UserModel tech;
   final int activeTasks;
+  final TechnicianLoad? load;
   final bool selected;
   final bool assigning;
   final VoidCallback? onTap;
@@ -250,6 +278,7 @@ class _TechnicianRow extends StatelessWidget {
   const _TechnicianRow({
     required this.tech,
     required this.activeTasks,
+    required this.load,
     required this.selected,
     required this.assigning,
     required this.onTap,
@@ -259,15 +288,17 @@ class _TechnicianRow extends StatelessWidget {
     final spec = tech.speciality?.toLowerCase();
     if (spec == 'electrical') return context.tr('cwo_spec_electrical');
     if (spec == 'mechanical') return context.tr('cwo_spec_mechanical');
-    return tech.speciality ?? context.tr('maint_tech_default');
+    final name = specialtyLabel(spec, isAr: context.isArabic);
+    return name.isNotEmpty ? name : tech.speciality ?? context.tr('maint_tech_default');
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
-    final tasksLabel = activeTasks == 0
-        ? context.tr('cwo_tech_available')
-        : context.trArgs('cwo_tech_active_tasks', {'n': '$activeTasks'});
+    final tasksLabel = load?.text(isAr: context.isArabic) ??
+        (activeTasks == 0
+            ? context.tr('cwo_tech_available')
+            : context.trArgs('cwo_tech_active_tasks', {'n': '$activeTasks'}));
     final initial = tech.name.trim().isEmpty
         ? '?'
         : tech.name.trim().characters.first;
@@ -326,7 +357,8 @@ class _TechnicianRow extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppText.caption(context).copyWith(
-                        color: colors.inkMuted,
+                        color: load?.isBusy ?? false ? colors.warning : colors.inkMuted,
+                        fontWeight: load?.isBusy ?? false ? FontWeight.w700 : null,
                       ),
                     ),
                   ],

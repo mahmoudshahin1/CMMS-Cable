@@ -263,10 +263,11 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
   Future<bool> setPendingParts(
     String workOrderId, {
     required String note,
+    String reason = 'spare_part',
     required UserModel caller,
   }) =>
       _run(
-        () => repository.setPendingParts(workOrderId, note: note, caller: caller),
+        () => repository.setPendingParts(workOrderId, note: note, reason: reason, caller: caller),
       );
 
   Future<bool> resumeWorkOrder(

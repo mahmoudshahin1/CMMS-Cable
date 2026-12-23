@@ -8,6 +8,7 @@ const Map<String, String> arRedesignAssetsStrings = {
   'c_status_breakdown': 'عليها عطل',
   'c_status_pm': 'صيانة وقائية',
   'c_status_repair': 'بتتصلح',
+  'c_status_partial': 'شغالة جزئي',
   'c_status_offline': 'غير متصل',
 
   // Plant floor

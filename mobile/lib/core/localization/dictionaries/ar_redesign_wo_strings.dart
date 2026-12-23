@@ -5,7 +5,7 @@ const Map<String, String> arRedesignWoStrings = {
   'cwo_st_open': 'جديد',
   'cwo_st_assigned': 'مسند',
   'cwo_st_inProgress': 'قيد الإصلاح',
-  'cwo_st_pendingParts': 'بانتظار قطع',
+  'cwo_st_pendingParts': 'متعلّق',
   'cwo_st_completed': 'مكتمل',
   'cwo_st_verified': 'تم الاختبار',
   'cwo_st_verifiedClosed': 'مغلق',

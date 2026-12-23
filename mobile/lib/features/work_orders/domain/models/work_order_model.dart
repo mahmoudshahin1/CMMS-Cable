@@ -81,6 +81,18 @@ class WorkOrderModel extends Equatable {
   @HiveField(32)
   final String? code;
 
+  /// `machining`, `welding`...; null and `repair` are an ordinary repair.
+  @HiveField(33)
+  final String? workKind;
+
+  /// Why it waits; means something only while the status is pendingParts.
+  @HiveField(34)
+  final String? holdReason;
+
+  /// 1 to 99 while the machine runs in part with this order open.
+  @HiveField(35)
+  final int? runningPercent;
+
   const WorkOrderModel({
     required this.id,
     required this.title,
@@ -115,6 +127,9 @@ class WorkOrderModel extends Equatable {
     this.acknowledgedAt,
     this.acknowledgedById,
     this.code,
+    this.workKind,
+    this.holdReason,
+    this.runningPercent,
   });
 
   Map<String, dynamic>? get latestCheck =>
@@ -179,6 +194,9 @@ class WorkOrderModel extends Equatable {
     DateTime? acknowledgedAt,
     String? acknowledgedById,
     String? code,
+    String? workKind,
+    String? holdReason,
+    int? runningPercent,
     // Opened again: nobody has it and nothing is finished yet.
     bool backToOpen = false,
   }) {
@@ -220,6 +238,9 @@ class WorkOrderModel extends Equatable {
       acknowledgedAt: acknowledgedAt ?? this.acknowledgedAt,
       acknowledgedById: acknowledgedById ?? this.acknowledgedById,
       code: code ?? this.code,
+      workKind: workKind ?? this.workKind,
+      holdReason: holdReason ?? this.holdReason,
+      runningPercent: backToOpen ? null : runningPercent ?? this.runningPercent,
     );
   }
 
@@ -258,6 +279,9 @@ class WorkOrderModel extends Equatable {
       'acknowledged_at': acknowledgedAt?.toIso8601String(),
       'acknowledged_by': acknowledgedById,
       'code': code,
+      'work_kind': workKind,
+      'hold_reason': holdReason,
+      'running_percent': runningPercent,
     };
   }
 
@@ -341,6 +365,9 @@ class WorkOrderModel extends Equatable {
           : null,
       acknowledgedById: json['acknowledged_by'] as String?,
       code: json['code'] as String?,
+      workKind: json['work_kind'] as String?,
+      holdReason: json['hold_reason'] as String?,
+      runningPercent: (json['running_percent'] as num?)?.toInt(),
     );
   }
 
@@ -379,5 +406,8 @@ class WorkOrderModel extends Equatable {
     acknowledgedAt,
     acknowledgedById,
     code,
+    workKind,
+    holdReason,
+    runningPercent,
   ];
 }

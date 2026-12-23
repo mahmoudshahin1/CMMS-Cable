@@ -148,13 +148,14 @@ class WorkOrderOutboxFactory {
   static OutboxCommand setPendingParts(
     WorkOrderModel wo, {
     required String note,
+    String reason = 'spare_part',
     int? expectedVersion,
   }) {
     return OutboxCommand(
       commandId: _uuid.v4(),
       commandType: 'set_pending_parts',
       aggregateId: wo.id,
-      payload: {'note': note.trim()},
+      payload: {'note': note.trim(), 'reason': reason},
       occurredAt: DateTime.now(),
       expectedVersion: expectedVersion ?? wo.version,
     );
@@ -229,6 +230,7 @@ class WorkOrderOutboxFactory {
     required String localPath,
     String kind = 'photo',
     String? storagePath,
+    String? phase,
   }) {
     final cmdId = _uuid.v4();
     final fileName = Uri.file(localPath).pathSegments.isNotEmpty
@@ -241,6 +243,7 @@ class WorkOrderOutboxFactory {
       payload: {
         'local_path': localPath,
         'kind': kind,
+        if (phase != null) 'phase': phase,
         'storage_path': storagePath ?? '$woId/$kind-$cmdId${_extensionOf(fileName)}',
       },
       occurredAt: DateTime.now(),

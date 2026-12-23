@@ -12,7 +12,7 @@ import '../cubit/machine_cubit.dart';
 import '../cubit/machine_state.dart';
 import 'machine_detail_screen.dart';
 
-bool isMachineRunning(MachineModel m) => m.status == MachineStatus.running || m.status == MachineStatus.idle;
+bool isMachineRunning(MachineModel m) => const {MachineStatus.running, MachineStatus.partial, MachineStatus.idle}.contains(m.status);
 
 /// The machines behind a number on a home page: stopped ones first, each opens its own page.
 /// It reads the live list, so a machine that starts again leaves "stopped" by itself.

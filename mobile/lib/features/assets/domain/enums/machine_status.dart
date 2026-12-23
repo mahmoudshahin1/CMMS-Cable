@@ -22,6 +22,10 @@ enum MachineStatus {
 
   @HiveField(6)
   underRepair,
+
+  /// Back in work with an open repair: 50%, one line of two...
+  @HiveField(7)
+  partial,
 }
 
 extension MachineStatusExtension on MachineStatus {
@@ -41,6 +45,8 @@ extension MachineStatusExtension on MachineStatus {
         return 'Offline';
       case MachineStatus.underRepair:
         return 'Under Repair';
+      case MachineStatus.partial:
+        return 'Running In Part';
     }
   }
 

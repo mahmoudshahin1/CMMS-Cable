@@ -84,6 +84,8 @@ String homeMachineStatusLabel(
       return context.tr('home_ms_offline');
     case MachineStatus.underRepair:
       return context.tr('home_ms_under_repair');
+    case MachineStatus.partial:
+      return context.tr('c_status_partial');
     case MachineStatus.preventiveMaintenance:
       return context.tr('home_ms_preventive');
     case MachineStatus.downtimeProcess:

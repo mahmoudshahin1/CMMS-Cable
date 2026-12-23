@@ -1,3 +1,4 @@
+import '../../../domain/field_facts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/design/cmms_colors.dart';
@@ -45,7 +46,7 @@ class TimelineStepHelper {
       'REPAIR_STARTED' => ('التصليح بدأ', 'Repair started'),
       'SPARE_PART_ADDED' => ('اتصرفت قطعة غيار', 'Spare part used'),
       'SPARE_PART_RETURNED' => ('قطعة غيار رجعت المخزن', 'Spare part returned'),
-      'WAITING_FOR_PARTS' => ('مستني قطع غيار', 'Waiting for parts'),
+      'WAITING_FOR_PARTS' => ('الشغل اتعلّق', 'Work put on hold'),
       'PARTS_RECEIVED' => ('القطع وصلت والتصليح كمل', 'Parts arrived, repair resumed'),
       'REPAIR_COMPLETED' => ('التصليح خلص', 'Repair finished'),
       'TEST_RUN_PASSED' => ('التجربة نجحت', 'Test passed'),
@@ -61,6 +62,10 @@ class TimelineStepHelper {
       'TRACK_STARTED' => ('تخصص بدأ شغله', 'One trade started'),
       'TRACK_COMPLETED' => ('تخصص خلّص شغله', 'One trade finished'),
       'PHOTO_ATTACHED' => ('صورة اتضافت', 'Photo added'),
+      'PARTIAL_RUN' => ('الماكينة رجعت تشتغل جزئي', 'The machine runs in part'),
+      'STOPPED_AGAIN' => ('الماكينة وقفت تاني', 'The machine stopped again'),
+      'HELPERS_CHANGED' => ('فنيين معاه على البلاغ', 'More technicians on the order'),
+      'KIND_SET' => ('اتحدد نوع الشغل', 'Kind of work chosen'),
       'VOICE_NOTE_ATTACHED' => ('تسجيل صوت اتضاف', 'Voice note added'),
       _ => ('تحديث', 'Update'),
     };
@@ -75,6 +80,9 @@ class TimelineStepHelper {
       'technician' || 'technicianId' || 'technician_id' || 'assignee_id' => context.tr('field_technician'),
       'supervisor' || 'supervisorId' || 'supervisor_id' => context.tr('field_supervisor'),
       'specialty' => isAr ? 'التخصص' : 'Trade',
+      'percent' => isAr ? 'شغالة بنسبة %' : 'Runs at %',
+      'names' => isAr ? 'معاه' : 'With',
+      'work_kind' => isAr ? 'نوع الشغل' : 'Kind of work',
       'rootCause' || 'root_cause' => context.tr('field_root_cause'),
       'actionsTaken' || 'actions_taken' => context.tr('field_actions_taken'),
       'failureCode' || 'failure_code' => isAr ? 'كود العطل' : 'Failure code',
@@ -94,6 +102,7 @@ class TimelineStepHelper {
     return switch (value) {
       'mechanical' => isAr ? 'ميكانيكا' : 'Mechanical',
       'electrical' => isAr ? 'كهرباء' : 'Electrical',
+      'repair' || 'machining' || 'welding' || 'other' => workKindLabel(value, isAr: isAr) ?? value,
       'fixed' => isAr ? 'اتصلحت' : 'Fixed',
       'needs_followup' => isAr ? 'محتاجة متابعة' : 'Needs follow-up',
       'not_fixed' => isAr ? 'متصلحتش' : 'Not fixed',

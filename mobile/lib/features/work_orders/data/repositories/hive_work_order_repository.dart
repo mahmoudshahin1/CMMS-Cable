@@ -241,6 +241,7 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
   Future<void> setPendingParts(
     String workOrderId, {
     required String note,
+    String reason = 'spare_part',
     required UserModel caller,
   }) async {
     final wo = await _localDataSource.getWorkOrderById(workOrderId);
@@ -250,10 +251,11 @@ class HiveWorkOrderRepository implements WorkOrderRepository {
       wo,
       note,
       caller,
+      reason: reason,
     );
     await _save(
       updated,
-      WorkOrderOutboxFactory.setPendingParts(updated, note: note),
+      WorkOrderOutboxFactory.setPendingParts(updated, note: note, reason: reason),
     );
   }
 

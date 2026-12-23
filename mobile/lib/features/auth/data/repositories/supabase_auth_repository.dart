@@ -27,6 +27,24 @@ class SupabaseAuthRepository implements AuthRepository {
   @override
   UserModel? get cachedUser => _cachedUser;
 
+  /// The server finds the account behind the employee code and checks the
+  /// password itself. A server from before 1.5 has no such door: there a code
+  /// is the start of the internal address.
+  Future<AuthResponse> _signInWithCode(String code, String password) async {
+    try {
+      final answer = await _client.functions.invoke('code-login', body: {'code': code, 'password': password});
+      final token = (answer.data as Map?)?['refresh_token'] as String?;
+      if (token != null) return await _client.auth.setSession(token);
+    } on FunctionException catch (e) {
+      final details = e.details;
+      if (details is Map && details['error_code'] != null) {
+        throw AuthApiException('${details['msg'] ?? 'Invalid login credentials'}', statusCode: '${e.status}', code: '${details['error_code']}');
+      }
+      if (kDebugMode) debugPrint('code-login is not there (${e.status}); using the address');
+    }
+    return _client.auth.signInWithPassword(email: '${code.toLowerCase()}@energya.local', password: password);
+  }
+
   @override
   Future<UserModel> signIn({
     required String email,
@@ -36,10 +54,9 @@ class SupabaseAuthRepository implements AuthRepository {
       if (kDebugMode) {
         debugPrint('📡 SupabaseAuthRepository: calling signInWithPassword for $email');
       }
-      final response = await _client.auth.signInWithPassword(
-        email: email,
-        password: password,
-      );
+      final response = email.contains('@')
+          ? await _client.auth.signInWithPassword(email: email, password: password)
+          : await _signInWithCode(email, password);
 
       final user = response.user;
       if (user == null) {

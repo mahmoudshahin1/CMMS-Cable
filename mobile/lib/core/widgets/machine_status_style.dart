@@ -35,19 +35,25 @@ class MachineStatusCounts {
   final int stopped;
   final int underRepair;
 
+  /// In work, but not at full power: counted among the running ones on the bar.
+  final int partial;
+
   const MachineStatusCounts({
     required this.running,
     required this.idle,
     required this.stopped,
     required this.underRepair,
+    this.partial = 0,
   });
 
   factory MachineStatusCounts.fromMachines(Iterable<MachineModel> machines) {
-    var running = 0, idle = 0, stopped = 0, repair = 0;
+    var running = 0, idle = 0, stopped = 0, repair = 0, partial = 0;
     for (final m in machines) {
       switch (m.status) {
         case MachineStatus.running:
           running++;
+        case MachineStatus.partial:
+          partial++;
         case MachineStatus.idle:
           idle++;
         case MachineStatus.downtimeProcess:
@@ -64,6 +70,7 @@ class MachineStatusCounts {
       idle: idle,
       stopped: stopped,
       underRepair: repair,
+      partial: partial,
     );
   }
 }

@@ -227,6 +227,7 @@ class SupabaseWorkOrderRemoteDataSource
           'p_wo_id': command.aggregateId,
           'p_storage_path': uploadedPath,
           'p_kind': kind,
+          if (command.payload['phase'] != null) 'p_phase': command.payload['phase'],
         },
       );
       if (response is Map) {
@@ -490,6 +491,8 @@ class SupabaseWorkOrderRemoteDataSource
           'p_expected_version':
               cmd.expectedVersion ?? p['expected_version'] ?? 1,
           'p_note': p['note'] ?? '',
+          // Left out for a spare part: that is what a server from before 1.5 means too.
+          if (p['reason'] != null && p['reason'] != 'spare_part') 'p_reason': p['reason'],
           'p_occurred_at': occurredIso,
         };
       case 'resume_work_order':
