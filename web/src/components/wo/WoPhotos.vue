@@ -10,12 +10,13 @@ import { formatDateTime, uploadWorkOrderPhoto, uploadWorkOrderSound } from '../.
 type PhotoRow = {
   id: string
   kind: string
+  phase: 'before' | 'after'
   storage_path: string
   created_at: string
   signedUrl: string | null
 }
 
-const props = defineProps<{ workOrderId: string; canAdd?: boolean }>()
+const props = defineProps<{ workOrderId: string; canAdd?: boolean; status?: string }>()
 const locale = useLocaleStore()
 const t = locale.t
 
@@ -37,7 +38,7 @@ async function loadPhotos() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_order_attachments')
-      .select('id, kind, storage_path, created_at')
+      .select('id, kind, phase, storage_path, created_at')
       .eq('work_order_id', props.workOrderId)
       .order('created_at', { ascending: true })
     if (queryError) throw queryError
@@ -65,6 +66,11 @@ async function loadPhotos() {
 }
 
 const adding = ref(false)
+/** A picture of the fault, or of the work done. It follows the order, and the person can change it. */
+const phase = ref<'before' | 'after'>('before')
+watch(() => props.status, (s) => { phase.value = ['completed', 'verified', 'verifiedClosed'].includes(s ?? '') ? 'after' : 'before' }, { immediate: true })
+const addPhoto = (id: string, file: File) => uploadWorkOrderPhoto(id, file, phase.value)
+const phaseLabel = (p: string) => (locale.locale === 'ar' ? (p === 'after' ? 'بعد الإصلاح' : 'قبل الإصلاح') : p === 'after' ? 'After' : 'Before')
 async function add(event: Event, upload: (woId: string, file: File) => Promise<string>) {
   const input = event.target as HTMLInputElement
   const files = [...(input.files ?? [])].slice(0, 6)
@@ -120,8 +126,9 @@ onUnmounted(() => {
         <Camera :size="18" class="text-brand" />
         {{ locale.locale === 'ar' ? 'الصور والصوت' : 'Photos and sounds' }}
       </h2>
-      <div v-if="canAdd" class="flex flex-wrap gap-2">
-        <label class="btn-outline cursor-pointer focus-within:border-brand"><Camera :size="14" />{{ adding ? (locale.locale === 'ar' ? 'بترفع…' : 'Uploading…') : locale.locale === 'ar' ? 'أضف صورة' : 'Add a photo' }}<input type="file" accept="image/*" multiple class="sr-only" :disabled="adding" @change="add($event, uploadWorkOrderPhoto)" /></label>
+      <div v-if="canAdd" class="flex flex-wrap items-center gap-2">
+        <button v-for="p in (['before', 'after'] as const)" :key="p" type="button" class="chip" :class="{ 'is-on': phase === p }" :aria-pressed="phase === p" @click="phase = p">{{ phaseLabel(p) }}</button>
+        <label class="btn-outline cursor-pointer focus-within:border-brand"><Camera :size="14" />{{ adding ? (locale.locale === 'ar' ? 'بترفع…' : 'Uploading…') : locale.locale === 'ar' ? 'أضف صورة' : 'Add a photo' }}<input type="file" accept="image/*" multiple class="sr-only" :disabled="adding" @change="add($event, addPhoto)" /></label>
         <label class="btn-outline cursor-pointer focus-within:border-brand"><Mic :size="14" />{{ locale.locale === 'ar' ? 'أضف ملف صوت' : 'Add a sound' }}<input type="file" accept="audio/*,.opus,.m4a" class="sr-only" :disabled="adding" @change="add($event, uploadWorkOrderSound)" /></label>
       </div>
       <span v-else class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ photos.length + sounds.length }}</span>
@@ -148,6 +155,7 @@ onUnmounted(() => {
           loading="lazy"
         />
         <span v-else class="grid h-full w-full place-items-center text-xs text-slate-400">—</span>
+        <span class="absolute bottom-1.5 start-1.5 rounded-full px-2 py-0.5 text-[11px] font-bold text-white" :class="photo.phase === 'after' ? 'bg-emerald-800' : 'bg-red-800'">{{ phaseLabel(photo.phase) }}</span>
       </button>
     </div>
     <ul v-if="sounds.length" class="space-y-2" :class="{ 'mt-4': photos.length > 0 }">

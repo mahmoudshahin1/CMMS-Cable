@@ -25,6 +25,7 @@ const router = createRouter({
       { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue'), meta: { orders: true } },
       { path: 'work-orders/new', component: () => import('../views/CreateWorkOrderView.vue'), meta: { needs: 'order_create' } },
       { path: 'work-orders/:id', component: () => import('../views/WorkOrderDetailView.vue') },
+      { path: 'shift', component: () => import('../views/ShiftView.vue'), meta: { shift: true } },
       { path: 'pm', component: () => import('../views/PreventiveView.vue'), meta: { needs: 'page_pm' } },
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue'), meta: { needs: 'page_analytics' } },
       { path: 'reports/machines', component: () => import('../views/MachineReportView.vue'), meta: { needs: 'page_report' } },
@@ -62,6 +63,7 @@ router.beforeEach(async (to) => {
   // The admin decides who opens which page. If the settings cannot be read, the database still guards the data.
   if (config.data) {
     if (to.matched.some((record) => record.meta.orders) && !config.seesOrders) return config.home
+    if (to.matched.some((record) => record.meta.shift) && !config.followsShift) return config.home
     if (to.matched.some((record) => record.meta.needs && !config.can(String(record.meta.needs)))) return config.home
     if (to.matched.some((record) => record.meta.attendance) && !config.showAttendance) return config.home
     if (to.matched.some((record) => record.meta.needs === 'page_requests') && !config.requestsOpen) return config.home

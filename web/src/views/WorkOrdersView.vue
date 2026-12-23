@@ -30,6 +30,7 @@ import {
   workOrderStatuses,
   workOrderTypes,
 } from '../lib/workOrders'
+import { holdLabel, partialLabel } from '../lib/field'
 import { friendlyError } from '../lib/adminUi'
 import { fetchNames } from '../lib/people'
 import { isOrderOverdue, workStage } from '../lib/dashboard'
@@ -52,6 +53,8 @@ type WorkOrder = {
   started_at: string | null
   acknowledged_at: string | null
   due_at: string | null
+  hold_reason: string | null
+  running_percent: number | null
   version: number
   created_at: string
   updated_at: string
@@ -60,6 +63,7 @@ type WorkOrder = {
 
 // Cap the payload so the page stays fast as the table grows over the years.
 const ROW_LIMIT = 500
+const runsInPart = (row: WorkOrder) => (['open', 'assigned', 'inProgress', 'pendingParts'].includes(row.status) ? row.running_percent : null)
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -107,6 +111,8 @@ const boardRows = computed<BoardWorkOrder[]>(() => filteredRows.value.map((row) 
   assigneeName: row.assigned_to_technician_id ? technicianName(row.assigned_to_technician_id) : null,
   photos: engagement.value[row.id]?.photo_count ?? 0,
   comments: engagement.value[row.id]?.comment_count ?? 0,
+  hold: row.status === 'pendingParts' ? row.hold_reason : null,
+  percent: runsInPart(row),
 })))
 
 function boardContext(woId: string) {
@@ -298,7 +304,7 @@ async function refresh() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_orders')
-      .select('id, code, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, acknowledged_at, due_at, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
+      .select('id, code, title, description, machine_id, type, breakdown_type, status, priority, reported_by, assigned_to_technician_id, started_at, acknowledged_at, due_at, hold_reason, running_percent, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(code, name, department)')
       .order('created_at', { ascending: false })
       .limit(ROW_LIMIT)
 
@@ -535,7 +541,8 @@ onUnmounted(() => { liveRefresh.dispose();
               <td class="p-3">{{ typeLabel(row.type, locale.locale) }}</td>
               <td class="p-3">
                 <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusClass(row.status)">{{ statusLabel(row.status, locale.locale) }}</span>
+                  <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusClass(row.status)">{{ (row.status === 'pendingParts' && holdLabel(row.hold_reason, locale.locale)) || statusLabel(row.status, locale.locale) }}</span>
+                  <span v-if="runsInPart(row)" class="ms-1 rounded-full bg-cyan-700 px-2.5 py-1 text-xs font-bold text-white">{{ partialLabel(runsInPart(row)!, locale.locale) }}</span>
                   <span
                     v-if="row.acknowledged_at"
                     class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"

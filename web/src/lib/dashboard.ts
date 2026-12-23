@@ -36,10 +36,11 @@ const STAGE_OF: Record<string, WorkStage> = {
 }
 export const workStage = (status: string): WorkStage => STAGE_OF[status] ?? 'closed'
 
-/** The four machine groups shown on the dashboard and used as filters on the plant floor. */
-export type MachineGroup = 'running' | 'idle' | 'down' | 'repair'
+/** The machine groups shown on the dashboard and used as filters on the plant floor. */
+export type MachineGroup = 'running' | 'partial' | 'idle' | 'down' | 'repair'
 const GROUP_OF: Record<string, MachineGroup> = {
   running: 'running',
+  partial: 'partial',
   downtimeProcess: 'down',
   downtimeMaintenance: 'down',
   down: 'down',
@@ -48,7 +49,7 @@ const GROUP_OF: Record<string, MachineGroup> = {
 export const machineGroup = (status: string): MachineGroup => GROUP_OF[status] ?? 'idle'
 
 export function countMachineGroups(machines: readonly { status: string }[]): Record<MachineGroup, number> {
-  const counts = { running: 0, idle: 0, down: 0, repair: 0 }
+  const counts = { running: 0, partial: 0, idle: 0, down: 0, repair: 0 }
   for (const m of machines) counts[machineGroup(m.status)] += 1
   return counts
 }

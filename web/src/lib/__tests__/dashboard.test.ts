@@ -61,9 +61,9 @@ describe('sortOpenWorkOrders', () => {
 })
 
 describe('machine groups', () => {
-  it('puts every status in one of the four groups', () => {
-    const machines = ['running', 'idle', 'preventiveMaintenance', 'offline', 'underRepair', 'downtimeProcess', 'downtimeMaintenance', 'down'].map((status) => ({ status }))
-    expect(countMachineGroups(machines)).toEqual({ running: 1, idle: 3, repair: 1, down: 3 })
+  it('puts every status in one of the groups', () => {
+    const machines = ['running', 'partial', 'idle', 'preventiveMaintenance', 'offline', 'underRepair', 'downtimeProcess', 'downtimeMaintenance', 'down'].map((status) => ({ status }))
+    expect(countMachineGroups(machines)).toEqual({ running: 1, partial: 1, idle: 3, repair: 1, down: 3 })
   })
 
 })

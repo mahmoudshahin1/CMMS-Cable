@@ -96,17 +96,6 @@ export async function startWorkOrder(order: VersionedWorkOrder) {
   if (error) throw error
 }
 
-export async function setPendingParts(order: VersionedWorkOrder, note: string) {
-  const client = requireSupabase()
-  const { error } = await client.rpc('rpc_set_pending_parts', {
-    p_command_id: safeRandomUUID(),
-    p_wo_id: order.id,
-    p_expected_version: order.version,
-    p_note: note.trim(),
-  })
-  if (error) throw error
-}
-
 export async function resumeWorkOrder(order: VersionedWorkOrder) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_resume_work_order', {
@@ -228,7 +217,7 @@ async function smaller(file: File): Promise<File> {
   } catch { return file }
 }
 
-export async function uploadWorkOrderPhoto(woId: string, picked: File): Promise<string> {
+export async function uploadWorkOrderPhoto(woId: string, picked: File, phase: 'before' | 'after' = 'before'): Promise<string> {
   const client = requireSupabase()
   const file = await smaller(picked)
   if (file.size > 10 * 1024 * 1024) throw new Error('FILE_TOO_BIG')
@@ -245,6 +234,7 @@ export async function uploadWorkOrderPhoto(woId: string, picked: File): Promise<
     p_wo_id: woId,
     p_storage_path: storagePath,
     p_kind: 'photo',
+    p_phase: phase,
   })
   if (rpcError) throw rpcError
   return storagePath
@@ -469,7 +459,7 @@ export const workOrderStatuses = [
   { value: 'open', label: 'مفتوح' },
   { value: 'assigned', label: 'مُسند' },
   { value: 'inProgress', label: 'جاري العمل' },
-  { value: 'pendingParts', label: 'بانتظار قطع غيار' },
+  { value: 'pendingParts', label: 'متعلّق' },
   { value: 'completed', label: 'مكتمل' },
   { value: 'verified', label: 'تم التحقق' },
   { value: 'verifiedClosed', label: 'مغلق' },
@@ -505,8 +495,12 @@ export const eventTypeLabels: Record<string, string> = {
   COMPLETION_REJECTED: 'تم رفض الإكمال وإرجاعه للفني',
   TEST_RUN_PASSED: 'تم اجتياز التشغيل التجريبي',
   CLOSED: 'تم إغلاق أمر الصيانة',
-  WAITING_FOR_PARTS: 'مستني قطع غيار',
-  PARTS_RECEIVED: 'قطع الغيار وصلت',
+  WAITING_FOR_PARTS: 'الشغل اتعلّق',
+  PARTS_RECEIVED: 'الشغل كمّل',
+  PARTIAL_RUN: 'الماكينة رجعت تشتغل جزئي',
+  STOPPED_AGAIN: 'الماكينة وقفت تاني',
+  HELPERS_CHANGED: 'فنيين معاه على البلاغ',
+  KIND_SET: 'اتحدد نوع الشغل',
   TEST_RUN_CONFIRMED: 'الإنتاج جرّب الماكينة',
   TEST_RUN_REJECTED: 'التجربة منجحتش',
   REOPENED: 'اتفتح تاني',
@@ -518,7 +512,7 @@ export const eventTypeLabels: Record<string, string> = {
   SPARE_PART_RETURNED: 'قطعة رجعت المخزن',
 }
 
-const statusLabelsEn: Record<string, string> = { open: 'Open', assigned: 'Assigned', inProgress: 'In Progress', pendingParts: 'Waiting for Parts', completed: 'Completed', verified: 'Verified', verifiedClosed: 'Closed' }
+const statusLabelsEn: Record<string, string> = { open: 'Open', assigned: 'Assigned', inProgress: 'In Progress', pendingParts: 'On hold', completed: 'Completed', verified: 'Verified', verifiedClosed: 'Closed' }
 const priorityLabelsEn: Record<string, string> = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
 const typeLabelsEn: Record<string, string> = { breakdown: 'Breakdown', preventive: 'Preventive Maintenance', corrective: 'Corrective Maintenance', inspection: 'Inspection' }
 
@@ -577,8 +571,12 @@ export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar
     COMPLETION_REJECTED: 'Completion rejected',
     TEST_RUN_PASSED: 'Test run passed',
     CLOSED: 'Work order closed',
-    WAITING_FOR_PARTS: 'Waiting for parts',
-    PARTS_RECEIVED: 'Parts arrived',
+    WAITING_FOR_PARTS: 'Work put on hold',
+    PARTS_RECEIVED: 'Work went on',
+    PARTIAL_RUN: 'The machine runs in part',
+    STOPPED_AGAIN: 'The machine stopped again',
+    HELPERS_CHANGED: 'More technicians on the order',
+    KIND_SET: 'Kind of work chosen',
     TEST_RUN_CONFIRMED: 'Production tried the machine',
     TEST_RUN_REJECTED: 'The test run failed',
     REOPENED: 'Opened again',

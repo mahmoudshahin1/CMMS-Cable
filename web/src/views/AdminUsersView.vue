@@ -8,6 +8,7 @@ import {
   type AdminUser, type FactoryDepartment, type FactoryRole,
 } from '../api/adminUsers'
 import { isDepartmentRequiredRole } from '../lib/roles'
+import { specialtyLabel } from '../lib/field'
 import { departmentBoth, fetchDelegations, formatDateTime, grantDepartmentDelegation, revokeDepartmentDelegation, type DepartmentDelegation } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -393,8 +394,8 @@ onMounted(() => { void loadAll() })
             </thead>
             <tbody>
               <tr v-for="user in filteredUsers" :key="user.id" class="border-t border-slate-100 transition hover:bg-slate-50/70" :class="{ 'opacity-60': !user.is_active }">
-                <td class="px-5 py-3"><b class="block text-brand-navy">{{ user.full_name || '—' }} <span v-if="isSelf(user)" class="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-dark">{{ t('you') }}</span></b><small class="block text-xs text-slate-500" dir="ltr">{{ user.email }}</small><small v-if="user.employee_code || user.specialty" class="block text-[11px] text-slate-400">{{ [user.employee_code, user.specialty].filter(Boolean).join(' · ') }}</small></td>
-                <td class="px-4 py-3"><span class="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{{ roleName(user.role) }}</span></td>
+                <td class="px-5 py-3"><b class="block text-brand-navy">{{ user.full_name || '—' }} <span v-if="isSelf(user)" class="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-dark">{{ t('you') }}</span></b><small v-if="user.employee_code || user.specialty" class="block text-xs font-semibold text-slate-700">{{ [user.employee_code, specialtyLabel(user.specialty, locale.locale) || user.specialty].filter(Boolean).join(' · ') }}</small><small v-if="!user.employee_code || !user.email.endsWith('@energya.local')" class="block text-xs text-slate-500" dir="ltr">{{ user.email }}</small></td>
+                <td class="px-4 py-3"><span class="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{{ roleName(user.role) }}</span></td>
                 <td class="px-4 py-3 text-xs text-slate-600"><b v-if="user.department" class="block text-slate-800">{{ departmentName(user.department) }}</b><span v-else>—</span><span v-for="x in (user.extra_departments ?? [])" :key="x" class="me-1 mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{{ departmentName(x) }}</span></td>
                 <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="user.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-600'"><i class="h-1.5 w-1.5 rounded-full" :class="user.is_active ? 'bg-emerald-500' : 'bg-slate-400'"></i>{{ user.is_active ? t('active') : t('inactive') }}</span><span v-if="locks[user.id]" class="mt-1 flex w-fit items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700" :title="fill(t('lockedUntil'), { time: formatDateTime(locks[user.id]!, locale.locale) })"><LockKeyhole :size="12" />{{ t('locked') }}</span></td>
                 <td class="px-4 py-3 text-xs text-slate-500">{{ user.last_sign_in_at ? formatDateTime(user.last_sign_in_at, locale.locale) : t('never') }}</td>

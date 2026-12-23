@@ -6,6 +6,7 @@ import { formatDateTime, priorityInfo, statusLabel } from '../../lib/workOrders'
 import IsoIcon from '../IsoIcon.vue'
 import { isoForOrder } from '../../lib/isoLookup'
 import { isOverdue, type BoardStatus } from '../../lib/woBoard'
+import { holdLabel, partialLabel } from '../../lib/field'
 
 export type BoardWorkOrder = {
   id: string
@@ -20,6 +21,8 @@ export type BoardWorkOrder = {
   assigneeName: string | null
   photos: number
   comments: number
+  hold?: string | null
+  percent?: number | null
 }
 
 const props = defineProps<{
@@ -120,6 +123,8 @@ function pick(to: BoardStatus) {
       <span v-if="wo.due_at" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold" :class="overdue ? 'bg-red-50 text-red-700' : 'bg-slate-100 text-slate-600'" :title="formatDateTime(wo.due_at, locale.locale)">
         <CalendarClock :size="12" />{{ overdue ? t('woViews.overdue') : formatDateTime(wo.due_at, locale.locale) }}
       </span>
+      <span v-if="wo.hold" class="rounded-full bg-orange-100 px-2 py-0.5 font-bold text-orange-900">{{ holdLabel(wo.hold, locale.locale) }}</span>
+      <span v-if="wo.percent" class="rounded-full bg-cyan-700 px-2 py-0.5 font-bold text-white">{{ partialLabel(wo.percent, locale.locale) }}</span>
       <span v-if="wo.photos" class="inline-flex items-center gap-0.5 rounded-full bg-sky-50 px-1.5 py-0.5 font-semibold text-sky-700"><Camera :size="12" />{{ wo.photos }}</span>
       <span v-if="wo.comments" class="inline-flex items-center gap-0.5 rounded-full bg-indigo-50 px-1.5 py-0.5 font-semibold text-indigo-700"><MessageSquare :size="12" />{{ wo.comments }}</span>
       <span

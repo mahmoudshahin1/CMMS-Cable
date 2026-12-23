@@ -7,10 +7,11 @@ export const UNIT = 21
 const COS = 0.866
 const SLAB = 5
 const GAP = 0.13
-export const HEIGHT: Record<MachineGroup, number> = { running: 7, idle: 7, repair: 17, down: 30 }
+export const HEIGHT: Record<MachineGroup, number> = { running: 7, partial: 12, idle: 7, repair: 17, down: 30 }
 export const SHADES: Record<MachineGroup, { top: string; left: string; right: string }> = {
   running: { top: '#4CC79A', left: '#1F9D72', right: '#15785A' },
   idle: { top: '#FBC35A', left: '#DE9512', right: '#AE720B' },
+  partial: { top: '#7FD3E0', left: '#1C93A8', right: '#0E6676' },
   repair: { top: '#B9A0EC', left: '#7C5CD6', right: '#573AAE' },
   down: { top: '#F6907F', left: '#F04E37', right: '#B93524' },
 }

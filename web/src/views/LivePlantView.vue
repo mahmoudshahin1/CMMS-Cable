@@ -41,7 +41,7 @@ type StatusFilter = 'all' | MachineGroup
 // The dashboard links here with the filter already chosen: /plant-floor?status=down&dept=ccv
 const route = useRoute()
 const linked = String(route.query.status ?? '')
-const statusFilter = ref<StatusFilter>((['running', 'idle', 'down', 'repair'] as const).find((key) => key === linked) ?? 'all')
+const statusFilter = ref<StatusFilter>((['running', 'partial', 'idle', 'down', 'repair'] as const).find((key) => key === linked) ?? 'all')
 const deptFilter = ref(String(route.query.dept ?? ''))
 const search = ref('')
 const filtering = computed(() => statusFilter.value !== 'all' || Boolean(deptFilter.value) || Boolean(search.value.trim()))
@@ -55,10 +55,11 @@ watch(() => live.machines, async () => {
   stoppedSince.value = Object.fromEntries((data ?? []).map((o) => [o.machine_id, o.created_at]))
 }, { immediate: true })
 // What needs somebody comes first: breakdowns, stops, repairs, then the running ones.
-const URGENCY = ['downtimeMaintenance', 'downtimeProcess', 'underRepair', 'idle', 'preventiveMaintenance', 'running', 'offline']
+const URGENCY = ['downtimeMaintenance', 'downtimeProcess', 'underRepair', 'partial', 'idle', 'preventiveMaintenance', 'running', 'offline']
 const filterChips = computed(() => [
   { key: 'all' as const, label: t('plant.filterAll'), dot: 'bg-slate-400' },
   { key: 'running' as const, label: t('plant.filterRunning'), dot: 'bg-status-running' },
+  { key: 'partial' as const, label: locale.locale === 'ar' ? 'شغالة جزئي' : 'In part', dot: 'bg-cyan-700' },
   { key: 'idle' as const, label: t('plant.filterIdle'), dot: 'bg-status-idle' },
   { key: 'down' as const, label: t('plant.filterDown'), dot: 'bg-status-downMaintenance' },
   { key: 'repair' as const, label: t('plant.filterRepair'), dot: 'bg-status-underRepair' },

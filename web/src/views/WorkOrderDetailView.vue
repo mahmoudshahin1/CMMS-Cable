@@ -3,7 +3,9 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ArrowLeft, ArrowRight, Check } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import WoField from '../components/wo/WoField.vue'
 import WoPhotos from '../components/wo/WoPhotos.vue'
+import { fetchTechniciansLoad, kindLabel, loadText, partialLabel, specialtyLabel, type TechnicianLoad } from '../lib/field'
 import WoComments from '../components/wo/WoComments.vue'
 import WoParts, { type OrderPart } from '../components/wo/WoParts.vue'
 import IsoIcon from '../components/IsoIcon.vue'
@@ -30,16 +32,12 @@ import {
   FAILURE_CATEGORIES,
   fetchFailureCodes,
   fetchSpecialtyTracks,
-  fetchTechnicians,
   rejectCompletion,
   reopenWorkOrder,
-  resumeWorkOrder,
-  setPendingParts,
   startSpecialtyTrack,
   startWorkOrder,
   type FailureCodeOption,
   type SpecialtyTrack,
-  type Technician,
 } from '../lib/workOrders'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import {
@@ -81,6 +79,11 @@ type WorkOrder = {
   review_note: string | null
   pm_template_id: string | null
   chronology: Record<string, unknown> | null
+  work_kind: string
+  hold_reason: string | null
+  hold_since: string | null
+  running_percent: number | null
+  partial_since: string | null
   version: number
   created_at: string
   updated_at: string
@@ -117,7 +120,7 @@ const assignDialogOpen = ref(false)
 const closeDialogOpen = ref(false)
 const rejectDialogOpen = ref(false)
 const reopenDialogOpen = ref(false)
-const technicians = ref<Technician[]>([])
+const technicians = ref<TechnicianLoad[]>([])
 const techniciansLoading = ref(false)
 const actionLoading = ref(false)
 const selectedTechnician = ref('')
@@ -201,8 +204,6 @@ const repairActions = ref('')
 const asksActions = computed(() => ['preventive', 'inspection'].includes(order.value?.type ?? ''))
 const optional = computed(() => (locale.locale === 'ar' ? '(اختياري)' : '(optional)'))
 const repairDowntime = ref('')
-const pendingPartsNote = ref('')
-const pendingPartsOpen = ref(false)
 const filteredFailureCodes = computed(() =>
   repairCategories.value.length
     ? failureCodes.value.filter((fc) => repairCategories.value.includes(fc.category))
@@ -282,13 +283,16 @@ function personName(id: string | null, fallback?: unknown): string {
 
 /** What the person wrote, or the part that was used. The step's own name already says the rest. */
 function eventNote(event: WorkOrderEvent): string {
+  if (event.event_type === 'PARTIAL_RUN') return `${event.payload?.percent}%${event.payload?.note ? ` · ${event.payload.note}` : ''}`
   for (const key of ['summary', 'note', 'notes', 'reason', 'comments']) {
     const text = event.payload?.[key]
     if (typeof text === 'string' && text.trim()) return text
   }
+  if (event.event_type === 'HELPERS_CHANGED') return String(event.payload?.names ?? '')
+  if (event.event_type === 'KIND_SET') return kindLabel(String(event.payload?.work_kind), locale.locale)
   return event.payload?.part_name ? `${event.payload.part_name} × ${event.payload.quantity ?? 1}` : ''
 }
-const eventTone = (type: string) => (/REJECTED|REOPENED/.test(type) ? '#C62828' : /REPORTED/.test(type) ? '#F04E37' : /PART|PENDING/.test(type) ? '#B45309' : /COMPLETED|CLOSED|CONFIRMED|APPROVED|PASSED/.test(type) ? '#157A57' : /STARTED|RESUMED|RECEIVED/.test(type) ? '#6D3FC9' : '#1D63C4')
+const eventTone = (type: string) => (/REJECTED|REOPENED|STOPPED_AGAIN/.test(type) ? '#C62828' : /PARTIAL_RUN/.test(type) ? '#0E7490' : /REPORTED/.test(type) ? '#F04E37' : /PART_|PARTS|PENDING/.test(type) ? '#B45309' : /COMPLETED|CLOSED|CONFIRMED|APPROVED|PASSED/.test(type) ? '#157A57' : /STARTED|RESUMED|RECEIVED/.test(type) ? '#6D3FC9' : '#1D63C4')
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }) : '')
 const eventDays = computed(() => {
   const days: { day: string; events: WorkOrderEvent[] }[] = []
@@ -335,7 +339,7 @@ async function load(silent = false) {
   try {
     const { data, error: orderError } = await supabase
       .from('work_orders')
-      .select('id, code, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, acknowledged_at, acknowledged_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
+      .select('id, code, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, acknowledged_at, acknowledged_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, work_kind, hold_reason, hold_since, running_percent, partial_since, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
       .eq('id', id)
       .maybeSingle()
 
@@ -371,7 +375,7 @@ async function load(silent = false) {
       if (trackNotes.value[tr.specialty] === undefined) trackNotes.value[tr.specialty] = tr.notes ?? ''
     }
     if (tracksResult.length && !technicians.value.length && config.can('order_assign')) {
-      void fetchTechnicians(config.workerRoles).then((list) => { technicians.value = list }).catch(() => {})
+      void fetchTechniciansLoad().then((list) => { technicians.value = list }).catch(() => {})
     }
     if (formFor !== `${workOrder.id}|${workOrder.status}`) {
       formFor = `${workOrder.id}|${workOrder.status}`
@@ -437,7 +441,7 @@ async function openAssignDialog() {
   actionError.value = ''
   techniciansLoading.value = true
   try {
-    technicians.value = await fetchTechnicians(config.workerRoles)
+    technicians.value = await fetchTechniciansLoad()
     selectedTechnician.value = order.value?.assigned_to_technician_id ?? ''
   } catch (cause) {
     actionError.value = friendlyError(cause, locale.locale === 'ar')
@@ -535,31 +539,6 @@ async function handleConfirmTestRun(andClose = false) {
     await load(true)
   } catch (cause) {
     await load(true)
-    actionError.value = friendlyError(cause, locale.locale === 'ar')
-  } finally { actionLoading.value = false }
-}
-
-async function handlePendingParts() {
-  if (!order.value || !pendingPartsNote.value.trim()) return
-  actionLoading.value = true; actionError.value = ''; notice.value = ''
-  try {
-    await setPendingParts(order.value, pendingPartsNote.value)
-    pendingPartsOpen.value = false; pendingPartsNote.value = ''
-    notice.value = t('workOrders.pendingPartsSuccess')
-    await load(true)
-  } catch (cause) {
-    actionError.value = friendlyError(cause, locale.locale === 'ar')
-  } finally { actionLoading.value = false }
-}
-
-async function handleResumeRepair() {
-  if (!order.value) return
-  actionLoading.value = true; actionError.value = ''; notice.value = ''
-  try {
-    await resumeWorkOrder(order.value)
-    notice.value = t('workOrders.resumedSuccess')
-    await load(true)
-  } catch (cause) {
     actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
 }
@@ -742,6 +721,7 @@ onUnmounted(() => { liveRefresh.dispose();
             <div class="mt-2 flex flex-wrap items-center gap-2">
               <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="statusClass(order.status)">{{ statusLabel(order.status, locale.locale) }}</span>
               <span class="rounded-full px-3 py-1 text-xs font-semibold" :class="priorityInfo(order.priority, locale.locale).className">{{ priorityInfo(order.priority, locale.locale).label }}</span>
+              <span v-if="order.running_percent && ['open', 'assigned', 'inProgress', 'pendingParts'].includes(order.status)" class="rounded-full bg-cyan-700 px-3 py-1 text-xs font-bold text-white">{{ partialLabel(order.running_percent, locale.locale) }}</span>
               <span v-if="isOtherDeptReadOnly" class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">{{ t('workOrders.otherDeptReadOnly') }}</span>
               <span class="text-xs text-slate-500">{{ t('workOrders.createdOn') }} {{ formatDateTime(order.created_at, locale.locale) }}</span>
             </div>
@@ -769,6 +749,7 @@ onUnmounted(() => { liveRefresh.dispose();
         </ol>
       </header>
 
+      <WoField class="mt-4" :order="order" :on-the-job="onTheJob || config.can('order_assign')" :can-assign="config.can('order_assign')" :can-run="onTheJob || config.can('order_assign') || (config.can('order_test') && isProductionScoped(auth.role) && deptScope.canActOnDept(machine?.department ?? null))" :can-hold="config.orderFlow.allow_pending_parts" :technicians="technicians" :people="people" @changed="load(true)" />
       <WoApprovals :order-id="order.id" :version="order.version" class="mt-4" @approved="load(true)" />
 
       <div
@@ -900,12 +881,6 @@ onUnmounted(() => { liveRefresh.dispose();
               <p v-if="checksLeft" class="rounded-lg bg-amber-50 px-3 py-2 text-sm font-bold text-amber-900">{{ locale.locale === 'ar' ? `فاضل ${checksLeft} بند في الفحص تحت` : `${checksLeft} checks left below` }}</p>
               <div class="flex flex-wrap items-center gap-2 pt-1">
                 <button v-if="!twoTrades" type="submit" :disabled="actionLoading || checksLeft > 0" class="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-50">{{ actionLoading ? t('workOrders.completing') : t('workOrders.completeRepair') }}</button>
-                <button v-if="order.status === 'inProgress'" type="button" :disabled="actionLoading" class="rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-900" @click="pendingPartsOpen = !pendingPartsOpen">{{ t('workOrders.pendingPartsAction') }}</button>
-                <button v-else-if="order.status === 'pendingParts'" type="button" :disabled="actionLoading" class="rounded-xl border border-brand bg-brand-50 px-4 py-2.5 text-sm font-bold text-brand-dark" @click="handleResumeRepair">{{ t('workOrders.resumeRepair') }}</button>
-              </div>
-              <div v-if="pendingPartsOpen && order.status === 'inProgress'" class="flex flex-wrap items-end gap-2 rounded-xl border border-amber-200 bg-amber-50/70 p-3">
-                <label class="min-w-56 flex-1 text-xs font-bold text-amber-900">{{ t('workOrders.pendingPartsNote') }}<input v-model="pendingPartsNote" class="form-control mt-1" /></label>
-                <button type="button" :disabled="actionLoading || !pendingPartsNote.trim()" class="rounded-lg bg-amber-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50" @click="handlePendingParts">{{ t('workOrders.pendingPartsAction') }}</button>
               </div>
             </form>
           </section>
@@ -937,7 +912,7 @@ onUnmounted(() => { liveRefresh.dispose();
                   <div v-if="canAssignTrack(tr)" class="flex flex-wrap items-center gap-2">
                     <select v-model="trackAssignee[tr.specialty]" class="form-control min-w-0 flex-1 !py-1.5 !text-xs">
                       <option value="">{{ t('workOrders.selectTechnician') }}</option>
-                      <option v-for="tech in technicians" :key="tech.id" :value="tech.id">{{ tech.full_name }}</option>
+                      <option v-for="tech in technicians" :key="tech.id" :value="tech.id">{{ tech.full_name }} — {{ [specialtyLabel(tech.specialty, locale.locale), loadText(tech, locale.locale)].filter(Boolean).join(' · ') }}</option>
                     </select>
                     <button type="button" :disabled="actionLoading || !trackAssignee[tr.specialty]" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50" @click="handleAssignTrack(tr)">{{ t('workOrders.assign') }}</button>
                   </div>
@@ -983,7 +958,7 @@ onUnmounted(() => { liveRefresh.dispose();
             <audio :src="voiceNoteSignedUrl" controls class="w-full" />
           </section>
 
-          <WoPhotos :work-order-id="order.id" :can-add="(onTheJob || order.reported_by === auth.user?.id) && order.status !== 'verifiedClosed'" />
+          <WoPhotos :work-order-id="order.id" :status="order.status" :can-add="(onTheJob || order.reported_by === auth.user?.id) && order.status !== 'verifiedClosed'" />
 
           <WoComments :work-order-id="order.id" />
 
@@ -1027,12 +1002,13 @@ onUnmounted(() => { liveRefresh.dispose();
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="assign-title" class="text-xl font-bold">{{ t('workOrders.assignTitle') }}</h2><button class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" aria-label="Close" @click="assignDialogOpen = false">×</button></div>
         <p v-if="techniciansLoading" class="py-5 text-sm text-slate-500" role="status">{{ t('workOrders.loadingTechs') }}</p>
         <template v-else>
-          <label class="block text-sm font-medium">{{ t('workOrders.technician') }}
-            <select v-model="selectedTechnician" class="mt-2 block w-full rounded-lg border-slate-300" :disabled="!technicians.length">
-              <option value="" disabled>{{ t('workOrders.selectTechnician') }}</option>
-              <option v-for="technician in technicians" :key="technician.id" :value="technician.id">{{ technician.full_name }}<template v-if="technician.specialty"> — {{ technician.specialty }}</template></option>
-            </select>
-          </label>
+          <div class="max-h-80 space-y-1.5 overflow-y-auto" role="radiogroup" :aria-label="t('workOrders.selectTechnician')">
+            <label v-for="technician in technicians" :key="technician.id" class="flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5" :class="selectedTechnician === technician.id ? 'border-brand bg-brand-50' : 'border-slate-200 hover:border-brand/40'">
+              <input v-model="selectedTechnician" type="radio" name="technician" class="h-4 w-4" :value="technician.id" />
+              <span class="min-w-0 flex-1"><b class="block truncate text-sm">{{ technician.full_name }}</b><small class="text-slate-600">{{ specialtyLabel(technician.specialty, locale.locale) }}</small></span>
+              <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-bold" :class="technician.working_on ? 'bg-orange-100 text-orange-900' : technician.orders ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-900'">{{ loadText(technician, locale.locale) }}</span>
+            </label>
+          </div>
           <p v-if="!technicians.length" class="mt-3 text-sm text-amber-700">{{ t('workOrders.noTechs') }}</p>
         </template>
         <p v-if="actionError" class="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ actionError }}</p>

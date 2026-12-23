@@ -14,9 +14,9 @@ const config = useConfigStore()
 const locale = useLocaleStore()
 const router = useRouter()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
-const NAMES: Record<MachineGroup, [string, string]> = { running: ['شغالة', 'Running'], repair: ['بتتصلح', 'Under repair'], down: ['واقفة', 'Stopped'], idle: ['مش شغالة', 'Idle'] }
+const NAMES: Record<MachineGroup, [string, string]> = { running: ['شغالة', 'Running'], repair: ['بتتصلح', 'Under repair'], partial: ['شغالة جزئي', 'In part'], down: ['واقفة', 'Stopped'], idle: ['مش شغالة', 'Idle'] }
 const counts = computed(() => countMachineGroups(props.machines))
-const legend = computed(() => (['down', 'repair', 'idle', 'running'] as MachineGroup[]).filter((g) => g !== 'idle' || counts.value.idle))
+const legend = computed(() => (['down', 'repair', 'partial', 'idle', 'running'] as MachineGroup[]).filter((g) => !['idle', 'partial'].includes(g) || counts.value[g]))
 const hovered = ref<M | null>(null)
 const departments = computed(() => {
   const groups = new Map<string, M[]>()

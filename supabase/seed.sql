@@ -7,7 +7,7 @@
 -- never put passwords or fabricated auth.users UUIDs in a committed seed file.
 INSERT INTO public.factory_departments (code, name_en, name_ar) VALUES
   ('drawing', 'Drawing', 'السحب'),
-  ('ccv', 'CCV Insulation', 'العزل والتكسية'),
+  ('ccv', 'CV Insulation', 'CV Insulation'),
   ('stranding', 'Stranding', 'الجدل'),
   ('tapeArmour', 'Tape Armouring', 'التسليح'),
   ('extrusion', 'Extrusion', 'الغلاف الخارجي'),

@@ -74,8 +74,11 @@ export const useConfigStore = defineStore('config', () => {
   const seesOrders = computed(() => !data.value || data.value.is_admin || ORDER_WORK.some(can))
   const home = computed(() => (seesOrders.value ? '/dashboard' : can('page_parts') ? '/spare-parts' : can('page_pm') ? '/pm' : can('page_report') ? '/reports/machines' : '/support'))
 
+  /** Maintenance, production leads and the plant manager; the server decides the same way. */
+  const followsShift = computed(() => Boolean(data.value) && (data.value!.is_admin || can('order_assign') || can('order_execute') || ['PLANT_MANAGER', 'PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER'].includes(data.value!.acts_as)))
+
   return {
-    seesOrders, home,
+    seesOrders, home, followsShift,
     /** Is any kind of request open to this person at all? */
     requestsOpen: computed(() => data.value?.requests_open !== false),
     data, load, clear, settings, can, orderFlow, commonFaults, stopReasons, internalStops, attendance, shifts,
