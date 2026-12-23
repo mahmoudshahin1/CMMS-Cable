@@ -200,8 +200,8 @@ class PhotoPickerRow extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppSpace.sm),
-        SizedBox(
+        if (canAddMore || photos.isNotEmpty) const SizedBox(height: AppSpace.sm),
+        if (canAddMore || photos.isNotEmpty) SizedBox(
           height: 88,
           child: ListView(
             scrollDirection: Axis.horizontal,

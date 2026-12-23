@@ -12,9 +12,9 @@ import '../../domain/models/machine_model.dart';
 
 enum _Look {
   running(7, Color(0xFF4CC79A), Color(0xFF1F9D72), Color(0xFF15785A)),
-  repair(17, Color(0xFFFBC35A), Color(0xFFDE9512), Color(0xFFAE720B)),
+  repair(17, Color(0xFFB9A0EC), Color(0xFF7C5CD6), Color(0xFF573AAE)),
   down(30, Color(0xFFF6907F), Color(0xFFF04E37), Color(0xFFB93524)),
-  idle(7, Color(0xFFB6C1CE), Color(0xFF8593A5), Color(0xFF66748A));
+  idle(7, Color(0xFFFBC35A), Color(0xFFDE9512), Color(0xFFAE720B));
 
   final double height;
   final Color top;

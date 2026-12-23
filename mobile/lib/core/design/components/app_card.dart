@@ -25,6 +25,9 @@ enum AppCardVariant {
 class AppCard extends StatelessWidget {
   final Widget child;
   final AppCardVariant variant;
+
+  /// Colours the whole card with a state's colour.
+  final Color? tint;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final String? semanticsLabel;
@@ -34,6 +37,7 @@ class AppCard extends StatelessWidget {
     super.key,
     required this.child,
     this.variant = AppCardVariant.outlined,
+    this.tint,
     this.padding = const EdgeInsets.all(AppSpace.sm),
     this.onTap,
     this.semanticsLabel,
@@ -52,6 +56,7 @@ class AppCard extends StatelessWidget {
         : appSurface(
             context,
             radius: borderRadius,
+            tint: tint,
             color: hero ? (isDark ? colors.surfaceAlt : Color.lerp(colors.surface, colors.brand, 0.05)) : null,
             outline: hero ? colors.brand.withValues(alpha: isDark ? 0.45 : 0.35) : null,
           );

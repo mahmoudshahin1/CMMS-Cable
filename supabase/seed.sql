@@ -55,14 +55,6 @@ VALUES
   ('CS02', 'CS02', 'Circular/Cage Strander 37 - Line 02', 'stranding', 'running', 'Circular/Cage Strander 37', 215.0, 205000.0),
   ('RS05', 'RS05', 'Rigid Strander 19 - Line 05', 'stranding', 'running', 'Rigid Strander 19', 280.0, 340000.0),
   ('DTS01', 'DTS01', 'Double Twist Strander 7 - Line 01', 'stranding', 'running', 'Double Twist Strander 7', 450.0, 560000.0),
-  ('BN01', 'BN01', 'Buncher 630 - Line 01', 'stranding', 'running', 'Buncher (630)', 350.0, 410000.0),
-  ('BN02', 'BN02', 'Buncher 630 - Line 02', 'stranding', 'running', 'Buncher (630)', 360.0, 420000.0),
-  ('BN03', 'BN03', 'Buncher 630 - Line 03', 'stranding', 'running', 'Buncher (630)', 355.0, 415000.0),
-  ('BN04', 'BN04', 'Buncher 630 - Line 04', 'stranding', 'running', 'Buncher (630)', 345.0, 395000.0),
-  ('BN05', 'BN05', 'Buncher 630 - Line 05', 'stranding', 'running', 'Buncher (630)', 350.0, 400000.0),
-  ('BN06', 'BN06', 'Buncher 800 - Line 06', 'stranding', 'running', 'Buncher (800)', 300.0, 380000.0),
-  ('BN07', 'BN07', 'Buncher 800 - Line 07', 'stranding', 'running', 'Buncher (800)', 310.0, 390000.0),
-  ('BN08', 'BN08', 'Buncher 800 - Line 08', 'stranding', 'running', 'Buncher (800)', 305.0, 385000.0),
 
   -- 3. CCV Lines (ccv)
   ('CCV01', 'CCV01', 'Medium/High Voltage CCV Line 01 (500kV)', 'ccv', 'running', 'CCV Line (Up to 500kV)', 25.0, 85000.0),

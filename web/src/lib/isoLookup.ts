@@ -35,4 +35,9 @@ const GROUPS: [IsoName, Component[]][] = [
 const BY_ICON = new Map(GROUPS.flatMap(([name, icons]) => icons.map((i) => [i, name] as const)))
 /** The app's own drawing for a stock icon, so every tile speaks the same language. */
 export const isoForLucide = (icon?: Component): IsoName | undefined => (icon ? BY_ICON.get(icon) : undefined)
-export const MACHINE_TONE = (status?: string | null) => (status === 'running' || status === 'idle' ? '#1D63C4' : status === 'offline' ? '#64748B' : '#F04E37')
+/** One colour for each state of a machine, the same on the cards, the badges, the plant map and the phone. */
+const TONES: Record<string, string> = { running: '#157A57', idle: '#B45309', downtimeProcess: '#C2410C', downtimeMaintenance: '#C62828', underRepair: '#6D3FC9', preventiveMaintenance: '#1D63C4' }
+/** The bright cousin of each colour, for filling a whole card: the dark ones turn grey when thinned. */
+const WASH: Record<string, string> = { running: '#22C58B', idle: '#F5A524', downtimeProcess: '#F97316', downtimeMaintenance: '#F04444', underRepair: '#8B5CF6', preventiveMaintenance: '#3B82F6' }
+export const machineCard = (status?: string | null) => ({ '--tone': MACHINE_TONE(status), '--wash': WASH[status ?? ''] ?? '#94A3B8' })
+export const MACHINE_TONE = (status?: string | null) => TONES[status ?? ''] ?? '#526075'

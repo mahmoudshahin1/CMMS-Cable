@@ -225,7 +225,7 @@ class OperatorHomeScreen extends StatelessWidget {
                   code: m.code,
                   icon: isoForDepartment(m.effectiveDepartmentCode),
                   title: m.name.isNotEmpty ? m.name : m.code,
-                  accentColor: style.fg,
+                  tint: style.fg,
                   badges: [
                     StatusChip.fromStyle(
                       style,

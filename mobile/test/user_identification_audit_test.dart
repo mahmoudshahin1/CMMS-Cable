@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_activity_log.dart';
 import 'package:orning_and_evening_remembrances/core/auth/user_directory_helper.dart';
 import 'package:orning_and_evening_remembrances/features/auth/domain/enums/user_role.dart';
 import 'package:orning_and_evening_remembrances/features/auth/domain/models/user_model.dart';
@@ -8,8 +9,7 @@ import 'package:orning_and_evening_remembrances/features/work_orders/domain/enum
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_type.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/logic/work_order_handshake_mutator.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
-import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_details_table.dart';
-import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_log_content_box.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_step.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/work_order_list_card.dart';
 
 void main() {
@@ -106,7 +106,7 @@ void main() {
       );
     });
 
-    testWidgets('TimelineDetailsTable displays resolved technician name without raw UUID duplicates',
+    testWidgets('TimelineStep displays resolved technician name without raw UUID duplicates',
         (tester) async {
       final details = {
         'technicianId': 'a777edcb-e42e-4c94-aac9-1b89dd364ce5',
@@ -116,7 +116,18 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: TimelineDetailsTable(details: details),
+            body: TimelineStep(
+              log: WorkOrderActivityLog(
+                id: 'log-1',
+                stepName: 'ASSIGNED',
+                performedByName: 'System User',
+                performedByEmail: '',
+                performedByRole: '',
+                recordedAt: DateTime.now(),
+                actionSummary: '',
+                details: details,
+              ),
+            ),
           ),
         ),
       );
@@ -129,7 +140,7 @@ void main() {
       expect(find.text('a777edcb-e42e-4c94-aac9-1b89dd364ce5'), findsNothing);
     });
 
-    testWidgets('TimelineLogContentBox displays operator name and replaces Operator Desk',
+    testWidgets('TimelineStep displays operator name and replaces Operator Desk',
         (tester) async {
       final wo = WorkOrderModel(
         id: 'wo-op-test',
@@ -153,7 +164,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: TimelineLogContentBox(log: logWithOperator),
+            body: TimelineStep(log: logWithOperator),
           ),
         ),
       );

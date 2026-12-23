@@ -31,10 +31,10 @@ class _IsoPainter extends CustomPainter {
   final bool dark;
   const _IsoPainter(this.icon, this.tone, this.floor, this.dark);
 
-  static const _white = [Color(0xFFFFFFFF), Color(0xFFF7F9FC), Color(0xFFEEF2F8), Color(0xFFE2E9F2), Color(0xFFD3DDEA)];
-
-  Color _of(String material, int shade) {
-    if (material == 'w') return _white[shade];
+  /// [light] is how much light a side gets, 0 to 12.
+  Color _of(String material, int light) {
+    final d = light / 12;
+    if (material == 'w') return Color.lerp(Colors.white, const Color(0xFFB9C7DA), (1 - d) * 0.45)!;
     final base = switch (material) {
       's' => const Color(0xFF9FB0C6),
       'k' => dark ? const Color(0xFF52688F) : const Color(0xFF23395D),
@@ -42,13 +42,9 @@ class _IsoPainter extends CustomPainter {
       'c' => const Color(0xFFD98A4E),
       _ => tone,
     };
-    return switch (shade) {
-      0 => Color.lerp(base, Colors.white, 0.34)!,
-      1 => Color.lerp(base, Colors.white, 0.16)!,
-      3 => Color.lerp(base, const Color(0xFF04122B), 0.18)!,
-      4 => Color.lerp(base, const Color(0xFF04122B), 0.34)!,
-      _ => base,
-    };
+    return d >= 0.5
+        ? Color.lerp(base, Colors.white, (d - 0.5) * 1.05)!
+        : Color.lerp(base, const Color(0xFF04122B), (0.5 - d) * 0.82)!;
   }
 
   @override
@@ -57,6 +53,13 @@ class _IsoPainter extends CustomPainter {
     canvas
       ..scale(size.width / side)
       ..translate(-x, -y);
+    // Without its floor the thing gets a soft shadow, so it stands instead of floating.
+    if (!floor) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x + side / 2, y + side * 0.86), width: side * 0.88, height: side * 0.3),
+        Paint()..color = const Color(0xFF0B2A5B).withValues(alpha: dark ? 0.35 : 0.13),
+      );
+    }
     for (final (material, shade, points) in isoFaces[icon]!) {
       if (material == 'f' && !floor) continue;
       final path = Path()..moveTo(points[0], points[1]);

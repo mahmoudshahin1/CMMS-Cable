@@ -161,7 +161,7 @@ abstract final class MachineStatusStyle {
           fg: c.danger,
           bg: _tonal(c.danger, brightness),
           icon: Icons.error_rounded,
-          labelKey: 'c_status_stopped',
+          labelKey: 'c_status_breakdown',
         );
       case MachineStatus.underRepair:
         return (
@@ -175,7 +175,7 @@ abstract final class MachineStatusStyle {
           fg: c.info,
           bg: _tonal(c.info, brightness),
           icon: Icons.event_available_rounded,
-          labelKey: 'c_status_repair',
+          labelKey: 'c_status_pm',
         );
       case MachineStatus.offline:
         return (

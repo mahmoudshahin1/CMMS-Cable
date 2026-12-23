@@ -2,18 +2,20 @@ const Map<String, String> arRedesignAssetsStrings = {
   // Concept C redesign strings (assets).
 
   // Machine status (shared pills / cards)
-  'c_status_running': 'يعمل',
-  'c_status_idle': 'خامل',
-  'c_status_stopped': 'متوقف',
-  'c_status_repair': 'قيد الإصلاح',
+  'c_status_running': 'شغالة',
+  'c_status_idle': 'واقفة مؤقتًا',
+  'c_status_stopped': 'واقفة',
+  'c_status_breakdown': 'عليها عطل',
+  'c_status_pm': 'صيانة وقائية',
+  'c_status_repair': 'بتتصلح',
   'c_status_offline': 'غير متصل',
 
   // Plant floor
   'pf_title': 'أرضية المصنع',
-  'pf_stat_running': 'تعمل',
-  'pf_stat_idle': 'خامل',
-  'pf_stat_stopped': 'متوقف',
-  'pf_stat_repair': 'إصلاح',
+  'pf_stat_running': 'شغالة',
+  'pf_stat_idle': 'واقفة مؤقتًا',
+  'pf_stat_stopped': 'عليها عطل',
+  'pf_stat_repair': 'بتتصلح',
   'pf_all': 'الكل',
   'pf_quick_report': 'بلاغ عطل سريع',
   'pf_report_issue': 'بلاغ عطل',

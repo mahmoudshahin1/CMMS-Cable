@@ -67,14 +67,6 @@ class TimelineStepHelper {
     return context.isArabic ? ar : en;
   }
 
-  static Color getRoleBadgeColor(String role) {
-    if (role.contains('OPERATOR')) return CmmsColors.light.accent;
-    if (role.contains('TECH')) return CmmsColors.light.brand;
-    if (role.contains('SUPERVISOR') || role.contains('ENGINEER')) return const Color(0xFF6D28D9);
-    if (role.contains('MANAGER')) return CmmsColors.light.success;
-    return CmmsColors.light.inkMuted;
-  }
-
   /// The name of a detail people understand, or null for what only the system needs.
   static String? detailLabel(BuildContext context, String key) {
     final isAr = context.isArabic;

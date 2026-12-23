@@ -66,6 +66,7 @@ class ScannerLastScannedCard extends StatelessWidget {
     final statusLabel = context.tr(style.labelKey);
 
     return AppCard(
+      tint: style.fg,
       onTap: onTap,
       padding: const EdgeInsets.all(AppSpace.md),
       child: Row(

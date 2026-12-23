@@ -24,6 +24,9 @@ class RecordRow extends StatelessWidget {
 
   /// The app's own drawing, shown when there is no [leading].
   final IsoIcons? icon;
+
+  /// Colours the whole card, for a record whose state matters most (a machine).
+  final Color? tint;
   final Widget? trailing;
   final List<Widget> badges;
   final Widget? footer;
@@ -43,6 +46,7 @@ class RecordRow extends StatelessWidget {
     this.accentColor,
     this.leading,
     this.icon,
+    this.tint,
     this.trailing,
     this.badges = const [],
     this.footer,
@@ -68,7 +72,7 @@ class RecordRow extends StatelessWidget {
             leading!,
             const SizedBox(width: AppSpace.sm),
           ] else if (icon != null) ...[
-            IsoIcon(icon!, tone: accentColor ?? colors.brand, size: 46),
+            IsoIcon(icon!, tone: accentColor ?? tint ?? colors.brand, size: 46),
             const SizedBox(width: AppSpace.sm),
           ],
           Expanded(
@@ -143,7 +147,7 @@ class RecordRow extends StatelessWidget {
     );
 
     final row = DecoratedBox(
-      decoration: appSurface(context),
+      decoration: appSurface(context, tint: tint),
       child: Material(
         type: MaterialType.transparency,
         borderRadius: AppRadius.lgAll,

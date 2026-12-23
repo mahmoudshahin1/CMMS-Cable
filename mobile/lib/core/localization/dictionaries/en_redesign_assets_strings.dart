@@ -5,6 +5,8 @@ const Map<String, String> enRedesignAssetsStrings = {
   'c_status_running': 'Running',
   'c_status_idle': 'Idle',
   'c_status_stopped': 'Stopped',
+  'c_status_breakdown': 'Breakdown',
+  'c_status_pm': 'Preventive maintenance',
   'c_status_repair': 'Under repair',
   'c_status_offline': 'Offline',
 
@@ -12,7 +14,7 @@ const Map<String, String> enRedesignAssetsStrings = {
   'pf_title': 'Plant Floor',
   'pf_stat_running': 'Running',
   'pf_stat_idle': 'Idle',
-  'pf_stat_stopped': 'Stopped',
+  'pf_stat_stopped': 'Breakdown',
   'pf_stat_repair': 'Repair',
   'pf_all': 'All',
   'pf_quick_report': 'Quick breakdown report',

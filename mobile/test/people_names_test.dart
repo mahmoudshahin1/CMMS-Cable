@@ -4,7 +4,7 @@ import 'package:orning_and_evening_remembrances/core/auth/people_names.dart';
 import 'package:orning_and_evening_remembrances/core/errors/login_error_text.dart';
 import 'package:orning_and_evening_remembrances/core/utils/digits.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_activity_log.dart';
-import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_log_content_box.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_step.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_people.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/timeline/timeline_step_helper.dart';
 
@@ -63,7 +63,7 @@ void main() {
               'TRACK_ASSIGNED', 'TRACK_REASSIGNED', 'TRACK_STARTED', 'TRACK_COMPLETED', 'REOPENED', 'TEST_RUN_REJECTED',
               'SPARE_PART_RETURNED', 'STEP_APPROVED', 'ADMIN_EDITED', 'VOICE_NOTE_ATTACHED', 'COMPLETION_REJECTED',
             ])
-              TimelineLogContentBox(
+              TimelineStep(
                 log: _log(step, details: const {'assignee_id': _other, 'specialty': 'electrical', 'reason': 'noise again', 'is_cover': false}),
                 people: people,
               ),
@@ -71,8 +71,7 @@ void main() {
         ),
       ),
     ));
-    expect(find.text('Sample Person'), findsNWidgets(11));
-    expect(find.text('Maintenance supervisor'), findsNWidgets(11));
+    expect(find.text('Sample Person · Maintenance supervisor'), findsNWidgets(11));
     expect(find.text('noise again'), findsNWidgets(11));
     expect(find.textContaining('_'), findsNothing);
     expect(find.textContaining(_other), findsNothing);

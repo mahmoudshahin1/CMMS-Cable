@@ -10,8 +10,8 @@ const GAP = 0.13
 export const HEIGHT: Record<MachineGroup, number> = { running: 7, idle: 7, repair: 17, down: 30 }
 export const SHADES: Record<MachineGroup, { top: string; left: string; right: string }> = {
   running: { top: '#4CC79A', left: '#1F9D72', right: '#15785A' },
-  idle: { top: '#B6C1CE', left: '#8593A5', right: '#66748A' },
-  repair: { top: '#FBC35A', left: '#DE9512', right: '#AE720B' },
+  idle: { top: '#FBC35A', left: '#DE9512', right: '#AE720B' },
+  repair: { top: '#B9A0EC', left: '#7C5CD6', right: '#573AAE' },
   down: { top: '#F6907F', left: '#F04E37', right: '#B93524' },
 }
 export type Solid = { top: string; left: string; right: string }

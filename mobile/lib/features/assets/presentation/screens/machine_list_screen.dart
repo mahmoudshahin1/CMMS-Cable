@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../domain/enums/machine_status.dart';
@@ -52,7 +53,7 @@ class MachineListScreen extends StatelessWidget {
                           title: m.name.isNotEmpty ? m.name : m.code,
                           titleMaxLines: 1,
                           subtitle: m.departmentLabel(isAr),
-                          accentColor: isMachineRunning(m) ? colors.success : colors.danger,
+                          tint: MachineStatusStyle.of(m.status, brightness: Theme.of(context).brightness).fg,
                           badges: [StatusChip.machine(context, m.status, compact: true)],
                           onTap: () => Navigator.of(context).push(MaterialPageRoute(
                               builder: (_) => MachineDetailScreen(machineCode: m.code))),

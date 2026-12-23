@@ -76,17 +76,9 @@ textarea.form-control { min-height: 100px; }
 
 .dept-section { content-visibility: auto; contain-intrinsic-size: auto 300px; }
 
-/* Machine card: white card, a stripe in the status colour on the start edge. */
-.machine-card { --tone: 100 116 139; position: relative; display: block; border-radius: 1rem; border: 1px solid transparent; background: #fff; box-shadow: var(--lift); }
-.machine-card:hover, .machine-card:focus-visible { border-color: rgb(var(--tone) / .55); }
-.machine-card[data-status='running'] { --tone: 16 185 129; }
-.machine-card[data-status='idle'], .machine-card[data-status='preventiveMaintenance'] { --tone: 245 158 11; }
-.machine-card[data-status='downtimeProcess'] { --tone: 249 115 22; }
-.machine-card[data-status='downtimeMaintenance'] { --tone: 239 68 68; }
-.machine-card[data-status='underRepair'] { --tone: 139 92 246; }
-.machine-card[data-status='offline'] { --tone: 100 116 139; }
-/* A stopped machine: pale red fill, no pulsing. */
-.machine-card[data-urgent='true'] { background: #fff7f7; }
+/* Machine card: the whole card takes the colour of the machine's state (--tone comes from MACHINE_TONE). */
+.machine-card { --tone: #526075; --wash: #94A3B8; position: relative; display: block; border-radius: 1rem; border: 1px solid color-mix(in srgb, var(--wash) 55%, white); background: linear-gradient(160deg, color-mix(in srgb, var(--wash) 12%, white), color-mix(in srgb, var(--wash) 26%, white)); box-shadow: var(--lift); }
+.machine-card:hover, .machine-card:focus-visible { border-color: var(--tone); }
 
 /* The ECG line on the plant-floor header stays still. */
 .pulse-trace { display: none; }

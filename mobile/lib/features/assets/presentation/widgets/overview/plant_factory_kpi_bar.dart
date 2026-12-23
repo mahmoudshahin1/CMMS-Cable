@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/design/app_typography.dart';
+import '../../../../../core/design/components/app_surface.dart';
+import '../../../../../core/design/status_styles.dart';
+import '../../../domain/enums/machine_status.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/tokens.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/scope/person_scope.dart';
-import '../../../../../core/widgets/machine_status_style.dart';
+import '../../../../../core/widgets/machine_status_style.dart' show MachineStatusCounts;
 import '../../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../cubit/machine_cubit.dart';
 import '../../cubit/machine_state.dart';
@@ -38,7 +41,7 @@ class PlantFactoryKpiBar extends StatelessWidget {
           (value: '${counts.running}', label: context.tr('pf_stat_running'), color: colors.success),
           (value: '${counts.idle}', label: context.tr('pf_stat_idle'), color: colors.warning),
           (value: '${counts.stopped}', label: context.tr('pf_stat_stopped'), color: colors.danger),
-          (value: '${counts.underRepair}', label: context.tr('pf_stat_repair'), color: colors.info),
+          (value: '${counts.underRepair}', label: context.tr('pf_stat_repair'), color: MachineStatusStyle.of(MachineStatus.underRepair, brightness: Theme.of(context).brightness).fg),
         ];
 
         return IntrinsicHeight(
@@ -50,14 +53,11 @@ class PlantFactoryKpiBar extends StatelessWidget {
                 Expanded(
                   child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpace.xs + 2,
+                      horizontal: AppSpace.xxs,
                       vertical: AppSpace.sm,
                     ),
-                    decoration: BoxDecoration(
-                      color: colors.surfaceAlt,
-                      borderRadius: AppRadius.mdAll,
-                      border: Border.all(color: colors.border),
-                    ),
+                    // The same colours as the cards under it.
+                    decoration: appSurface(context, radius: AppRadius.md, tint: items[i].color),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
@@ -75,7 +75,7 @@ class PlantFactoryKpiBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style: AppText.caption(context).copyWith(
-                            color: colors.inkMuted,
+                            color: colors.ink,
                             fontSize: 11,
                           ),
                         ),

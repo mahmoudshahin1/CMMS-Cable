@@ -3,7 +3,7 @@ import { onMounted, onUnmounted, computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { Radio, Search, TriangleAlert, WifiOff, X } from 'lucide-vue-next'
 import IsoIcon from '../components/IsoIcon.vue'
-import { isoForDepartment, MACHINE_TONE } from '../lib/isoLookup'
+import { isoForDepartment, MACHINE_TONE, machineCard } from '../lib/isoLookup'
 import StatusBadge from '../components/StatusBadge.vue'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { useLiveMonitoringStore, type Machine } from '../stores/liveMonitoring'
@@ -54,6 +54,8 @@ watch(() => live.machines, async () => {
   const { data } = await supabase.from('work_orders').select('machine_id, created_at').eq('type', 'breakdown').in('status', ['open', 'assigned', 'inProgress', 'pendingParts']).order('created_at', { ascending: false }).limit(500)
   stoppedSince.value = Object.fromEntries((data ?? []).map((o) => [o.machine_id, o.created_at]))
 }, { immediate: true })
+// What needs somebody comes first: breakdowns, stops, repairs, then the running ones.
+const URGENCY = ['downtimeMaintenance', 'downtimeProcess', 'underRepair', 'idle', 'preventiveMaintenance', 'running', 'offline']
 const filterChips = computed(() => [
   { key: 'all' as const, label: t('plant.filterAll'), dot: 'bg-slate-400' },
   { key: 'running' as const, label: t('plant.filterRunning'), dot: 'bg-status-running' },
@@ -76,7 +78,7 @@ const grouped = computed(() => {
       // A supervisor's own machines (user_machine_assignments) come first in their department.
       const machines = scopedMachines.value
         .filter((m) => m.department === key && matches(m))
-        .sort((a, b) => Number(factory.isAssigned(b.id)) - Number(factory.isAssigned(a.id)))
+        .sort((a, b) => Number(factory.isAssigned(b.id)) - Number(factory.isAssigned(a.id)) || URGENCY.indexOf(a.status) - URGENCY.indexOf(b.status) || a.code.localeCompare(b.code, 'en', { numeric: true }))
       const group = { key, name, isOther: deptScope.isOtherDept(key), machines, offset, running: machines.filter((m) => m.status === 'running').length }
       offset += machines.length
       return group
@@ -89,7 +91,6 @@ const attention = computed(() => scopedMachines.value
   .filter((m) => ['down', 'repair'].includes(machineGroup(m.status)))
   .sort((a, b) => (b.active_downtime_minutes ?? 0) - (a.active_downtime_minutes ?? 0)))
 const totalDown = computed(() => counts.value.down + counts.value.repair)
-const isUrgent = (status: string) => status === 'downtimeProcess' || status === 'downtimeMaintenance'
 
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => { void live.subscribe(); timer = setInterval(() => { now.value = Date.now() }, 30000) })
@@ -171,17 +172,17 @@ onUnmounted(() => { if (timer) clearInterval(timer); void live.unsubscribe() })
           <RouterLink
             v-for="machine in group.machines" :key="machine.id" :to="`/machines/${encodeURIComponent(machine.code || machine.id)}`"
             class="machine-card p-4 outline-none"
-            :data-status="machine.status" :data-urgent="isUrgent(machine.status)"
+            :data-status="machine.status" :style="machineCard(machine.status)"
           >
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
                 <span class="code-plate text-sm">{{ machine.code }}</span>
-                <p class="mt-1.5 line-clamp-2 text-xs font-semibold text-slate-600">{{ machine.name }}</p>
+                <p class="mt-1.5 line-clamp-2 text-xs font-semibold text-slate-700">{{ machine.name }}</p>
               </div>
               <IsoIcon :name="isoForDepartment(machine.department)" :tone="MACHINE_TONE(machine.status)" :size="56" />
             </div>
             <div class="mt-2 flex flex-wrap items-center gap-2">
-              <StatusBadge :status="machine.status" class="!px-2.5 !py-0.5" />
+              <StatusBadge :status="machine.status" solid class="!px-2.5 !py-0.5" />
               <span v-if="stoppedSince[machine.id]" class="text-xs font-bold text-slate-700">{{ relativeTime(stoppedSince[machine.id], locale.locale) }}</span>
             </div>
             <template v-if="machine.active_downtime_id">

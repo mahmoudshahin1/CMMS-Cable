@@ -69,6 +69,7 @@ class MachineCard extends StatelessWidget {
         horizontal: AppSpace.sm,
         vertical: AppSpace.xs + 1,
       ),
+      tint: statusStyle.fg,
       onTap: onTap,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -127,8 +128,7 @@ class MachineCard extends StatelessWidget {
               onPressed: onReportDowntime,
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               style: IconButton.styleFrom(
-                backgroundColor: (isDowntime ? colors.danger : colors.brand)
-                    .withValues(alpha: 0.10),
+                backgroundColor: colors.surface,
                 foregroundColor: isDowntime ? colors.danger : colors.brand,
               ),
               icon: const Icon(Icons.warning_amber_rounded, size: 20),

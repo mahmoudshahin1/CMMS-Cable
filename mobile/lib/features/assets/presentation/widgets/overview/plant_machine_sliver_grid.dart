@@ -1,3 +1,4 @@
+import '../../../domain/enums/machine_status.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -52,7 +53,12 @@ class PlantMachineSliverGrid extends StatelessWidget {
           final chosen = (state.selectedDepartmentCode ?? '').toLowerCase();
           final noChoice = currentUser?.scopeLevel == 'machine' ||
               (hasDeptScope && (owned.length <= 1 || !owned.contains(chosen)));
-          final machines = (noChoice ? state.allMachines : state.filteredMachines).where(scope.seesMachine).toList();
+          final machines = (noChoice ? state.allMachines : state.filteredMachines).where(scope.seesMachine).toList()
+            // What needs somebody comes first: breakdowns, repairs, stops, then the running ones.
+            ..sort((a, b) {
+              final order = _urgency(a.status) - _urgency(b.status);
+              return order != 0 ? order : a.code.compareTo(b.code);
+            });
 
           if (machines.isEmpty) {
             return SliverFillRemaining(
@@ -122,3 +128,13 @@ class PlantMachineSliverGrid extends StatelessWidget {
     );
   }
 }
+
+int _urgency(MachineStatus status) => switch (status) {
+      MachineStatus.downtimeMaintenance => 0,
+      MachineStatus.downtimeProcess => 1,
+      MachineStatus.underRepair => 2,
+      MachineStatus.idle => 3,
+      MachineStatus.preventiveMaintenance => 4,
+      MachineStatus.running => 5,
+      MachineStatus.offline => 6,
+    };

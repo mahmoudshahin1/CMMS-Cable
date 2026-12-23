@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
+import '../../../../core/design/status_styles.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/scope/person_scope.dart';
@@ -208,14 +209,13 @@ class SupervisorMachineRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final running = isMachineRunning(machine);
-    final tone = running ? colors.success : colors.danger;
+    final state = MachineStatusStyle.of(machine.status, brightness: Theme.of(context).brightness);
     return RecordRow(
       key: Key('my_machine_${machine.code}'),
       code: machine.code,
       title: machine.name.isNotEmpty ? machine.name : machine.code,
       titleMaxLines: 1,
-      accentColor: tone,
+      tint: state.fg,
       icon: isoForDepartment(machine.effectiveDepartmentCode),
       badges: [
         if (hasOpenReport)
@@ -228,8 +228,8 @@ class SupervisorMachineRow extends StatelessWidget {
           ),
       ],
       trailing: Text(
-        running ? (isAr ? 'شغالة' : 'Running') : (isAr ? 'واقفة' : 'Stopped'),
-        style: AppText.heading(context, color: tone).copyWith(fontSize: 15),
+        context.tr(state.labelKey),
+        style: AppText.heading(context, color: state.fg).copyWith(fontSize: 15),
       ),
       onTap: onTap,
     );

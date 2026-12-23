@@ -277,17 +277,26 @@ function personName(id: string | null, fallback?: unknown): string {
   return people.value[id] || (typeof fallback === 'string' && fallback ? fallback : `${t('workOrders.userPrefix')}${shortId(id)}`)
 }
 
-function eventSummary(event: WorkOrderEvent): string {
+/** What the person wrote, or the part that was used. The step's own name already says the rest. */
+function eventNote(event: WorkOrderEvent): string {
   for (const key of ['summary', 'note', 'notes', 'reason', 'comments']) {
     const text = event.payload?.[key]
     if (typeof text === 'string' && text.trim()) return text
   }
-  if (event.payload?.part_name) return `${event.payload.part_name} × ${event.payload.quantity ?? 1}`
-  if (event.old_status || event.new_status) {
-    return `${t('workOrders.statusWord')}: ${statusLabel(event.old_status, locale.locale)} ${locale.direction === 'rtl' ? '←' : '→'} ${statusLabel(event.new_status, locale.locale)}`
-  }
-  return eventTypeLabel(event.event_type, locale.locale)
+  return event.payload?.part_name ? `${event.payload.part_name} × ${event.payload.quantity ?? 1}` : ''
 }
+const eventTone = (type: string) => (/REJECTED|REOPENED/.test(type) ? '#C62828' : /REPORTED/.test(type) ? '#F04E37' : /PART|PENDING/.test(type) ? '#B45309' : /COMPLETED|CLOSED|CONFIRMED|APPROVED|PASSED/.test(type) ? '#157A57' : /STARTED|RESUMED|RECEIVED/.test(type) ? '#6D3FC9' : '#1D63C4')
+const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { hour: 'numeric', minute: '2-digit' }) : '')
+const eventDays = computed(() => {
+  const days: { day: string; events: WorkOrderEvent[] }[] = []
+  for (const event of events.value) {
+    const iso = event.occurred_at || event.received_at
+    const day = iso ? new Date(iso).toLocaleDateString(locale.locale === 'ar' ? 'ar-EG' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }) : '—'
+    if (days.at(-1)?.day === day) days.at(-1)!.events.push(event)
+    else days.push({ day, events: [event] })
+  }
+  return days
+})
 
 function eventActor(event: WorkOrderEvent): string {
   return personName(event.actor_id, event.payload?.actor_name)
@@ -812,7 +821,7 @@ onUnmounted(() => { liveRefresh.dispose();
                   <span v-else>—</span>
                 </dd>
               </div>
-              <div><dt class="text-xs text-slate-500">{{ t('workOrders.downtimeMinutes') }}</dt><dd class="mt-1 font-semibold">{{ order.downtime_minutes !== null && order.downtime_minutes !== undefined ? `${order.downtime_minutes} ${t('minuteUnit')}` : '—' }}</dd></div>
+              <div><dt class="text-xs text-slate-500">{{ t('workOrders.downtimeMinutes') }}</dt><dd class="mt-1 font-semibold">{{ order.downtime_minutes !== null && order.downtime_minutes !== undefined ? `${order.downtime_minutes} ${t('reports.minuteUnit')}` : '—' }}</dd></div>
               <div v-if="order.failure_categories?.length" class="sm:col-span-2">
                 <dt class="text-xs text-slate-500">{{ t('workOrders.failureCategories') }}</dt>
                 <dd class="mt-1.5 flex flex-wrap gap-1.5">
@@ -911,7 +920,7 @@ onUnmounted(() => { liveRefresh.dispose();
                 </div>
                 <dl class="grid grid-cols-2 gap-2 text-xs text-slate-600">
                   <div><dt class="font-semibold">{{ t('workOrders.assignee') }}</dt><dd>{{ personName(tr.assigned_to) }}</dd></div>
-                  <div><dt class="font-semibold">{{ t('workOrders.downtimeMinutes') }}</dt><dd>{{ tr.duration_minutes != null ? `${tr.duration_minutes} ${t('minuteUnit')}` : '—' }}</dd></div>
+                  <div><dt class="font-semibold">{{ t('workOrders.downtimeMinutes') }}</dt><dd>{{ tr.duration_minutes != null ? `${tr.duration_minutes} ${t('reports.minuteUnit')}` : '—' }}</dd></div>
                   <div><dt class="font-semibold">{{ t('workOrders.started') }}</dt><dd>{{ formatDateTime(tr.started_at, locale.locale) }}</dd></div>
                   <div><dt class="font-semibold">{{ t('workOrders.completed') }}</dt><dd>{{ formatDateTime(tr.completed_at, locale.locale) }}</dd></div>
                 </dl>
@@ -973,26 +982,17 @@ onUnmounted(() => { liveRefresh.dispose();
               <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">{{ events.length }} {{ t('workOrders.eventCount') }}</span>
             </div>
             <div v-if="!events.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">{{ t('workOrders.noEvents') }}</div>
-            <div v-else class="space-y-0">
-              <article v-for="(event, index) in events" :key="event.id" class="relative flex gap-4 pb-6 last:pb-0">
-                <div class="relative flex w-4 shrink-0 justify-center">
-                  <span class="mt-1.5 h-3 w-3 rounded-full border-2 border-brand bg-white"></span>
-                  <span v-if="index < events.length - 1" class="absolute top-5 bottom-0 w-px bg-slate-200"></span>
-                </div>
+            <template v-else><section v-for="group in eventDays" :key="group.day" class="mb-4 last:mb-0">
+              <h3 class="mb-3 text-sm font-extrabold text-brand">{{ group.day }}</h3>
+              <article v-for="(event, index) in group.events" :key="event.id" class="relative flex gap-3 pb-5 last:pb-0">
+                <div class="relative flex w-3 shrink-0 justify-center"><span class="mt-1.5 h-3 w-3 rounded-full" :style="{ background: eventTone(event.event_type) }"></span><span v-if="index < group.events.length - 1" class="absolute bottom-[-6px] top-6 w-0.5 rounded bg-slate-200"></span></div>
                 <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-start justify-between gap-2">
-                    <div class="flex flex-wrap items-center gap-2">
-                      <h3 class="font-semibold">{{ eventTypeLabel(event.event_type, locale.locale) }}</h3>
-                      <span v-if="(event as any).shift" class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">{{ t(`workOrders.shifts.${(event as any).shift}`) }}</span>
-                      <span v-if="(event as any).is_cover" class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">{{ t('workOrders.coverBadge') }}</span>
-                    </div>
-                    <time class="text-xs text-slate-500">{{ formatDateTime(event.occurred_at || event.received_at, locale.locale) }}</time>
-                  </div>
-                  <p class="mt-1 text-sm leading-6 text-slate-600">{{ eventSummary(event) }}</p>
-                  <p class="mt-2 text-xs text-slate-500">{{ t('workOrders.by') }} {{ eventActor(event) }}</p>
+                  <div class="flex items-baseline justify-between gap-3"><h4 class="font-bold text-slate-900">{{ eventTypeLabel(event.event_type, locale.locale) }}</h4><time class="shrink-0 text-sm font-bold text-slate-700">{{ clock(event.occurred_at || event.received_at) }}</time></div>
+                  <p class="text-xs text-slate-500">{{ eventActor(event) }}<template v-if="(event as any).is_cover"> · {{ t('workOrders.coverBadge') }}</template></p>
+                  <p v-if="eventNote(event)" class="mt-1 text-sm leading-6 text-slate-700" dir="auto">{{ eventNote(event) }}</p>
                 </div>
               </article>
-            </div>
+            </section></template>
           </section>
         </div>
 

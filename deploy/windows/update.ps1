@@ -64,7 +64,7 @@ function Wait-Healthy([string]$name, [int]$seconds) {
   return $false
 }
 
-Write-Host 'CMMS update 1.4.1' -ForegroundColor White
+Write-Host 'CMMS update 1.4.2' -ForegroundColor White
 
 # ---------------------------------------------------------------- checks
 Step 'Looking at this server'
@@ -107,7 +107,7 @@ if ($CheckOnly) { Write-Host ''; Write-Host 'Everything is ready. Nothing was ch
 
 # ---------------------------------------------------------------- backup
 Step 'Full backup'
-$script:backup = Join-Path $Deploy ("backups\before-1.4.1-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$script:backup = Join-Path $Deploy ("backups\before-1.4.2-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $script:backup | Out-Null
 docker exec -e "PGPASSWORD=$PgPassword" $Db pg_dump -U postgres -d $PgDb -Fc -Z 6 --no-comments -f /tmp/cmms-before.dump
 if ($LASTEXITCODE -ne 0) { Stop-Here 'The backup failed. Nothing was changed.' }
@@ -255,6 +255,6 @@ Good (Sql "SELECT (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT 
 
 Write-Host ''
 if ($script:bad) { Write-Host "Finished, but $($script:bad) check(s) above are not OK. Send a picture of this window." -ForegroundColor Yellow }
-else { Write-Host 'DONE. Version 1.4.1 is running.' -ForegroundColor Green }
+else { Write-Host 'DONE. Version 1.4.2 is running.' -ForegroundColor Green }
 Write-Host "Backup of the old version: $script:backup"
 exit $script:bad
