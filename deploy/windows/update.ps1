@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Release = '1.4.3'
+$Release = '1.5.0'
 $FirstPassword = 'Energya1234'
 $script:step = 0
 
@@ -171,14 +171,22 @@ else {
 }
 
 # ---------------------------------------------------------------- mail function
-Step 'The daily e-mail function'
-docker exec -u 0 $Functions mkdir -p /home/deno/functions/daily-report
-foreach ($f in 'index.ts', 'smtp.ts', 'html.ts') { docker cp (Join-Path $Pkg "project\supabase\functions\daily-report\$f") "${Functions}:/home/deno/functions/daily-report/$f" | Out-Null }
+Step 'The server functions'
+# The accounts function is read from the project folder, so its new file goes there before the restart.
+$adminFile = 'supabase\functions\admin-users\index.ts'
+Copy-Item (Join-Path $Pkg "project\$adminFile") (Join-Path $Project $adminFile) -Force
+$own = @{ 'daily-report' = @('index.ts', 'smtp.ts', 'html.ts'); 'code-login' = @('index.ts') }
+foreach ($name in $own.Keys) {
+  docker exec -u 0 $Functions mkdir -p "/home/deno/functions/$name"
+  foreach ($f in $own[$name]) { docker cp (Join-Path $Pkg "project\supabase\functions\$name\$f") "${Functions}:/home/deno/functions/$name/$f" | Out-Null }
+}
 docker restart $Functions | Out-Null
 $code = 0
 for ($i = 0; $i -lt 30 -and $code -ne 403; $i++) { Start-Sleep -Seconds 2; $code = (Http 'POST' '/functions/v1/daily-report' @{ apikey = $Anon; Authorization = "Bearer $Anon" } '{}').Code }
 # Without its own key the function must answer "no": that shows it is there and closed.
-if ($code -eq 403) { Good 'installed (it sends nothing until you switch it on in the admin page)' } else { Note "it did not answer as expected (code $code). Everything else works without it." }
+if ($code -eq 403) { Good 'daily e-mail: installed (it sends nothing until you switch it on in the admin page)' } else { Note "daily e-mail: it did not answer as expected (code $code). Everything else works without it." }
+$byCode = Http 'POST' '/functions/v1/code-login' @{ apikey = $Anon; Authorization = "Bearer $Anon" } '{"code":"0","password":"0"}'
+if ($byCode.Code -eq 400) { Good 'sign-in with the employee code: installed' } else { Note "sign-in with the employee code did not answer as expected (code $($byCode.Code)). The old way of signing in still works." }
 
 # ---------------------------------------------------------------- project files
 Step 'Project files'
