@@ -94,7 +94,16 @@ def finish():
     return 0 if passed == total and total > 0 else 1
 
 
+def throwaway_only():
+    """For suites that leave their data behind: only on a copy that is thrown away afterwards."""
+    if os.environ.get("CMMS_THROWAWAY") != "1":
+        raise SystemExit("This suite needs a throwaway system (CMMS_THROWAWAY=1).")
+
+
 def sql(query):
+    # The logs are append-only. On a throwaway copy nothing needs cleaning, so their rows stay.
+    if os.environ.get("CMMS_THROWAWAY") == "1" and any(f"DELETE FROM public.{t}" in query for t in ("admin_audit_log", "work_order_events")):
+        return ""
     proc = subprocess.run(
         ["docker", "compose", "exec", "-T", "db", "psql", "-U", "postgres", "-d", "postgres", "-qAt", "-c", query],
         cwd=str(DEPLOY),

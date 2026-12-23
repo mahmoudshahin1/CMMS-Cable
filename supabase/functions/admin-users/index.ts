@@ -34,7 +34,7 @@ function corsFor(req: Request): Record<string, string> {
   return { ...CORS_BASE, 'Access-Control-Allow-Origin': allow }
 }
 
-type Code = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL'
+type Code = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'CODE_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL'
 
 class ApiError extends Error {
   constructor(public code: Code, message: string, public status = 400) {
@@ -62,6 +62,10 @@ interface AuthUser {
   created_at?: string
 }
 
+// People without a mailbox sign in with their code; their account has this address.
+const EMPLOYEE_DOMAIN = 'energya.local'
+const CODE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/
+const codeEmail = (code: string) => `${code.toLowerCase()}@${EMPLOYEE_DOMAIN}`
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -98,6 +102,7 @@ function mapDbError(data: { message?: string; code?: string } | null): ApiError 
   const msg = data?.message ?? 'Database error'
   if (msg.startsWith('SELF_LOCKOUT')) return new ApiError('SELF_LOCKOUT', msg, 409)
   if (msg.startsWith('FORBIDDEN')) return new ApiError('FORBIDDEN', msg, 403)
+  if (msg.includes('employee_code_taken')) return new ApiError('CODE_EXISTS', msg, 409)
   if (msg.startsWith('VALIDATION')) return new ApiError('VALIDATION', msg, 422)
   return new ApiError('INTERNAL', msg, 500)
 }
@@ -191,6 +196,22 @@ async function setBan(userId: string, active: boolean) {
   if (r.status >= 300) throw new ApiError('INTERNAL', 'Could not update sign-in status', 500)
 }
 
+async function setEmail(userId: string, email: string) {
+  const r = await call(`/auth/v1/admin/users/${userId}`, {
+    method: 'PUT',
+    headers: serviceHeaders(),
+    body: JSON.stringify({ email, email_confirm: true }),
+  })
+  if (r.status >= 300) throw new ApiError('CODE_EXISTS', 'Code already registered', 409)
+}
+
+/** True when the address is the person's present code, not one that was typed for them. */
+async function madeFromCode(userId: string, email: string): Promise<boolean> {
+  const r = await call<Profile[]>(`/rest/v1/user_profiles?id=eq.${userId}&select=employee_code`, { headers: serviceHeaders() })
+  const old = r.data?.[0]?.employee_code?.trim()
+  return Boolean(old) && email === codeEmail(old!)
+}
+
 async function handle(actor: string, body: Record<string, unknown>): Promise<Response> {
   switch (body.action) {
     case 'list': {
@@ -204,8 +225,10 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
     }
 
     case 'create': {
-      const email = str(body.email)?.trim().toLowerCase() ?? ''
-      if (!EMAIL_RE.test(email)) throw new ApiError('VALIDATION', 'Valid email is required')
+      const code = str(body.employee_code)?.trim() ?? ''
+      if (code && !CODE_RE.test(code)) throw new ApiError('VALIDATION', 'employee_code is not valid')
+      const email = (str(body.email)?.trim().toLowerCase() || (code ? codeEmail(code) : ''))
+      if (!EMAIL_RE.test(email)) throw new ApiError('VALIDATION', 'employee_code or email is required')
       const password = validatePassword(body.password)
       const fullName = str(body.full_name)?.trim() ?? ''
       if (!fullName) throw new ApiError('VALIDATION', 'full_name is required')
@@ -225,6 +248,7 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
         },
       )
       if (created.status === 422 || created.data?.error_code === 'email_exists') {
+        if (email === codeEmail(code)) throw new ApiError('CODE_EXISTS', 'Code already registered', 409)
         throw new ApiError('EMAIL_EXISTS', 'Email already registered', 409)
       }
       if (created.status >= 300 || !created.data?.id) {
@@ -255,10 +279,16 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
     case 'update': {
       const userId = requireUserId(body)
       const authUser = await getAuthUser(userId)
+      const code = str(body.employee_code)?.trim() ?? ''
+      if (code && !CODE_RE.test(code)) throw new ApiError('VALIDATION', 'employee_code is not valid')
+      // An account that was made from its code follows the code when it changes.
+      const oldEmail = authUser.email ?? null
+      const follows = Boolean(code) && Boolean(oldEmail?.endsWith(`@${EMPLOYEE_DOMAIN}`)) && oldEmail !== codeEmail(code) && (await madeFromCode(userId, oldEmail!))
+      if (follows) await setEmail(userId, codeEmail(code))
       const profile = await applyProfile({
         p_actor_id: actor,
         p_user_id: userId,
-        p_email: authUser.email ?? null,
+        p_email: follows ? codeEmail(code) : oldEmail,
         p_full_name: str(body.full_name),
         p_role: str(body.role),
         p_department: clearable(body, 'department'),
@@ -267,6 +297,9 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
         p_employee_code: clearable(body, 'employee_code'),
         p_is_active: null,
         p_action: 'user.update',
+      }).catch(async (e) => {
+        if (follows) await setEmail(userId, oldEmail!)
+        throw e
       })
       return json({ user: toAdminUser(profile, authUser) })
     }

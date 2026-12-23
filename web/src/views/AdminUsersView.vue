@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { CircleCheck, CircleSlash, Info, KeyRound, LockKeyhole, LockKeyholeOpen, Pencil, Plus, RefreshCw, Search, ShieldCheck, TriangleAlert, UserPlus, UsersRound, X } from 'lucide-vue-next'
+import { CircleCheck, CircleSlash, Eye, EyeOff, Info, KeyRound, LockKeyhole, LockKeyholeOpen, Pencil, Plus, RefreshCw, Search, ShieldCheck, TriangleAlert, UserPlus, UsersRound, X } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
 import {
   AdminUsersError, createUser, fetchDepartments, fetchLoginLocks, fetchRoles, insertRole, listUsers, resetUserPassword, setUserActive, unlockLogin, updateRole, updateUser,
   type AdminUser, type FactoryDepartment, type FactoryRole,
 } from '../api/adminUsers'
 import { isDepartmentRequiredRole } from '../lib/roles'
-import { departmentLabel, fetchDelegations, formatDateTime, grantDepartmentDelegation, revokeDepartmentDelegation, type DepartmentDelegation } from '../lib/workOrders'
+import { departmentBoth, fetchDelegations, formatDateTime, grantDepartmentDelegation, revokeDepartmentDelegation, type DepartmentDelegation } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { useFactoryStore } from '../stores/factory'
@@ -16,6 +16,7 @@ import { useFactoryStore } from '../stores/factory'
 const ROLE_CODE = /^[A-Z_]{3,40}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 8
+const EMPLOYEE_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/
 
 const auth = useAuthStore()
 const locale = useLocaleStore()
@@ -63,8 +64,8 @@ const roleName = (code: string | null | undefined) => {
 const departmentName = (code: string | null | undefined) => {
   if (!code) return '—'
   const department = departments.value.find((item) => item.code === code)
-  if (!department) return departmentLabel(code, locale.locale)
-  const name = (locale.locale === 'ar' ? department.name_ar : department.name_en) || department.code
+  if (!department) return departmentBoth(code)
+  const name = department.name_ar && department.name_ar !== department.name_en ? `${department.name_ar} · ${department.name_en}` : department.name_en || department.code
   // With more than one factory, say which one (a user's department decides their factory).
   const multiFactory = new Set(departments.value.map((d) => d.factory_code ?? 'power')).size > 1
   return multiFactory ? `${name} · ${factory.factoryName(department.factory_code ?? 'power', locale.locale === 'ar' ? 'ar' : 'en')}` : name
@@ -118,6 +119,8 @@ type UserForm = { email: string; password: string; confirm: string; full_name: s
 const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', extra_departments: [], specialty: '', employee_code: '', factories: [] })
 const ar = computed(() => locale.locale === 'ar')
 const factories = computed(() => useFactoryStore().factories)
+const MAINTENANCE = ['MAINTENANCE_TECH', 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'SUPERVISOR', 'MAINTENANCE_ENGINEER']
+const SPECIALTIES = [['mechanical', 'ميكانيكا', 'Mechanical'], ['electrical', 'كهرباء', 'Electrical'], ['both', 'ميكانيكا وكهرباء', 'Mechanical and electrical'], ['welding', 'لحام', 'Welding'], ['machining', 'خراطة وتصنيع', 'Turning and making']] as const
 const isAdminRole = computed(() => worksLike(form.value.role) === 'ADMIN')
 const userDialog = ref<{ mode: 'create' | 'edit'; user: AdminUser | null } | null>(null)
 const form = ref<UserForm>(blankForm())
@@ -125,18 +128,25 @@ const dialogError = ref('')
 const busy = ref(false)
 
 let granted: string[] = []
-function openCreate() { granted = [];  form.value = blankForm(); dialogError.value = ''; userDialog.value = { mode: 'create', user: null } }
+function openCreate() { granted = [];  form.value = blankForm(); showPassword.value = false; dialogError.value = ''; userDialog.value = { mode: 'create', user: null } }
 function openEdit(user: AdminUser) {
   form.value = { ...blankForm(), email: user.email, full_name: user.full_name ?? '', role: user.role?.toUpperCase() ?? '', department: user.department ?? '', extra_departments: [...(user.extra_departments ?? [])], specialty: user.specialty ?? '', employee_code: user.employee_code ?? '' }
   dialogError.value = ''
   userDialog.value = { mode: 'edit', user }
   void supabase!.from('user_factory_access').select('factory_code').eq('user_id', user.id).then(({ data }) => { if (userDialog.value?.user?.id === user.id) { granted = (data ?? []).map((r) => r.factory_code as string); form.value.factories = [...granted] } })
 }
-function toggleExtraDept(code: string) {
-  form.value.extra_departments = form.value.extra_departments.includes(code)
-    ? form.value.extra_departments.filter((c) => c !== code)
-    : [...form.value.extra_departments, code]
-}
+// One list of departments; the first one is the main one, and all of them count for actions.
+const chosenDepts = computed(() => [form.value.department, ...form.value.extra_departments].filter(Boolean))
+function setDepts(codes: string[]) { form.value.department = codes[0] ?? ''; form.value.extra_departments = codes.slice(1) }
+function toggleDept(code: string) { setDepts(chosenDepts.value.includes(code) ? chosenDepts.value.filter((c) => c !== code) : [...chosenDepts.value, code]) }
+const deptGroups = computed(() => {
+  const groups = new Map<string, FactoryDepartment[]>()
+  for (const d of departments.value) groups.set(d.factory_code ?? 'power', [...(groups.get(d.factory_code ?? 'power') ?? []), d])
+  return [...groups].map(([code, list]) => ({ code, name: factory.factoryName(code, ar.value ? 'ar' : 'en'), list }))
+})
+const shortName = (d: FactoryDepartment) => (d.name_ar && d.name_ar !== d.name_en ? `${d.name_ar} · ${d.name_en}` : d.name_en || d.code)
+const repairs = computed(() => MAINTENANCE.includes(worksLike(form.value.role)))
+const showPassword = ref(false)
 function passwordProblem(password: string, confirm: string) {
   if (password.length < MIN_PASSWORD) return t('passwordMin')
   if (password !== confirm) return t('passwordMismatch')
@@ -150,10 +160,11 @@ async function submitUser() {
   if (!userDialog.value || busy.value) return
   const value = form.value
   const creating = userDialog.value.mode === 'create'
-  if (!value.full_name.trim() || !value.role || (creating && !value.email.trim())) { dialogError.value = t('requiredFields'); return }
+  if (!value.full_name.trim() || !value.role || (creating && !value.email.trim() && !value.employee_code.trim())) { dialogError.value = t('requiredFields'); return }
   if (isDepartmentRequiredRole(worksLike(value.role)) && !value.department.trim()) { dialogError.value = t('departmentRequired'); return }
-  if (creating && !EMAIL.test(value.email.trim())) { dialogError.value = t('invalidEmail'); return }
-  if (creating) { const problem = passwordProblem(value.password, value.confirm); if (problem) { dialogError.value = problem; return } }
+  if (value.employee_code.trim() && !EMPLOYEE_CODE.test(value.employee_code.trim())) { dialogError.value = ar.value ? 'الكود أرقام أو حروف إنجليزي من غير مسافات.' : 'The code is numbers or English letters without spaces.'; return }
+  if (creating && value.email.trim() && !EMAIL.test(value.email.trim())) { dialogError.value = t('invalidEmail'); return }
+  if (creating) { const problem = passwordProblem(value.password, value.password); if (problem) { dialogError.value = problem; return } }
   busy.value = true; dialogError.value = ''
   try {
     const extras = value.extra_departments.filter((d) => d !== value.department)
@@ -161,7 +172,7 @@ async function submitUser() {
     const mainDept = value.department.trim() ? value.department : (extras.shift() ?? '')
     const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(mainDept), extra_departments: extras, specialty: optional(value.specialty), employee_code: optional(value.employee_code) }
     const saved = creating
-      ? await createUser({ email: value.email.trim(), password: value.password, ...fields })
+      ? await createUser({ ...(value.email.trim() ? { email: value.email.trim() } : {}), password: value.password, ...fields })
       : await updateUser({ user_id: userDialog.value.user!.id, ...fields })
     replaceUser(saved)
     if (value.factories.slice().sort().join() !== granted.slice().sort().join()) {
@@ -491,30 +502,26 @@ onMounted(() => { void loadAll() })
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="user-dialog-title" class="text-xl font-bold">{{ userDialog.mode === 'create' ? t('createUser') : t('editUser') }}</h2><button type="button" class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" :aria-label="t('close')" @click="userDialog = null">×</button></div>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block text-sm font-medium sm:col-span-2">{{ t('fullName') }}<input v-model="form.full_name" class="form-control mt-1" required maxlength="120" autocomplete="off" /></label>
-          <label class="block text-sm font-medium sm:col-span-2">{{ t('email') }}<input v-model="form.email" type="email" class="form-control mt-1" dir="ltr" :required="userDialog.mode === 'create'" :disabled="userDialog.mode === 'edit'" autocomplete="off" /></label>
-          <template v-if="userDialog.mode === 'create'">
-            <label class="block text-sm font-medium">{{ t('password') }}<input v-model="form.password" type="password" class="form-control mt-1" dir="ltr" required :minlength="MIN_PASSWORD" autocomplete="new-password" /></label>
-            <label class="block text-sm font-medium">{{ t('confirmPassword') }}<input v-model="form.confirm" type="password" class="form-control mt-1" dir="ltr" required :minlength="MIN_PASSWORD" autocomplete="new-password" /></label>
-            <p class="-mt-2 text-[11px] text-slate-400 sm:col-span-2">{{ t('passwordMin') }}</p>
-          </template>
-          <label class="block text-sm font-medium">{{ t('role') }}<select v-model="form.role" class="form-control mt-1" required><option value="" disabled>{{ t('selectRole') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ roleName(role.code) }} ({{ role.code }})</option></select></label>
-          <label class="block text-sm font-medium">{{ t('department') }} <b v-if="deptRequired" class="text-red-500">*</b><select v-model="form.department" class="form-control mt-1" :required="deptRequired"><option value="">{{ t('noDepartment') }}</option><option v-for="d in departments" :key="d.code" :value="d.code">{{ departmentName(d.code) }}</option></select></label>
-          <div v-if="form.role" class="grid gap-1.5 text-sm font-medium">
-            <span>{{ t('extraDepartments') }} <small class="text-slate-400">({{ t('optional') }})</small></span>
-            <div class="flex flex-wrap gap-1.5">
-              <button
-                v-for="d in departments.filter((x) => x.code !== form.department)"
-                :key="d.code"
-                type="button"
-                class="rounded-full border px-2.5 py-1 text-xs font-semibold transition"
-                :class="form.extra_departments.includes(d.code) ? 'border-brand bg-brand text-white' : 'border-slate-300 bg-white text-slate-700'"
-                @click="toggleExtraDept(d.code)"
-              >{{ departmentName(d.code) }}</button>
+          <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-500">({{ ar ? 'بيدخل بيه' : 'signs in with it' }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" maxlength="40" autocomplete="off" data-testid="user-code" :required="userDialog.mode === 'create' && !form.email.trim()" /></label>
+          <label v-if="userDialog.mode === 'create'" class="block text-sm font-medium">{{ t('password') }}
+            <span class="relative mt-1 block"><input v-model="form.password" :type="showPassword ? 'text' : 'password'" class="form-control !pe-11" dir="ltr" required :minlength="MIN_PASSWORD" autocomplete="new-password" /><button type="button" class="absolute end-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:bg-slate-100" :aria-label="ar ? 'اظهر كلمة السر' : 'Show the password'" :aria-pressed="showPassword" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="16" /><Eye v-else :size="16" /></button></span>
+            <small class="mt-1 block text-slate-500">{{ t('passwordMin') }}</small>
+          </label>
+          <label class="block text-sm font-medium" :class="{ 'sm:col-span-2': userDialog.mode === 'create' }">{{ t('email') }} <small class="text-slate-500">({{ t('optional') }})</small><input v-model="form.email" type="email" class="form-control mt-1" dir="ltr" :disabled="userDialog.mode === 'edit'" autocomplete="off" /></label>
+          <label class="block text-sm font-medium" :class="{ 'sm:col-span-2': !repairs }">{{ t('role') }}<select v-model="form.role" class="form-control mt-1" required><option value="" disabled>{{ t('selectRole') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ role.name_ar }} · {{ role.name_en }}</option></select></label>
+          <label v-if="repairs || form.specialty" class="block text-sm font-medium">{{ t('specialty') }}<select v-model="form.specialty" class="form-control mt-1"><option value="">—</option><option v-for="[code, name, en] in SPECIALTIES" :key="code" :value="code">{{ ar ? name : en }}</option></select></label>
+          <fieldset v-if="form.role && !isAdminRole" class="text-sm font-medium sm:col-span-2" data-testid="user-departments">
+            <legend>{{ ar ? 'أقسامه' : 'Departments' }} <b v-if="deptRequired" class="text-red-600">*</b></legend>
+            <p class="mt-0.5 text-xs font-normal leading-5 text-slate-600">{{ repairs ? (ar ? 'الصيانة بتشتغل على كل أقسام مصنعها. اختار قسم بس عشان يتحدد المصنع.' : 'Maintenance works in every department of its factory. A department only says which factory.') : (ar ? 'اختار أي عدد. بيشوفهم وياخد أكشن فيهم كلهم.' : 'Choose any number. They see and act in all of them.') }}</p>
+            <div v-for="group in deptGroups" :key="group.code" class="mt-2">
+              <span v-if="deptGroups.length > 1" class="text-xs font-bold text-slate-600">{{ group.name }}</span>
+              <div class="mt-1 flex flex-wrap gap-1.5">
+                <button v-for="d in group.list" :key="d.code" type="button" class="chip" :class="{ 'is-on': chosenDepts.includes(d.code) }" :aria-pressed="chosenDepts.includes(d.code)" @click="toggleDept(d.code)">{{ shortName(d) }}</button>
+              </div>
             </div>
-          </div>
-          <label class="block text-sm font-medium">{{ t('specialty') }} <small class="text-slate-400">({{ t('optional') }})</small><select v-model="form.specialty" class="form-control mt-1"><option value="">—</option><option value="mechanical">{{ ar ? 'ميكانيكا' : 'Mechanical' }}</option><option value="electrical">{{ ar ? 'كهرباء' : 'Electrical' }}</option><option value="both">{{ ar ? 'الاتنين' : 'Both' }}</option><option v-if="form.specialty && !['mechanical', 'electrical', 'both'].includes(form.specialty)" :value="form.specialty">{{ form.specialty }}</option></select></label>
-          <fieldset v-if="factories.length > 1 && form.role && !isAdminRole" class="grid gap-1.5 text-sm font-medium sm:col-span-2"><legend>{{ ar ? 'مصانع زيادة يشوفها' : 'More factories to see' }} <small class="text-slate-500">({{ ar ? 'غير مصنع قسمه' : 'besides the one of the department' }})</small></legend><div class="flex flex-wrap gap-1.5"><button v-for="f in factories" :key="f.code" type="button" class="chip" :class="{ 'is-on': form.factories.includes(f.code) }" :aria-pressed="form.factories.includes(f.code)" @click="form.factories = form.factories.includes(f.code) ? form.factories.filter((c) => c !== f.code) : [...form.factories, f.code]">{{ ar ? f.name_ar : f.name_en }}</button></div></fieldset>
-          <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-400">({{ t('optional') }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" maxlength="40" /></label>
+            <label v-if="chosenDepts.length > 1" class="mt-3 flex flex-wrap items-center gap-2 text-xs">{{ ar ? 'القسم الأساسي (بيفتح عليه):' : 'Main department (opens first):' }}<select class="form-control !min-h-9 !w-auto !py-1.5 !text-xs" :value="form.department" @change="setDepts([($event.target as HTMLSelectElement).value, ...chosenDepts.filter((c) => c !== ($event.target as HTMLSelectElement).value)])"><option v-for="c in chosenDepts" :key="c" :value="c">{{ departmentName(c) }}</option></select></label>
+          </fieldset>
+          <fieldset v-if="factories.length > 1 && form.role && !isAdminRole" class="grid gap-1.5 text-sm font-medium sm:col-span-2"><legend>{{ ar ? 'مصانع زيادة يشوفها' : 'More factories to see' }} <small class="text-slate-500">({{ ar ? 'غير مصانع أقسامه' : 'besides those of the departments' }})</small></legend><div class="flex flex-wrap gap-1.5"><button v-for="f in factories" :key="f.code" type="button" class="chip" :class="{ 'is-on': form.factories.includes(f.code) }" :aria-pressed="form.factories.includes(f.code)" @click="form.factories = form.factories.includes(f.code) ? form.factories.filter((c) => c !== f.code) : [...form.factories, f.code]">{{ ar ? f.name_ar : f.name_en }}</button></div></fieldset>
         </div>
         <p v-if="dialogError" class="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ dialogError }}</p>
         <div class="mt-6 flex justify-end gap-2"><button type="button" class="rounded-lg border px-4 py-2 text-sm" @click="userDialog = null">{{ t('cancel') }}</button><button type="submit" :disabled="busy" class="rounded-lg bg-brand px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{{ userDialog.mode === 'create' ? (busy ? t('creating') : t('create')) : (busy ? t('saving') : t('save')) }}</button></div>

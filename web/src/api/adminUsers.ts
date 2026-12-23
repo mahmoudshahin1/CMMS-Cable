@@ -18,7 +18,7 @@ export type AdminUser = {
   created_at: string
 }
 
-export type AdminErrorCode = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL' | 'NETWORK'
+export type AdminErrorCode = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'CODE_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL' | 'NETWORK'
 
 export class AdminUsersError extends Error {
   constructor(message: string, public code: AdminErrorCode) {
@@ -28,7 +28,8 @@ export class AdminUsersError extends Error {
 }
 
 export type CreateUserInput = {
-  email: string
+  /** Left out when the person signs in with the code. */
+  email?: string
   password: string
   full_name: string
   role: string
@@ -48,7 +49,7 @@ export type UpdateUserInput = {
   employee_code?: string | null
 }
 
-const KNOWN_CODES: AdminErrorCode[] = ['FORBIDDEN', 'VALIDATION', 'EMAIL_EXISTS', 'SELF_LOCKOUT', 'NOT_FOUND', 'INTERNAL']
+const KNOWN_CODES: AdminErrorCode[] = ['FORBIDDEN', 'VALIDATION', 'EMAIL_EXISTS', 'CODE_EXISTS', 'SELF_LOCKOUT', 'NOT_FOUND', 'INTERNAL']
 
 async function call<T>(body: Record<string, unknown>): Promise<T> {
   if (!supabase) throw new AdminUsersError('Supabase is not configured.', 'INTERNAL')

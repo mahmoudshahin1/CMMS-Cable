@@ -435,7 +435,7 @@ export function canReview(
 
 export const departmentLabels: Record<string, string> = {
   drawing: 'السحب',
-  ccv: 'العزل والتكسية',
+  ccv: 'CV Insulation',
   stranding: 'الجدل',
   tapeArmour: 'التسليح',
   armouring: 'قسم التسليح والتدريع',
@@ -446,7 +446,7 @@ export const departmentLabels: Record<string, string> = {
 }
 
 const departmentLabelsEn: Record<string, string> = {
-  drawing: 'Drawing', ccv: 'Insulation & CCV', stranding: 'Stranding', tapeArmour: 'Tape Armouring', armouring: 'Armouring',
+  drawing: 'Drawing', ccv: 'CV Insulation', stranding: 'Stranding', tapeArmour: 'Tape Armouring', armouring: 'Armouring',
   extrusion: 'Outer Sheath', assembly: 'Assembly', screening: 'Screening', rewinding: 'Rewinding',
 }
 
@@ -457,6 +457,12 @@ export function departmentLabel(department: string | null | undefined, locale: '
   const liveName = live && (locale === 'ar' ? live.ar : live.en)
   if (liveName) return liveName
   return (locale === 'ar' ? departmentLabels : departmentLabelsEn)[department] ?? department
+}
+
+/** Both names, for the pages where the admin sets people up: "السحب · Drawing". */
+export function departmentBoth(department: string): string {
+  const [ar, en] = [departmentLabel(department, 'ar'), departmentLabel(department, 'en')]
+  return ar === en ? ar : `${ar} · ${en}`
 }
 
 export const workOrderStatuses = [
