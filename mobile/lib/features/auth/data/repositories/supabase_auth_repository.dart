@@ -49,15 +49,7 @@ class SupabaseAuthRepository implements AuthRepository {
         throw const InvalidCredentialsException();
       }
 
-      // Enforce single active session per account: revoke all other devices.
-      try {
-        await _client.auth.signOut(scope: SignOutScope.others);
-      } catch (e) {
-        if (kDebugMode) {
-          debugPrint('⚠️ SupabaseAuthRepository: signOut(others) failed: $e');
-        }
-      }
-
+      // The same account may stay open on the site and on the phone together.
       if (kDebugMode) {
         debugPrint('📡 SupabaseAuthRepository: auth successful (UID: ${user.id}), fetching profile...');
       }
