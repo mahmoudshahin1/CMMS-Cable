@@ -7,8 +7,9 @@
 //
 // Contract (POST JSON, caller must be an active ADMIN):
 //   {action:'list'}                                      -> {users: AdminUser[]}
-//   {action:'create', email, password, full_name, role, department?, specialty?, employee_code?} -> {user}
-//   {action:'update', user_id, full_name?, role?, department?, specialty?, employee_code?}       -> {user}
+//   {action:'create', email?, password, full_name, role, department?, specialty?, employee_code?, shift?, phone?, contact_email?} -> {user}
+//   {action:'update', user_id, full_name?, role?, department?, specialty?, employee_code?, shift?, phone?, contact_email?}       -> {user}
+// A new code is 4 digits; left blank, the next free one is taken. Arabic digits are read as English ones.
 //   {action:'set_active', user_id, is_active}            -> {user}
 //   {action:'reset_password', user_id, password}         -> {ok:true}
 // Errors: {error, code} with code in FORBIDDEN | VALIDATION | EMAIL_EXISTS |
@@ -53,6 +54,13 @@ interface Profile {
   employee_code: string | null
   is_active: boolean
   created_at: string
+  shift?: number | null
+}
+
+interface Contact {
+  user_id: string
+  phone: string | null
+  contact_email: string | null
 }
 
 interface AuthUser {
@@ -64,7 +72,8 @@ interface AuthUser {
 
 // People without a mailbox sign in with their code; their account has this address.
 const EMPLOYEE_DOMAIN = 'energya.local'
-const CODE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/
+const CODE_RE = /^[0-9]{4}$/
+const PHONE_RE = /^\+?[0-9]{8,15}$/
 const codeEmail = (code: string) => `${code.toLowerCase()}@${EMPLOYEE_DOMAIN}`
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -142,7 +151,7 @@ async function getAuthUser(id: string): Promise<AuthUser> {
   return r.data
 }
 
-function toAdminUser(p: Profile, a?: AuthUser) {
+function toAdminUser(p: Profile, a?: AuthUser, c?: Contact) {
   return {
     id: p.id,
     email: p.email ?? a?.email ?? null,
@@ -155,7 +164,52 @@ function toAdminUser(p: Profile, a?: AuthUser) {
     is_active: p.is_active,
     last_sign_in_at: a?.last_sign_in_at ?? null,
     created_at: p.created_at ?? a?.created_at ?? null,
+    shift: p.shift ?? null,
+    phone: c?.phone ?? null,
+    contact_email: c?.contact_email ?? null,
   }
+}
+
+async function adminUser(p: Profile, a?: AuthUser) {
+  const r = await call<Contact[]>(`/rest/v1/user_contacts?user_id=eq.${p.id}&select=*`, { headers: serviceHeaders() })
+  return toAdminUser(p, a, r.data?.[0])
+}
+
+/** Arabic and Persian digits as the English ones the codes and phones are kept in. */
+const latinDigits = (value: string) => value.replace(/[\u0660-\u0669\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) & 0xf))
+
+/** The shift as the database takes it: null keeps, 0 takes it away. */
+function shiftOf(body: Record<string, unknown>): number | null {
+  if (!('shift' in body)) return null
+  const value = body.shift
+  if (value === null || value === '') return 0
+  const shift = Number(value)
+  if (![1, 2, 3].includes(shift)) throw new ApiError('VALIDATION', 'shift is 1, 2 or 3')
+  return shift
+}
+
+/** A phone as the database takes it: null keeps, '' takes it away. */
+function phoneOf(body: Record<string, unknown>): string | null {
+  const value = clearable(body, 'phone')
+  if (!value) return value
+  const phone = latinDigits(value).replace(/[\s()-]/g, '')
+  if (!PHONE_RE.test(phone)) throw new ApiError('VALIDATION', 'phone is 8 to 15 digits')
+  return phone
+}
+
+/** The report e-mail as the database takes it. */
+function contactEmailOf(body: Record<string, unknown>): string | null {
+  const value = clearable(body, 'contact_email')
+  if (!value) return value
+  const email = value.trim().toLowerCase()
+  if (!EMAIL_RE.test(email)) throw new ApiError('VALIDATION', 'contact_email is not an e-mail address')
+  return email
+}
+
+async function nextCode(): Promise<string> {
+  const r = await call<string>('/rest/v1/rpc/next_employee_code', { method: 'POST', headers: serviceHeaders(), body: '{}' })
+  if (r.status >= 300 || !r.data) throw new ApiError('INTERNAL', 'There is no free employee code', 500)
+  return r.data
 }
 
 function strArray(v: unknown): string[] | null {
@@ -205,34 +259,39 @@ async function setEmail(userId: string, email: string) {
   if (r.status >= 300) throw new ApiError('CODE_EXISTS', 'Code already registered', 409)
 }
 
-/** True when the address is the person's present code, not one that was typed for them. */
-async function madeFromCode(userId: string, email: string): Promise<boolean> {
+async function currentCode(userId: string): Promise<string> {
   const r = await call<Profile[]>(`/rest/v1/user_profiles?id=eq.${userId}&select=employee_code`, { headers: serviceHeaders() })
-  const old = r.data?.[0]?.employee_code?.trim()
-  return Boolean(old) && email === codeEmail(old!)
+  return r.data?.[0]?.employee_code?.trim() ?? ''
 }
 
 async function handle(actor: string, body: Record<string, unknown>): Promise<Response> {
   switch (body.action) {
     case 'list': {
-      const [profiles, users] = await Promise.all([
+      const [profiles, users, contacts] = await Promise.all([
         call<Profile[]>('/rest/v1/user_profiles?select=*&order=full_name', { headers: serviceHeaders() }),
         call<{ users: AuthUser[] }>('/auth/v1/admin/users?page=1&per_page=1000', { headers: serviceHeaders() }),
+        call<Contact[]>('/rest/v1/user_contacts?select=*', { headers: serviceHeaders() }),
       ])
-      if (profiles.status >= 300 || users.status >= 300) throw new ApiError('INTERNAL', 'List failed', 500)
+      if (profiles.status >= 300 || users.status >= 300 || contacts.status >= 300) throw new ApiError('INTERNAL', 'List failed', 500)
       const byId = new Map((users.data?.users ?? []).map((u) => [u.id, u]))
-      return json({ users: (profiles.data ?? []).map((p) => toAdminUser(p, byId.get(p.id))) })
+      const contactOf = new Map((contacts.data ?? []).map((c) => [c.user_id, c]))
+      return json({ users: (profiles.data ?? []).map((p) => toAdminUser(p, byId.get(p.id), contactOf.get(p.id))) })
     }
 
     case 'create': {
-      const code = str(body.employee_code)?.trim() ?? ''
-      if (code && !CODE_RE.test(code)) throw new ApiError('VALIDATION', 'employee_code is not valid')
-      const email = (str(body.email)?.trim().toLowerCase() || (code ? codeEmail(code) : ''))
-      if (!EMAIL_RE.test(email)) throw new ApiError('VALIDATION', 'employee_code or email is required')
+      let code = latinDigits(str(body.employee_code)?.trim() ?? '')
+      if (code && !CODE_RE.test(code)) throw new ApiError('VALIDATION', 'employee_code is 4 digits')
+      const typedEmail = str(body.email)?.trim().toLowerCase() ?? ''
+      if (typedEmail && !EMAIL_RE.test(typedEmail)) throw new ApiError('VALIDATION', 'email is not an e-mail address')
       const password = validatePassword(body.password)
       const fullName = str(body.full_name)?.trim() ?? ''
       if (!fullName) throw new ApiError('VALIDATION', 'full_name is required')
       if (!str(body.role)) throw new ApiError('VALIDATION', 'role is required')
+      const shift = shiftOf(body)
+      const phone = phoneOf(body)
+      const contactEmail = contactEmailOf(body)
+      if (!code) code = await nextCode()
+      const email = typedEmail || codeEmail(code)
 
       const created = await call<AuthUser & { msg?: string; message?: string; error_code?: string }>(
         '/auth/v1/admin/users',
@@ -264,11 +323,14 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
           p_department: str(body.department),
           p_extra_departments: strArray(body.extra_departments),
           p_specialty: str(body.specialty),
-          p_employee_code: str(body.employee_code),
+          p_employee_code: code,
           p_is_active: true,
           p_action: 'user.create',
+          p_shift: shift,
+          p_phone: phone,
+          p_contact_email: contactEmail,
         })
-        return json({ user: toAdminUser(profile, created.data) }, 201)
+        return json({ user: await adminUser(profile, created.data) }, 201)
       } catch (e) {
         // Roll back the auth account so we never leave a user without a profile.
         await call(`/auth/v1/admin/users/${created.data.id}`, { method: 'DELETE', headers: serviceHeaders() })
@@ -279,11 +341,13 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
     case 'update': {
       const userId = requireUserId(body)
       const authUser = await getAuthUser(userId)
-      const code = str(body.employee_code)?.trim() ?? ''
-      if (code && !CODE_RE.test(code)) throw new ApiError('VALIDATION', 'employee_code is not valid')
+      const code = latinDigits(str(body.employee_code)?.trim() ?? '')
+      const before = await currentCode(userId)
+      // An old short code may stay as it is; a new one is 4 digits.
+      if (code && code !== before && !CODE_RE.test(code)) throw new ApiError('VALIDATION', 'employee_code is 4 digits')
       // An account that was made from its code follows the code when it changes.
       const oldEmail = authUser.email ?? null
-      const follows = Boolean(code) && Boolean(oldEmail?.endsWith(`@${EMPLOYEE_DOMAIN}`)) && oldEmail !== codeEmail(code) && (await madeFromCode(userId, oldEmail!))
+      const follows = Boolean(code) && Boolean(before) && oldEmail === codeEmail(before) && oldEmail !== codeEmail(code)
       if (follows) await setEmail(userId, codeEmail(code))
       const profile = await applyProfile({
         p_actor_id: actor,
@@ -294,14 +358,17 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
         p_department: clearable(body, 'department'),
         p_extra_departments: 'extra_departments' in body ? (strArray(body.extra_departments) ?? []) : null,
         p_specialty: clearable(body, 'specialty'),
-        p_employee_code: clearable(body, 'employee_code'),
+        p_employee_code: 'employee_code' in body ? code : null,
         p_is_active: null,
         p_action: 'user.update',
+        p_shift: shiftOf(body),
+        p_phone: phoneOf(body),
+        p_contact_email: contactEmailOf(body),
       }).catch(async (e) => {
         if (follows) await setEmail(userId, oldEmail!)
         throw e
       })
-      return json({ user: toAdminUser(profile, authUser) })
+      return json({ user: await adminUser(profile, authUser) })
     }
 
     case 'set_active': {
@@ -322,7 +389,7 @@ async function handle(actor: string, body: Record<string, unknown>): Promise<Res
         p_action: body.is_active ? 'user.activate' : 'user.deactivate',
       })
       await setBan(userId, body.is_active)
-      return json({ user: toAdminUser(profile, authUser) })
+      return json({ user: await adminUser(profile, authUser) })
     }
 
     case 'reset_password': {

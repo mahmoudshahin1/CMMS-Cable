@@ -8,6 +8,7 @@ import '../../../../core/config/app_config.dart';
 import '../../../../core/database/hive_boxes.dart';
 import '../../../../core/errors/auth_exceptions.dart';
 import '../../../../core/auth/user_directory_helper.dart';
+import '../../../../core/utils/digits.dart';
 import '../../domain/models/user_model.dart';
 import '../../domain/enums/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
@@ -56,7 +57,7 @@ class SupabaseAuthRepository implements AuthRepository {
       }
       final response = email.contains('@')
           ? await _client.auth.signInWithPassword(email: email, password: password)
-          : await _signInWithCode(email, password);
+          : await _signInWithCode(normalizeDigits(email), password);
 
       final user = response.user;
       if (user == null) {

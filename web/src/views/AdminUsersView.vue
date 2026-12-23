@@ -9,6 +9,7 @@ import {
 } from '../api/adminUsers'
 import { isDepartmentRequiredRole } from '../lib/roles'
 import { specialtyLabel } from '../lib/field'
+import { latinDigits } from '../lib/loginId'
 import { departmentBoth, fetchDelegations, formatDateTime, grantDepartmentDelegation, revokeDepartmentDelegation, type DepartmentDelegation } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -17,7 +18,8 @@ import { useFactoryStore } from '../stores/factory'
 const ROLE_CODE = /^[A-Z_]{3,40}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 8
-const EMPLOYEE_CODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/
+const EMPLOYEE_CODE = /^\d{4}$/
+const SHIFT_ROLES = ['PRODUCTION_SUPERVISOR', 'MAINTENANCE_SUPERVISOR']
 
 const auth = useAuthStore()
 const locale = useLocaleStore()
@@ -116,8 +118,8 @@ function replaceUser(user: AdminUser) {
 }
 
 // ---------- create / edit dialog ----------
-type UserForm = { email: string; password: string; confirm: string; full_name: string; role: string; department: string; extra_departments: string[]; specialty: string; employee_code: string; factories: string[] }
-const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', extra_departments: [], specialty: '', employee_code: '', factories: [] })
+type UserForm = { email: string; password: string; confirm: string; full_name: string; role: string; department: string; extra_departments: string[]; specialty: string; employee_code: string; factories: string[]; shift: string; phone: string; contact_email: string }
+const blankForm = (): UserForm => ({ email: '', password: '', confirm: '', full_name: '', role: '', department: '', extra_departments: [], specialty: '', employee_code: '', factories: [], shift: '', phone: '', contact_email: '' })
 const ar = computed(() => locale.locale === 'ar')
 const factories = computed(() => useFactoryStore().factories)
 const MAINTENANCE = ['MAINTENANCE_TECH', 'TECHNICIAN', 'MAINTENANCE_SUPERVISOR', 'SUPERVISOR', 'MAINTENANCE_ENGINEER']
@@ -131,7 +133,7 @@ const busy = ref(false)
 let granted: string[] = []
 function openCreate() { granted = [];  form.value = blankForm(); showPassword.value = false; dialogError.value = ''; userDialog.value = { mode: 'create', user: null } }
 function openEdit(user: AdminUser) {
-  form.value = { ...blankForm(), email: user.email, full_name: user.full_name ?? '', role: user.role?.toUpperCase() ?? '', department: user.department ?? '', extra_departments: [...(user.extra_departments ?? [])], specialty: user.specialty ?? '', employee_code: user.employee_code ?? '' }
+  form.value = { ...blankForm(), email: user.email, full_name: user.full_name ?? '', role: user.role?.toUpperCase() ?? '', department: user.department ?? '', extra_departments: [...(user.extra_departments ?? [])], specialty: user.specialty ?? '', employee_code: user.employee_code ?? '', shift: String(user.shift ?? ''), phone: user.phone ?? '', contact_email: user.contact_email ?? '' }
   dialogError.value = ''
   userDialog.value = { mode: 'edit', user }
   void supabase!.from('user_factory_access').select('factory_code').eq('user_id', user.id).then(({ data }) => { if (userDialog.value?.user?.id === user.id) { granted = (data ?? []).map((r) => r.factory_code as string); form.value.factories = [...granted] } })
@@ -161,9 +163,12 @@ async function submitUser() {
   if (!userDialog.value || busy.value) return
   const value = form.value
   const creating = userDialog.value.mode === 'create'
-  if (!value.full_name.trim() || !value.role || (creating && !value.email.trim() && !value.employee_code.trim())) { dialogError.value = t('requiredFields'); return }
+  if (!value.full_name.trim() || !value.role) { dialogError.value = t('requiredFields'); return }
   if (isDepartmentRequiredRole(worksLike(value.role)) && !value.department.trim()) { dialogError.value = t('departmentRequired'); return }
-  if (value.employee_code.trim() && !EMPLOYEE_CODE.test(value.employee_code.trim())) { dialogError.value = ar.value ? 'الكود أرقام أو حروف إنجليزي من غير مسافات.' : 'The code is numbers or English letters without spaces.'; return }
+  const code = latinDigits(value.employee_code).trim()
+  // An old short code may stay; a new one is 4 digits. Left blank, the server picks one.
+  if (code && code !== (userDialog.value.user?.employee_code ?? '') && !EMPLOYEE_CODE.test(code)) { dialogError.value = ar.value ? 'الكود 4 أرقام.' : 'The code is 4 digits.'; return }
+  if (value.contact_email.trim() && !EMAIL.test(value.contact_email.trim())) { dialogError.value = t('invalidEmail'); return }
   if (creating && value.email.trim() && !EMAIL.test(value.email.trim())) { dialogError.value = t('invalidEmail'); return }
   if (creating) { const problem = passwordProblem(value.password, value.password); if (problem) { dialogError.value = problem; return } }
   busy.value = true; dialogError.value = ''
@@ -171,7 +176,7 @@ async function submitUser() {
     const extras = value.extra_departments.filter((d) => d !== value.department)
     // A user who covers several departments but has no main one: the first becomes the main department.
     const mainDept = value.department.trim() ? value.department : (extras.shift() ?? '')
-    const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(mainDept), extra_departments: extras, specialty: optional(value.specialty), employee_code: optional(value.employee_code) }
+    const fields = { full_name: value.full_name.trim(), role: value.role, department: optional(mainDept), extra_departments: extras, specialty: optional(value.specialty), employee_code: optional(code), shift: SHIFT_ROLES.includes(value.role) && value.shift ? Number(value.shift) : null, phone: optional(value.phone), contact_email: optional(value.contact_email) }
     const saved = creating
       ? await createUser({ ...(value.email.trim() ? { email: value.email.trim() } : {}), password: value.password, ...fields })
       : await updateUser({ user_id: userDialog.value.user!.id, ...fields })
@@ -394,7 +399,7 @@ onMounted(() => { void loadAll() })
             </thead>
             <tbody>
               <tr v-for="user in filteredUsers" :key="user.id" class="border-t border-slate-100 transition hover:bg-slate-50/70" :class="{ 'opacity-60': !user.is_active }">
-                <td class="px-5 py-3"><b class="block text-brand-navy">{{ user.full_name || '—' }} <span v-if="isSelf(user)" class="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-dark">{{ t('you') }}</span></b><small v-if="user.employee_code || user.specialty" class="block text-xs font-semibold text-slate-700">{{ [user.employee_code, specialtyLabel(user.specialty, locale.locale) || user.specialty].filter(Boolean).join(' · ') }}</small><small v-if="!user.employee_code || !user.email.endsWith('@energya.local')" class="block text-xs text-slate-500" dir="ltr">{{ user.email }}</small></td>
+                <td class="px-5 py-3"><b class="block text-brand-navy">{{ user.full_name || '—' }} <span v-if="isSelf(user)" class="ms-1 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-dark">{{ t('you') }}</span></b><small v-if="user.employee_code || user.specialty || user.shift" class="block text-xs font-semibold text-slate-700">{{ [user.employee_code, user.shift ? (ar ? `وردية ${user.shift}` : `Shift ${user.shift}`) : '', specialtyLabel(user.specialty, locale.locale) || user.specialty].filter(Boolean).join(' · ') }}</small><small v-if="!user.employee_code || !user.email.endsWith('@energya.local')" class="block text-xs text-slate-500" dir="ltr">{{ user.email }}</small></td>
                 <td class="px-4 py-3"><span class="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">{{ roleName(user.role) }}</span></td>
                 <td class="px-4 py-3 text-xs text-slate-600"><b v-if="user.department" class="block text-slate-800">{{ departmentName(user.department) }}</b><span v-else>—</span><span v-for="x in (user.extra_departments ?? [])" :key="x" class="me-1 mt-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">{{ departmentName(x) }}</span></td>
                 <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold" :class="user.is_active ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-200 text-slate-600'"><i class="h-1.5 w-1.5 rounded-full" :class="user.is_active ? 'bg-emerald-500' : 'bg-slate-400'"></i>{{ user.is_active ? t('active') : t('inactive') }}</span><span v-if="locks[user.id]" class="mt-1 flex w-fit items-center gap-1 rounded-full bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700" :title="fill(t('lockedUntil'), { time: formatDateTime(locks[user.id]!, locale.locale) })"><LockKeyhole :size="12" />{{ t('locked') }}</span></td>
@@ -503,13 +508,16 @@ onMounted(() => { void loadAll() })
         <div class="mb-5 flex items-center justify-between gap-3"><h2 id="user-dialog-title" class="text-xl font-bold">{{ userDialog.mode === 'create' ? t('createUser') : t('editUser') }}</h2><button type="button" class="rounded-lg px-3 py-1 text-slate-500 hover:bg-slate-100" :aria-label="t('close')" @click="userDialog = null">×</button></div>
         <div class="grid gap-4 sm:grid-cols-2">
           <label class="block text-sm font-medium sm:col-span-2">{{ t('fullName') }}<input v-model="form.full_name" class="form-control mt-1" required maxlength="120" autocomplete="off" /></label>
-          <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-500">({{ ar ? 'بيدخل بيه' : 'signs in with it' }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" maxlength="40" autocomplete="off" data-testid="user-code" :required="userDialog.mode === 'create' && !form.email.trim()" /></label>
+          <label class="block text-sm font-medium">{{ t('employeeCode') }} <small class="text-slate-500">({{ ar ? '4 أرقام، بيدخل بيه' : '4 digits, signs in with it' }})</small><input v-model="form.employee_code" class="form-control mt-1" dir="ltr" inputmode="numeric" :maxlength="userDialog.mode === 'create' ? 4 : 40" :placeholder="userDialog.mode === 'create' ? (ar ? 'سيبه فاضي ونختاره' : 'blank: chosen for you') : ''" autocomplete="off" data-testid="user-code" /></label>
           <label v-if="userDialog.mode === 'create'" class="block text-sm font-medium">{{ t('password') }}
             <span class="relative mt-1 block"><input v-model="form.password" :type="showPassword ? 'text' : 'password'" class="form-control !pe-11" dir="ltr" required :minlength="MIN_PASSWORD" autocomplete="new-password" /><button type="button" class="absolute end-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 hover:bg-slate-100" :aria-label="ar ? 'اظهر كلمة السر' : 'Show the password'" :aria-pressed="showPassword" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="16" /><Eye v-else :size="16" /></button></span>
             <small class="mt-1 block text-slate-500">{{ t('passwordMin') }}</small>
           </label>
           <label class="block text-sm font-medium" :class="{ 'sm:col-span-2': userDialog.mode === 'create' }">{{ t('email') }} <small class="text-slate-500">({{ t('optional') }})</small><input v-model="form.email" type="email" class="form-control mt-1" dir="ltr" :disabled="userDialog.mode === 'edit'" autocomplete="off" /></label>
           <label class="block text-sm font-medium" :class="{ 'sm:col-span-2': !repairs }">{{ t('role') }}<select v-model="form.role" class="form-control mt-1" required><option value="" disabled>{{ t('selectRole') }}</option><option v-for="role in roles" :key="role.code" :value="role.code">{{ role.name_ar }} · {{ role.name_en }}</option></select></label>
+          <label v-if="SHIFT_ROLES.includes(form.role)" class="block text-sm font-medium">{{ ar ? 'الوردية' : 'Shift' }} <small class="text-slate-500">({{ t('optional') }})</small><select v-model="form.shift" class="form-control mt-1" data-testid="user-shift"><option value="">—</option><option v-for="n in ['1', '2', '3']" :key="n" :value="n">{{ ar ? `الوردية ${n}` : `Shift ${n}` }}</option></select></label>
+          <label class="block text-sm font-medium">{{ ar ? 'الموبايل' : 'Phone' }} <small class="text-slate-500">({{ ar ? 'للواتساب، يشوفه هو والأدمن' : 'for WhatsApp, only they and you see it' }})</small><input v-model="form.phone" class="form-control mt-1" dir="ltr" type="tel" inputmode="tel" maxlength="20" autocomplete="off" data-testid="user-phone" /></label>
+          <label class="block text-sm font-medium">{{ ar ? 'إيميل التقرير' : 'Report e-mail' }} <small class="text-slate-500">({{ t('optional') }})</small><input v-model="form.contact_email" class="form-control mt-1" dir="ltr" type="email" maxlength="120" autocomplete="off" data-testid="user-report-email" /></label>
           <label v-if="repairs || form.specialty" class="block text-sm font-medium">{{ t('specialty') }}<select v-model="form.specialty" class="form-control mt-1"><option value="">—</option><option v-for="[code, name, en] in SPECIALTIES" :key="code" :value="code">{{ ar ? name : en }}</option></select></label>
           <fieldset v-if="form.role && !isAdminRole" class="text-sm font-medium sm:col-span-2" data-testid="user-departments">
             <legend>{{ ar ? 'أقسامه' : 'Departments' }} <b v-if="deptRequired" class="text-red-600">*</b></legend>

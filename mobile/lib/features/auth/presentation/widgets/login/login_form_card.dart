@@ -7,6 +7,7 @@ import 'package:orning_and_evening_remembrances/core/design/components/component
 import 'package:orning_and_evening_remembrances/core/design/tokens.dart';
 import 'package:orning_and_evening_remembrances/core/errors/login_error_text.dart';
 import 'package:orning_and_evening_remembrances/core/localization/app_strings.dart';
+import 'package:orning_and_evening_remembrances/core/utils/digits.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_state.dart';
 
@@ -36,6 +37,14 @@ class LoginFormCard extends StatefulWidget {
 
 class _LoginFormCardState extends State<LoginFormCard> {
   bool _obscurePassword = true;
+
+  /// People sign in with their 4-digit code; an account without one yet signs in with its e-mail.
+  bool _byEmail = false;
+
+  void _switchMode() {
+    widget.emailController.clear();
+    setState(() => _byEmail = !_byEmail);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,36 +105,46 @@ class _LoginFormCardState extends State<LoginFormCard> {
               },
             ),
 
-            // Email field
+            // Employee code, or e-mail for an account that has no code yet. The key stays for both.
             TextFormField(
               key: const Key('login_email_field'),
               controller: widget.emailController,
-              keyboardType: TextInputType.emailAddress,
+              keyboardType: _byEmail ? TextInputType.emailAddress : TextInputType.number,
+              inputFormatters: _byEmail ? null : const [CodeDigitsFormatter()],
               autocorrect: false,
               enableSuggestions: false,
-              autofillHints: const [AutofillHints.email],
+              autofillHints: [_byEmail ? AutofillHints.email : AutofillHints.username],
               textInputAction: TextInputAction.next,
               textDirection: TextDirection.ltr,
-              style: fieldTextStyle,
+              style: _byEmail ? fieldTextStyle : fieldTextStyle.copyWith(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: 6),
               decoration: InputDecoration(
-                labelText: context.tr('login_email_label'),
+                labelText: context.tr(_byEmail ? 'login_email_label' : 'login_code_label'),
                 prefixIcon: Icon(
-                  Icons.person_outline_rounded,
+                  _byEmail ? Icons.alternate_email_rounded : Icons.badge_outlined,
                   color: colors.inkMuted,
                 ),
               ),
               validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return context.tr('login_email_required');
+                final trimmed = value?.trim() ?? '';
+                if (!_byEmail) {
+                  return trimmed.isEmpty ? context.tr('login_code_required') : null;
                 }
-                final trimmed = value.trim();
-                if (trimmed.contains(' ') || (trimmed.contains('@') && !trimmed.contains('.'))) {
+                if (trimmed.isEmpty) return context.tr('login_email_required');
+                if (trimmed.contains(' ') || !trimmed.contains('@') || !trimmed.contains('.')) {
                   return context.tr('login_email_invalid');
                 }
                 return null;
               },
             ),
-            const SizedBox(height: AppSpace.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const Key('login_mode_toggle'),
+                onPressed: _switchMode,
+                child: Text(context.tr(_byEmail ? 'login_use_code' : 'login_use_email')),
+              ),
+            ),
+            const SizedBox(height: AppSpace.xs),
 
             // Password field
             TextFormField(

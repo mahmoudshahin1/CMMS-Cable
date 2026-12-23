@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 /// Turns Arabic and Persian digits, and the Arabic decimal mark, into the ones
 /// the server and `num.parse` understand.
 String normalizeDigits(String input) {
@@ -14,4 +16,16 @@ String normalizeDigits(String input) {
     }
   }
   return out.toString().trim();
+}
+
+/// What the employee code box keeps of what is typed: digits, four at most, Arabic ones too.
+class CodeDigitsFormatter extends TextInputFormatter {
+  const CodeDigitsFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue oldValue, TextEditingValue newValue) {
+    var digits = normalizeDigits(newValue.text).replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.length > 4) digits = digits.substring(0, 4);
+    return TextEditingValue(text: digits, selection: TextSelection.collapsed(offset: digits.length));
+  }
 }

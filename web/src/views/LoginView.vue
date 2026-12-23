@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Activity, ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Headphones, Lock, LockKeyhole, Mail, ShieldCheck, Smartphone, Zap } from 'lucide-vue-next'
+import { Activity, ArrowLeft, ArrowRight, BarChart3, Eye, EyeOff, Headphones, IdCard, Lock, LockKeyhole, Mail, ShieldCheck, Smartphone, Zap } from 'lucide-vue-next'
 import ContactAdmin from '../components/login/ContactAdmin.vue'
 import LoginShowcase from '../components/login/LoginShowcase.vue'
 import { useAuthStore } from '../stores/auth'
 import { supabaseConfigError } from '../api/supabase'
 import type { ContactTopic } from '../api/support'
+import { codeDigits } from '../lib/loginId'
 import { useLocaleStore } from '../stores/locale'
 
 const email = ref('')
+// People sign in with their 4-digit code; an account that has no code yet signs in with its e-mail.
+const byEmail = ref(false)
 const password = ref('')
 const showPassword = ref(false)
 const auth = useAuthStore()
@@ -23,6 +26,17 @@ const lockedOpen = ref(false)
 const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
 const signedOutText = computed(() => route.query.reason === 'idle' ? t('idle.signedOut') : route.query.reason === 'session' ? t('idle.sessionEnded') : '')
 function writeToAdmin(topic: ContactTopic) { lockedOpen.value = false; contact.value = topic }
+
+function onIdentity(event: Event) {
+  const box = event.target as HTMLInputElement
+  email.value = byEmail.value ? box.value : codeDigits(box.value)
+  if (box.value !== email.value) box.value = email.value // what was stripped must leave the box too
+}
+
+function switchMode() {
+  byEmail.value = !byEmail.value
+  email.value = ''
+}
 
 async function submit() {
   try {
@@ -150,24 +164,30 @@ async function submit() {
           <p class="enter mt-2 text-sm text-slate-600" style="--d:200ms">{{ t('login.subtitle') }}</p>
 
           <label class="enter mt-7 block text-sm font-bold text-slate-800" style="--d:250ms">
-            {{ locale.locale === 'ar' ? 'البريد الإلكتروني أو كود الموظف' : 'Email or employee code' }}
+            {{ byEmail ? (locale.locale === 'ar' ? 'البريد الإلكتروني' : 'Email') : (locale.locale === 'ar' ? 'كود الموظف (4 أرقام)' : 'Employee code (4 digits)') }}
             <div class="field-wrap mt-2 flex items-center gap-2 rounded-xl border border-slate-300 bg-slate-50/70 px-3 transition focus-within:border-brand focus-within:bg-white focus-within:ring-2 focus-within:ring-brand/15">
-              <Mail :size="17" class="shrink-0 text-slate-400" />
+              <component :is="byEmail ? Mail : IdCard" :size="17" class="shrink-0 text-slate-400" />
               <input
-                v-model="email"
+                :key="byEmail ? 'email' : 'code'"
+                :value="email"
+                data-testid="login-identity"
                 required
-                type="text"
-                inputmode="email"
+                :type="byEmail ? 'email' : 'text'"
+                :inputmode="byEmail ? 'email' : 'numeric'"
                 autocapitalize="off"
                 spellcheck="false"
                 autocomplete="username"
-                pattern="\s*(\d{1,10}|[^@\s]+@[^@\s]+\.[^@\s]+)\s*"
-                placeholder="name@company.com / 830"
-                class="w-full bg-transparent py-3.5 text-sm text-slate-900 outline-none placeholder:text-slate-400"
+                :placeholder="byEmail ? 'name@company.com' : '0000'"
+                class="w-full bg-transparent py-3.5 text-slate-900 outline-none placeholder:text-slate-400"
+                :class="byEmail ? 'text-sm' : 'text-lg font-bold tracking-[.35em] tabular-nums'"
                 dir="ltr"
+                @input="onIdentity"
               />
             </div>
           </label>
+          <button type="button" class="mt-2 text-xs font-bold text-brand transition hover:text-accent" data-testid="login-mode" @click="switchMode">
+            {{ byEmail ? (locale.locale === 'ar' ? 'دخول بكود الموظف' : 'Sign in with the employee code') : (locale.locale === 'ar' ? 'دخول بالإيميل' : 'Sign in with an e-mail') }}
+          </button>
 
           <label class="enter mt-5 block text-sm font-bold text-slate-800" style="--d:300ms">
             {{ t('login.password') }}

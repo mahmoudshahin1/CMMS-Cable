@@ -73,7 +73,11 @@ const Map<String, String> enNavStrings = {
   // Login Screen Strings
   'login_title': 'Sign In',
   'login_subtitle': 'Machine Maintenance Management System',
-  'login_email_label': 'Employee code or e-mail',
+  'login_email_label': 'E-mail',
+  'login_code_label': 'Employee code (4 digits)',
+  'login_code_required': 'Type your employee code',
+  'login_use_email': 'Sign in with an e-mail',
+  'login_use_code': 'Sign in with the employee code',
   'login_email_hint': 'example@cable.com',
   'login_email_required': 'Email is required',
   'login_email_invalid': 'Please enter a valid email address',

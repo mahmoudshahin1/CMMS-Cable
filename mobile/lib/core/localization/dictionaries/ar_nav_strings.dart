@@ -73,7 +73,11 @@ const Map<String, String> arNavStrings = {
   // Login Screen Strings
   'login_title': 'تسجيل الدخول',
   'login_subtitle': 'نظام إدارة صيانة الماكينات',
-  'login_email_label': 'كود الموظف أو الإيميل',
+  'login_email_label': 'الإيميل',
+  'login_code_label': 'كود الموظف (4 أرقام)',
+  'login_code_required': 'اكتب كود الموظف',
+  'login_use_email': 'دخول بالإيميل',
+  'login_use_code': 'دخول بكود الموظف',
   'login_email_hint': 'example@cable.com',
   'login_email_required': 'البريد الإلكتروني مطلوب',
   'login_email_invalid': 'يرجى إدخال بريد إلكتروني صحيح',

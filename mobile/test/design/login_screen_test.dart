@@ -14,12 +14,14 @@ import 'package:orning_and_evening_remembrances/features/auth/presentation/scree
 
 class _FailingAuthRepo implements AuthRepository {
   final Exception error;
+  String? signedInWith;
   _FailingAuthRepo([Exception? error]) : error = error ?? Exception('Invalid login credentials');
 
   @override
   UserModel? get cachedUser => null;
   @override
   Future<UserModel> signIn({required String email, required String password}) async {
+    signedInWith = email;
     throw error;
   }
   @override
@@ -67,6 +69,8 @@ void main() {
     expect(find.byKey(const Key('login_error_banner')), findsNothing);
 
     // 2. Submit valid format -> failing repo emits AuthError -> inline error banner
+    await tester.tap(find.byKey(const Key('login_mode_toggle')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('login_email_field')),
       'operator@test.local',
@@ -79,6 +83,49 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('login_error_banner')), findsOneWidget);
+  });
+
+  Future<_FailingAuthRepo> pumpLogin(WidgetTester tester) async {
+    final repo = _FailingAuthRepo();
+    await tester.pumpWidget(
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<ThemeCubit>(create: (_) => ThemeCubit()),
+          BlocProvider<LocaleCubit>(create: (_) => LocaleCubit()),
+          BlocProvider<AuthCubit>.value(value: AuthCubit(repo)),
+        ],
+        child: MaterialApp(theme: AppTheme.build(Brightness.light, const Locale('ar')), home: const LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return repo;
+  }
+
+  TextField identity(WidgetTester tester) => tester.widget<TextField>(find.descendant(of: find.byKey(const Key('login_email_field')), matching: find.byType(TextField)));
+
+  testWidgets('the code is asked with a number pad, four digits, Arabic ones too', (tester) async {
+    final repo = await pumpLogin(tester);
+    expect(identity(tester).keyboardType, TextInputType.number);
+    await tester.enterText(find.byKey(const Key('login_email_field')), '٠٠٥٧');
+    expect(identity(tester).controller!.text, '0057');
+    await tester.enterText(find.byKey(const Key('login_email_field')), 'a12-3456');
+    expect(identity(tester).controller!.text, '1234');
+    await tester.enterText(find.byKey(const Key('login_password_field')), 'wrongpass');
+    await tester.tap(find.byKey(const Key('login_submit_btn')));
+    await tester.pumpAndSettle();
+    expect(repo.signedInWith, '1234');
+  });
+
+  testWidgets('an account with an e-mail can still sign in', (tester) async {
+    final repo = await pumpLogin(tester);
+    await tester.tap(find.byKey(const Key('login_mode_toggle')));
+    await tester.pumpAndSettle();
+    expect(identity(tester).keyboardType, TextInputType.emailAddress);
+    await tester.enterText(find.byKey(const Key('login_email_field')), 'boss@test.local');
+    await tester.enterText(find.byKey(const Key('login_password_field')), 'wrongpass');
+    await tester.tap(find.byKey(const Key('login_submit_btn')));
+    await tester.pumpAndSettle();
+    expect(repo.signedInWith, 'boss@test.local');
   });
 
   test('the lock is read from the answer of the sign-in service', () {

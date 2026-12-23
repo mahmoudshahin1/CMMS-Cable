@@ -16,6 +16,10 @@ export type AdminUser = {
   is_active: boolean
   last_sign_in_at: string | null
   created_at: string
+  shift?: number | null
+  /** Seen by the person and the admin only. */
+  phone?: string | null
+  contact_email?: string | null
 }
 
 export type AdminErrorCode = 'FORBIDDEN' | 'VALIDATION' | 'EMAIL_EXISTS' | 'CODE_EXISTS' | 'SELF_LOCKOUT' | 'NOT_FOUND' | 'INTERNAL' | 'NETWORK'
@@ -37,6 +41,9 @@ export type CreateUserInput = {
   extra_departments?: string[]
   specialty?: string | null
   employee_code?: string | null
+  shift?: number | null
+  phone?: string | null
+  contact_email?: string | null
 }
 
 export type UpdateUserInput = {
@@ -47,6 +54,9 @@ export type UpdateUserInput = {
   extra_departments?: string[]
   specialty?: string | null
   employee_code?: string | null
+  shift?: number | null
+  phone?: string | null
+  contact_email?: string | null
 }
 
 const KNOWN_CODES: AdminErrorCode[] = ['FORBIDDEN', 'VALIDATION', 'EMAIL_EXISTS', 'CODE_EXISTS', 'SELF_LOCKOUT', 'NOT_FOUND', 'INTERNAL']

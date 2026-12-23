@@ -7,6 +7,7 @@ import { supabase } from '../api/supabase'
 import { markActivity } from '../lib/idle'
 import { loginErrorText, readLock, type LoginLock } from '../lib/loginError'
 import { signInWithCode } from '../api/codeLogin'
+import { latinDigits } from '../lib/loginId'
 import { WEB_ACCESS_ROLES, WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../lib/roles'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -161,7 +162,7 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = ''
     lock.value = null
     try {
-      const id = email.trim()
+      const id = latinDigits(email).trim()
       const { data, error: authError } = id.includes('@')
         ? await supabase.auth.signInWithPassword({ email: id, password })
         : await signInWithCode(id, password)
