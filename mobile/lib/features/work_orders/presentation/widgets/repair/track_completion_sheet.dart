@@ -128,6 +128,8 @@ class _TrackCompletionSheetState extends State<TrackCompletionSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Room for the field's name, which rises over its edge.
+          const SizedBox(height: AppSpace.sm),
           TextField(
             key: const Key('track_root_cause'),
             controller: _root,
