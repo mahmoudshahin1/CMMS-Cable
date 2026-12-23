@@ -2,9 +2,10 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { AlarmClock, CalendarCheck2, ChevronLeft, ChevronRight, CircleCheck, Plus, RefreshCw, Repeat, TriangleAlert, Wrench } from 'lucide-vue-next'
+import { AlarmClock, ChevronLeft, ChevronRight, CircleCheck, Plus, RefreshCw, TriangleAlert, Wrench } from 'lucide-vue-next'
 import PlantMap from '../components/dashboard/PlantMap.vue'
 import OpenBreakdowns from '../components/dashboard/OpenBreakdowns.vue'
+import IsoIcon from '../components/IsoIcon.vue'
 import StatTile from '../components/StatTile.vue'
 import { liveChannel, supabase } from '../api/supabase'
 import { countPmThisWeek, isOrderOverdue, workStage, type OpenWorkOrderRow, type RepeatFailureRow, type WorkStage } from '../lib/dashboard'
@@ -124,7 +125,7 @@ onUnmounted(() => {
 
     <template v-else>
       <div class="grid grid-cols-2 gap-3 xl:grid-cols-4" data-tour="kpis">
-        <StatTile v-for="tile in tiles" :key="tile.quick" :to="ordersLink(tile.quick)" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" :data-testid="`tile-${tile.quick}`" />
+        <StatTile v-for="tile in tiles" :key="tile.quick" :to="ordersLink(tile.quick)" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" tinted :data-testid="`tile-${tile.quick}`" />
       </div>
 
       <PlantMap v-if="myMachines.length" :machines="myMachines" />
@@ -134,7 +135,7 @@ onUnmounted(() => {
           <OpenBreakdowns :orders="toWorkOn" :now-ms="now" />
 
           <article v-if="myRepeats.length" class="surface-card min-w-0 overflow-hidden">
-            <h2 class="flex items-center gap-2 px-4 py-3.5 font-extrabold text-brand-navy sm:px-5"><Repeat :size="17" class="text-red-600" />{{ tx('نفس العطل بيتكرر', 'Same failure keeps coming back') }}</h2>
+            <h2 class="flex items-center gap-2 px-4 py-3.5 font-extrabold text-brand-navy sm:px-5"><IsoIcon name="wrench" tone="#C62828" :size="34" />{{ tx('نفس العطل بيتكرر', 'Same failure keeps coming back') }}</h2>
             <ul class="divide-y divide-slate-100 border-t border-slate-100">
               <li v-for="row in myRepeats" :key="`${row.machine_id}-${row.failure_code}`">
                 <RouterLink :to="`/machines/${encodeURIComponent(row.code || row.machine_id)}`" class="line">
@@ -149,7 +150,7 @@ onUnmounted(() => {
         <div class="grid min-w-0 gap-4">
           <article class="surface-card min-w-0 overflow-hidden">
             <header class="flex items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-              <h2 class="flex items-center gap-2 font-extrabold text-brand-navy"><CalendarCheck2 :size="17" class="text-brand" />{{ tx('الصيانة الوقائية', 'Preventive maintenance') }}</h2>
+              <h2 class="flex items-center gap-2 font-extrabold text-brand-navy"><IsoIcon name="calendar" :size="34" />{{ tx('الصيانة الوقائية', 'Preventive maintenance') }}</h2>
               <RouterLink :to="config.can('page_pm') ? '/pm' : { path: '/work-orders', query: { type: 'preventive', quick: 'open' } }" class="text-sm font-bold text-brand hover:underline">{{ pmThisWeek }} {{ tx('الأسبوع ده', 'this week') }}</RouterLink>
             </header>
             <p v-if="!nextPm.length" class="border-t border-slate-100 px-5 py-6 text-center text-sm text-slate-500">{{ tx('مفيش صيانة وقائية جاية.', 'Nothing is planned.') }}</p>

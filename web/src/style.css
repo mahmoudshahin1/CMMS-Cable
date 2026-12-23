@@ -124,6 +124,7 @@ button.stat-tile:hover, a.stat-tile:hover { border-color: rgb(var(--tone) / .5);
 .stat-tile.tone-violet { --tone: 139 92 246; --ink: 109 40 217; }
 .stat-tile.is-active { border-color: rgb(var(--tone)); box-shadow: 0 0 0 1px rgb(var(--tone)); }
 button.stat-tile:focus-visible, a.stat-tile:focus-visible { outline: 3px solid rgb(var(--tone) / .35); outline-offset: 2px; }
+.stat-tile.is-tinted { background: linear-gradient(160deg, rgb(var(--tone) / .16), rgb(var(--tone) / .06) 55%, #fff); border-color: rgb(var(--tone) / .35); }
 
 .chip { display: inline-flex; align-items: center; gap: .45rem; border-radius: 9999px; border: 1px solid rgb(203 213 225); background: #fff; padding: .4rem .8rem; font-size: .75rem; font-weight: 700; color: rgb(71 85 105); transition: background-color .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease; }
 .chip:hover { border-color: rgb(12 69 149 / .5); color: #0C4595; }

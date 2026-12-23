@@ -29,7 +29,7 @@ const allLink = computed(() => ({ path: '/work-orders', query: { type: 'breakdow
 <template>
   <article class="surface-card min-w-0 overflow-hidden" data-tour="open-breakdowns">
     <header class="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
-      <h2 class="font-extrabold text-brand-navy">{{ tx('أعطال محتاجة شغل', 'Breakdowns to work on') }}</h2>
+      <h2 class="flex items-center gap-2 font-extrabold text-brand-navy"><IsoIcon name="alarm" tone="#F04E37" :size="34" />{{ tx('أعطال محتاجة شغل', 'Breakdowns to work on') }}</h2>
       <div class="flex gap-1.5" role="group" :aria-label="tx('نوع العطل', 'Breakdown type')">
         <button v-for="tab in tabs" :key="tab.key" type="button" class="chip" :class="{ 'is-on': kind === tab.key }" :aria-pressed="kind === tab.key" @click="kind = tab.key">{{ tab.label }}<b>{{ tab.count }}</b></button>
       </div>

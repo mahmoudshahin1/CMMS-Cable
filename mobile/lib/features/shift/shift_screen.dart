@@ -44,7 +44,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
     super.initState();
     final user = context.read<AuthCubit>().currentUser;
     final mine = [for (final f in FactoryCatalog.getAll()) if (user?.canAccessFactory(f.code) ?? false) f.code];
-    final chosen = FactoryScopeCubit.maybeOf(context)?.state;
+    final chosen = FactoryScopeCubit.maybeOf(context, listen: false)?.state;
     _factory = mine.contains(chosen) ? chosen : mine.firstOrNull;
     _load();
   }

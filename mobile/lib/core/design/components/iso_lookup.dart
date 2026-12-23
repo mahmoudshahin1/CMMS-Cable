@@ -33,7 +33,7 @@ final _byIcon = <IconData, IsoIcons>{
     ([Icons.check_circle_rounded, Icons.play_circle_outline_rounded, Icons.task_alt_rounded, Icons.check_circle_outline_rounded, Icons.check_circle_outline], IsoIcons.check),
     ([Icons.assignment_outlined, Icons.assignment_rounded, Icons.assignment_turned_in_rounded, Icons.description_outlined], IsoIcons.report),
     ([Icons.notifications_active_outlined, Icons.notifications_active_rounded, Icons.notifications_none_rounded], IsoIcons.bell),
-    ([Icons.groups_rounded, Icons.people_alt_rounded, Icons.person_rounded], IsoIcons.people),
+    ([Icons.groups_rounded, Icons.groups_2_rounded, Icons.people_alt_rounded, Icons.person_rounded], IsoIcons.people),
     ([Icons.hardware_rounded], IsoIcons.hammer),
     ([Icons.precision_manufacturing_rounded, Icons.settings_rounded, Icons.settings_suggest_rounded, Icons.settings_outlined, Icons.autorenew_rounded], IsoIcons.gear),
     ([Icons.electric_bolt_rounded, Icons.bolt_rounded, Icons.electrical_services_rounded], IsoIcons.bolt),
