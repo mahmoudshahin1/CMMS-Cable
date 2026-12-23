@@ -91,6 +91,7 @@ class WorkOrderRemoteMapper {
       workKind: row['work_kind'] as String?,
       holdReason: row['hold_reason'] as String?,
       runningPercent: (row['running_percent'] as num?)?.toInt(),
+      downSince: row['down_since'] != null ? DateTime.tryParse(row['down_since'] as String) : null,
     );
   }
 

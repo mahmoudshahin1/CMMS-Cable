@@ -51,8 +51,9 @@ const counts = computed(() => ({ all: scopedMachines.value.length, ...countMachi
 const stoppedSince = ref<Record<string, string>>({})
 watch(() => live.machines, async () => {
   if (!supabase) return
-  const { data } = await supabase.from('work_orders').select('machine_id, created_at').eq('type', 'breakdown').in('status', ['open', 'assigned', 'inProgress', 'pendingParts']).order('created_at', { ascending: false }).limit(500)
-  stoppedSince.value = Object.fromEntries((data ?? []).map((o) => [o.machine_id, o.created_at]))
+  const { data } = await supabase.from('work_orders').select('machine_id, created_at, down_since, partial_since').eq('type', 'breakdown').in('status', ['open', 'assigned', 'inProgress', 'pendingParts']).order('created_at', { ascending: false }).limit(500)
+  // What the card says began then: running in part, the last stop, or the report itself.
+  stoppedSince.value = Object.fromEntries((data ?? []).map((o) => [o.machine_id, o.partial_since ?? o.down_since ?? o.created_at]))
 }, { immediate: true })
 // What needs somebody comes first: breakdowns, stops, repairs, then the running ones.
 const URGENCY = ['downtimeMaintenance', 'downtimeProcess', 'underRepair', 'partial', 'idle', 'preventiveMaintenance', 'running', 'offline']

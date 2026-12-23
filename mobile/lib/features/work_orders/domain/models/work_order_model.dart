@@ -93,6 +93,10 @@ class WorkOrderModel extends Equatable {
   @HiveField(35)
   final int? runningPercent;
 
+  /// Since when it is stopped, when that is later than the report: it came back, or stopped again.
+  @HiveField(36)
+  final DateTime? downSince;
+
   const WorkOrderModel({
     required this.id,
     required this.title,
@@ -130,6 +134,7 @@ class WorkOrderModel extends Equatable {
     this.workKind,
     this.holdReason,
     this.runningPercent,
+    this.downSince,
   });
 
   Map<String, dynamic>? get latestCheck =>
@@ -197,6 +202,7 @@ class WorkOrderModel extends Equatable {
     String? workKind,
     String? holdReason,
     int? runningPercent,
+    DateTime? downSince,
     // Opened again: nobody has it and nothing is finished yet.
     bool backToOpen = false,
   }) {
@@ -241,6 +247,7 @@ class WorkOrderModel extends Equatable {
       workKind: workKind ?? this.workKind,
       holdReason: holdReason ?? this.holdReason,
       runningPercent: backToOpen ? null : runningPercent ?? this.runningPercent,
+      downSince: downSince ?? this.downSince,
     );
   }
 
@@ -282,6 +289,7 @@ class WorkOrderModel extends Equatable {
       'work_kind': workKind,
       'hold_reason': holdReason,
       'running_percent': runningPercent,
+      'down_since': downSince?.toIso8601String(),
     };
   }
 
@@ -368,6 +376,7 @@ class WorkOrderModel extends Equatable {
       workKind: json['work_kind'] as String?,
       holdReason: json['hold_reason'] as String?,
       runningPercent: (json['running_percent'] as num?)?.toInt(),
+      downSince: json['down_since'] != null ? DateTime.tryParse(json['down_since'] as String) : null,
     );
   }
 
@@ -409,5 +418,6 @@ class WorkOrderModel extends Equatable {
     workKind,
     holdReason,
     runningPercent,
+    downSince,
   ];
 }

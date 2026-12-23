@@ -15,11 +15,15 @@ class LiveDowntimeCounterWidget extends StatefulWidget {
   final WorkOrderStatus status;
   final LiveDowntimeStyle style;
 
+  /// Nothing to count while the machine runs in part.
+  final bool runsInPart;
+
   const LiveDowntimeCounterWidget({
     super.key,
     required this.createdAt,
     required this.status,
     this.style = LiveDowntimeStyle.badge,
+    this.runsInPart = false,
   });
 
   factory LiveDowntimeCounterWidget.fromWorkOrder(
@@ -27,9 +31,10 @@ class LiveDowntimeCounterWidget extends StatefulWidget {
     LiveDowntimeStyle style = LiveDowntimeStyle.badge,
   }) {
     return LiveDowntimeCounterWidget(
-      createdAt: workOrder.createdAt,
+      createdAt: workOrder.downSince ?? workOrder.createdAt,
       status: workOrder.status,
       style: style,
+      runsInPart: workOrder.runningPercent != null,
     );
   }
 
@@ -107,6 +112,7 @@ class _LiveDowntimeCounterWidgetState extends State<LiveDowntimeCounterWidget> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.runsInPart) return const SizedBox.shrink();
     if (!_isActive) return const SizedBox.shrink();
 
     final isArabic = context.isArabic;

@@ -10,6 +10,7 @@ import 'package:orning_and_evening_remembrances/features/work_orders/domain/enum
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_type.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/field_facts.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/live_downtime_counter_widget.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/repair/pending_parts_sheet.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/work_order_field_card.dart';
 
@@ -99,6 +100,18 @@ void main() {
     expect(service.calls, ['helpers w']);
   });
 
+  testWidgets('a machine that runs in part is not counted as stopped', (tester) async {
+    await _pump(tester, LiveDowntimeCounterWidget.fromWorkOrder(_order(percent: 50)));
+    expect(find.textContaining('متوقف'), findsNothing);
+  });
+
+  testWidgets('after it stops again the count starts from that stop', (tester) async {
+    final order = _order().copyWith(createdAt: DateTime.now().subtract(const Duration(hours: 5)), downSince: DateTime.now().subtract(const Duration(minutes: 3)));
+    await _pump(tester, LiveDowntimeCounterWidget.fromWorkOrder(order));
+    expect(find.textContaining('3 د'), findsOneWidget);
+    expect(find.textContaining('5 س'), findsNothing);
+  });
+
   testWidgets('who neither leads nor works on it only reads', (tester) async {
     allow([]);
     await _pump(tester, WorkOrderFieldCard(workOrder: _order(percent: 50), canRun: false, service: _Service(), onChanged: () {}));
@@ -123,9 +136,10 @@ void main() {
   test('the order keeps its field facts from the server and in the phone', () {
     final order = WorkOrderRemoteMapper.fromSupabaseRow({
       'id': 'x', 'type': 'breakdown', 'status': 'pendingParts', 'priority': 'high', 'created_at': '2026-12-23T08:00:00Z',
-      'work_kind': 'welding', 'hold_reason': 'purchase', 'running_percent': 75,
+      'work_kind': 'welding', 'hold_reason': 'purchase', 'running_percent': 75, 'down_since': '2026-12-23T09:00:00Z',
     });
     expect((order.workKind, order.holdReason, order.runningPercent), ('welding', 'purchase', 75));
+    expect(order.downSince, DateTime.parse('2026-12-23T09:00:00Z'));
     expect(WorkOrderModel.fromJson(order.toJson()), order);
     expect(order.copyWith(backToOpen: true).runningPercent, isNull);
   });

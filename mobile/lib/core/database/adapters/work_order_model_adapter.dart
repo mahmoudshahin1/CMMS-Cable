@@ -77,13 +77,14 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       workKind: fields[33] as String?,
       holdReason: fields[34] as String?,
       runningPercent: fields[35] as int?,
+      downSince: fields[36] as DateTime?,
     );
   }
 
   @override
   void write(BinaryWriter writer, WorkOrderModel obj) {
     writer
-      ..writeByte(36)
+      ..writeByte(37)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -155,6 +156,8 @@ class WorkOrderModelAdapter extends TypeAdapter<WorkOrderModel> {
       ..writeByte(34)
       ..write(obj.holdReason)
       ..writeByte(35)
-      ..write(obj.runningPercent);
+      ..write(obj.runningPercent)
+      ..writeByte(36)
+      ..write(obj.downSince);
   }
 }
