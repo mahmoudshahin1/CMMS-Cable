@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Version = '1.4.3'
+$Release = '1.4.3'
 $FirstPassword = 'Energya1234'
 $script:step = 0
 
@@ -65,7 +65,7 @@ function Wait-Healthy([string]$name, [int]$seconds) {
   return $false
 }
 
-Write-Host "CMMS update $Version" -ForegroundColor White
+Write-Host "CMMS update $Release" -ForegroundColor White
 
 # ---------------------------------------------------------------- checks
 Step 'Looking at this server'
@@ -108,7 +108,7 @@ if ($CheckOnly) { Write-Host ''; Write-Host 'Everything is ready. Nothing was ch
 
 # ---------------------------------------------------------------- backup
 Step 'Full backup'
-$script:backup = Join-Path $Deploy ("backups\before-$Version-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+$script:backup = Join-Path $Deploy ("backups\before-$Release-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Force $script:backup | Out-Null
 docker exec -e "PGPASSWORD=$PgPassword" $Db pg_dump -U postgres -d $PgDb -Fc -Z 6 --no-comments -f /tmp/cmms-before.dump
 if ($LASTEXITCODE -ne 0) { Stop-Here 'The backup failed. Nothing was changed.' }
@@ -257,6 +257,6 @@ Good (Sql "SELECT (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT 
 
 Write-Host ''
 if ($script:bad) { Write-Host "Finished, but $($script:bad) check(s) above are not OK. Send a picture of this window." -ForegroundColor Yellow }
-else { Write-Host "DONE. Version $Version is running." -ForegroundColor Green }
+else { Write-Host "DONE. Version $Release is running." -ForegroundColor Green }
 Write-Host "Backup of the old version: $script:backup"
 exit $script:bad
