@@ -57,6 +57,13 @@ async function call<T>(body: Record<string, unknown>): Promise<T> {
     // FunctionsHttpError carries the raw Response in `context`.
     const response = (error as { context?: unknown }).context
     if (response instanceof Response) {
+      // Not a missing right: this sign-in was ended, usually by signing in on the phone with the same account.
+      if (response.status === 401) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined)
+        const back = encodeURIComponent(window.location.pathname)
+        window.location.assign(`${import.meta.env.BASE_URL}login?reason=session&redirect=${back}`)
+        return new Promise<T>(() => undefined) // the page is leaving
+      }
       let payload: { error?: string; code?: string } | null = null
       try { payload = await response.clone().json() } catch { payload = null }
       const code = KNOWN_CODES.includes(payload?.code as AdminErrorCode) ? payload!.code as AdminErrorCode

@@ -71,7 +71,7 @@ const translations = {
       liveChanged: 'تم تحديث البيانات بتعديل من مستخدم آخر.',
       idleTimeout: 'تسجيل الخروج التلقائي بعد عدم الاستخدام (بالدقائق)', idleHint: 'لو مفيش أي استخدام للموقع أو التطبيق المدة دي، الجلسة بتتقفل ويطلب تسجيل الدخول تاني. اكتب 0 لإيقاف الخاصية. شاشة التلفزيون (/tv) مستثناة.', idleInvalid: 'اكتب عدد دقائق من 0 لـ 1440.',
     },
-    idle: { title: 'هل ما زلت هنا؟', body: 'لم يتم استخدام النظام منذ فترة. سيتم تسجيل خروجك تلقائيًا خلال {s} ثانية.', stay: 'أنا لسه هنا', logout: 'تسجيل الخروج', signedOut: 'تم تسجيل خروجك تلقائيًا بسبب عدم الاستخدام. سجّل الدخول مرة أخرى للمتابعة.' },
+    idle: { title: 'هل ما زلت هنا؟', body: 'لم يتم استخدام النظام منذ فترة. سيتم تسجيل خروجك تلقائيًا خلال {s} ثانية.', stay: 'أنا لسه هنا', logout: 'تسجيل الخروج', signedOut: 'تم تسجيل خروجك تلقائيًا بسبب عدم الاستخدام. سجّل الدخول مرة أخرى للمتابعة.', sessionEnded: 'جلستك هنا انتهت، غالبًا لأن نفس الحساب دخل من الموبايل. سجّل الدخول تاني وكمّل.' },
     changePassword: { title: 'تغيير كلمة المرور الإلزامي', subtitle: 'هذا أول تسجيل دخول بحسابك. يجب تعيين كلمة مرور جديدة (8 أحرف على الأقل) قبل متابعة استخدام النظام.', newLabel: 'كلمة المرور الجديدة', confirmLabel: 'تأكيد كلمة المرور', minLength: 'يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.', mismatch: 'كلمتا المرور غير متطابقتين.', saving: 'جارٍ الحفظ…', submit: 'حفظ كلمة المرور والمتابعة', failed: 'تعذر تحديث كلمة المرور.' },
   },
   en: {
@@ -141,7 +141,7 @@ const translations = {
       liveChanged: 'Data refreshed after a change by another user.',
       idleTimeout: 'Auto sign-out after inactivity (minutes)', idleHint: 'If the site or app is not used for this long, the session ends and the user must sign in again. Enter 0 to turn it off. The TV screen (/tv) is excluded.', idleInvalid: 'Enter minutes from 0 to 1440.',
     },
-    idle: { title: 'Are you still there?', body: 'The system has not been used for a while. You will be signed out automatically in {s} seconds.', stay: "I'm still here", logout: 'Sign out', signedOut: 'You were signed out automatically because of inactivity. Sign in again to continue.' },
+    idle: { title: 'Are you still there?', body: 'The system has not been used for a while. You will be signed out automatically in {s} seconds.', stay: "I'm still here", logout: 'Sign out', signedOut: 'You were signed out automatically because of inactivity. Sign in again to continue.', sessionEnded: 'Your session here has ended, most likely because the same account signed in on the phone. Sign in again to continue.' },
     changePassword: { title: 'Password Change Required', subtitle: 'This is your first sign-in. You must set a new password (at least 8 characters) before accessing the system.', newLabel: 'New password', confirmLabel: 'Confirm new password', minLength: 'Password must be at least 8 characters.', mismatch: 'Passwords do not match.', saving: 'Saving…', submit: 'Update Password & Continue', failed: 'Could not update password.' },
   },
 } as const

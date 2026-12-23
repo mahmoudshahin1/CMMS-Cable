@@ -21,7 +21,7 @@ const logoWhiteUrl = `${import.meta.env.BASE_URL}energya-logo-white.png`
 const contact = ref<ContactTopic | null>(null)
 const lockedOpen = ref(false)
 const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
-const idleSignedOut = computed(() => route.query.reason === 'idle')
+const signedOutText = computed(() => route.query.reason === 'idle' ? t('idle.signedOut') : route.query.reason === 'session' ? t('idle.sessionEnded') : '')
 function writeToAdmin(topic: ContactTopic) { lockedOpen.value = false; contact.value = topic }
 
 async function submit() {
@@ -194,7 +194,7 @@ async function submit() {
           </label>
 
           <p v-if="supabaseConfigError" role="alert" class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-5 text-amber-900">{{ supabaseConfigError }}</p>
-          <p v-else-if="idleSignedOut && !auth.error" role="status" class="rise-in mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-5 text-amber-900">{{ t('idle.signedOut') }}</p>
+          <p v-else-if="signedOutText && !auth.error" role="status" class="rise-in mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-medium leading-5 text-amber-900">{{ signedOutText }}</p>
           <p v-else-if="auth.error" role="alert" class="rise-in mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-medium leading-5 text-red-800">{{ auth.error }}</p>
 
           <button
