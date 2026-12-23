@@ -91,7 +91,7 @@ class AppConfig extends ChangeNotifier {
   /// off, optional or required.
   String get testRun => '${_map('order_flow')['test_run'] ?? 'optional'}';
   bool get requireRootCause => _map('order_flow')['require_root_cause'] != false;
-  bool get requireFailureCode => _map('order_flow')['require_failure_code'] != false;
+  bool get requireFailureCode => _map('order_flow')['require_failure_code'] == true;
   bool get reviewerMustDiffer => _map('order_flow')['reviewer_must_differ'] != false;
 
   bool get allowPendingParts => _map('order_flow')['allow_pending_parts'] != false;

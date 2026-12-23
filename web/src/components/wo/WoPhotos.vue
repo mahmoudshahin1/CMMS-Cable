@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { Camera, X } from 'lucide-vue-next'
+import { Camera, Mic, X } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../../api/supabase'
 import { useLocaleStore } from '../../stores/locale'
 import { friendlyError } from '../../lib/adminUi'
-import { formatDateTime, uploadWorkOrderPhoto } from '../../lib/workOrders'
+import { formatDateTime, uploadWorkOrderPhoto, uploadWorkOrderSound } from '../../lib/workOrders'
 
 type PhotoRow = {
   id: string
+  kind: string
   storage_path: string
   created_at: string
   signedUrl: string | null
@@ -19,6 +20,7 @@ const locale = useLocaleStore()
 const t = locale.t
 
 const photos = ref<PhotoRow[]>([])
+const sounds = ref<PhotoRow[]>([])
 const loading = ref(true)
 const error = ref('')
 const activePhoto = ref<PhotoRow | null>(null)
@@ -35,14 +37,13 @@ async function loadPhotos() {
   try {
     const { data, error: queryError } = await supabase
       .from('work_order_attachments')
-      .select('id, storage_path, created_at')
+      .select('id, kind, storage_path, created_at')
       .eq('work_order_id', props.workOrderId)
-      .eq('kind', 'photo')
       .order('created_at', { ascending: true })
     if (queryError) throw queryError
     if (req !== requestId) return
 
-    const rows = (data ?? []) as { id: string; storage_path: string; created_at: string }[]
+    const rows = (data ?? []) as Omit<PhotoRow, 'signedUrl'>[]
     const withUrls = await Promise.all(
       rows.map(async (row) => {
         const { data: signed } = await supabase!.storage
@@ -52,7 +53,8 @@ async function loadPhotos() {
       }),
     )
     if (req !== requestId) return
-    photos.value = withUrls
+    photos.value = withUrls.filter((row) => row.kind !== 'voice')
+    sounds.value = withUrls.filter((row) => row.kind === 'voice')
   } catch (cause) {
     if (req === requestId) {
       error.value = friendlyError(cause, locale.locale === 'ar')
@@ -63,15 +65,15 @@ async function loadPhotos() {
 }
 
 const adding = ref(false)
-async function add(event: Event) {
+async function add(event: Event, upload: (woId: string, file: File) => Promise<string>) {
   const input = event.target as HTMLInputElement
-  const files = [...(input.files ?? [])].filter((f) => f.type.startsWith('image/')).slice(0, 6)
+  const files = [...(input.files ?? [])].slice(0, 6)
   input.value = ''
   if (!files.length) return
   adding.value = true
   error.value = ''
   try {
-    for (const f of files) await uploadWorkOrderPhoto(props.workOrderId, f)
+    for (const f of files) await upload(props.workOrderId, f)
   } catch (cause) { error.value = friendlyError(cause, locale.locale === 'ar') }
   adding.value = false
   const problem = error.value
@@ -115,17 +117,19 @@ onUnmounted(() => {
   <section class="panel p-5">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h2 class="flex items-center gap-2 text-lg font-extrabold text-brand-navy">
-        
         <Camera :size="18" class="text-brand" />
-        {{ t('workOrders.photos') }}
+        {{ locale.locale === 'ar' ? 'الصور والصوت' : 'Photos and sounds' }}
       </h2>
-      <label v-if="canAdd" class="btn-outline cursor-pointer focus-within:border-brand"><Camera :size="14" />{{ adding ? (locale.locale === 'ar' ? 'بترفع…' : 'Uploading…') : locale.locale === 'ar' ? 'أضف صورة' : 'Add a photo' }}<input type="file" accept="image/*" multiple class="sr-only" :disabled="adding" @change="add" /></label>
-      <span v-else class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ photos.length }}</span>
+      <div v-if="canAdd" class="flex flex-wrap gap-2">
+        <label class="btn-outline cursor-pointer focus-within:border-brand"><Camera :size="14" />{{ adding ? (locale.locale === 'ar' ? 'بترفع…' : 'Uploading…') : locale.locale === 'ar' ? 'أضف صورة' : 'Add a photo' }}<input type="file" accept="image/*" multiple class="sr-only" :disabled="adding" @change="add($event, uploadWorkOrderPhoto)" /></label>
+        <label class="btn-outline cursor-pointer focus-within:border-brand"><Mic :size="14" />{{ locale.locale === 'ar' ? 'أضف ملف صوت' : 'Add a sound' }}<input type="file" accept="audio/*,.opus,.m4a" class="sr-only" :disabled="adding" @change="add($event, uploadWorkOrderSound)" /></label>
+      </div>
+      <span v-else class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ photos.length + sounds.length }}</span>
     </div>
 
     <p v-if="loading" class="py-4 text-sm text-slate-500" role="status">{{ t('workOrders.loadingPhotos') }}</p>
     <p v-if="error" class="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700" role="alert">{{ error }}</p>
-    <div v-if="!loading && !photos.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">
+    <div v-if="!loading && !photos.length && !sounds.length" class="rounded-lg border border-dashed p-5 text-center text-sm text-slate-500">
       {{ t('workOrders.noPhotos') }}
     </div>
     <div v-else-if="photos.length" class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
@@ -146,6 +150,12 @@ onUnmounted(() => {
         <span v-else class="grid h-full w-full place-items-center text-xs text-slate-400">—</span>
       </button>
     </div>
+    <ul v-if="sounds.length" class="space-y-2" :class="{ 'mt-4': photos.length > 0 }">
+      <li v-for="sound in sounds" :key="sound.id" class="flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-2.5">
+        <audio v-if="sound.signedUrl" :src="sound.signedUrl" controls preload="metadata" class="h-10 min-w-0 flex-1" />
+        <span class="text-xs text-slate-500">{{ formatDateTime(sound.created_at, locale.locale) }}</span>
+      </li>
+    </ul>
 
     <div
       v-if="activePhoto"

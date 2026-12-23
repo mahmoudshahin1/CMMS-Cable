@@ -72,17 +72,16 @@ WorkOrderModel _sampleWo({
 
 void main() {
   group('repairProgress', () {
-    test('empty WO reports missing root cause, actions, and failure code when required', () {
+    test('empty WO reports the missing cause, and the failure code when required', () {
       final res = repairProgress(
         _sampleWo(),
         isPreventive: false,
         requireFailureCode: true,
       );
       expect(res.missingKeys, contains('repair_missing_root_cause'));
-      expect(res.missingKeys, contains('repair_missing_actions'));
       expect(res.missingKeys, contains('repair_missing_failure_code'));
       expect(res.done, 0);
-      expect(res.total, 3);
+      expect(res.total, 2);
     });
 
     test('filled WO reports no missing keys', () {
@@ -93,7 +92,7 @@ void main() {
         requireFailureCode: true,
       );
       expect(res.missingKeys, isEmpty);
-      expect(res.done, 3);
+      expect(res.done, 2);
     });
 
     test('preventive WO requires checklist completion', () {
@@ -158,7 +157,7 @@ void main() {
 
       expect(find.text('أكمل الحقول المطلوبة أولاً'), findsOneWidget);
       expect(find.text('أدخل السبب الجذري'), findsOneWidget);
-      expect(find.text('أدخل الإجراءات المتخذة'), findsOneWidget);
+      expect(find.text('أدخل الإجراءات المتخذة'), findsNothing);
 
       await authCubit.close();
       await woCubit.close();

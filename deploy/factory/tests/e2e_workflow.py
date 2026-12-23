@@ -378,21 +378,19 @@ def test_failure_codes_and_review(admin_token):
         s_res, wo_res, res_ok = None, None, False
     check("pending_parts_roundtrip", pp_ok and res_ok, {"pp": (s_pp, wo_pp), "resume": (s_res, wo_res)})
 
-    # 2. complete_breakdown_without_failure_code_rejected
+    # 2. complete_breakdown_without_cause_rejected
     s_nofc, d_nofc = rpc(
         "rpc_complete_work_order",
         tech_t,
         p_command_id=str(uuid.uuid4()),
         p_wo_id=wo_id,
         p_expected_version=wo["version"],
-        p_root_cause="Worn bearing",
+        p_root_cause=" ",
         p_actions_taken="Replaced bearing",
-        p_failure_code=None,
-        p_downtime_minutes=25,
     )
     check(
-        "complete_breakdown_without_failure_code_rejected",
-        s_nofc == 400 and "failure_code_required" in str(d_nofc).lower(),
+        "complete_breakdown_without_cause_rejected",
+        s_nofc == 400 and "root_cause_required" in str(d_nofc).lower(),
         (s_nofc, d_nofc),
     )
 
@@ -414,7 +412,7 @@ def test_failure_codes_and_review(admin_token):
         (s_nodt, d_nodt),
     )
 
-    # Now complete properly
+    # The cause alone is enough
     s_ok, wo_done = rpc(
         "rpc_complete_work_order",
         tech_t,
@@ -422,9 +420,12 @@ def test_failure_codes_and_review(admin_token):
         p_wo_id=wo_id,
         p_expected_version=wo["version"],
         p_root_cause="Worn bearing",
-        p_actions_taken="Replaced bearing",
-        p_failure_code="MECH-BRG",
-        p_downtime_minutes=45,
+        p_actions_taken="",
+    )
+    check(
+        "complete_breakdown_with_cause_only",
+        s_ok == 200 and wo_done.get("status") == "completed" and wo_done.get("actions_taken") is None and wo_done.get("failure_code") is None,
+        (s_ok, wo_done),
     )
     if s_ok == 200:
         wo = wo_done
@@ -507,6 +508,20 @@ def test_failure_codes_and_review(admin_token):
         p_command_id=str(uuid.uuid4()),
         p_wo_id=pm_id,
         p_expected_version=pm["version"],
+    )
+    s_pm_blank, d_pm_blank = rpc(
+        "rpc_complete_work_order",
+        tech_t,
+        p_command_id=str(uuid.uuid4()),
+        p_wo_id=pm_id,
+        p_expected_version=pm["version"],
+        p_root_cause=None,
+        p_actions_taken="",
+    )
+    check(
+        "complete_preventive_says_what_was_done",
+        s_pm_blank == 400 and "actions_taken_required" in str(d_pm_blank).lower(),
+        (s_pm_blank, d_pm_blank),
     )
     s_pm_done, pm_done = rpc(
         "rpc_complete_work_order",

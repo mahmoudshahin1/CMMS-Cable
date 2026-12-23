@@ -226,7 +226,9 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                   maxLines: 4,
                   style: textStyle,
                   decoration: InputDecoration(
-                    labelText: context.tr('cwo_actions_taken'),
+                    labelText: isPreventive || workOrder.type == WorkOrderType.inspection
+                        ? context.tr('cwo_actions_taken')
+                        : '${context.tr('cwo_actions_taken')} ${isAr ? '(اختياري)' : '(optional)'}',
                     hintText: context.tr('actions_taken_hint'),
                   ),
                 ),
@@ -387,6 +389,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                   initialAudioUrl: effectiveRepairVoice,
                   isEditable: asksAnswers,
                   bare: true,
+                  allowFile: true,
                   onAudioUrlChanged: onRepairVoiceUrlChanged,
                 ),
                 if (photosSlot != null) const SizedBox(height: AppSpace.sm + 4),

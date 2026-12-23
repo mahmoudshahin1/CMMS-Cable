@@ -28,6 +28,7 @@ class AttachmentService {
     '.aac',
     '.wav',
     '.ogg',
+    '.opus',
   };
   static const _uuid = Uuid();
 
@@ -232,6 +233,7 @@ class AttachmentService {
       case '.wav':
         return 'audio/wav';
       case '.ogg':
+      case '.opus':
         return 'audio/ogg';
       case '.m4a':
       case '.aac':

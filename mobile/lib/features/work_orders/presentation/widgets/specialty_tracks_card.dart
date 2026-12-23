@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import '../../../../core/auth/user_directory_helper.dart';
+import '../../../../core/di/service_locator.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/sync/outbox/outbox_local_data_source.dart';
+import '../../../../core/sync/outbox/outbox_sync_engine.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
+import '../../data/datasources/work_order_outbox_factory.dart';
 import '../../data/specialty_tracks_service.dart';
 import '../../domain/logic/repair_rights.dart';
 import '../../domain/models/specialty_track_item.dart';
@@ -43,6 +47,9 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
       widget.service ?? SpecialtyTracksService();
   List<SpecialtyTrackItem> _tracks = const [];
   bool _busy = false;
+
+  /// What was written for a trade when its finish did not go through.
+  final Map<String, TrackCompletion> _drafts = {};
   String? _error;
 
   @override
@@ -119,10 +126,16 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
   }
 
   Future<void> _complete(SpecialtyTrackItem track) async {
-    final done = await showTrackCompletionSheet(context, track: track);
+    final done = await showTrackCompletionSheet(
+      context,
+      track: track,
+      draft: _drafts[track.specialty],
+    );
     if (done == null || !mounted) return;
-    await _runAction(
-      () => _service.completeTrack(
+    _drafts[track.specialty] = done;
+    await _runAction(() async {
+      await _sendFiles(done);
+      await _service.completeTrack(
         workOrderId: widget.workOrderId,
         specialty: track.specialty,
         rootCause: done.rootCause,
@@ -130,8 +143,30 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
         failureCode: done.failureCode,
         durationMinutes: done.minutes,
         notes: done.notes,
-      ),
-    );
+      );
+      _drafts.remove(track.specialty);
+    });
+  }
+
+  /// Before the finish, because the admin may ask for a photo first.
+  /// Without a connection they wait in the queue and go by themselves later.
+  Future<void> _sendFiles(TrackCompletion done) async {
+    final files = [
+      for (final path in done.photoPaths) (path, 'photo'),
+      if (done.voicePath != null) (done.voicePath!, 'voice'),
+    ];
+    if (files.isEmpty) return;
+    final queue = getIt<OutboxLocalDataSource>();
+    for (final (path, kind) in files) {
+      await queue.enqueue(
+        WorkOrderOutboxFactory.addAttachment(
+          widget.workOrderId,
+          localPath: path,
+          kind: kind,
+        ),
+      );
+    }
+    await getIt<OutboxSyncEngine>().syncNow();
   }
 
   Future<void> _giveTo(SpecialtyTrackItem track) async {

@@ -101,7 +101,9 @@ def main():
         s_reasg2, _ = rpc("rpc_assign_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_assignee_id=eng_id)
         s_ms_st, _ = rpc("rpc_start_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical")
         s_ms_part, _ = rpc("rpc_add_work_order_part", mech_token, p_command_id=str(uuid.uuid4()), p_part_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_part_code="SEAL-01", p_part_name="Oil Seal", p_quantity=1)
-        s_ms_cmp, _ = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="Worn seal", p_actions_taken="Replaced seal", p_failure_code="MECH-BRG", p_duration_minutes=15, p_notes="MS completed")
+        s_no_cause, d_no_cause = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="", p_actions_taken="Replaced seal")
+        check("finish: the cause is required, nothing else", s_no_cause == 400 and "root_cause_required" in str(d_no_cause), (s_no_cause, d_no_cause))
+        s_ms_cmp, _ = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="Worn seal", p_actions_taken="")
         reasg_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo_mech}' AND event_type = 'TRACK_REASSIGNED';").strip())
         check("permissions: maint supervisor reassigns to engineer, starts, adds part, completes", all(s == 200 for s in (s_reasg1, s_reasg2, s_ms_st, s_ms_part, s_ms_cmp)) and reasg_cnt == 1, (s_reasg1, s_reasg2, s_ms_st, s_ms_part, s_ms_cmp, reasg_cnt))
     finally:

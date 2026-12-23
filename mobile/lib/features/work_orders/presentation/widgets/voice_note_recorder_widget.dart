@@ -2,6 +2,7 @@ import 'dart:async';
 import '../../../../core/design/cmms_colors.dart';
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +26,15 @@ class VoiceNoteRecorderWidget extends StatefulWidget {
   onUploadAudio;
   final bool bare;
 
+  /// Also offers a sound that is already on the phone.
+  final bool allowFile;
+
+  /// True while a recording runs or is being saved.
+  final ValueChanged<bool>? onBusyChanged;
+
+  /// Replaces the phone's file chooser in tests.
+  final Future<String?> Function()? pickFileOverride;
+
   const VoiceNoteRecorderWidget({
     super.key,
     required this.label,
@@ -34,6 +44,9 @@ class VoiceNoteRecorderWidget extends StatefulWidget {
     required this.onAudioUrlChanged,
     this.onUploadAudio,
     this.bare = false,
+    this.allowFile = false,
+    this.onBusyChanged,
+    this.pickFileOverride,
   });
 
   @override
@@ -47,6 +60,9 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
   String? _audioUrl;
   bool _isRecording = false;
   bool _isUploading = false;
+
+  /// Written in place: inside a sheet a message at the bottom of the page would be behind it.
+  String? _problem;
   Duration _recordDuration = Duration.zero;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
@@ -108,8 +124,10 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
       if (!mounted) return;
       setState(() {
         _isRecording = true;
+        _problem = null;
         _recordDuration = Duration.zero;
       });
+      widget.onBusyChanged?.call(true);
       _recordTimer?.cancel();
       _recordTimer = Timer.periodic(const Duration(seconds: 1), (_) {
         if (!mounted) return;
@@ -166,6 +184,49 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
         _showMessage('التسجيل متحفظش. جرّب تاني', 'The voice note was not saved. Try again');
       }
     } finally {
+      if (mounted) {
+        setState(() => _isUploading = false);
+        widget.onBusyChanged?.call(false);
+      }
+    }
+  }
+
+  Future<String?> _askForFile() async {
+    final picked = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(label: 'audio', mimeTypes: ['audio/*'], extensions: ['m4a', 'mp3', 'aac', 'wav', 'ogg', 'opus']),
+      ],
+    );
+    return picked?.path;
+  }
+
+  /// The chosen sound is copied into the app: the phone may clear the chooser's copy before it is sent.
+  Future<void> _chooseFile() async {
+    setState(() {
+      _isUploading = true;
+      _problem = null;
+    });
+    try {
+      final path = await (widget.pickFileOverride ?? _askForFile)();
+      if (path == null) return;
+      final file = File(path);
+      final name = file.uri.pathSegments.last;
+      AttachmentService().validateVoiceNote(sizeBytes: await file.length(), fileName: name);
+      final directory = await getApplicationDocumentsDirectory();
+      final copy = await file.copy(
+        '${directory.path}${Platform.pathSeparator}'
+        'voice_note_${DateTime.now().microsecondsSinceEpoch}${name.substring(name.lastIndexOf('.')).toLowerCase()}',
+      );
+      if (!mounted) return;
+      setState(() => _audioUrl = copy.path);
+      widget.onAudioUrlChanged(copy.path);
+    } on AttachmentValidationException catch (error) {
+      debugPrint('Voice note: file refused: $error');
+      _showMessage('الملف ده مينفعش. اختار ملف صوت أقل من 10 ميجا', 'This file cannot be used. Choose a sound under 10 MB');
+    } catch (error) {
+      debugPrint('Voice note: file not read: $error');
+      _showMessage('الملف متفتحش. جرّب ملف تاني', 'The file could not be opened. Try another one');
+    } finally {
       if (mounted) setState(() => _isUploading = false);
     }
   }
@@ -210,6 +271,10 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
 
   void _showMessage(String ar, String en) {
     if (!mounted) return;
+    if (widget.allowFile) {
+      setState(() => _problem = context.isArabic ? ar : en);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(context.isArabic ? ar : en)));
   }
 
@@ -264,6 +329,21 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
           )
         else
           _buildIdleRecordPrompt(context),
+        if (widget.allowFile && widget.isEditable && _audioUrl == null && !_isRecording)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('voice_note_choose_file'),
+              onPressed: _isUploading ? null : _chooseFile,
+              icon: const Icon(Icons.audio_file_outlined, size: 18),
+              label: Text(context.isArabic ? 'أو اختار ملف صوت من الموبايل' : 'Or choose a sound file'),
+            ),
+          ),
+        if (_problem != null)
+          Text(
+            _problem!,
+            style: TextStyle(color: CmmsColors.of(context).danger, fontSize: 12.5),
+          ),
       ],
     );
 

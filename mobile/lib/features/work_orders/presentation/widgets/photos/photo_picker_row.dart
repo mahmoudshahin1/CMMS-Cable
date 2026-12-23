@@ -15,6 +15,7 @@ import '../../../../../core/storage/attachment_service.dart';
 import '../../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../../core/sync/outbox/outbox_sync_engine.dart';
 import '../../../data/datasources/work_order_outbox_factory.dart';
+import '../voice_note_recorder_widget.dart';
 
 enum PhotoUploadState { idle, uploading, uploaded, failed }
 
@@ -410,6 +411,9 @@ class WoPhotosSection extends StatefulWidget {
 class _WoPhotosSectionState extends State<WoPhotosSection> {
   static const _uuid = Uuid();
   final List<PendingPhotoItem> _items = [];
+
+  /// Sounds added while repairing, by their place on the server.
+  List<String> _sounds = const [];
   bool _loading = true;
   RealtimeChannel? _channel;
 
@@ -456,15 +460,19 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
     try {
       final rows = await client
           .from('work_order_attachments')
-          .select('id, storage_path, created_at')
+          .select('id, kind, storage_path, created_at')
           .eq('work_order_id', widget.workOrderId)
-          .eq('kind', 'photo')
           .order('created_at', ascending: true);
       final attachmentService = AttachmentService(client: client);
       final remoteItems = <PendingPhotoItem>[];
+      final sounds = <String>[];
       for (final row in (rows as List)) {
         final map = Map<String, dynamic>.from(row as Map);
         final path = map['storage_path'] as String;
+        if (map['kind'] == 'voice') {
+          sounds.add(path);
+          continue;
+        }
         String? signed;
         try {
           signed = await attachmentService.getSignedUrl(path);
@@ -487,6 +495,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
           ..clear()
           ..addAll(remoteItems)
           ..addAll(localPending);
+        _sounds = sounds;
         _loading = false;
       });
     } catch (_) {
@@ -639,7 +648,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         ),
       );
     }
-    return PhotoPickerRow(
+    final photos = PhotoPickerRow(
       photos: _items,
       editable: widget.canUpload,
       onPhotoAdded: (path) {
@@ -653,6 +662,24 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
       },
       onRetry: (index) => _uploadPhotoItem(_items[index].id),
       onTapPhoto: _openLightbox,
+    );
+    if (_sounds.isEmpty) return photos;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        photos,
+        for (final path in _sounds) ...[
+          const SizedBox(height: AppSpace.sm + 4),
+          VoiceNoteRecorderWidget(
+            key: ValueKey(path),
+            label: context.tr('cwo_voice_repair_label'),
+            initialAudioUrl: path,
+            isEditable: false,
+            bare: true,
+            onAudioUrlChanged: (_) {},
+          ),
+        ],
+      ],
     );
   }
 }

@@ -218,6 +218,12 @@ class WorkOrderOutboxFactory {
     );
   }
 
+  /// Only the ending of the name goes to the server: it refuses Arabic letters in a path.
+  static String _extensionOf(String fileName) {
+    final dot = fileName.lastIndexOf('.');
+    return dot == -1 ? '' : fileName.substring(dot).toLowerCase();
+  }
+
   static OutboxCommand addAttachment(
     String woId, {
     required String localPath,
@@ -235,7 +241,7 @@ class WorkOrderOutboxFactory {
       payload: {
         'local_path': localPath,
         'kind': kind,
-        'storage_path': storagePath ?? '$woId/photo-$cmdId-$fileName',
+        'storage_path': storagePath ?? '$woId/$kind-$cmdId${_extensionOf(fileName)}',
       },
       occurredAt: DateTime.now(),
       expectedVersion: 0,

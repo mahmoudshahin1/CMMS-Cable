@@ -188,18 +188,26 @@ class SupabaseWorkOrderRemoteDataSource
     }
     final file = File(localPath);
     if (!await file.exists()) {
-      throw VoiceNoteSkipped('local photo file is missing ($localPath)');
+      throw VoiceNoteSkipped('local file is missing ($localPath)');
     }
 
     final service = _attachmentService ?? AttachmentService(client: _client);
     final String uploadedPath;
     try {
-      uploadedPath = await service.uploadPhoto(
-        command.aggregateId,
-        file,
-        storagePath: plannedPath,
-        upsert: true,
-      );
+      uploadedPath = kind == 'voice'
+          ? await service.uploadVoiceNote(
+              workOrderId: command.aggregateId,
+              bytes: await file.readAsBytes(),
+              fileName: file.uri.pathSegments.last,
+              storagePath: plannedPath,
+              upsert: true,
+            )
+          : await service.uploadPhoto(
+              command.aggregateId,
+              file,
+              storagePath: plannedPath,
+              upsert: true,
+            );
     } on AttachmentValidationException catch (e) {
       throw VoiceNoteSkipped('rejected by client validation: ${e.message}');
     } on StorageException catch (e) {

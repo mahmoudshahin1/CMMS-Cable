@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orning_and_evening_remembrances/core/config/app_config.dart';
 
 import 'package:orning_and_evening_remembrances/features/auth/domain/enums/user_role.dart';
 import 'package:orning_and_evening_remembrances/features/auth/domain/models/user_model.dart';
@@ -50,7 +51,23 @@ const _supervisor = UserModel(
 );
 
 void main() {
-  test('mutator rejects complete without failure code for breakdown', () {
+  test('a breakdown is finished with its cause alone, and what was not written stays empty', () {
+    final done = WorkOrderHandshakeMutator.applyComplete(
+      _wo(),
+      rootCause: 'Worn bearing',
+      actionsTaken: '',
+      caller: _tech,
+    );
+    expect(done.status, WorkOrderStatus.completed);
+    expect(done.actionsTaken, isNull);
+  });
+
+  test('the failure code is asked when the admin turns it on', () {
+    AppConfig.instance.setForTest({
+      'permissions': ['order_execute'],
+      'settings': {'order_flow': '{"require_failure_code":true}'},
+    });
+    addTearDown(() => AppConfig.instance.setForTest(null));
     expect(
       () => WorkOrderHandshakeMutator.applyComplete(
         _wo(),

@@ -197,6 +197,9 @@ const repairCategories = ref<string[]>([])
 const repairFailureCode = ref('')
 const repairRootCause = ref('')
 const repairActions = ref('')
+/** A round or an inspection has no cause, so it says what was done. Elsewhere the cause is enough. */
+const asksActions = computed(() => ['preventive', 'inspection'].includes(order.value?.type ?? ''))
+const optional = computed(() => (locale.locale === 'ar' ? '(اختياري)' : '(optional)'))
 const repairDowntime = ref('')
 const pendingPartsNote = ref('')
 const pendingPartsOpen = ref(false)
@@ -610,7 +613,7 @@ async function handleCompleteTrack(track: SpecialtyTrack) {
   if (!order.value) return
   const rootCause = (trackRootCause.value[track.specialty] ?? '').trim()
   const actionsTaken = (trackActions.value[track.specialty] ?? '').trim()
-  if ((!rootCause && config.orderFlow.require_root_cause) || !actionsTaken) {
+  if (!rootCause && config.orderFlow.require_root_cause) {
     actionError.value = t('workOrders.trackRequiredFields')
     return
   }
@@ -875,7 +878,7 @@ onUnmounted(() => { liveRefresh.dispose();
                 </div>
               </div>
               <div class="grid gap-4 sm:grid-cols-2">
-                <label class="block text-sm font-medium">{{ t('workOrders.failureCode') }}
+                <label class="block text-sm font-medium">{{ t('workOrders.failureCode') }}<span v-if="!config.orderFlow.require_failure_code" class="text-slate-500"> {{ optional }}</span>
                   <select v-model="repairFailureCode" class="form-control mt-1.5" :required="config.orderFlow.require_failure_code && ['breakdown', 'corrective'].includes(order.type)">
                     <option value="">{{ t('workOrders.selectFailureCode') }}</option>
                     <option v-for="fc in filteredFailureCodes" :key="fc.code" :value="fc.code">{{ fc.code }} — {{ locale.locale === 'ar' ? fc.name_ar : fc.name_en }}</option>
@@ -889,8 +892,8 @@ onUnmounted(() => { liveRefresh.dispose();
                 <label class="block text-sm font-medium">{{ t('workOrders.root') }}
                   <textarea v-model="repairRootCause" rows="3" maxlength="2000" class="form-control mt-1.5" :required="config.orderFlow.require_root_cause && !['preventive', 'inspection'].includes(order.type)" />
                 </label>
-                <label class="block text-sm font-medium">{{ t('workOrders.actions') }}
-                  <textarea v-model="repairActions" rows="3" maxlength="2000" class="form-control mt-1.5" required />
+                <label class="block text-sm font-medium">{{ t('workOrders.actions') }}<span v-if="!asksActions" class="text-slate-500"> {{ optional }}</span>
+                  <textarea v-model="repairActions" rows="3" maxlength="2000" class="form-control mt-1.5" :required="asksActions" />
                 </label>
               </div>
               </template>
@@ -941,14 +944,22 @@ onUnmounted(() => { liveRefresh.dispose();
                   <div v-if="canExecuteTrack(tr)" class="space-y-2 pt-1">
                     <button v-if="tr.status !== 'inProgress'" type="button" :disabled="actionLoading" class="rounded-lg bg-brand px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50" @click="handleStartTrack(tr)">{{ t('workOrders.startRepair') }}</button>
                     <template v-else>
-                      <select v-model="trackFailureCode[tr.specialty]" class="form-control !py-1.5 !text-xs">
-                        <option value="">{{ t('workOrders.selectFailureCode') }}</option>
-                        <option v-for="fc in failureCodes.filter((f) => f.category === tr.specialty)" :key="fc.code" :value="fc.code">{{ fc.code }} — {{ locale.locale === 'ar' ? fc.name_ar : fc.name_en }}</option>
-                      </select>
-                      <input v-model="trackDuration[tr.specialty]" type="number" min="0" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.downtimeMinutes')" />
-                      <textarea v-model="trackRootCause[tr.specialty]" rows="2" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.root')" />
-                      <textarea v-model="trackActions[tr.specialty]" rows="2" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.actions')" />
-                      <input v-model="trackNotes[tr.specialty]" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.notesLabel')" />
+                      <label class="block text-xs font-bold text-slate-700">{{ locale.locale === 'ar' ? 'سبب العطل' : 'Cause of the fault' }}
+                        <textarea v-model="trackRootCause[tr.specialty]" rows="3" maxlength="2000" class="form-control mt-1 !text-sm" />
+                      </label>
+                      <details class="rounded-lg border border-slate-200 bg-white p-2.5" :open="config.orderFlow.require_failure_code">
+                        <summary class="cursor-pointer text-xs font-bold text-slate-600">{{ locale.locale === 'ar' ? 'تفاصيل زيادة' : 'More details' }} {{ config.orderFlow.require_failure_code ? '' : optional }}</summary>
+                        <div class="mt-2 space-y-2">
+                          <textarea v-model="trackActions[tr.specialty]" rows="2" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.actions')" :aria-label="t('workOrders.actions')" />
+                          <select v-model="trackFailureCode[tr.specialty]" class="form-control !py-1.5 !text-xs" :aria-label="t('workOrders.failureCode')">
+                            <option value="">{{ t('workOrders.selectFailureCode') }}</option>
+                            <option v-for="fc in failureCodes.filter((f) => f.category === tr.specialty)" :key="fc.code" :value="fc.code">{{ fc.code }} — {{ locale.locale === 'ar' ? fc.name_ar : fc.name_en }}</option>
+                          </select>
+                          <input v-model="trackDuration[tr.specialty]" type="number" min="0" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.downtimeMinutes')" :aria-label="t('workOrders.downtimeMinutes')" />
+                          <input v-model="trackNotes[tr.specialty]" class="form-control !py-1.5 !text-xs" :placeholder="t('workOrders.notesLabel')" :aria-label="t('workOrders.notesLabel')" />
+                        </div>
+                      </details>
+                      <p class="text-xs text-slate-500">{{ locale.locale === 'ar' ? 'الصور والصوت من خانة "الصور والصوت" تحت.' : 'Add photos and sounds in the box below.' }}</p>
                       <button type="button" :disabled="actionLoading" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50" @click="handleCompleteTrack(tr)">{{ t('workOrders.completeRepair') }}</button>
                     </template>
                   </div>

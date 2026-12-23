@@ -24,7 +24,7 @@ export type FeatureState = 'on' | 'trial' | 'off'
 type AppConfig = { role: string; acts_as: string; is_admin: boolean; permissions: string[]; can_do_work: string[]; attendance: boolean; requests_open?: boolean; settings: Record<string, string> }
 
 export const ORDER_FLOW_DEFAULTS: OrderFlow = {
-  test_run: 'optional', require_root_cause: true, require_failure_code: true, require_photo: false,
+  test_run: 'optional', require_root_cause: true, require_failure_code: false, require_photo: false,
   reviewer_must_differ: true, allow_pending_parts: true, auto_close_hours: 0, names: {},
 }
 export const DUE_HOURS_DEFAULTS: Record<string, number> = { critical: 4, high: 24, medium: 72, low: 168 }

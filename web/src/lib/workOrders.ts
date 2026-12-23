@@ -250,6 +250,29 @@ export async function uploadWorkOrderPhoto(woId: string, picked: File): Promise<
   return storagePath
 }
 
+const SOUND_TYPES: Record<string, string> = { m4a: 'audio/mp4', mp3: 'audio/mpeg', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm' }
+
+/** A sound added while repairing. The reporter's own sound is another one: uploadWorkOrderVoiceNote. */
+export async function uploadWorkOrderSound(woId: string, file: File): Promise<string> {
+  const client = requireSupabase()
+  const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
+  if (!SOUND_TYPES[ext]) throw new Error('NOT_A_SOUND')
+  if (file.size > 10 * 1024 * 1024) throw new Error('FILE_TOO_BIG')
+  const storagePath = `${woId}/voice-${safeRandomUUID()}.${ext}`
+  const { error: uploadError } = await client.storage
+    .from('work-order-attachments')
+    .upload(storagePath, file, { contentType: SOUND_TYPES[ext], upsert: false })
+  if (uploadError) throw uploadError
+  const { error: rpcError } = await client.rpc('rpc_add_work_order_attachment', {
+    p_command_id: safeRandomUUID(),
+    p_wo_id: woId,
+    p_storage_path: storagePath,
+    p_kind: 'voice',
+  })
+  if (rpcError) throw rpcError
+  return storagePath
+}
+
 export async function uploadWorkOrderVoiceNote(woId: string, blob: Blob, ext = 'webm'): Promise<string> {
   const client = requireSupabase()
   const cleanExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'webm'

@@ -148,7 +148,7 @@ class WorkOrderHandshakeMutator {
         ? actionsTaken
         : (resolvedSteps.isNotEmpty
             ? resolvedSteps.map((s) => s.description).join('; ')
-            : 'Field repair completed');
+            : null);
 
     final log = WorkOrderActivityLogger.createLog(
       stepName: 'REPAIR_COMPLETED',
@@ -156,7 +156,7 @@ class WorkOrderHandshakeMutator {
       actionSummary: 'Maintenance repair completed & root cause logged',
       details: {
         'rootCause': rootCause,
-        'actionsTaken': derivedActions,
+        if (derivedActions != null) 'actionsTaken': derivedActions,
         'totalSparePartsUsed': wo.spareParts.length,
         'stepsCount': resolvedSteps.length,
         if (failureCode != null) 'failureCode': failureCode.trim(),

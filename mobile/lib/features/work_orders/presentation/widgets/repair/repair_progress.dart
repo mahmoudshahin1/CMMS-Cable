@@ -11,7 +11,7 @@ import '../../../domain/models/work_order_model.dart';
   String? rootCauseOverride,
   String? actionsTakenOverride,
   String? failureCodeOverride,
-  bool requireFailureCode = true,
+  bool requireFailureCode = false,
   bool requireRootCause = true,
   bool pmChecklistComplete = false,
 }) {
@@ -41,11 +41,13 @@ import '../../../domain/models/work_order_model.dart';
     }
   }
 
-  // Actions taken
-  total++;
-  final act = (actionsTakenOverride ?? wo.actionsTaken ?? '').trim();
-  if (act.isEmpty) {
-    missing.add('repair_missing_actions');
+  // Where a cause is asked it is enough; a round or an inspection says what was done.
+  if (isInspectionOrPreventive) {
+    total++;
+    final act = (actionsTakenOverride ?? wo.actionsTaken ?? '').trim();
+    if (act.isEmpty) {
+      missing.add('repair_missing_actions');
+    }
   }
 
   // Preventive checklist
