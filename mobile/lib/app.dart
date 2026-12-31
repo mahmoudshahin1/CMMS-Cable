@@ -22,6 +22,8 @@ import 'core/sync/presentation/refusal_listener.dart';
 import 'features/assets/presentation/cubit/machine_cubit.dart';
 import 'features/notifications/notification_center.dart';
 import 'features/notifications/notification_popups.dart';
+import 'features/notifications/open_order.dart';
+import 'features/notifications/phone_watch.dart';
 import 'features/downtime/presentation/cubit/downtime_cubit.dart';
 import 'features/work_orders/presentation/cubit/work_order_cubit.dart';
 
@@ -129,6 +131,13 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     NotificationCenter.instance.onFresh = (fresh) => NotificationPopups.show(appNavigatorKey, fresh);
+    PhoneWatch.instance.onOpen = (workOrderId, notificationId) {
+      NotificationPopups.drop(notificationId);
+      if (notificationId != null) NotificationCenter.instance.markRead([notificationId]);
+      final at = appNavigatorKey.currentContext;
+      if (at != null && at.read<AuthCubit>().state is Authenticated) openNotifiedOrder(at, workOrderId);
+    };
+    PhoneWatch.instance.listen();
     _shiftTimer = Timer.periodic(const Duration(seconds: 15), (_) => _checkShift());
   }
 
@@ -143,6 +152,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
     if (!mounted || _checkingShift) return;
     final authCubit = context.read<AuthCubit>();
     if (authCubit.state is! Authenticated) return;
+    PhoneWatch.instance.retry();
     final end = ShiftSession.instance.endsAt();
     if (end == null) return;
     final now = DateTime.now();
@@ -211,6 +221,8 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       _checkShift();
       context.read<AuthCubit>().validateSession();
       NotificationCenter.instance.refresh();
+      NotificationPopups.flush(appNavigatorKey);
+      PhoneWatch.instance.retry();
     }
   }
 
@@ -223,6 +235,8 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       listener: (context, state) {
         if (state is Authenticated) {
           NotificationCenter.instance.start(state.user.id);
+          PhoneWatch.instance.start(isArabic: context.isArabic);
+          WidgetsBinding.instance.addPostFrameCallback((_) => PhoneWatch.instance.takeInitialOrder());
           final factoryScope =
               FactoryScopeCubit.maybeOf(context, listen: false);
           factoryScope?.syncWithUser(state.user);
@@ -233,6 +247,8 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
           return;
         }
         NotificationCenter.instance.stop();
+        NotificationPopups.clear();
+        PhoneWatch.instance.stop();
         // Pop all pushed routes (SettingsScreen, dialogs, etc.) so user
         // lands directly on the LoginScreen root.
         appNavigatorKey.currentState?.popUntil((route) => route.isFirst);

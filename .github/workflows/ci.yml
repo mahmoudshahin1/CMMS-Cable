@@ -48,6 +48,11 @@ jobs:
         working-directory: mobile
         run: flutter test
 
+      # Analyze and tests do not compile the Android side (Kotlin, manifest).
+      - name: Build the Android app
+        working-directory: mobile
+        run: flutter build apk --debug --dart-define=SUPABASE_URL=http://supabase.invalid --dart-define=SUPABASE_ANON_KEY=ci-placeholder
+
   web-ci:
     name: Web (Typecheck & Build)
     runs-on: ubuntu-latest

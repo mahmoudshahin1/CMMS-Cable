@@ -22,7 +22,7 @@ const live = createLiveRefresh(async () => {
   if (!supabase || !auth.user?.id) { rows.value = []; return }
   const { data, error } = await supabase.from('notifications')
     .select('id,kind,work_order_id,title,body,created_at,read_at')
-    .eq('user_id', auth.user.id).order('created_at', { ascending: false }).limit(30)
+    .eq('user_id', auth.user.id).order('created_at', { ascending: false }).limit(100)
   if (!error) rows.value = (data ?? []) as NotificationRow[]
 }, 300)
 let channel: ReturnType<typeof liveChannel> | null = null
@@ -75,7 +75,7 @@ onUnmounted(() => {
       <Bell :size="16" />
       <span v-if="unread" class="absolute -end-1.5 -top-1.5 min-w-5 rounded-full bg-red-500 px-1 text-center text-[10px] font-extrabold text-white" data-testid="notification-count">{{ unread > 99 ? '99+' : unread }}</span>
     </button>
-    <div v-if="open" class="absolute end-0 z-40 mt-2 w-[min(22rem,90vw)] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl" data-testid="notification-list">
+    <div v-if="open" class="fixed inset-x-2 top-16 z-40 overflow-hidden sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-[22rem] rounded-xl border border-slate-200 bg-white shadow-xl" data-testid="notification-list">
       <div class="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
         <b class="text-sm text-brand-navy">{{ arabic ? 'الإشعارات' : 'Notifications' }}</b>
         <button v-if="unread" type="button" class="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline" @click="markRead(null)"><CheckCheck :size="14" />{{ arabic ? 'اتقرا كله' : 'Mark all read' }}</button>

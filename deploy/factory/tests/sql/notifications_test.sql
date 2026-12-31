@@ -23,7 +23,7 @@ BEGIN
 END $$;
 -- Which of the test people were told this about the order, as their numbers.
 CREATE FUNCTION pg_temp.told(p_wo uuid, p_kind text) RETURNS int[] LANGUAGE sql AS $$
-  SELECT coalesce(array_agg(right(user_id::text, 1)::int ORDER BY 1), '{}') FROM public.notifications
+  SELECT coalesce(array_agg(right(user_id::text, 1)::int ORDER BY right(user_id::text, 1)), '{}') FROM public.notifications
   WHERE work_order_id = p_wo AND kind = p_kind AND user_id::text LIKE 'c0000000-%'
 $$;
 
@@ -56,6 +56,29 @@ BEGIN
   PERFORM public.rpc_confirm_test_run(gen_random_uuid(), v_wo, v_w.version, 'not_fixed', 'back');
   PERFORM pg_temp.ok('a fault that is back is told to its trade', pg_temp.told(v_wo, 'came_back') = ARRAY[3]);
 
+  -- A corrective order made without a trade: finishing it and handing it over are still told.
+  v_wo := gen_random_uuid();
+  PERFORM public.rpc_create_work_order(gen_random_uuid(), v_wo, 'N no trade', '', v_machine, 'corrective', 'medium');
+  PERFORM pg_temp.act_as(4);
+  PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_wo, 'electrical');
+  PERFORM pg_temp.ok('giving an order without a trade to one tells that trade', pg_temp.told(v_wo, 'transferred') = ARRAY[3]);
+  v_wo := gen_random_uuid();
+  PERFORM pg_temp.act_as(1);
+  PERFORM public.rpc_create_work_order(gen_random_uuid(), v_wo, 'N no trade 2', '', v_machine, 'corrective', 'medium');
+  PERFORM pg_temp.act_as(2);
+  PERFORM public.rpc_start_work_order(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo));
+  PERFORM public.rpc_complete_work_order(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo), NULL, NULL);
+  PERFORM pg_temp.ok('and finishing one tells the department', pg_temp.told(v_wo, 'done') = ARRAY[1, 5]);
+
+  -- A supervisor with no speciality leads both trades.
+  UPDATE public.user_profiles SET specialty = NULL WHERE id = 'c0000000-0000-0000-0000-000000000002';
+  PERFORM pg_temp.act_as(1);
+  v_wo := gen_random_uuid();
+  PERFORM public.rpc_create_work_order(gen_random_uuid(), v_wo, 'N blank', '', v_machine, 'breakdown', 'high',
+                                       p_breakdown_type => 'electrical');
+  PERFORM pg_temp.ok('a supervisor with no speciality hears of both trades', pg_temp.told(v_wo, 'new_order') = ARRAY[2, 3]);
+  UPDATE public.user_profiles SET specialty = 'mechanical' WHERE id = 'c0000000-0000-0000-0000-000000000002';
+
   -- Nobody in the trade: the engineers are told.
   UPDATE public.user_profiles SET is_active = false WHERE role = 'MAINTENANCE_SUPERVISOR' AND specialty = 'mechanical';
   v_wo := gen_random_uuid();
@@ -63,12 +86,20 @@ BEGIN
                                        p_breakdown_type => 'mechanical');
   PERFORM pg_temp.ok('with nobody in the trade the engineers are told', pg_temp.told(v_wo, 'new_order') = ARRAY[4]);
 
+  UPDATE public.user_profiles SET must_change_password = true WHERE id = 'c0000000-0000-0000-0000-000000000003';
+  SET LOCAL ROLE authenticated;
+  PERFORM pg_temp.act_as(3);
+  PERFORM pg_temp.ok('nothing is read before the first password is changed',
+    (SELECT count(*) FROM public.notifications) = 0);
+  RESET ROLE;
+  UPDATE public.user_profiles SET must_change_password = false WHERE id = 'c0000000-0000-0000-0000-000000000003';
+
   -- Each sees their own only, and marks their own only.
   SELECT count(*) INTO v_count FROM public.notifications WHERE user_id = 'c0000000-0000-0000-0000-000000000003';
   SET LOCAL ROLE authenticated;
   PERFORM pg_temp.act_as(3);
   PERFORM pg_temp.ok('a person reads their own notifications only',
-    (SELECT count(*) FROM public.notifications) = v_count AND v_count = 2);
+    (SELECT count(*) FROM public.notifications) = v_count AND v_count > 2);
   PERFORM pg_temp.ok('and marks only their own as read', public.rpc_mark_notifications_read() = v_count);
   RESET ROLE;
   PERFORM pg_temp.ok('the others stay unread',

@@ -65,11 +65,11 @@ class SupabaseNotificationSource implements NotificationSource {
       .stream(primaryKey: ['id'])
       .eq('user_id', userId)
       .order('created_at', ascending: false)
-      .limit(30);
+      .limit(100);
 
   @override
   Future<List<Map<String, dynamic>>> fetch(String userId) async => List<Map<String, dynamic>>.from(
-        await _client.from('notifications').select().eq('user_id', userId).order('created_at', ascending: false).limit(30),
+        await _client.from('notifications').select().eq('user_id', userId).order('created_at', ascending: false).limit(100),
       );
 
   @override
@@ -159,6 +159,8 @@ class NotificationCenter extends ChangeNotifier {
   /// Without ids: everything.
   Future<void> markRead([List<String>? ids]) async {
     final now = DateTime.now();
+    // Also before the rows have loaded: what was opened does not pop up after.
+    if (ids != null) _seen.addAll(ids);
     items = [for (final n in items) ids == null || ids.contains(n.id) ? n.read(now) : n];
     notifyListeners();
     try {

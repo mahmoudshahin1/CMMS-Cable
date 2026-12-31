@@ -26,6 +26,10 @@ GRANT ALL ON public.notifications TO service_role;
 DROP POLICY IF EXISTS notifications_own ON public.notifications;
 CREATE POLICY notifications_own ON public.notifications FOR SELECT TO authenticated
   USING (user_id = (SELECT auth.uid()));
+-- Like the business tables: nothing is read before the first password is changed.
+DROP POLICY IF EXISTS block_until_password_changed ON public.notifications;
+CREATE POLICY block_until_password_changed ON public.notifications AS RESTRICTIVE FOR ALL TO authenticated
+  USING (NOT private.must_change_password()) WITH CHECK (NOT private.must_change_password());
 
 CREATE OR REPLACE FUNCTION public.rpc_mark_notifications_read(p_ids uuid[] DEFAULT NULL)
 RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
@@ -33,6 +37,7 @@ DECLARE
   v_count integer;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED: Authentication required' USING ERRCODE = '42501'; END IF;
+  PERFORM private.assert_password_changed();
   -- No ids: everything of mine.
   UPDATE public.notifications SET read_at = now()
   WHERE user_id = auth.uid() AND read_at IS NULL AND (p_ids IS NULL OR id = ANY (p_ids));
@@ -65,7 +70,8 @@ BEGIN
     SELECT array_agg(u.id) INTO v_to FROM public.user_profiles u
     WHERE u.is_active
       AND upper(private.effective_role(u.role)) IN ('SUPERVISOR', 'MAINTENANCE_SUPERVISOR')
-      AND lower(btrim(coalesce(u.specialty, ''))) = ANY (v_trades || 'both'::text);
+      -- No speciality on an account means both trades, as for starting a repair.
+      AND lower(btrim(coalesce(u.specialty, ''))) = ANY (v_trades || ARRAY['both', '']);
     -- A trade with nobody in it: the engineers hear of it, so no fault goes unannounced.
     IF v_to IS NULL THEN
       SELECT array_agg(u.id) INTO v_to FROM public.user_profiles u
@@ -86,8 +92,7 @@ DECLARE
   c_done constant text[] := ARRAY['completed', 'verified', 'closed', 'verifiedClosed'];
   v_kind text;
 BEGIN
-  IF NEW.type NOT IN ('breakdown', 'corrective')
-     OR coalesce(NEW.breakdown_type, '') NOT IN ('mechanical', 'electrical', 'mechanical_electrical') THEN
+  IF NEW.type NOT IN ('breakdown', 'corrective') THEN
     RETURN NULL;
   END IF;
   IF TG_OP = 'INSERT' THEN
@@ -96,11 +101,15 @@ BEGIN
     v_kind := 'came_back';
   ELSIF OLD.status = ANY (c_open) AND NEW.status = ANY (c_done) THEN
     v_kind := 'done';
-  ELSIF NEW.status = ANY (c_open) AND OLD.breakdown_type IN ('mechanical', 'electrical')
-        AND NEW.breakdown_type <> OLD.breakdown_type THEN
+  ELSIF NEW.status = ANY (c_open) AND NEW.breakdown_type IS DISTINCT FROM OLD.breakdown_type
+        AND coalesce(OLD.breakdown_type, '') <> 'mechanical_electrical' THEN
+    -- Also an order that had no trade yet, handed to one.
     v_kind := 'transferred';
   END IF;
-  IF v_kind IS NULL THEN RETURN NULL; END IF;
+  -- Only "finished" can be told without knowing the trade.
+  IF v_kind IS NULL OR (v_kind <> 'done' AND coalesce(NEW.breakdown_type, '') NOT IN ('mechanical', 'electrical', 'mechanical_electrical')) THEN
+    RETURN NULL;
+  END IF;
   BEGIN
     PERFORM private.notify_order(NEW, v_kind);
   EXCEPTION WHEN others THEN

@@ -225,11 +225,15 @@ class PushNotificationService {
           ? 'web'
           : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
 
-      // The server moves a shared phone to whoever signed in last.
-      await Supabase.instance.client.rpc('rpc_register_device', params: {
-        'p_token': token,
-        'p_platform': platformStr,
-      });
+      await Supabase.instance.client.from('device_tokens').upsert(
+        {
+          'user_id': userId,
+          'fcm_token': token,
+          'platform': platformStr,
+          'last_seen_at': DateTime.now().toIso8601String(),
+        },
+        onConflict: 'fcm_token',
+      );
       debugPrint('🔔 Device token upserted for user $userId');
     } catch (e) {
       debugPrint('⚠️ PushNotificationService._upsertToken error: $e');
@@ -244,12 +248,6 @@ class PushNotificationService {
   /// is in the foreground (FCM doesn't auto-display in this case).
   void _onForegroundMessage(RemoteMessage message) {
     debugPrint('🔔 Foreground message received: ${message.messageId}');
-
-    // The bell pops up and sounds for these itself.
-    if (NotificationCenter.instance.active && message.data['notification_id'] != null) {
-      NotificationCenter.instance.refresh();
-      return;
-    }
 
     final notification = message.notification;
     if (notification == null) return;

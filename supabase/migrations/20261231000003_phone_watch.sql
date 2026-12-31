@@ -1,0 +1,66 @@
+-- Notifications on a phone while the app is closed. The phones have no internet, only the
+-- factory network, so Google's push cannot reach them: a small service on the phone asks
+-- this server instead.
+--   * at sign-in the phone gets a secret of its own, good until the shift changes;
+--   * with it the service can only read that person's unread notifications;
+--   * signing out, the shift changing, or someone else signing in on the phone ends it.
+
+CREATE TABLE IF NOT EXISTS private.phone_watch (
+  secret_hash text PRIMARY KEY,
+  device_id text NOT NULL UNIQUE,
+  user_id uuid NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  valid_until timestamptz NOT NULL
+);
+REVOKE ALL ON private.phone_watch FROM PUBLIC, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.watch_hash(p_secret text)
+RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
+  SELECT encode(sha256(convert_to(coalesce(p_secret, ''), 'UTF8')), 'hex')
+$$;
+REVOKE ALL ON FUNCTION private.watch_hash(text) FROM PUBLIC, anon, authenticated;
+
+-- p_device: the phone's own random name. p_until: when the app will sign out.
+CREATE OR REPLACE FUNCTION public.rpc_watch_device(p_device text, p_until timestamptz DEFAULT NULL)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v_secret text := encode(extensions.gen_random_bytes(32), 'hex');
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED: Authentication required' USING ERRCODE = '42501'; END IF;
+  PERFORM private.assert_password_changed();
+  IF coalesce(length(p_device), 0) NOT BETWEEN 16 AND 80 THEN RAISE EXCEPTION 'INVALID_ARGUMENT: device' USING ERRCODE = 'P0001'; END IF;
+  DELETE FROM private.phone_watch WHERE device_id = p_device OR valid_until < now();
+  -- Never longer than one shift and the time before it, whatever the phone says.
+  INSERT INTO private.phone_watch (secret_hash, device_id, user_id, valid_until)
+  VALUES (private.watch_hash(v_secret), p_device, auth.uid(), least(coalesce(p_until, now() + interval '9 hours'), now() + interval '9 hours'));
+  RETURN v_secret;
+END $$;
+REVOKE ALL ON FUNCTION public.rpc_watch_device(text, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_watch_device(text, timestamptz) TO authenticated;
+
+-- Without a session: the secret is all the service has.
+CREATE OR REPLACE FUNCTION public.rpc_unwatch_device(p_secret text)
+RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO '' AS $$
+  DELETE FROM private.phone_watch WHERE secret_hash = private.watch_hash(p_secret)
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_poll_notifications(p_secret text)
+RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v private.phone_watch;
+BEGIN
+  SELECT w.* INTO v FROM private.phone_watch w
+  JOIN public.user_profiles u ON u.id = w.user_id AND u.is_active AND NOT u.must_change_password
+  WHERE w.secret_hash = private.watch_hash(p_secret) AND w.valid_until > now();
+  -- The service stops itself on this.
+  IF NOT FOUND THEN RETURN jsonb_build_object('ok', false); END IF;
+  RETURN jsonb_build_object('ok', true, 'items', (
+    SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY t.created_at), '[]') FROM (
+      SELECT n.id, n.kind, n.work_order_id, n.title, n.body, n.created_at FROM public.notifications n
+      WHERE n.user_id = v.user_id AND n.read_at IS NULL AND n.created_at > v.created_at - interval '5 minutes'
+      ORDER BY n.created_at DESC LIMIT 20) t));
+END $$;
+REVOKE ALL ON FUNCTION public.rpc_unwatch_device(text), public.rpc_poll_notifications(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.rpc_unwatch_device(text), public.rpc_poll_notifications(text) TO anon, authenticated;
+
+NOTIFY pgrst, 'reload schema';

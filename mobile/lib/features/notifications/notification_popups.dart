@@ -17,12 +17,21 @@ class NotificationPopups {
 
   static final ValueNotifier<List<AppNotification>> _shown = ValueNotifier(const []);
   static bool _open = false;
+  static BuildContext? _dialog;
+
+  /// Arrived while the app was hidden, where the phone's own notification speaks.
+  static final List<AppNotification> _waiting = [];
 
   static void show(GlobalKey<NavigatorState> navigator, List<AppNotification> fresh) {
     final context = navigator.currentContext;
     if (context == null) return;
     final user = context.read<AuthCubit>().currentUser;
     if (user == null || user.mustChangePassword) return;
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (life != null && life != AppLifecycleState.resumed) {
+      _waiting.addAll(fresh);
+      return;
+    }
     HapticFeedback.vibrate();
     PushNotificationService.instance.alert(fresh.first, context.isArabic);
     if (_open) {
@@ -33,7 +42,8 @@ class NotificationPopups {
     _shown.value = fresh;
     showDialog<void>(
       context: context,
-      builder: (_) => NewNotificationsDialog(
+      builder: (dialog) => NewNotificationsDialog(
+        onBuilt: () => _dialog = dialog,
         items: _shown,
         mayStart: canExecuteRepairs(user),
         onOpen: (item, start) {
@@ -42,19 +52,53 @@ class NotificationPopups {
           if (at != null) openNotifiedOrder(at, item.workOrderId, start: start);
         },
       ),
-    ).whenComplete(() => _open = false);
+    ).whenComplete(() {
+      _open = false;
+      _dialog = null;
+    });
   }
+
+  /// Back on screen: what is still unread from while it was hidden.
+  static void flush(GlobalKey<NavigatorState> navigator) {
+    final unread = {
+      for (final n in NotificationCenter.instance.items)
+        if (n.readAt == null) n.id,
+    };
+    final list = [
+      for (final n in _waiting)
+        if (unread.contains(n.id)) n,
+    ];
+    _waiting.clear();
+    if (list.isNotEmpty) show(navigator, list);
+  }
+
+  /// This one was opened from the phone's notification.
+  static void drop(String? id) {
+    if (id == null) return;
+    _waiting.removeWhere((n) => n.id == id);
+    if (!_open) return;
+    _shown.value = [
+      for (final n in _shown.value)
+        if (n.id != id) n,
+    ];
+    final dialog = _dialog;
+    if (_shown.value.isEmpty && dialog != null && dialog.mounted) Navigator.of(dialog).pop();
+  }
+
+  static void clear() => _waiting.clear();
 }
 
 class NewNotificationsDialog extends StatelessWidget {
   final ValueNotifier<List<AppNotification>> items;
   final bool mayStart;
   final void Function(AppNotification item, bool start) onOpen;
+  final VoidCallback? onBuilt;
 
-  const NewNotificationsDialog({super.key, required this.items, required this.mayStart, required this.onOpen});
+  const NewNotificationsDialog({super.key, required this.items, required this.mayStart, required this.onOpen, this.onBuilt});
 
   @override
   Widget build(BuildContext context) {
+    onBuilt?.call();
     final isAr = context.isArabic;
     return ValueListenableBuilder<List<AppNotification>>(
       valueListenable: items,
