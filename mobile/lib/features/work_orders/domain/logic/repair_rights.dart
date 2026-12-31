@@ -2,6 +2,8 @@ import '../../../../core/config/app_config.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
 import '../models/specialty_track_item.dart';
+import '../enums/work_order_status.dart';
+import '../enums/work_order_type.dart';
 import '../models/work_order_model.dart';
 
 /// May this person do a repair themselves?
@@ -14,6 +16,24 @@ bool canExecuteRepairs(UserModel user) => AppConfig.instance.can(
 bool leadsTrade(UserModel user, String specialty) {
   final spec = user.role == UserRole.maintenanceSupervisor ? (user.speciality ?? '').trim().toLowerCase() : '';
   return spec.isEmpty || spec == 'both' || spec == specialty;
+}
+
+/// The trade [user] may hand this fault to, or null. The server checks again:
+/// a supervisor hands over their own trade's faults, the engineer either way.
+String? handOverTarget(WorkOrderModel order, UserModel? user) {
+  if (user == null || !canExecuteRepairs(user)) return null;
+  if (order.type != WorkOrderType.breakdown && order.type != WorkOrderType.corrective) return null;
+  if (!const {
+    WorkOrderStatus.open,
+    WorkOrderStatus.assigned,
+    WorkOrderStatus.inProgress,
+    WorkOrderStatus.pendingParts,
+  }.contains(order.status)) {
+    return null;
+  }
+  final from = order.failureCategories.contains('electrical') ? 'electrical' : 'mechanical';
+  if (!leadsTrade(user, from)) return null;
+  return from == 'mechanical' ? 'electrical' : 'mechanical';
 }
 
 /// A repair with two trades where the halves were given out: each technician

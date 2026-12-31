@@ -30,6 +30,13 @@ class FieldService {
         'p_reason': reason,
       });
 
+  /// The fault goes to the other trade as a new report; the stop keeps counting.
+  Future<void> handOver(String workOrderId, String trade) => _call('rpc_transfer_order_trade', {
+        'p_command_id': _uuid.v4(),
+        'p_wo_id': workOrderId,
+        'p_to': trade,
+      });
+
   Future<void> setKind(String workOrderId, String kind) => _call('rpc_set_order_kind', {'p_wo_id': workOrderId, 'p_kind': kind});
 
   Future<void> setHelpers(String workOrderId, List<String> users) =>

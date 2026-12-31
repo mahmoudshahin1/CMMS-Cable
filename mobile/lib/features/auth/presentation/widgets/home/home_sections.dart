@@ -279,6 +279,7 @@ class HomeWorkOrderList extends StatelessWidget {
                             }
                           },
                         ),
+                      if (AppConfig.instance.technicianAssign)
                       IconButton(
                         key: Key('home_assign_${wo.id}'),
                         tooltip: context.isArabic ? 'وزّع على فني' : 'Give to a technician',

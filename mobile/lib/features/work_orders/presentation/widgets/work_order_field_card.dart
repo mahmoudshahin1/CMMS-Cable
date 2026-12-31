@@ -27,6 +27,9 @@ class WorkOrderFieldCard extends StatefulWidget {
 
   /// The person's own bar under the page already offers waiting.
   final bool hasHoldButton;
+
+  /// The trade this person may hand the fault to, if any.
+  final String? handOverTo;
   final VoidCallback onChanged;
   final FieldService service;
 
@@ -36,6 +39,7 @@ class WorkOrderFieldCard extends StatefulWidget {
     required this.canRun,
     required this.onChanged,
     this.hasHoldButton = false,
+    this.handOverTo,
     this.service = const FieldService(),
   });
 
@@ -112,6 +116,28 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
     if (answer != null) await _act(() => widget.service.hold(_wo.id, _wo.version, answer.reason, answer.note));
   }
 
+  Future<void> _handOver(String trade) async {
+    final isAr = context.isArabic;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: Text(handOverLabel(trade, isAr: isAr)),
+        content: Text(isAr
+            ? 'البلاغ هيرجع جديد عند التخصص التاني، ومدة العطل تفضل محسوبة.'
+            : 'The fault goes to the other trade as a new report. The stop keeps counting.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialog).pop(false), child: Text(isAr ? 'إلغاء' : 'Cancel')),
+          FilledButton(
+            key: const Key('field_hand_over_confirm'),
+            onPressed: () => Navigator.of(dialog).pop(true),
+            child: Text(isAr ? 'حوّل' : 'Hand over'),
+          ),
+        ],
+      ),
+    );
+    if (sure == true) await _act(() => widget.service.handOver(_wo.id, trade));
+  }
+
   Future<void> _chooseHelpers() async {
     final chosen = await showHelpersSheet(
       context,
@@ -133,7 +159,10 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
     final kind = _wo.workKind ?? 'repair';
     final helpers = [for (final p in _people) if (_helpers.contains(p.id)) p.name];
     final mayRun = runs && (widget.canRun || _leads);
-    if (!mayRun && percent == null && !waiting && helpers.isEmpty && kind == 'repair') return const SizedBox.shrink();
+    final handOverTo = widget.handOverTo;
+    if (!mayRun && handOverTo == null && percent == null && !waiting && helpers.isEmpty && kind == 'repair') {
+      return const SizedBox.shrink();
+    }
 
     StatusChip chip(String label, Color c, IconData icon) =>
         StatusChip(label: label, bg: c.withValues(alpha: 0.14), fg: c, icon: icon, compact: true);
@@ -151,7 +180,7 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
             if (kind != 'repair') chip(workKindLabel(kind, isAr: isAr) ?? kind, colors.brand, Icons.build_rounded),
             for (final name in helpers) chip(name, colors.info, Icons.person_add_alt_1_rounded),
           ]),
-          if (mayRun || _leads) ...[
+          if (mayRun || _leads || handOverTo != null) ...[
             const SizedBox(height: AppSpace.sm),
             Wrap(spacing: AppSpace.xs, runSpacing: AppSpace.xs, children: [
               if (mayRun)
@@ -175,6 +204,13 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
                   icon: Icons.hourglass_bottom_rounded,
                   onPressed: _busy ? null : _hold,
                 ),
+              if (handOverTo != null)
+                AppButton.outline(
+                  key: const Key('field_hand_over_btn'),
+                  label: handOverLabel(handOverTo, isAr: isAr),
+                  icon: Icons.swap_horiz_rounded,
+                  onPressed: _busy ? null : () => _handOver(handOverTo),
+                ),
               if (_leads && _people.isNotEmpty)
                 AppButton.outline(
                   key: const Key('field_helpers_btn'),
@@ -193,6 +229,10 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
     );
   }
 }
+
+String handOverLabel(String trade, {required bool isAr}) => trade == 'electrical'
+    ? (isAr ? 'حوّلها كهرباء' : 'Hand to electrical')
+    : (isAr ? 'حوّلها ميكانيكا' : 'Hand to mechanical');
 
 /// At what percentage it runs, and a note.
 Future<({int percent, String note})?> showPartialRunSheet(BuildContext context, {int? percent}) =>

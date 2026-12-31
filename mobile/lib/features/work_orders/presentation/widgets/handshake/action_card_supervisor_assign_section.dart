@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../../core/config/app_config.dart';
 import '../../../../../core/design/app_typography.dart';
 import '../../../../../core/design/cmms_colors.dart';
 import '../../../../../core/design/components/components.dart';
@@ -32,15 +33,17 @@ class ActionCardSupervisorAssignSection extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final user = currentUser;
     final canStart = user != null && canExecuteRepairs(user);
+    final mayGiveOut = AppConfig.instance.technicianAssign;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          context.tr(canStart
-              ? 'cwo_hs_start_or_assign_prompt'
-              : 'cwo_hs_assign_prompt'),
-          style: AppText.caption(context).copyWith(color: colors.inkMuted),
-        ),
+        if (mayGiveOut)
+          Text(
+            context.tr(canStart
+                ? 'cwo_hs_start_or_assign_prompt'
+                : 'cwo_hs_assign_prompt'),
+            style: AppText.caption(context).copyWith(color: colors.inkMuted),
+          ),
         if (!hideActionButtons) ...[
           const SizedBox(height: AppSpace.sm + 4),
           if (canStart) ...[
@@ -51,7 +54,8 @@ class ActionCardSupervisorAssignSection extends StatelessWidget {
               expanded: true,
               onPressed: isProcessing ? null : onStartRepair,
             ),
-            const SizedBox(height: AppSpace.sm),
+            if (mayGiveOut) const SizedBox(height: AppSpace.sm),
+            if (mayGiveOut)
             AppButton.outline(
               label: context.isArabic
                   ? 'وزّع على فني'
@@ -63,7 +67,7 @@ class ActionCardSupervisorAssignSection extends StatelessWidget {
                   ? null
                   : () => AssignTechnicianDialog.show(context, workOrder),
             ),
-          ] else
+          ] else if (mayGiveOut)
             AppButton.primary(
               label: context.tr('cwo_hs_assign_btn'),
               icon: Icons.person_add_alt_1_rounded,

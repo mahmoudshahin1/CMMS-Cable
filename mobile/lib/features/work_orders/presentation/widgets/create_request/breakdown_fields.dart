@@ -33,7 +33,7 @@ const _builtInFaults = [
   ('electrical', 'cwo_qf_spark_arc'),
 ];
 
-/// The common faults that fit [type]; all of them for "both" or no choice yet.
+/// The common faults that fit [type]; all of them before a choice.
 List<String> commonFaults(BuildContext context, String? type) {
   bool fits(String kind) => type != 'mechanical' && type != 'electrical' || kind == type;
   final own = AppConfig.instance.commonFaults;
@@ -45,7 +45,7 @@ List<String> commonFaults(BuildContext context, String? type) {
 String breakdownTitle(MachineModel machine, String type, String fault, bool isArabic) =>
     '${machine.code}: ${fault.trim().isEmpty ? kBreakdownTypes.firstWhere((o) => o.code == type).label(isArabic) : fault.trim()}';
 
-/// Mechanical, electrical or both: the one thing every breakdown report needs.
+/// Mechanical or electrical: the one thing every breakdown report needs.
 class BreakdownTypePicker extends StatelessWidget {
   final String? value;
   final bool hasError;
@@ -63,7 +63,6 @@ class BreakdownTypePicker extends StatelessWidget {
           for (final (code, icon, label) in [
             ('mechanical', Icons.settings_rounded, isAr ? 'ميكانيكا' : 'Mechanical'),
             ('electrical', Icons.bolt_rounded, isAr ? 'كهرباء' : 'Electrical'),
-            ('mechanical_electrical', Icons.build_rounded, isAr ? 'الاتنين' : 'Both'),
           ]) ...[
             if (code != 'mechanical') const SizedBox(width: AppSpace.xs),
             Expanded(

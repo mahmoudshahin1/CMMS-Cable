@@ -122,7 +122,7 @@ function boardContext(woId: string) {
     return { canAssign: false, isSupervisor: false, isAssignee: false }
   }
   return {
-    canAssign: config.can('order_assign'),
+    canAssign: config.can('order_assign') && config.technicianAssign,
     isSupervisor: Boolean(row) && !openTracks.value.has(woId) && canReview(row, auth.user?.id, auth.role, deptScope.userDepts, dept ?? null,
       { allowed: config.can('order_close'), mustDiffer: config.orderFlow.reviewer_must_differ, testRun: ['breakdown', 'corrective'].includes(row!.type) ? config.orderFlow.test_run : 'optional' }),
     isAssignee: config.orderFlow.reviewer_must_differ && Boolean(auth.user?.id && row?.assigned_to_technician_id === auth.user.id),

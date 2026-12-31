@@ -17,8 +17,8 @@ import '../widgets/photos/photo_picker_row.dart';
 
 /// Super-simple breakdown report for production supervisors.
 ///
-/// The machine is already chosen. The only required choice is the breakdown
-/// type (mechanical / electrical / both); reason, photo and voice are optional.
+/// The machine is already chosen. One press on a trade sends the report;
+/// reason, photo and voice are optional and go with it.
 /// If the machine already has open breakdowns they are listed first, and a new
 /// report is simply added on the same machine.
 class SimpleBreakdownScreen extends StatefulWidget {
@@ -34,10 +34,9 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
   final _reason = TextEditingController();
   late final String _draftId = const Uuid().v4();
   List<PendingPhotoItem> _photos = const [];
-  String? _type; // mechanical | electrical | mechanical_electrical
+  String? _type; // the trade being sent: mechanical | electrical
   String? _voiceLocalPath;
   bool _submitting = false;
-  bool _typeError = false;
 
   @override
   void dispose() {
@@ -48,14 +47,12 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
   bool get _mayLogInternalStop =>
       AppConfig.instance.internalStops != 'off' && AppConfig.instance.can('stop_log', orElse: true);
 
-  Future<void> _submit() async {
-    final type = _type;
+  Future<void> _submit(String type) async {
     if (_submitting) return;
-    if (type == null) {
-      setState(() => _typeError = true);
-      return;
-    }
-    setState(() => _submitting = true);
+    setState(() {
+      _type = type;
+      _submitting = true;
+    });
     try {
       await CreateRequestController.submitRequest(
         context: context,
@@ -84,13 +81,22 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
       backgroundColor: CmmsColors.of(context).bg,
       bottomNavigationBar: StickyActionBar(
         primary: AppButton.primary(
-          key: const Key('simple_breakdown_submit'),
-          label: isAr ? 'إرسال البلاغ' : 'Send',
-          icon: Icons.send_rounded,
-          loading: _submitting,
+          key: const Key('report_mechanical'),
+          label: isAr ? 'بلّغ ميكانيكا' : 'Report mechanical',
+          icon: Icons.settings_rounded,
+          loading: _submitting && _type == 'mechanical',
           large: true,
           expanded: true,
-          onPressed: _submitting ? null : _submit,
+          onPressed: _submitting ? null : () => _submit('mechanical'),
+        ),
+        secondary: AppButton.primary(
+          key: const Key('report_electrical'),
+          label: isAr ? 'بلّغ كهرباء' : 'Report electrical',
+          icon: Icons.bolt_rounded,
+          loading: _submitting && _type == 'electrical',
+          large: true,
+          expanded: true,
+          onPressed: _submitting ? null : () => _submit('electrical'),
         ),
       ),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -101,18 +107,7 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
         Expanded(
           child: ListView(padding: const EdgeInsets.all(AppSpace.sm), children: [
             OpenBreakdownsNotice(machineId: m.id),
-            BreakdownTypePicker(
-              value: _type,
-              hasError: _typeError,
-              onChanged: _submitting
-                  ? null
-                  : (code) => setState(() {
-                        _type = code;
-                        _typeError = false;
-                      }),
-            ),
-            gap,
-            FaultField(controller: _reason, type: _type, enabled: !_submitting),
+            FaultField(controller: _reason, type: null, enabled: !_submitting),
             gap,
             EvidenceFields(
               workOrderId: _draftId,

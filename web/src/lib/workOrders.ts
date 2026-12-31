@@ -132,6 +132,13 @@ export async function completeWorkOrder(
   if (error) throw error
 }
 
+/** The fault goes to the other trade as a new report; the stop keeps counting. */
+export async function handOverWorkOrder(orderId: string, trade: 'mechanical' | 'electrical') {
+  const client = requireSupabase()
+  const { error } = await client.rpc('rpc_transfer_order_trade', { p_command_id: safeRandomUUID(), p_wo_id: orderId, p_to: trade })
+  if (error) throw error
+}
+
 export async function assignWorkOrder(order: VersionedWorkOrder, technicianId: string) {
   const client = requireSupabase()
   const { error } = await client.rpc('rpc_assign_work_order', {
@@ -504,6 +511,7 @@ export const eventTypeLabels: Record<string, string> = {
   TEST_RUN_CONFIRMED: 'الإنتاج جرّب الماكينة',
   TEST_RUN_REJECTED: 'التجربة منجحتش',
   REOPENED: 'اتفتح تاني',
+  TRADE_CHANGED: 'اتحوّل للتخصص التاني',
   TRACK_ASSIGNED: 'اتحدد فني للتخصص',
   TRACK_REASSIGNED: 'اتغير فني التخصص',
   TRACK_STARTED: 'بدأ شغل تخصص',
@@ -580,6 +588,7 @@ export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar
     TEST_RUN_CONFIRMED: 'Production tried the machine',
     TEST_RUN_REJECTED: 'The test run failed',
     REOPENED: 'Opened again',
+    TRADE_CHANGED: 'Handed to the other trade',
     TRACK_ASSIGNED: 'A technician was chosen for one trade',
     TRACK_REASSIGNED: 'The technician of one trade changed',
     TRACK_STARTED: 'One trade started',

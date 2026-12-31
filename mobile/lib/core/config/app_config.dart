@@ -88,6 +88,9 @@ class AppConfig extends ChangeNotifier {
   /// off, trial or on.
   String get internalStops => '${_map('features')['internal_stops'] ?? 'trial'}';
 
+  /// Whether a lead can give a fault to a technician; the admin switches it.
+  bool get technicianAssign => _map('features')['technician_assign'] != 'off';
+
   /// off, optional or required.
   String get testRun => '${_map('order_flow')['test_run'] ?? 'optional'}';
   bool get requireRootCause => _map('order_flow')['require_root_cause'] != false;

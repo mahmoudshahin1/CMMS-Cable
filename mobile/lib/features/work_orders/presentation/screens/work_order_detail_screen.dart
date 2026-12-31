@@ -606,10 +606,12 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         final currentUser = authCubit.currentUser;
         final isTech = authCubit.hasRole([UserRole.maintenanceTech]);
         final isTechActiveRepair = _canEditRepair(wo, currentUser);
+        final mayGiveOut = AppConfig.instance.technicianAssign;
         final isSupervisorAssign =
             wo.status == WorkOrderStatus.open &&
             currentUser != null &&
-            canAssignOrders(currentUser);
+            canAssignOrders(currentUser) &&
+            (mayGiveOut || canExecuteRepairs(currentUser));
         final isTechStart = _canStartRepair(wo, currentUser);
         final machine = woFindMachine(context, wo.machineId);
         final isOperatorTestRun = currentUser != null && canConfirmTest(wo, currentUser, machine);
@@ -619,7 +621,8 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             _canTestAndClose(wo, currentUser, machine);
         final isSupervisorReview = _tracks.every((t) => t.isDone) &&
             _canSupervisorReview(wo, currentUser, machine);
-        final canChangeTechnician = wo.status == WorkOrderStatus.assigned &&
+        final canChangeTechnician = mayGiveOut &&
+            wo.status == WorkOrderStatus.assigned &&
             currentUser != null &&
             canAssignOrders(currentUser);
         final canReopenWo = _canReopen(wo, currentUser, machine);
@@ -697,7 +700,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             onPressed: _isSubmitting ? null : () => AssignTechnicianDialog.show(context, wo),
           );
           bottomBar = StickyActionBar(
-            secondary: begins ? assign : null,
+            secondary: begins && mayGiveOut ? assign : null,
             primary: begins ? start : assign,
           );
         } else if (isTechStart && currentUser != null) {
@@ -885,6 +888,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           workOrder: wo,
           canRun: _worksOn(wo) || _runsMachine(wo),
           hasHoldButton: isTechActiveRepair,
+          handOverTo: handOverTarget(wo, context.read<AuthCubit>().currentUser),
           onChanged: () => context.read<WorkOrderCubit>().refreshOrder(wo.id),
         ),
         OrderApprovalsCard(

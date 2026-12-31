@@ -29,6 +29,7 @@ import {
   completeSpecialtyTrack,
   completeWorkOrder,
   confirmTestRun,
+  handOverWorkOrder,
   FAILURE_CATEGORIES,
   fetchFailureCodes,
   fetchSpecialtyTracks,
@@ -53,6 +54,7 @@ import {
 
 type Machine = { id: string; code: string; name: string; department: string }
 type WorkOrder = {
+  breakdown_type?: string | null
   id: string
   code: string
   title: string
@@ -135,7 +137,18 @@ let detailChannel: RealtimeChannel | null = null
 
 const canAssign = computed(() => Boolean(order.value)
   && config.can('order_assign')
+  && config.technicianAssign
   && ['open', 'assigned'].includes(order.value!.status))
+/** The trade this person may hand the fault to, or null. The server checks again. */
+const handOverTo = computed(() => {
+  const o = order.value
+  if (!o || !config.can('order_execute') || !['breakdown', 'corrective'].includes(o.type)) return null
+  if (!['open', 'assigned', 'inProgress', 'pendingParts'].includes(o.status)) return null
+  const from = o.breakdown_type === 'electrical' || (!o.breakdown_type && o.failure_categories?.includes('electrical')) ? 'electrical' : 'mechanical'
+  const spec = ['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(auth.role.toUpperCase()) ? (auth.specialty ?? '').trim().toLowerCase() : ''
+  if ((spec === 'mechanical' || spec === 'electrical') && spec !== from) return null
+  return from === 'mechanical' ? 'electrical' : 'mechanical'
+})
 /** Two trades on one order: each finishes its own half. With one trade the order itself is the form. */
 const twoTrades = computed(() => specialtyTracks.value.length > 1)
 const hasIncompleteTracks = computed(() => twoTrades.value && specialtyTracks.value.some((tr) => tr.status !== 'completed'))
@@ -176,7 +189,7 @@ const trackNotes = ref<Record<string, string>>({})
 
 function canAssignTrack(track: SpecialtyTrack): boolean {
   if (track.status === 'completed') return false
-  if (!config.can('order_assign')) return false
+  if (!config.can('order_assign') || !config.technicianAssign) return false
   // A supervisor of one trade manages only their own half.
   const spec = ['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(auth.role.toUpperCase()) ? (auth.specialty ?? '').trim().toLowerCase() : ''
   return !spec || spec === 'both' || spec === track.specialty
@@ -339,7 +352,7 @@ async function load(silent = false) {
   try {
     const { data, error: orderError } = await supabase
       .from('work_orders')
-      .select('id, code, title, description, machine_id, type, status, priority, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, acknowledged_at, acknowledged_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, work_kind, hold_reason, hold_since, running_percent, partial_since, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
+      .select('id, code, title, description, machine_id, type, status, priority, breakdown_type, reported_by, assigned_to_technician_id, assigned_by_supervisor_id, started_at, completed_at, closed_at, closed_by, acknowledged_at, acknowledged_by, root_cause, actions_taken, failure_code, failure_categories, downtime_minutes, voice_note_url, review_note, pm_template_id, chronology, version, work_kind, hold_reason, hold_since, running_percent, partial_since, created_at, updated_at, machine:machines!work_orders_machine_id_fkey(id, code, name, department)')
       .eq('id', id)
       .maybeSingle()
 
@@ -539,6 +552,28 @@ async function handleConfirmTestRun(andClose = false) {
     await load(true)
     actionError.value = friendlyError(cause, locale.locale === 'ar')
   } finally { actionLoading.value = false }
+}
+
+async function handleHandOver() {
+  const trade = handOverTo.value
+  if (!order.value || !trade) return
+  const ar = locale.locale === 'ar'
+  if (!window.confirm(ar ? 'البلاغ هيرجع جديد عند التخصص التاني، ومدة العطل تفضل محسوبة. تأكيد؟' : 'The fault goes to the other trade as a new report. The stop keeps counting. Continue?')) return
+  actionLoading.value = true; actionError.value = ''; notice.value = ''
+  try {
+    await handOverWorkOrder(order.value.id, trade)
+    notice.value = ar ? 'اتحوّل البلاغ' : 'Handed over'
+    await load(true)
+  } catch (cause) {
+    await load(true)
+    actionError.value = friendlyError(cause, ar)
+  } finally { actionLoading.value = false }
+}
+
+async function faultIsBack() {
+  testRunOutcome.value = 'not_fixed'
+  testRunComments.value = testRunComments.value.trim() || (locale.locale === 'ar' ? 'العطل رجع' : 'The fault is back')
+  await handleConfirmTestRun(false)
 }
 
 async function handleCompleteRepair() {
@@ -746,7 +781,12 @@ onUnmounted(() => { liveRefresh.dispose();
         </ol>
       </header>
 
-      <WoField class="mt-4" :order="order" :on-the-job="onTheJob || config.can('order_assign')" :can-assign="config.can('order_assign')" :can-run="onTheJob || config.can('order_assign') || (config.can('order_test') && isProductionScoped(auth.role) && deptScope.canActOnDept(machine?.department ?? null))" :can-hold="config.orderFlow.allow_pending_parts" :technicians="technicians" :people="people" @changed="load(true)" />
+      <WoField class="mt-4" :order="order" :on-the-job="onTheJob || config.can('order_assign')" :can-assign="config.can('order_assign') && config.technicianAssign" :can-run="onTheJob || config.can('order_assign') || (config.can('order_test') && isProductionScoped(auth.role) && deptScope.canActOnDept(machine?.department ?? null))" :can-hold="config.orderFlow.allow_pending_parts" :technicians="technicians" :people="people" @changed="load(true)" />
+      <div v-if="handOverTo" class="mt-3 flex justify-end">
+        <button type="button" class="btn-outline" data-testid="hand-over" :disabled="actionLoading" @click="handleHandOver">
+          {{ handOverTo === 'electrical' ? (locale.locale === 'ar' ? 'حوّلها كهرباء' : 'Hand to electrical') : (locale.locale === 'ar' ? 'حوّلها ميكانيكا' : 'Hand to mechanical') }}
+        </button>
+      </div>
       <WoApprovals :order-id="order.id" :version="order.version" class="mt-4" @approved="load(true)" />
 
       <div
@@ -819,6 +859,7 @@ onUnmounted(() => { liveRefresh.dispose();
           <section v-if="canConfirmTestRun" class="panel border-sky-200 bg-sky-50/40 p-5">
             <h2 class="mb-4 flex items-center gap-2 text-lg font-extrabold text-brand-navy">{{ t('workOrders.confirmTestRunTitle') }}</h2>
             <div class="grid gap-3">
+              <button type="button" class="rounded-lg bg-red-600 px-3 py-3 text-sm font-extrabold text-white" data-testid="fault-back" :disabled="actionLoading" @click="faultIsBack">{{ locale.locale === 'ar' ? 'العطل رجع' : 'The fault is back' }}</button>
               <div class="flex flex-wrap gap-2">
                 <button type="button" class="rounded-lg border px-3 py-2 text-xs font-bold transition" :class="testRunOutcome === 'fixed' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-700'" @click="testRunOutcome = 'fixed'">{{ t('workOrders.testRunFixed') }}</button>
                 <button type="button" class="rounded-lg border px-3 py-2 text-xs font-bold transition" :class="testRunOutcome === 'needs_followup' ? 'border-amber-600 bg-amber-600 text-white' : 'border-slate-300 bg-white text-slate-700'" @click="testRunOutcome = 'needs_followup'">{{ t('workOrders.testRunFollowup') }}</button>

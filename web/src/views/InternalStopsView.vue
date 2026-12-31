@@ -87,7 +87,7 @@ onMounted(load)
         <select v-model="form.machineId" class="form-control" data-testid="internal-machine"><option value="" disabled>{{ tx('اختار الماكينة', 'Choose a machine') }}</option><option v-for="m in machines" :key="m.id" :value="m.id">{{ m.code }} — {{ m.name }}</option></select>
       </label>
       <div class="field">{{ tx('نوع التوقف', 'Type') }}
-        <div class="flex flex-wrap gap-2"><button v-for="c in INTERNAL_STOP_CATEGORIES" :key="c" type="button" class="chip" :class="{ 'is-on': form.category === c }" :aria-pressed="form.category === c" :data-testid="`internal-type-${c}`" @click="form.category = c">{{ shortLabel(c) }}</button></div>
+        <div class="flex flex-wrap gap-2"><button v-for="c in INTERNAL_STOP_CATEGORIES.filter((k) => k !== 'mechanical_electrical')" :key="c" type="button" class="chip" :class="{ 'is-on': form.category === c }" :aria-pressed="form.category === c" :data-testid="`internal-type-${c}`" @click="form.category = c">{{ shortLabel(c) }}</button></div>
       </div>
       <div class="field">{{ tx('وقفت قد إيه؟', 'How long?') }}
         <div class="flex flex-wrap items-center gap-2">

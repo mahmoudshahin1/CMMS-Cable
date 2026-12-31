@@ -67,6 +67,8 @@ export const useConfigStore = defineStore('config', () => {
   const stopReasons = computed(() => parse<string[]>(settings.value.internal_stop_reasons, []))
   const internalStops = computed<FeatureState>(() => parse<{ internal_stops?: FeatureState }>(settings.value.features, {}).internal_stops ?? 'trial')
   const attendance = computed(() => parse<AttendanceSettings>(settings.value.attendance, { status: 'off', month_start_day: 17, rest_days: [5], kinds: [] }))
+  /** Whether a lead can give a fault to a technician; switched in the admin settings. */
+  const technicianAssign = computed(() => parse<{ technician_assign?: string }>(settings.value.features, {}).technician_assign !== 'off')
   const shifts = computed(() => parse(settings.value.shifts, SHIFT_DEFAULTS))
 
   /** Someone with no part in orders (the storekeeper) starts on the first page that is theirs. */
@@ -81,7 +83,7 @@ export const useConfigStore = defineStore('config', () => {
     seesOrders, home, followsShift,
     /** Is any kind of request open to this person at all? */
     requestsOpen: computed(() => data.value?.requests_open !== false),
-    data, load, clear, settings, can, orderFlow, commonFaults, stopReasons, internalStops, attendance, shifts,
+    data, load, clear, settings, can, orderFlow, commonFaults, stopReasons, internalStops, technicianAssign, attendance, shifts,
     showAttendance: computed(() => Boolean(data.value?.attendance)),
     workerRoles: computed(() => data.value?.can_do_work ?? []),
   }

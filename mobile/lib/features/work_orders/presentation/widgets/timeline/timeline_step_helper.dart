@@ -55,6 +55,7 @@ class TimelineStepHelper {
       'CLOSED' => ('اتقفل', 'Closed'),
       'AUTO_CLOSED' => ('اتقفل لوحده', 'Closed automatically'),
       'REOPENED' => ('اتفتح تاني', 'Opened again'),
+      'TRADE_CHANGED' => ('اتحوّل للتخصص التاني', 'Handed to the other trade'),
       'STEP_APPROVED' => ('خطوة اتوافق عليها', 'Step approved'),
       'ADMIN_EDITED' => ('مدير النظام عدّله', 'Edited by the admin'),
       'TRACK_ASSIGNED' => ('نص الشغل اتوزع على فني', 'One trade given to a technician'),

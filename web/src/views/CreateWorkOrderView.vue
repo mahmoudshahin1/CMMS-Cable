@@ -5,7 +5,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  Bolt,
   Camera,
   Check,
   ChevronDown,
@@ -121,7 +120,6 @@ const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
 const breakdownTypes: { key: BreakdownType; icon: typeof Zap }[] = [
   { key: 'mechanical', icon: Settings2 },
   { key: 'electrical', icon: Zap },
-  { key: 'mechanical_electrical', icon: Bolt },
 ]
 // Only the common faults that fit the chosen type, so the list stays short.
 const presets = computed(() => config.commonFaults

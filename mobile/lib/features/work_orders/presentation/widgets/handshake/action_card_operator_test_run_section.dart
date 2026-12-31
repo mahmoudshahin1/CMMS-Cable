@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/design/cmms_colors.dart';
+import '../../../../../core/design/components/components.dart';
 import '../../../../../core/localization/app_strings.dart';
 import '../../../../../core/widgets/c_kit.dart';
 
@@ -63,6 +64,16 @@ class _ActionCardOperatorTestRunSectionState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        AppButton.danger(
+          key: const Key('fault_back_btn'),
+          label: context.isArabic ? 'العطل رجع' : 'The fault is back',
+          icon: Icons.replay_rounded,
+          expanded: true,
+          onPressed: widget.isProcessing
+              ? null
+              : () => widget.onConfirmTestRun('not_fixed', context.isArabic ? 'العطل رجع' : 'The fault is back'),
+        ),
+        const SizedBox(height: 12),
         Text(
           context.tr('cwo_hs_test_prompt'),
           style: TextStyle(color: cMutedColor(context), fontSize: 12.5),
