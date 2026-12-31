@@ -75,7 +75,7 @@ flutter build apk --release \
   --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>
 ```
 
-سيتم إنتاج ملف حجمه حوالي **35 MB** في:
+سيتم إنتاج ملف حجمه حوالي **90 MB** في:
 `mobile/build/app/outputs/flutter-apk/app-release.apk`
 
 ### الخطوة ب: وضع الـ APK داخل ملفات الويب ليتمكن الموظفون من تحميله
@@ -143,7 +143,7 @@ bash deploy/factory/build-web.sh
      bash deploy/factory/build-web.sh          # عند وجود تعديلات في web/
      ```
 2. **تحديث تطبيق الموبايل (APK)**:
-   - ارفع الرقم اللي بعد `+` في `mobile/pubspec.yaml` ونفس الرقم في `kAppBuild` بملف `mobile/lib/features/update/app_release.dart`.
+   - ارفع الرقم اللي بعد `+` في `mobile/pubspec.yaml` ونفس الرقم في `kAppBuild` بملف `mobile/lib/features/update/app_release.dart`، وغيّر `$Release` في `deploy/windows/update.ps1` لنفس رقم النسخة.
    - ابني APK واحد (من غير `--split-per-abi`) بنفس إعدادات السيرفر و**بنفس مفتاح التوقيع (Keystore)** عشان يتثبت فوق النسخة القديمة.
    - لما التركيب يتعمل بـ `deploy/windows/update.ps1`، الموبايلات بيظهر لها «فيه تحديث جديد» لوحدها. لو نسخت الملف بإيدك أو بـ `build-web.sh`، بيتحمّل من `/download` بس من غير تنبيه.
 

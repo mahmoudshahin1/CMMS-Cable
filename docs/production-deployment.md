@@ -53,7 +53,7 @@ flutter build apk --release \
   --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>
 ```
 
-Host `build/app/outputs/flutter-apk/app-release.apk` as `web/public/downloads/cmms-mobile.apk` (which `vite build` copies to `web/dist/downloads/cmms-mobile.apk`). Do not split per processor: a split file carries another build number, and phones would refuse the next normal release. For every new release raise the number after `+` in `mobile/pubspec.yaml` and `kAppBuild` in `mobile/lib/features/update/app_release.dart`; that is how phones learn of it.
+Host `build/app/outputs/flutter-apk/app-release.apk` as `web/public/downloads/cmms-mobile.apk` (which `vite build` copies to `web/dist/downloads/cmms-mobile.apk`). Do not split per processor: a split file carries another build number, and phones would refuse the next normal release. For every new release raise the number after `+` in `mobile/pubspec.yaml` and `kAppBuild` in `mobile/lib/features/update/app_release.dart`, and set `$Release` in `deploy/windows/update.ps1` to the same version; that is how phones learn of it.
 
 ---
 
