@@ -58,8 +58,9 @@ BEGIN
   END;
 
   INSERT INTO public.machine_internal_stops (machine_id, reason, category, started_at, ended_at)
-  SELECT m.id, 'R stop', 'internal', now() - interval '2 hours', now() - interval '1 hour' FROM public.machines m WHERE m.department = 'drawing' LIMIT 1;
-  v_data := private.report_data('ab000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'Africa/Cairo')::date);
+  SELECT m.id, 'R stop', 'internal', y + interval '10 hours', y + interval '11 hours'
+  FROM public.machines m, LATERAL (SELECT ((now() AT TIME ZONE 'Africa/Cairo')::date - 1)::timestamp AT TIME ZONE 'Africa/Cairo' y) d WHERE m.department = 'drawing' LIMIT 1;
+  v_data := private.report_data('ab000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'Africa/Cairo')::date - 1);
   PERFORM pg_temp.ok('an internal stop prints no code word as its cause',
     EXISTS (SELECT 1 FROM jsonb_array_elements(v_data -> 'stops') x WHERE x ->> 'kind' = 'internal')
     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_data -> 'stops') x WHERE x ->> 'kind' = 'internal' AND x ->> 'cause' <> ''));

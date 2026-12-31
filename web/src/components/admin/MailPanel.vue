@@ -94,7 +94,7 @@ function add(event: Event) {
   const el = event.target as HTMLSelectElement
   const id = el.value
   el.value = ''
-  if (id) void run(async () => { const { error: e } = await supabase!.from('report_recipients').insert({ user_id: id }); if (e) throw e; await loadRecipients() }, tx('اتضاف', 'Added'))
+  if (id) void run(async () => { const { error: e } = await supabase!.from('report_recipients').insert({ user_id: id }); if (e) throw e; await loadRecipients(); await loadNoEmail() }, tx('اتضاف', 'Added'))
 }
 const saveRecipient = (r: Recipient) => run(async () => {
   const { error: e } = await supabase!.from('report_recipients').update({ email: r.email.trim(), departments: r.departments, machine_ids: r.machine_ids, is_active: r.is_active }).eq('user_id', r.user_id)
@@ -104,7 +104,17 @@ const saveRecipient = (r: Recipient) => run(async () => {
 const removeRecipient = (r: Recipient) => run(async () => { const { error: e } = await supabase!.from('report_recipients').delete().eq('user_id', r.user_id); if (e) throw e; await loadRecipients(); await loadNoEmail() }, plan.auto_engineers
   ? tx('اتشال من القائمة. لو مهندس وليه إيميل هيفضل يوصله؛ عشان توقفه ضيفه واقفل «بيوصله».', 'Removed from the list. An engineer with an e-mail still gets it; to stop that, add them and switch “Sends” off.')
   : tx('اتشال', 'Removed'))
-const setActive = (r: Recipient, event: Event) => { r.is_active = (event.target as HTMLInputElement).checked; void saveRecipient(r) }
+// Only the switch is sent, so a half-typed address cannot stop it; a failed save puts it back.
+const setActive = (r: Recipient, event: Event) => {
+  const on = (event.target as HTMLInputElement).checked
+  void run(async () => {
+    const { error: e } = await supabase!.from('report_recipients').update({ is_active: on }).eq('user_id', r.user_id)
+    r.is_active = e ? !on : on
+    ;(event.target as HTMLInputElement).checked = r.is_active
+    if (e) throw e
+    await loadNoEmail()
+  }, tx('اتحفظ', 'Saved'))
+}
 const show = (id: string) => run(async () => {
   const { data, error: e } = await supabase!.rpc('rpc_admin_report_preview', { p_user_id: id })
   if (e) throw e
