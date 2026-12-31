@@ -20,6 +20,28 @@ BEGIN
   END IF;
 END $check$;
 
+-- A copy of every table as it is now, inside the database, so that start-fresh.ps1 -Undo can
+-- put it all back. A second run must not write over it.
+DO $once$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'start_fresh_undo') THEN
+    RAISE EXCEPTION 'This was already done. Use -Undo to take it back, or -Forget once you are sure. Nothing was changed.';
+  END IF;
+END $once$;
+CREATE SCHEMA start_fresh_undo;
+REVOKE ALL ON SCHEMA start_fresh_undo FROM PUBLIC;
+DO $snapshot$
+DECLARE t record;
+BEGIN
+  FOR t IN SELECT n.nspname AS s, c.relname AS r FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+           WHERE c.relkind = 'r' AND (n.nspname IN ('public', 'private')
+              OR (n.nspname = 'auth' AND c.relname NOT IN ('schema_migrations', 'audit_log_entries', 'instances'))
+              OR (n.nspname = 'storage' AND c.relname = 'objects'))
+  LOOP
+    EXECUTE format('CREATE TABLE start_fresh_undo.%I AS SELECT * FROM %I.%I', t.s || '.' || t.r, t.s, t.r);
+  END LOOP;
+END $snapshot$;
+
 -- The history tables refuse deletes through triggers; replica mode lets this one job through.
 -- It also skips cascades, so the sweep at the end removes whatever hung on the deleted rows.
 SET LOCAL session_replication_role = replica;
@@ -35,6 +57,7 @@ DELETE FROM public.machine_internal_stops;
 DELETE FROM public.requests;
 DELETE FROM public.facility_requests;
 DELETE FROM public.shift_notes;
+DELETE FROM public.shift_crew;
 DELETE FROM public.attendance_days;
 DELETE FROM public.report_mails;
 DELETE FROM public.department_delegations;
@@ -44,10 +67,17 @@ DELETE FROM private.login_guard;
 DELETE FROM private.phone_watch;
 DELETE FROM private.whatsapp_log;
 DELETE FROM storage.objects WHERE bucket_id IN ('work-order-attachments', 'request-files');
+-- The store's book stays; its lines for trial reports must not point at the new reports,
+-- which are numbered from 1 again.
+UPDATE public.stock_movements SET work_order_id = NULL, work_order_part_id = NULL, order_code = order_code || ' (تجربة)'
+WHERE work_order_id IS NOT NULL;
+UPDATE public.request_flows SET last_number = 0;
+UPDATE public.machines SET last_maintenance_at = NULL WHERE last_maintenance_at IS NOT NULL;
+DELETE FROM private.password_change_locks WHERE user_id NOT IN (SELECT id FROM kept);
 DELETE FROM public.user_profiles WHERE id NOT IN (SELECT id FROM kept);
 DELETE FROM auth.refresh_tokens;
 DELETE FROM auth.users WHERE id NOT IN (SELECT id FROM kept);
-UPDATE public.machines SET status = 'running', updated_at = now() WHERE status NOT IN ('running', 'offline');
+UPDATE public.machines SET status = 'running', updated_at = now() WHERE status NOT IN ('running', 'offline', 'idle');
 
 -- The same sweep as ORPHAN_SWEEP_SQL in deploy/factory/lib.sh. The admin log keeps its lines;
 -- only the pointer to a deleted person is cleared, so a restore of this database still loads.
