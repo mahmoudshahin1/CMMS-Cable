@@ -1,6 +1,18 @@
 UPDATE public.app_settings
-SET value = (value::jsonb - 'auto_engineers' || '{"days":[0,1,2,3,4,6]}'::jsonb)::text
+SET value = (value::jsonb - 'auto_engineers' || jsonb_build_object('days',
+      (SELECT coalesce(jsonb_agg(x), '[]') FROM jsonb_array_elements(value::jsonb -> 'days') x WHERE x <> '5')))::text
 WHERE key = 'daily_report';
+
+CREATE OR REPLACE FUNCTION private.check_daily_report_setting()
+ RETURNS trigger LANGUAGE plpgsql SET search_path TO ''
+AS $$
+DECLARE v jsonb := NEW.value::jsonb;
+BEGIN
+  IF coalesce(jsonb_typeof(v -> 'enabled'), '') <> 'boolean' OR coalesce(v ->> 'time', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' OR coalesce(jsonb_typeof(v -> 'days'), '') <> 'array' THEN
+    RAISE EXCEPTION 'VALIDATION: daily_report' USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END $$;
 
 DROP FUNCTION IF EXISTS public.rpc_admin_engineers_without_email();
 

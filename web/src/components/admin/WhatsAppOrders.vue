@@ -58,7 +58,8 @@ const what = (kind: string) => (kind === 'test' ? tx('تجربة', 'Test') : kin
       <label class="flex items-center gap-2 text-sm font-bold text-slate-700"><input v-model="enabled" type="checkbox" data-testid="whatsapp-orders-enabled" />{{ tx('ابعت رسايل الأعطال على الواتساب', 'Send fault messages on WhatsApp') }}</label>
       <label class="block text-sm font-bold text-slate-700">{{ tx('اسم القالب', 'Template name') }}<input v-model="template" required maxlength="100" class="form-control mt-1" dir="ltr" /></label>
       <label class="block text-sm font-bold text-slate-700">{{ tx('أرقام زيادة يوصلها كل بلاغ (رقم في كل سطر)', 'Extra numbers that get every fault (one per line)') }}<textarea v-model="numbers" rows="3" class="form-control mt-1" dir="ltr" placeholder="01xxxxxxxxx" /></label>
-      <button class="btn-blue !px-6 !py-2.5" :disabled="busy">{{ tx('حفظ', 'Save') }}</button>
+      <button class="btn-blue !px-6 !py-2.5" :disabled="busy || !state">{{ tx('حفظ', 'Save') }}</button>
+      <button v-if="!state && !busy" type="button" class="btn-outline ms-2" @click="refresh"><RefreshCw :size="14" />{{ tx('حمّل الإعدادات تاني', 'Load the settings again') }}</button>
       <div class="flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
         <label class="text-sm font-bold text-slate-700">{{ tx('جرّب على رقم', 'Try on a number') }}<input v-model="testNumber" type="tel" maxlength="20" class="form-control mt-1" dir="ltr" placeholder="01xxxxxxxxx" /></label>
         <button type="button" class="btn-outline" :disabled="busy || !testNumber.trim()" @click="test"><Send :size="15" />{{ tx('ابعت تجربة', 'Send a test') }}</button>

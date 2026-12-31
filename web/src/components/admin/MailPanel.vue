@@ -24,6 +24,7 @@ const noEmail = ref<string[]>([])
 const server = reactive({ host: '', port: 587, security: 'starttls', username: '', from_email: '', from_name: '', ca_cert: '', has_password: false, scheduled: true })
 const password = ref('')
 const recipients = ref<Recipient[]>([])
+const contacts = ref<Record<string, string>>({})
 const people = ref<Person[]>([])
 const departments = ref<FactoryDepartment[]>([])
 const machines = ref<{ id: string; code: string }[]>([])
@@ -36,7 +37,9 @@ const DAYS = [[6, 'السبت', 'Sat'], [0, 'الأحد', 'Sun'], [1, 'الات�
 const deptOptions = computed(() => departments.value.map((d) => ({ value: d.code, label: locale.locale === 'ar' ? d.name_ar : d.name_en })))
 const person = (id: string | null) => people.value.find((p) => p.id === id)
 const real = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !/\.(local|localtest|test|invalid)$/i.test(email)
-const addressOf = (r: Recipient) => r.email || person(r.user_id)?.email || ''
+// The same order the server uses: the address written here, the account's e-mail, the sign-in one.
+const fallbackOf = (id: string) => contacts.value[id] || person(id)?.email || ''
+const addressOf = (r: Recipient) => r.email || fallbackOf(r.user_id)
 const engineersFirst = computed(() => [...people.value].sort((a, b) => Number(/ENGINEER/.test(b.role)) - Number(/ENGINEER/.test(a.role))))
 
 async function loadMails() {
@@ -48,6 +51,11 @@ async function loadNoEmail() {
   if (e) throw e
   noEmail.value = (data ?? []) as string[]
 }
+async function loadContacts() {
+  const { data, error: e } = await supabase!.from('user_contacts').select('user_id, contact_email').limit(1000)
+  if (e) throw e
+  contacts.value = Object.fromEntries((data ?? []).map((c) => [c.user_id, (c.contact_email ?? '').trim()]))
+}
 async function loadRecipients() {
   const { data, error: e } = await supabase!.from('report_recipients').select('user_id, email, departments, machine_ids, is_active').order('created_at')
   if (e) throw e
@@ -57,7 +65,7 @@ async function load() {
   const db = supabase!
   const [s, m, p, mc, d] = await Promise.all([
     db.from('app_settings').select('value').eq('key', 'daily_report').maybeSingle(), db.rpc('rpc_admin_mail_server'),
-    db.from('user_profiles').select('id, full_name, email, role').eq('is_active', true).order('full_name').limit(1000), db.from('machines').select('id, code').order('code'), fetchDepartments(), loadRecipients(), loadMails(), loadNoEmail(),
+    db.from('user_profiles').select('id, full_name, email, role').eq('is_active', true).order('full_name').limit(1000), db.from('machines').select('id, code').order('code'), fetchDepartments(), loadRecipients(), loadMails(), loadNoEmail(), loadContacts(),
   ])
   for (const x of [s, m, p, mc]) if (x.error) throw x.error
   if (s.data) Object.assign(plan, JSON.parse(s.data.value))
@@ -88,8 +96,15 @@ function add(event: Event) {
   el.value = ''
   if (id) void run(async () => { const { error: e } = await supabase!.from('report_recipients').insert({ user_id: id }); if (e) throw e; await loadRecipients() }, tx('اتضاف', 'Added'))
 }
-const saveRecipient = (r: Recipient) => run(() => supabase!.from('report_recipients').update({ email: r.email.trim(), departments: r.departments, machine_ids: r.machine_ids, is_active: r.is_active }).eq('user_id', r.user_id), tx('اتحفظ', 'Saved'))
-const removeRecipient = (r: Recipient) => run(async () => { const { error: e } = await supabase!.from('report_recipients').delete().eq('user_id', r.user_id); if (e) throw e; await loadRecipients() }, tx('اتشال', 'Removed'))
+const saveRecipient = (r: Recipient) => run(async () => {
+  const { error: e } = await supabase!.from('report_recipients').update({ email: r.email.trim(), departments: r.departments, machine_ids: r.machine_ids, is_active: r.is_active }).eq('user_id', r.user_id)
+  if (e) throw e
+  await loadNoEmail()
+}, tx('اتحفظ', 'Saved'))
+const removeRecipient = (r: Recipient) => run(async () => { const { error: e } = await supabase!.from('report_recipients').delete().eq('user_id', r.user_id); if (e) throw e; await loadRecipients(); await loadNoEmail() }, plan.auto_engineers
+  ? tx('اتشال من القائمة. لو مهندس وليه إيميل هيفضل يوصله؛ عشان توقفه ضيفه واقفل «بيوصله».', 'Removed from the list. An engineer with an e-mail still gets it; to stop that, add them and switch “Sends” off.')
+  : tx('اتشال', 'Removed'))
+const setActive = (r: Recipient, event: Event) => { r.is_active = (event.target as HTMLInputElement).checked; void saveRecipient(r) }
 const show = (id: string) => run(async () => {
   const { data, error: e } = await supabase!.rpc('rpc_admin_report_preview', { p_user_id: id })
   if (e) throw e
@@ -143,12 +158,14 @@ const sendTest = () => run(async () => {
         <div><h2 class="font-extrabold text-brand-navy">{{ tx('مين بيوصله التقرير', 'Who gets it') }}</h2><p class="mt-1 text-xs text-slate-500">{{ tx('لو مخترتش أقسام أو ماكينات، بيوصله تقرير الأقسام والماكينات اللي ماسكها.', 'With nothing chosen, each gets the departments and machines they already look after.') }}</p></div>
         <select class="form-control !min-h-10 !w-auto max-w-full !py-1.5 !text-sm" :disabled="busy" :aria-label="tx('ضيف شخص', 'Add a person')" @change="add"><option value="">{{ tx('+ ضيف مهندس', '+ Add a person') }}</option><option v-for="p in engineersFirst.filter((x) => !recipients.some((r) => r.user_id === x.id))" :key="p.id" :value="p.id">{{ p.full_name }}</option></select>
       </div>
-      <p v-if="!recipients.length" class="mt-4 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500"><Plus :size="16" class="inline" /> {{ tx('لسه محددتش حد. اختار المهندسين من القائمة فوق.', 'Nobody yet. Choose people from the list above.') }}</p>
+      <p v-if="plan.auto_engineers" class="mt-3 text-xs font-semibold leading-5 text-slate-600">{{ tx('الإرسال التلقائي شغال: كل مهندس ليه إيميل بيوصله حتى لو مش هنا. عشان توقف واحد ضيفه واقفل «بيوصله».', 'Sending to every engineer is on: each with an e-mail gets it even if not listed. To stop one, add them and switch “Sends” off.') }}</p>
+      <p v-if="!recipients.length" class="mt-4 rounded-lg bg-slate-50 p-6 text-center text-sm text-slate-500"><Plus :size="16" class="inline" /> {{ plan.auto_engineers ? tx('القائمة فاضية. ضيف بس اللي عايز تغيّر له حاجة.', 'The list is empty. Add only those you want to change.') : tx('لسه محددتش حد. اختار المهندسين من القائمة فوق.', 'Nobody yet. Choose people from the list above.') }}</p>
       <ul class="mt-3 divide-y divide-slate-100">
         <li v-for="r in recipients" :key="r.user_id" class="space-y-3 py-4">
           <div class="flex flex-wrap items-center gap-3">
             <b class="min-w-40 text-sm text-slate-800">{{ person(r.user_id)?.full_name ?? '—' }}</b>
-            <input v-model="r.email" type="email" maxlength="200" class="form-control !min-h-10 min-w-0 flex-1 !py-1.5 !text-sm" dir="ltr" :placeholder="person(r.user_id)?.email ?? ''" :aria-label="tx('الإيميل', 'E-mail')" @change="saveRecipient(r)" />
+            <input v-model="r.email" type="email" maxlength="200" class="form-control !min-h-10 min-w-0 flex-1 !py-1.5 !text-sm" dir="ltr" :placeholder="fallbackOf(r.user_id)" :aria-label="tx('الإيميل', 'E-mail')" @change="saveRecipient(r)" />
+            <label class="flex items-center gap-1.5 text-xs font-bold text-slate-700"><input type="checkbox" :checked="r.is_active" :disabled="busy" data-testid="recipient-active" @change="setActive(r, $event)" />{{ tx('بيوصله', 'Sends') }}</label>
             <button type="button" class="btn-outline" :disabled="busy" @click="show(r.user_id)"><Eye :size="15" />{{ tx('شوف التقرير', 'Preview') }}</button>
             <button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-red-600 hover:bg-red-50" :aria-label="tx('شيل', 'Remove')" @click="removeRecipient(r)"><Trash2 :size="16" /></button>
           </div>

@@ -17,6 +17,11 @@ describe('morning e-mail', () => {
     expect(html).not.toContain('<b>Ali')
     expect(html).not.toContain('javascript:')
   })
+  it('says the cause under the stop, escaped, and nothing when there is none', () => {
+    const html = reportHtml({ ...data, stops: [{ ...data.stops[0]!, cause: 'سير <مقطوع>' }] })
+    expect(html).toContain('السبب: سير &lt;مقطوع&gt;')
+    expect(reportHtml(data)).not.toContain('السبب:')
+  })
   it('is the same file the server sends from', () => {
     const server = resolve(process.cwd(), '../supabase/functions/daily-report/html.ts')
     if (existsSync(server)) expect(readFileSync(resolve(process.cwd(), 'src/lib/reportMail.ts'), 'utf8').replace(/\r/g, '')).toBe(readFileSync(server, 'utf8').replace(/\r/g, ''))

@@ -51,7 +51,26 @@ BEGIN
     NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_data -> 'machines') x JOIN public.machines m ON m.code = x ->> 'code' WHERE m.department <> 'drawing')
     AND jsonb_array_length(v_data -> 'machines') > 0);
 
+  BEGIN
+    UPDATE public.app_settings SET value = '{"enabled":true,"time":"00:00","days":[0],"auto_engineers":"yes"}' WHERE key = 'daily_report';
+    RAISE EXCEPTION 'FAIL: a wrong switch value was saved';
+  EXCEPTION WHEN invalid_parameter_value THEN RAISE NOTICE 'ok: a wrong switch value is refused';
+  END;
+
+  INSERT INTO public.machine_internal_stops (machine_id, reason, category, started_at, ended_at)
+  SELECT m.id, 'R stop', 'internal', now() - interval '2 hours', now() - interval '1 hour' FROM public.machines m WHERE m.department = 'drawing' LIMIT 1;
+  v_data := private.report_data('ab000000-0000-0000-0000-000000000001', (now() AT TIME ZONE 'Africa/Cairo')::date);
+  PERFORM pg_temp.ok('an internal stop prints no code word as its cause',
+    EXISTS (SELECT 1 FROM jsonb_array_elements(v_data -> 'stops') x WHERE x ->> 'kind' = 'internal')
+    AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(v_data -> 'stops') x WHERE x ->> 'kind' = 'internal' AND x ->> 'cause' <> ''));
+
+  -- On the list with a real sign-in address and no other: the report reaches them, so they are not "without".
+  UPDATE public.user_profiles SET email = 'real@test.example' WHERE id = 'ab000000-0000-0000-0000-000000000003';
+  INSERT INTO public.report_recipients (user_id) VALUES ('ab000000-0000-0000-0000-000000000003');
   PERFORM set_config('request.jwt.claims', '{"sub":"ab000000-0000-0000-0000-000000000005","role":"authenticated"}', true);
+  PERFORM pg_temp.ok('a real sign-in address counts for those on the list', NOT public.rpc_admin_engineers_without_email() @> '["R no mail"]');
+  DELETE FROM public.report_recipients WHERE user_id = 'ab000000-0000-0000-0000-000000000003';
+  UPDATE public.user_profiles SET email = '9003@energya.local' WHERE id = 'ab000000-0000-0000-0000-000000000003';
   PERFORM pg_temp.ok('the admin sees who has no e-mail',
     public.rpc_admin_engineers_without_email() @> '["R no mail"]'
     AND NOT public.rpc_admin_engineers_without_email() @> '["R drawing engineer"]');

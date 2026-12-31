@@ -5,10 +5,25 @@
 --   * each stop says its cause;
 --   * the admin page lists the engineers who have no e-mail yet.
 
+-- Friday is added to whatever days the admin chose; the others are left alone.
 UPDATE public.app_settings
-SET value = (value::jsonb || '{"days":[0,1,2,3,4,5,6]}'::jsonb
-             || jsonb_build_object('auto_engineers', coalesce((value::jsonb ->> 'auto_engineers')::boolean, false)))::text
+SET value = (value::jsonb || jsonb_build_object(
+               'days', CASE WHEN value::jsonb -> 'days' @> '[5]' THEN value::jsonb -> 'days' ELSE (value::jsonb -> 'days') || '[5]' END,
+               'auto_engineers', coalesce((value::jsonb ->> 'auto_engineers')::boolean, false)))::text
 WHERE key = 'daily_report';
+
+-- A wrong value here would stop the whole five-minute job, so it is refused at the door.
+CREATE OR REPLACE FUNCTION private.check_daily_report_setting()
+ RETURNS trigger LANGUAGE plpgsql SET search_path TO ''
+AS $$
+DECLARE v jsonb := NEW.value::jsonb;
+BEGIN
+  IF coalesce(jsonb_typeof(v -> 'enabled'), '') <> 'boolean' OR coalesce(v ->> 'time', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' OR coalesce(jsonb_typeof(v -> 'days'), '') <> 'array'
+     OR (v ? 'auto_engineers' AND jsonb_typeof(v -> 'auto_engineers') <> 'boolean') THEN
+    RAISE EXCEPTION 'VALIDATION: daily_report' USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END $$;
 
 CREATE OR REPLACE FUNCTION private.queue_daily_reports()
  RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO ''
@@ -48,7 +63,9 @@ BEGIN
     FROM public.user_profiles u LEFT JOIN public.user_contacts c ON c.user_id = u.id
     LEFT JOIN public.report_recipients r ON r.user_id = u.id
     WHERE u.is_active AND upper(private.effective_role(u.role)) IN ('PRODUCTION_ENGINEER', 'MAINTENANCE_ENGINEER')
-      AND coalesce(nullif(btrim(r.email), ''), btrim(coalesce(c.contact_email, ''))) !~ '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$');
+      -- The address the report would go to; the sign-in one counts only for those on the list.
+      AND coalesce(nullif(btrim(r.email), ''), nullif(btrim(c.contact_email), ''), CASE WHEN r.is_active THEN u.email END, '')
+          !~* '^[^[:space:]@]+@(?![^@]*\.(local|localtest)$)[^[:space:]@]+\.[^[:space:]@]+$');
 END $$;
 REVOKE ALL ON FUNCTION public.rpc_admin_engineers_without_email() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_engineers_without_email() TO authenticated;
@@ -75,7 +92,7 @@ BEGIN
         'breakdown_hours', r.downtime_hours, 'breakdowns', r.breakdown_count, 'internal_hours', CASE WHEN v_internal THEN r.internal_stop_hours ELSE 0 END)
         ORDER BY r.downtime_hours DESC, r.internal_stop_hours DESC, r.code), '[]')
       FROM public.rpc_machine_report(v_from, v_to) r LEFT JOIN public.factory_departments d ON d.code = r.department WHERE r.machine_id = ANY (v_ids)),
-    'stops', (SELECT coalesce(jsonb_agg(jsonb_build_object('order', e.work_order_code, 'code', e.code, 'title', e.title, 'kind', e.kind, 'hours', e.hours, 'technician', e.technician, 'cause', coalesce(e.cause, ''), 'open', e.ended_at IS NULL)
+    'stops', (SELECT coalesce(jsonb_agg(jsonb_build_object('order', e.work_order_code, 'code', e.code, 'title', e.title, 'kind', e.kind, 'hours', e.hours, 'technician', e.technician, 'cause', CASE WHEN e.kind = 'internal' THEN '' ELSE coalesce(e.cause, '') END, 'open', e.ended_at IS NULL)
         ORDER BY e.hours DESC), '[]')
       FROM public.rpc_stop_events(v_from, v_to) e WHERE e.machine_id = ANY (v_ids) AND e.hours > 0 AND (v_internal OR e.kind <> 'internal')),
     'open', (SELECT coalesce(jsonb_agg(jsonb_build_object('order', w.code, 'code', m.code, 'title', w.title, 'status', w.status, 'priority', w.priority,
