@@ -26,7 +26,7 @@ const STEPS = [
 ] as const
 const PRIORITIES = [['critical', 'حرجة', 'Critical'], ['high', 'عالية', 'High'], ['medium', 'متوسطة', 'Medium'], ['low', 'منخفضة', 'Low']] as const
 const BEFORE = [['assigned', 'قبل ما يتحدد فني', 'Before assigning'], ['inProgress', 'قبل ما يبدأ التصليح', 'Before the repair starts'], ['completed', 'قبل ما يتسجل إنه اتصلح', 'Before it is marked repaired'], ['verifiedClosed', 'قبل ما يتقفل', 'Before closing']] as const
-const TYPES = [['mechanical', 'ميكانيكا', 'Mechanical'], ['electrical', 'كهرباء', 'Electrical'], ['mechanical_electrical', 'الاتنين', 'Both']] as const
+const TYPES = [['mechanical', 'ميكانيكا', 'Mechanical'], ['electrical', 'كهرباء', 'Electrical']] as const
 const pick = (list: readonly (readonly [string, string, string])[]) => list.map(([value, ar, en]) => ({ value, label: tx(ar, en) }))
 const roleOptions = computed(() => roles.value.filter((r) => r.code !== 'ADMIN').map((r) => ({ value: r.code, label: locale.locale === 'ar' ? r.name_ar : r.name_en })))
 const deptOptions = computed(() => departments.value.map((d) => ({ value: d.code, label: locale.locale === 'ar' ? d.name_ar : d.name_en })))

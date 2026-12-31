@@ -32,7 +32,7 @@ class ActionCardSupervisorAssignSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final user = currentUser;
-    final canStart = user != null && canExecuteRepairs(user);
+    final canStart = user != null && canExecuteRepairs(user) && !isOtherTrade(workOrder, user);
     final mayGiveOut = AppConfig.instance.technicianAssign;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

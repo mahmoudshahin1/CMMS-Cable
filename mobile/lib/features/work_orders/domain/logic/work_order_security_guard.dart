@@ -1,3 +1,4 @@
+import 'repair_rights.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/errors/security_exceptions.dart';
 import '../../../assets/domain/models/machine_model.dart';
@@ -55,6 +56,14 @@ class WorkOrderSecurityGuard {
         actualRole: caller.role.name,
         message:
             'SECURITY ERROR: Only Maintenance Technicians or Leads can start repair work.',
+      );
+    }
+
+    if (isOtherTrade(wo, caller)) {
+      throw UnauthorizedRoleException(
+        requiredRole: 'Supervisor of this trade',
+        actualRole: caller.role.name,
+        message: 'SECURITY ERROR: This fault is with the other trade; hand it over first.',
       );
     }
 

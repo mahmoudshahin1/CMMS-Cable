@@ -28,7 +28,7 @@ const reason = ref('')
 let original: Order | null = null
 const LIMIT = 100
 const FIELDS = 'id, code, title, description, type, status, priority, breakdown_type, assigned_to_technician_id, due_at, created_at, completed_at, root_cause, actions_taken, failure_code'
-const TYPES = [['mechanical', 'ميكانيكا', 'Mechanical'], ['electrical', 'كهرباء', 'Electrical'], ['mechanical_electrical', 'ميكانيكا وكهرباء', 'Both']] as const
+const TYPES = [['mechanical', 'ميكانيكا', 'Mechanical'], ['electrical', 'كهرباء', 'Electrical']] as const
 const CATEGORIES = [['internal', 'داخلي', 'Internal'], ...TYPES] as const
 const done = computed(() => edit.value && ['completed', 'verified', 'verifiedClosed'].includes(edit.value.status))
 const local = (iso: string | null) => { if (!iso) return ''; const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }

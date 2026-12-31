@@ -71,7 +71,13 @@ class _ActionCardOperatorTestRunSectionState
           expanded: true,
           onPressed: widget.isProcessing
               ? null
-              : () => widget.onConfirmTestRun('not_fixed', context.isArabic ? 'العطل رجع' : 'The fault is back'),
+              : () {
+                  final typed = _notesController.text.trim();
+                  widget.onConfirmTestRun(
+                    'not_fixed',
+                    typed.isNotEmpty ? typed : (context.isArabic ? 'العطل رجع' : 'The fault is back'),
+                  );
+                },
         ),
         const SizedBox(height: 12),
         Text(

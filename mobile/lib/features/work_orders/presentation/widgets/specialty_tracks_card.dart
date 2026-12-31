@@ -88,7 +88,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
 
   bool _canManage(SpecialtyTrackItem track) {
     final user = widget.currentUser;
-    if (user == null || track.status == 'completed' || !AppConfig.instance.technicianAssign) return false;
+    if (user == null || track.status == 'completed') return false;
     if (!AppConfig.instance.can('order_assign', orElse: user.role.isMaintenanceLead || user.role == UserRole.plantManager)) {
       return false;
     }
@@ -257,7 +257,7 @@ class _SpecialtyTracksCardState extends State<SpecialtyTracksCard> {
                     Wrap(
                       spacing: 8,
                       children: [
-                        if (_canManage(tr))
+                        if (_canManage(tr) && AppConfig.instance.technicianAssign)
                           OutlinedButton(
                             key: Key('track_give_${tr.specialty}'),
                             onPressed: _busy ? null : () => _giveTo(tr),

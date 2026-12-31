@@ -11,6 +11,7 @@ const props = defineProps<{
   /** Works on it, or leads it: may hold it and go on. */
   onTheJob: boolean
   canAssign: boolean
+  helpersOn: boolean
   canRun: boolean
   canHold: boolean
   technicians: TechnicianLoad[]
@@ -68,7 +69,7 @@ const toggle = (id: string) => { picked.value = picked.value.includes(id) ? pick
       <button v-if="runs && canRun && order.running_percent" type="button" class="btn-danger" :disabled="busy" @click="act(() => setRunning(order.id, null))">{{ tx('وقفت تاني', 'Stopped again') }}</button>
       <button v-if="order.status === 'inProgress' && onTheJob && canHold" type="button" class="btn-outline" :aria-expanded="panel === 'hold'" @click="show('hold')">{{ tx('الشغل متعلّق على إيه؟', 'Waiting for something') }}</button>
       <button v-if="order.status === 'pendingParts' && onTheJob" type="button" class="btn-blue" :disabled="busy" @click="act(() => resumeWorkOrder(order))">{{ tx('كمّل الشغل', 'Go on with the work') }}</button>
-      <button v-if="canAssign" type="button" class="btn-outline" :aria-expanded="panel === 'helpers'" @click="show('helpers')">{{ tx('فنيين معاه', 'More technicians') }}<b v-if="helpers.length">{{ helpers.length }}</b></button>
+      <button v-if="canAssign && helpersOn" type="button" class="btn-outline" :aria-expanded="panel === 'helpers'" @click="show('helpers')">{{ tx('فنيين معاه', 'More technicians') }}<b v-if="helpers.length">{{ helpers.length }}</b></button>
     </div>
     <div v-if="canAssign" class="mt-3 flex flex-wrap items-center gap-1.5" role="group" :aria-label="tx('نوع الشغل', 'Kind of work')">
       <span class="text-xs font-bold text-slate-600">{{ tx('نوع الشغل', 'Kind of work') }}</span>

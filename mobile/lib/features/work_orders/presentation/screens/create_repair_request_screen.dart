@@ -1,3 +1,4 @@
+import 'simple_breakdown_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
@@ -98,6 +99,12 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Production already chose the machine: one press on a trade is all it takes.
+    final machine = widget.initialMachine;
+    final role = context.read<AuthCubit>().currentUser?.role;
+    if (machine != null && role != null && role.isProductionSide) {
+      return SimpleBreakdownScreen(machine: machine);
+    }
     final isAr = context.isArabic;
     final machines = _selectable(context, context.watch<AuthCubit>().currentUser);
     // With a single machine there is nothing to choose.

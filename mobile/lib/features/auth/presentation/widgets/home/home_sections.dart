@@ -268,7 +268,7 @@ class HomeWorkOrderList extends StatelessWidget {
               trailing: tab != MyWorkTab.requests || !mayAssign
                   ? null
                   : Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (canExecuteRepairs(user))
+                      if (canExecuteRepairs(user) && !isOtherTrade(wo, user))
                         AppButton.tonal(
                           key: Key('home_start_${wo.id}'),
                           label: context.isArabic ? 'ابدأ' : 'Start',

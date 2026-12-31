@@ -85,6 +85,9 @@ class WorkOrderModel extends Equatable {
   @HiveField(33)
   final String? workKind;
 
+  /// mechanical or electrical, as the server has it; null on an old copy.
+  final String? breakdownType;
+
   /// Why it waits; means something only while the status is pendingParts.
   @HiveField(34)
   final String? holdReason;
@@ -132,6 +135,7 @@ class WorkOrderModel extends Equatable {
     this.acknowledgedById,
     this.code,
     this.workKind,
+    this.breakdownType,
     this.holdReason,
     this.runningPercent,
     this.downSince,
@@ -200,6 +204,7 @@ class WorkOrderModel extends Equatable {
     String? acknowledgedById,
     String? code,
     String? workKind,
+    String? breakdownType,
     String? holdReason,
     int? runningPercent,
     DateTime? downSince,
@@ -245,6 +250,7 @@ class WorkOrderModel extends Equatable {
       acknowledgedById: acknowledgedById ?? this.acknowledgedById,
       code: code ?? this.code,
       workKind: workKind ?? this.workKind,
+      breakdownType: breakdownType ?? this.breakdownType,
       holdReason: holdReason ?? this.holdReason,
       runningPercent: backToOpen ? null : runningPercent ?? this.runningPercent,
       downSince: downSince ?? this.downSince,
@@ -287,6 +293,7 @@ class WorkOrderModel extends Equatable {
       'acknowledged_by': acknowledgedById,
       'code': code,
       'work_kind': workKind,
+      'breakdown_type': breakdownType,
       'hold_reason': holdReason,
       'running_percent': runningPercent,
       'down_since': downSince?.toIso8601String(),
@@ -374,6 +381,7 @@ class WorkOrderModel extends Equatable {
       acknowledgedById: json['acknowledged_by'] as String?,
       code: json['code'] as String?,
       workKind: json['work_kind'] as String?,
+      breakdownType: json['breakdown_type'] as String?,
       holdReason: json['hold_reason'] as String?,
       runningPercent: (json['running_percent'] as num?)?.toInt(),
       downSince: json['down_since'] != null ? DateTime.tryParse(json['down_since'] as String) : null,
@@ -416,6 +424,7 @@ class WorkOrderModel extends Equatable {
     acknowledgedById,
     code,
     workKind,
+    breakdownType,
     holdReason,
     runningPercent,
     downSince,

@@ -8,6 +8,8 @@
 CREATE OR REPLACE FUNCTION private.one_trade()
 RETURNS trigger LANGUAGE plpgsql SET search_path TO '' AS $$
 BEGIN
+  -- An admin edit of an old order keeps what it had.
+  IF TG_OP = 'UPDATE' AND NEW.breakdown_type IS NOT DISTINCT FROM OLD.breakdown_type THEN RETURN NEW; END IF;
   IF NEW.breakdown_type = 'mechanical_electrical' THEN
     NEW.breakdown_type := 'mechanical';
     NEW.failure_categories := array_remove(coalesce(NEW.failure_categories, '{}'::text[]), 'electrical');
@@ -22,6 +24,7 @@ CREATE TRIGGER trg_one_trade BEFORE INSERT OR UPDATE OF breakdown_type ON public
 CREATE OR REPLACE FUNCTION private.one_trade_stop()
 RETURNS trigger LANGUAGE plpgsql SET search_path TO '' AS $$
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.category IS NOT DISTINCT FROM OLD.category THEN RETURN NEW; END IF;
   IF NEW.category = 'mechanical_electrical' THEN NEW.category := 'mechanical'; END IF;
   RETURN NEW;
 END $$;
@@ -39,6 +42,28 @@ BEGIN
     ON CONFLICT (work_order_id, specialty) DO NOTHING;
   END IF;
 END $$;
+
+-- A supervisor of one trade does not start the other trade's fault: it is handed over first.
+CREATE OR REPLACE FUNCTION private.trade_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v_spec text;
+BEGIN
+  IF NEW.breakdown_type NOT IN ('mechanical', 'electrical')
+     OR coalesce(private.current_app_role(), '') NOT IN ('SUPERVISOR', 'MAINTENANCE_SUPERVISOR') THEN
+    RETURN NEW;
+  END IF;
+  SELECT lower(btrim(coalesce(specialty, ''))) INTO v_spec FROM public.user_profiles WHERE id = auth.uid();
+  IF v_spec IN ('mechanical', 'electrical') AND v_spec <> NEW.breakdown_type THEN
+    RAISE EXCEPTION 'FORBIDDEN: this fault is with the % trade', NEW.breakdown_type USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_trade_guard ON public.work_orders;
+CREATE TRIGGER trg_trade_guard BEFORE UPDATE OF status ON public.work_orders
+  FOR EACH ROW WHEN (NEW.status = 'inProgress' AND OLD.status IN ('open', 'assigned'))
+  EXECUTE FUNCTION private.trade_guard();
 
 UPDATE public.app_settings
 SET value = (value::jsonb || '{"require_root_cause": false}'::jsonb)::text
@@ -77,15 +102,18 @@ BEGIN
                      CASE WHEN 'electrical' = ANY (v_old.failure_categories) THEN 'electrical' ELSE 'mechanical' END);
 
   v_role := private.current_app_role();
-  SELECT lower(coalesce(specialty, '')) INTO v_spec FROM public.user_profiles WHERE id = v_me;
+  SELECT lower(btrim(coalesce(specialty, ''))) INTO v_spec FROM public.user_profiles WHERE id = v_me;
   -- The engineer moves either way; a supervisor hands over only their own trade's faults.
-  IF NOT private.can('order_execute')
+  IF NOT private.can('order_execute') OR NOT private.is_maintenance_lead()
      OR (v_role <> 'MAINTENANCE_ENGINEER' AND v_spec IN ('mechanical', 'electrical') AND v_spec <> v_from) THEN
     RAISE EXCEPTION 'FORBIDDEN: only the trade that has the fault, or the engineer, can hand it over' USING ERRCODE = '42501';
   END IF;
 
   IF v_old.status NOT IN ('open', 'assigned', 'inProgress', 'pendingParts') OR v_old.type NOT IN ('breakdown', 'corrective') THEN
     RAISE EXCEPTION 'ILLEGAL_STATE: a % order in status % cannot change trade', v_old.type, v_old.status USING ERRCODE = 'P0001';
+  END IF;
+  IF v_from = 'mechanical_electrical' THEN
+    RAISE EXCEPTION 'ILLEGAL_STATE: an old order with both trades is finished by each of them' USING ERRCODE = 'P0001';
   END IF;
   IF p_to = v_from THEN
     RAISE EXCEPTION 'ILLEGAL_STATE: the fault is already with %', p_to USING ERRCODE = 'P0001';
@@ -94,6 +122,7 @@ BEGIN
   -- The old trade's tracks and helpers go first: the new trade starts clean.
   DELETE FROM public.work_order_specialty_tracks WHERE work_order_id = p_wo_id;
   DELETE FROM public.work_order_helpers WHERE work_order_id = p_wo_id;
+  DELETE FROM public.work_order_approvals WHERE work_order_id = p_wo_id;
 
   -- created_at and down_since stay, so the stop keeps counting from the first report.
   UPDATE public.work_orders
@@ -106,10 +135,19 @@ BEGIN
       started_at = NULL,
       acknowledged_at = NULL,
       acknowledged_by = NULL,
+      -- A partial run ends here; the earlier stop is already on record.
+      running_percent = NULL,
+      partial_since = NULL,
+      down_since = CASE WHEN v_old.partial_since IS NOT NULL THEN v_now ELSE down_since END,
       version = version + 1,
       updated_at = v_now
   WHERE id = p_wo_id;
   PERFORM private.sync_wo_specialty_tracks(p_wo_id, p_to);
+  -- Nobody is working on it now, unless another order on the machine is.
+  IF v_old.type = 'breakdown' AND NOT EXISTS (SELECT 1 FROM public.work_orders o
+       WHERE o.machine_id = v_old.machine_id AND o.id <> p_wo_id AND o.status IN ('inProgress', 'pendingParts')) THEN
+    UPDATE public.machines SET status = 'downtimeMaintenance', updated_at = v_now WHERE id = v_old.machine_id;
+  END IF;
 
   INSERT INTO public.work_order_events (id, work_order_id, command_id, event_type, actor_id, occurred_at, received_at, old_status, new_status, payload, shift)
   VALUES (gen_random_uuid(), p_wo_id, p_command_id, 'TRADE_CHANGED', v_me, v_now, v_now, v_old.status, 'open',

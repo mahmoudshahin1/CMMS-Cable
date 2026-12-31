@@ -211,7 +211,7 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
                   icon: Icons.swap_horiz_rounded,
                   onPressed: _busy ? null : () => _handOver(handOverTo),
                 ),
-              if (_leads && _people.isNotEmpty)
+              if (_leads && _people.isNotEmpty && AppConfig.instance.technicianAssign)
                 AppButton.outline(
                   key: const Key('field_helpers_btn'),
                   label: isAr ? 'فنيين معاه' : 'More technicians',

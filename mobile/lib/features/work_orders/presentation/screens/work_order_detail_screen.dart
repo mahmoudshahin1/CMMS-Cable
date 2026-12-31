@@ -611,7 +611,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
             wo.status == WorkOrderStatus.open &&
             currentUser != null &&
             canAssignOrders(currentUser) &&
-            (mayGiveOut || canExecuteRepairs(currentUser));
+            (mayGiveOut || (canExecuteRepairs(currentUser) && !isOtherTrade(wo, currentUser)));
         final isTechStart = _canStartRepair(wo, currentUser);
         final machine = woFindMachine(context, wo.machineId);
         final isOperatorTestRun = currentUser != null && canConfirmTest(wo, currentUser, machine);
@@ -677,7 +677,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
         Widget? bottomBar;
         if (isSupervisorAssign) {
           // The repair begins at once; giving it to somebody is there for who wants to.
-          final begins = canExecuteRepairs(currentUser);
+          final begins = canExecuteRepairs(currentUser) && !isOtherTrade(wo, currentUser);
           final start = AppButton.primary(
             key: const Key('cwo_hs_self_assign_btn'),
             label: context.isArabic ? 'ابدأ الإصلاح' : 'Start the repair',

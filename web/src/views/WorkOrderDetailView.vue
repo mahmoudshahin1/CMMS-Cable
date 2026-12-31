@@ -135,17 +135,22 @@ let currentRequest = 0
 const liveRefresh = createLiveRefresh(() => load(true))
 let detailChannel: RealtimeChannel | null = null
 
-const canAssign = computed(() => Boolean(order.value)
+/** The right to decide who does a waiting order; starting it needs this even with giving out switched off. */
+const leadsWaiting = computed(() => Boolean(order.value)
   && config.can('order_assign')
-  && config.technicianAssign
   && ['open', 'assigned'].includes(order.value!.status))
+const canAssign = computed(() => leadsWaiting.value && config.technicianAssign)
+const mySpecialty = computed(() => ['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(auth.role.toUpperCase()) ? (auth.specialty ?? '').trim().toLowerCase() : '')
+const otherTrade = computed(() => ['mechanical', 'electrical'].includes(order.value?.breakdown_type ?? '')
+  && ['mechanical', 'electrical'].includes(mySpecialty.value) && mySpecialty.value !== order.value!.breakdown_type)
 /** The trade this person may hand the fault to, or null. The server checks again. */
 const handOverTo = computed(() => {
   const o = order.value
-  if (!o || !config.can('order_execute') || !['breakdown', 'corrective'].includes(o.type)) return null
+  if (!o || !isLead.value || !config.can('order_execute') || !['breakdown', 'corrective'].includes(o.type)) return null
+  if (o.breakdown_type === 'mechanical_electrical') return null
   if (!['open', 'assigned', 'inProgress', 'pendingParts'].includes(o.status)) return null
   const from = o.breakdown_type === 'electrical' || (!o.breakdown_type && o.failure_categories?.includes('electrical')) ? 'electrical' : 'mechanical'
-  const spec = ['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(auth.role.toUpperCase()) ? (auth.specialty ?? '').trim().toLowerCase() : ''
+  const spec = mySpecialty.value
   if ((spec === 'mechanical' || spec === 'electrical') && spec !== from) return null
   return from === 'mechanical' ? 'electrical' : 'mechanical'
 })
@@ -187,17 +192,21 @@ const trackActions = ref<Record<string, string>>({})
 const trackDuration = ref<Record<string, string>>({})
 const trackNotes = ref<Record<string, string>>({})
 
-function canAssignTrack(track: SpecialtyTrack): boolean {
+function leadsTrack(track: SpecialtyTrack): boolean {
   if (track.status === 'completed') return false
-  if (!config.can('order_assign') || !config.technicianAssign) return false
+  if (!config.can('order_assign')) return false
   // A supervisor of one trade manages only their own half.
   const spec = ['SUPERVISOR', 'MAINTENANCE_SUPERVISOR'].includes(auth.role.toUpperCase()) ? (auth.specialty ?? '').trim().toLowerCase() : ''
   return !spec || spec === 'both' || spec === track.specialty
 }
 
+function canAssignTrack(track: SpecialtyTrack): boolean {
+  return config.technicianAssign && leadsTrack(track)
+}
+
 function canExecuteTrack(track: SpecialtyTrack): boolean {
   if (track.status === 'completed') return false
-  if (canAssignTrack(track)) return true
+  if (leadsTrack(track)) return true
   return config.can('order_execute') && Boolean(auth.user?.id && track.assigned_to === auth.user.id)
 }
 
@@ -514,8 +523,8 @@ async function handleStartRepair() {
 }
 
 /** A maintenance lead begins at once, without giving the work out first. With two trades their own one starts. */
-const canStartNow = computed(() => canAssign.value && isLead.value && config.can('order_execute') && (twoTrades.value ? tracksToStart.value.length > 0 : !isAssignee.value))
-const tracksToStart = computed(() => specialtyTracks.value.filter((tr) => ['open', 'assigned'].includes(tr.status) && canAssignTrack(tr)))
+const canStartNow = computed(() => leadsWaiting.value && !otherTrade.value && isLead.value && config.can('order_execute') && (twoTrades.value ? tracksToStart.value.length > 0 : !isAssignee.value))
+const tracksToStart = computed(() => specialtyTracks.value.filter((tr) => ['open', 'assigned'].includes(tr.status) && leadsTrack(tr)))
 async function startNow() {
   if (!order.value || !auth.user?.id) return
   actionLoading.value = true; actionError.value = ''; notice.value = ''
@@ -781,7 +790,7 @@ onUnmounted(() => { liveRefresh.dispose();
         </ol>
       </header>
 
-      <WoField class="mt-4" :order="order" :on-the-job="onTheJob || config.can('order_assign')" :can-assign="config.can('order_assign') && config.technicianAssign" :can-run="onTheJob || config.can('order_assign') || (config.can('order_test') && isProductionScoped(auth.role) && deptScope.canActOnDept(machine?.department ?? null))" :can-hold="config.orderFlow.allow_pending_parts" :technicians="technicians" :people="people" @changed="load(true)" />
+      <WoField class="mt-4" :order="order" :on-the-job="onTheJob || config.can('order_assign')" :can-assign="config.can('order_assign')" :helpers-on="config.technicianAssign" :can-run="onTheJob || config.can('order_assign') || (config.can('order_test') && isProductionScoped(auth.role) && deptScope.canActOnDept(machine?.department ?? null))" :can-hold="config.orderFlow.allow_pending_parts" :technicians="technicians" :people="people" @changed="load(true)" />
       <div v-if="handOverTo" class="mt-3 flex justify-end">
         <button type="button" class="btn-outline" data-testid="hand-over" :disabled="actionLoading" @click="handleHandOver">
           {{ handOverTo === 'electrical' ? (locale.locale === 'ar' ? 'حوّلها كهرباء' : 'Hand to electrical') : (locale.locale === 'ar' ? 'حوّلها ميكانيكا' : 'Hand to mechanical') }}

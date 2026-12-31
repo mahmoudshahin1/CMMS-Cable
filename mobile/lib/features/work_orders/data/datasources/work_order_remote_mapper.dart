@@ -89,6 +89,7 @@ class WorkOrderRemoteMapper {
       acknowledgedById: row['acknowledged_by'] as String?,
       code: row['code'] as String?,
       workKind: row['work_kind'] as String?,
+      breakdownType: row['breakdown_type'] as String?,
       holdReason: row['hold_reason'] as String?,
       runningPercent: (row['running_percent'] as num?)?.toInt(),
       downSince: row['down_since'] != null ? DateTime.tryParse(row['down_since'] as String) : null,

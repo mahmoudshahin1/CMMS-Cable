@@ -79,24 +79,33 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
 
     return Scaffold(
       backgroundColor: CmmsColors.of(context).bg,
-      bottomNavigationBar: StickyActionBar(
-        primary: AppButton.primary(
-          key: const Key('report_mechanical'),
-          label: isAr ? 'بلّغ ميكانيكا' : 'Report mechanical',
-          icon: Icons.settings_rounded,
-          loading: _submitting && _type == 'mechanical',
-          large: true,
-          expanded: true,
-          onPressed: _submitting ? null : () => _submit('mechanical'),
-        ),
-        secondary: AppButton.primary(
-          key: const Key('report_electrical'),
-          label: isAr ? 'بلّغ كهرباء' : 'Report electrical',
-          icon: Icons.bolt_rounded,
-          loading: _submitting && _type == 'electrical',
-          large: true,
-          expanded: true,
-          onPressed: _submitting ? null : () => _submit('electrical'),
+      bottomNavigationBar: Material(
+        color: CmmsColors.of(context).surface,
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpace.sm),
+            child: Row(children: [
+              for (final (trade, icon, label) in [
+                ('mechanical', Icons.settings_rounded, isAr ? 'بلّغ ميكانيكا' : 'Mechanical'),
+                ('electrical', Icons.bolt_rounded, isAr ? 'بلّغ كهرباء' : 'Electrical'),
+              ]) ...[
+                if (trade == 'electrical') const SizedBox(width: AppSpace.sm),
+                Expanded(
+                  child: AppButton.primary(
+                    key: Key('report_$trade'),
+                    label: label,
+                    icon: icon,
+                    loading: _submitting && _type == trade,
+                    large: true,
+                    expanded: true,
+                    fitLabel: true,
+                    onPressed: _submitting ? null : () => _submit(trade),
+                  ),
+                ),
+              ],
+            ]),
+          ),
         ),
       ),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

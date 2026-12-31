@@ -418,7 +418,7 @@ async function handleSubmit() {
       <!-- 2. What failed -->
       <section class="panel p-4 sm:p-5">
         <h2 class="step"><i>2</i>{{ tx('العطل إيه؟', 'What failed?') }}</h2>
-        <div v-if="type === 'breakdown'" class="mb-4 grid grid-cols-3 gap-2" role="radiogroup" :aria-label="t('workOrders.breakdownTypeLabel')">
+        <div v-if="type === 'breakdown'" class="mb-4 grid grid-cols-2 gap-2" role="radiogroup" :aria-label="t('workOrders.breakdownTypeLabel')">
           <button v-for="bt in breakdownTypes" :key="bt.key" type="button" role="radio" class="kind" :class="{ on: breakdownType === bt.key }" :aria-checked="breakdownType === bt.key" :data-testid="`breakdown-type-${bt.key}`" @click="breakdownType = bt.key">
             <component :is="bt.icon" :size="22" /><span>{{ t(`workOrders.breakdownTypes.${bt.key}`) }}</span>
           </button>

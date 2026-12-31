@@ -62,6 +62,10 @@ BEGIN
                      v_w.status = 'open' AND v_w.breakdown_type = 'electrical' AND v_w.assigned_to_technician_id IS NULL AND v_w.started_at IS NULL);
   PERFORM pg_temp.ok('the stop still counts from the first report', v_w.created_at = v_created AND v_w.completed_at IS NULL);
   PERFORM pg_temp.ok('the track moved', (SELECT array_agg(specialty) FROM public.work_order_specialty_tracks WHERE work_order_id = v_wo) = ARRAY['electrical']);
+  PERFORM pg_temp.act_as(2);
+  PERFORM pg_temp.ok('the old trade cannot start it any more',
+    pg_temp.refusal(format('SELECT public.rpc_start_work_order(gen_random_uuid(), %L, %s)', v_wo, v_w.version)) = '42501');
+  PERFORM pg_temp.act_as(4);
   PERFORM pg_temp.ok('the hand-over is in the history',
     EXISTS (SELECT 1 FROM public.work_order_events WHERE work_order_id = v_wo AND event_type = 'TRADE_CHANGED' AND payload ->> 'from' = 'mechanical'));
   PERFORM pg_temp.act_as(4);
@@ -82,9 +86,19 @@ BEGIN
   PERFORM public.rpc_confirm_test_run(gen_random_uuid(), v_wo, v_w.version, 'not_fixed', 'العطل رجع');
   PERFORM pg_temp.ok('"the fault is back" reopens the repair', (SELECT status FROM public.work_orders WHERE id = v_wo) = 'inProgress');
 
-  -- The engineer moves it either way.
+  -- A technician cannot hand over, even their own order.
+  UPDATE public.user_profiles SET role = 'MAINTENANCE_TECH' WHERE id = 'a0000000-0000-0000-0000-000000000003';
+  PERFORM pg_temp.act_as(3);
+  PERFORM pg_temp.ok('a technician cannot hand it over',
+    pg_temp.refusal(format('SELECT public.rpc_transfer_order_trade(gen_random_uuid(), %L, %L)', v_wo, 'mechanical')) = '42501');
+
+  -- The engineer moves it either way. A partial run ends with the hand-over.
   PERFORM pg_temp.act_as(4);
+  PERFORM public.rpc_set_running(gen_random_uuid(), v_wo, 50);
   PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_wo, 'mechanical');
+  PERFORM pg_temp.ok('the machine counts as stopped again',
+    (SELECT running_percent IS NULL AND partial_since IS NULL FROM public.work_orders WHERE id = v_wo)
+    AND (SELECT status FROM public.machines WHERE id = v_machine) = 'downtimeMaintenance');
   PERFORM pg_temp.ok('the engineer hands it back', (SELECT breakdown_type FROM public.work_orders WHERE id = v_wo) = 'mechanical');
 END $$;
 ROLLBACK;

@@ -18,10 +18,18 @@ bool leadsTrade(UserModel user, String specialty) {
   return spec.isEmpty || spec == 'both' || spec == specialty;
 }
 
+/// The fault is with the trade this supervisor does not lead: it is handed over
+/// before they can work on it.
+bool isOtherTrade(WorkOrderModel order, UserModel user) {
+  final trade = order.breakdownType;
+  return (trade == 'mechanical' || trade == 'electrical') && !leadsTrade(user, trade!);
+}
+
 /// The trade [user] may hand this fault to, or null. The server checks again:
 /// a supervisor hands over their own trade's faults, the engineer either way.
 String? handOverTarget(WorkOrderModel order, UserModel? user) {
-  if (user == null || !canExecuteRepairs(user)) return null;
+  if (user == null || !user.role.isMaintenanceLead || !canExecuteRepairs(user)) return null;
+  if (order.breakdownType == 'mechanical_electrical') return null;
   if (order.type != WorkOrderType.breakdown && order.type != WorkOrderType.corrective) return null;
   if (!const {
     WorkOrderStatus.open,
@@ -31,7 +39,8 @@ String? handOverTarget(WorkOrderModel order, UserModel? user) {
   }.contains(order.status)) {
     return null;
   }
-  final from = order.failureCategories.contains('electrical') ? 'electrical' : 'mechanical';
+  final from = order.breakdownType ??
+      (order.failureCategories.contains('electrical') ? 'electrical' : 'mechanical');
   if (!leadsTrade(user, from)) return null;
   return from == 'mechanical' ? 'electrical' : 'mechanical';
 }

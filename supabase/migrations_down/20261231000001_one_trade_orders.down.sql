@@ -1,4 +1,6 @@
 DROP FUNCTION IF EXISTS public.rpc_transfer_order_trade(uuid, uuid, text, text);
+DROP TRIGGER IF EXISTS trg_trade_guard ON public.work_orders;
+DROP FUNCTION IF EXISTS private.trade_guard();
 DROP TRIGGER IF EXISTS trg_one_trade ON public.work_orders;
 DROP TRIGGER IF EXISTS trg_one_trade_stop ON public.machine_internal_stops;
 DROP FUNCTION IF EXISTS private.one_trade();
