@@ -83,6 +83,29 @@ void main() {
     subCategory: 'Extrusion',
   );
 
+  test('a department alone gives its factory, as on the server', () {
+    const supervisor = UserModel(
+      id: 'u-9004',
+      name: 'New Supervisor',
+      email: '9004@energya.local',
+      role: UserRole.productionSupervisor,
+      departmentCode: 'tel_extrusion',
+    );
+    expect(supervisor.accessibleFactoryCodes, ['telecom']);
+    expect(supervisor.canAccessFactory('telecom'), isTrue);
+    expect(supervisor.canAccessFactory('power'), isFalse);
+
+    const engineer = UserModel(
+      id: 'u-9005',
+      name: 'Two Factories',
+      email: '9005@energya.local',
+      role: UserRole.productionEngineer,
+      departmentCode: 'drawing',
+      extraDepartmentCodes: ['tel_twisting'],
+    );
+    expect(engineer.accessibleFactoryCodes, ['power', 'telecom']);
+  });
+
   test('Telecom shift supervisor (scopeLevel=machine) acts ONLY on assigned machine', () {
     const shiftSup = UserModel(
       id: 'u-9001',

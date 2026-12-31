@@ -1,6 +1,6 @@
 // Reads the reviewed people file (deploy/factory/build_people.py writes it) so the accounts
 // can be made from the admin page. The column titles are the same as COLUMNS there.
-import { latinDigits } from './loginId'
+import { EMPLOYEE_LOGIN_DOMAIN, latinDigits } from './loginId'
 
 export const PEOPLE_SHEET = 'الأشخاص'
 const COLUMNS: Record<string, keyof Cells> = {
@@ -26,12 +26,16 @@ export function readPeople(table: readonly (readonly unknown[])[]): ImportRow[] 
   const rows: ImportRow[] = []
   table.slice(1).forEach((values, index) => {
     const row: ImportRow = { departmentName: '', job: '', shift: '', name: '', code: '', email: '', contactEmail: '', phone: '', role: '', department: '', specialty: '', line: index + 2, problem: '' }
-    head.forEach((key, i) => { if (key) row[key] = String(values[i] ?? '').trim() })
+    // Text copied from a chat often carries invisible direction marks.
+    head.forEach((key, i) => { if (key) row[key] = String(values[i] ?? '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').trim() })
     if (!row.name && !row.code && !row.role) return
     row.code = latinDigits(row.code)
     if (/^[0-9]{1,3}$/.test(row.code)) row.code = row.code.padStart(4, '0')
     row.shift = latinDigits(row.shift)
     row.email = row.email.toLowerCase()
+    // An address made of a code follows the code column, which may have been changed by hand.
+    const [user, domain] = row.email.split('@')
+    if (domain === EMPLOYEE_LOGIN_DOMAIN && /^[0-9]+$/.test(user!)) row.email = ''
     row.contactEmail = row.contactEmail.toLowerCase()
     row.role = row.role.toUpperCase()
     row.phone = latinDigits(row.phone).replace(/[\s()-]/g, '')
@@ -51,12 +55,17 @@ export function readPeople(table: readonly (readonly unknown[])[]): ImportRow[] 
   return rows
 }
 
-/** True when somebody already holds this row's code or sign-in address. */
-export function alreadyThere(row: ImportRow, users: readonly { email: string; employee_code: string | null }[]): boolean {
-  return users.some((u) => (!!row.code && u.employee_code === row.code) || (!!row.email && u.email.toLowerCase() === row.email))
+type Holder = { email: string; employee_code: string | null; full_name: string }
+
+/** Who already holds this row's code or sign-in address. Old short codes count with their zeros. */
+export function holderOf<T extends Holder>(row: ImportRow, users: readonly T[]): T | undefined {
+  return users.find((u) => (!!row.code && u.employee_code?.trim().padStart(4, '0') === row.code) || (!!row.email && u.email.toLowerCase() === row.email))
 }
+
+export const sameName = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim()
 
 /** A first password of 8 digits: easy to type on a phone, and each person gets their own. */
 export function firstPassword(): string {
-  return Array.from(crypto.getRandomValues(new Uint32Array(8)), (n) => n % 10).join('')
+  // No leading 0: a spreadsheet would drop it.
+  return Array.from(crypto.getRandomValues(new Uint32Array(8)), (n, i) => (i ? n % 10 : 1 + (n % 9))).join('')
 }

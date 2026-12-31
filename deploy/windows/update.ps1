@@ -218,7 +218,7 @@ if (-not $SkipAccounts -and (Test-Path (Join-Path $Pkg 'accounts.json'))) {
   $made = 0; $failed = @(); $admins = @()
   $adminHeaders = @{ apikey = $Service; Authorization = "Bearer $Service" }
   foreach ($u in $new) {
-    $bytes = New-Object byte[] 8; $random.GetBytes($bytes); $password = -join ($bytes | ForEach-Object { $_ % 10 })
+    $bytes = New-Object byte[] 8; $random.GetBytes($bytes); $password = "$(1 + $bytes[0] % 9)" + (-join ($bytes[1..7] | ForEach-Object { $_ % 10 }))
     if ($u.role -eq 'ADMIN') { $b = New-Object byte[] 12; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $password = 'Cm1!' + [Convert]::ToBase64String($b).Replace('+', 'x').Replace('/', 'y') }
     $r = Http 'POST' '/auth/v1/admin/users' $adminHeaders (@{ email = $u.email; password = $password; email_confirm = $true; user_metadata = @{ full_name = $u.full_name } } | ConvertTo-Json -Compress)
     if ($r.Code -ne 200) { $failed += "$($u.email) (code $($r.Code))"; continue }

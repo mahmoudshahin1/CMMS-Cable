@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:hive/hive.dart';
 import '../../../../core/database/hive_boxes.dart';
+import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/factories/factory_catalog.dart';
 import '../enums/user_role.dart';
 import '../../../assets/domain/enums/department_type.dart';
@@ -121,6 +122,16 @@ class UserModel extends Equatable {
     }
     final primary = factoryCode?.trim().toLowerCase() ?? '';
     if (primary.isNotEmpty && !list.contains(primary)) list.add(primary);
+    // As on the server: holding a department gives its factory, with no grant
+    // of its own. Maintenance works in every factory and is left to the rule below.
+    if (!role.isMaintenanceLead && role != UserRole.maintenanceTech) {
+      for (final code in [_departmentCode, ...extraDepartmentCodes]) {
+        final clean = code?.trim().toLowerCase() ?? '';
+        if (clean.isEmpty) continue;
+        final factory = _factoryOfDepartment(clean);
+        if (!list.contains(factory)) list.add(factory);
+      }
+    }
     if (list.isEmpty) {
       if (role.isMaintenanceLead ||
           role == UserRole.maintenanceTech ||
@@ -130,6 +141,15 @@ class UserModel extends Equatable {
       return const ['power'];
     }
     return list;
+  }
+
+  static String _factoryOfDepartment(String code) {
+    // The prefix answers even before the departments have synced.
+    if (code.startsWith('tel_') || code.startsWith('telecom_')) return 'telecom';
+    for (final d in DepartmentCatalog.getAll()) {
+      if (d.code.toLowerCase() == code) return d.factoryCode;
+    }
+    return 'power';
   }
 
   /// True when the user can access more than one factory (shows factory switcher).

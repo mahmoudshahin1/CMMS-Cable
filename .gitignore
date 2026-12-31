@@ -42,3 +42,5 @@ Thumbs.db
 deploy/telecom/*.csv
 deploy/windows/accounts.json
 deploy/first-passwords-*.csv
+People-*.xlsx
+first-passwords*.xlsx
