@@ -8,7 +8,7 @@ const auth = useAuthStore()
 const locale = useLocaleStore()
 const t = locale.t
 const router = useRouter()
-const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
+const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=5`
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 
 async function logout() {

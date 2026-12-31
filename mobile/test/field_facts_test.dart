@@ -61,6 +61,8 @@ void main() {
     var changed = 0;
     await _pump(tester, WorkOrderFieldCard(workOrder: _order(), canRun: false, service: service, onChanged: () => changed++));
     expect(find.text('الماكينة واقفة'), findsOneWidget);
+    expect(find.text('نوع الشغل'), findsNothing);
+    expect(find.byKey(const Key('field_kind_repair')), findsNothing);
     await tester.tap(find.byKey(const Key('field_partial_btn')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('percent_field')), '٠');

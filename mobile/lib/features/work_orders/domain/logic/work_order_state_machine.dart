@@ -30,7 +30,8 @@ class WorkOrderStateMachine {
 
     switch (current) {
       case WorkOrderStatus.open:
-        return next == WorkOrderStatus.assigned;
+        return next == WorkOrderStatus.assigned ||
+            next == WorkOrderStatus.inProgress;
       case WorkOrderStatus.assigned:
         return next == WorkOrderStatus.inProgress;
       case WorkOrderStatus.inProgress:
@@ -55,7 +56,7 @@ class WorkOrderStateMachine {
   static List<WorkOrderStatus> getAllowedNextStates(WorkOrderStatus current) {
     switch (current) {
       case WorkOrderStatus.open:
-        return const [WorkOrderStatus.assigned];
+        return const [WorkOrderStatus.assigned, WorkOrderStatus.inProgress];
       case WorkOrderStatus.assigned:
         return const [WorkOrderStatus.inProgress];
       case WorkOrderStatus.inProgress:

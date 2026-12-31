@@ -3,6 +3,7 @@ import '../../../../core/errors/security_exceptions.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../auth/domain/enums/user_role.dart';
 import '../../../auth/domain/models/user_model.dart';
+import '../enums/work_order_status.dart';
 import '../models/work_order_model.dart';
 
 /// Domain security rules enforcing Role-Based Access Control (RBAC)
@@ -57,8 +58,22 @@ class WorkOrderSecurityGuard {
       );
     }
 
+    final mayAssign = _can('order_assign', caller.role.isMaintenanceLead);
+    if (wo.status == WorkOrderStatus.open) {
+      if (!mayAssign) {
+        throw UnauthorizedRoleException(
+          requiredRole: 'Maintenance Lead',
+          actualRole: caller.role.name,
+          message:
+              'SECURITY ERROR: You lack permission to start an unassigned work order.',
+        );
+      }
+      return;
+    }
+
     if (wo.assignedToTechnicianId != null &&
-        wo.assignedToTechnicianId != caller.id) {
+        wo.assignedToTechnicianId != caller.id &&
+        !mayAssign) {
       throw UnassignedTechnicianException(
         expectedTechId: wo.assignedToTechnicianId!,
         actualTechId: caller.id,

@@ -13,6 +13,8 @@ import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/priority.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_status.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/enums/work_order_type.dart';
+import 'package:orning_and_evening_remembrances/core/errors/security_exceptions.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/domain/logic/work_order_handshake_mutator.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/repositories/work_order_repository.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/cubit/work_order_cubit.dart';
@@ -50,13 +52,13 @@ void main() {
   const lead = MockUsers.maintenanceSupervisor;
   const technician = MockUsers.mechanicalTech;
 
-  WorkOrderModel order(WorkOrderStatus status, {String? technicianId, String? failureCode}) =>
+  WorkOrderModel order(WorkOrderStatus status, {String? technicianId, String? failureCode, WorkOrderType type = WorkOrderType.breakdown}) =>
       WorkOrderModel(
         id: 'wo-1',
         title: 'Motor',
         description: '',
         machineId: 'DR01',
-        type: WorkOrderType.breakdown,
+        type: type,
         status: status,
         priority: Priority.high,
         createdAt: DateTime.now().subtract(const Duration(hours: 1)),
@@ -138,7 +140,33 @@ void main() {
     expect(find.text('البلاغ اتقفل.'), findsNothing);
   });
 
-  testWidgets('taking a repair oneself needs the right to repair', (tester) async {
+  testWidgets('a lead starts a reported fault at once and assigning stays optional', (tester) async {
+    allow(['order_assign', 'order_execute']);
+    final orders = await open(tester, lead, order(WorkOrderStatus.open, type: WorkOrderType.corrective));
+    expect(button('cwo_hs_self_assign_btn'), findsOneWidget);
+    expect(button('cwo_hs_assign_btn'), findsOneWidget);
+    await tester.tap(button('cwo_hs_self_assign_btn'));
+    await tester.pumpAndSettle();
+    expect(orders.done, [#startRepair]);
+  });
+
+  test('starting an open fault binds it to the lead', () {
+    allow(['order_assign', 'order_execute']);
+    final started = WorkOrderHandshakeMutator.applyStartRepair(order(WorkOrderStatus.open), lead);
+    expect(started.status, WorkOrderStatus.inProgress);
+    expect(started.assignedToTechnicianId, lead.id);
+    expect(started.assignedBySupervisorId, lead.id);
+  });
+
+  test('a technician cannot start an unassigned open fault', () {
+    allow(['order_execute']);
+    expect(
+      () => WorkOrderHandshakeMutator.applyStartRepair(order(WorkOrderStatus.open), technician),
+      throwsA(isA<UnauthorizedRoleException>()),
+    );
+  });
+
+    testWidgets('taking a repair oneself needs the right to repair', (tester) async {
     allow(['order_assign']);
     await open(tester, lead, order(WorkOrderStatus.open));
     expect(button('cwo_hs_assign_btn'), findsOneWidget);

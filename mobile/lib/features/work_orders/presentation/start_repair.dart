@@ -38,5 +38,5 @@ Future<bool> startRepairNow(BuildContext context, WorkOrderModel wo, UserModel u
       debugPrint('startRepairNow: $e');
     }
   }
-  return orders.selfAssignAndStart(wo.id, caller: user);
+  return orders.startRepair(wo.id, caller: user);
 }

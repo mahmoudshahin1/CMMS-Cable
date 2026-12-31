@@ -6,6 +6,8 @@ plugins {
     id("com.google.gms.google-services")
 }
 
+val androidKeystoreFile: String? = System.getenv("ANDROID_KEYSTORE_FILE")
+
 android {
     namespace = "com.cablecmms.orning_and_evening_remembrances"
     compileSdk = 36
@@ -26,10 +28,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (!androidKeystoreFile.isNullOrBlank()) {
+            create("release") {
+                storeFile = file(androidKeystoreFile)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signing with debug keys for standalone release test builds
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             isMinifyEnabled = false
             isShrinkResources = false
         }

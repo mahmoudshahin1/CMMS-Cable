@@ -508,10 +508,7 @@ async function startNow() {
   actionLoading.value = true; actionError.value = ''; notice.value = ''
   try {
     if (twoTrades.value) for (const tr of tracksToStart.value) await startSpecialtyTrack(order.value.id, tr.specialty)
-    else {
-      await assignWorkOrder(order.value, auth.user.id)
-      await startWorkOrder({ id: order.value.id, version: order.value.version + 1 })
-    }
+    else await startWorkOrder(order.value)
     notice.value = t('workOrders.repairStartedSuccess')
     await load(true)
   } catch (cause) {

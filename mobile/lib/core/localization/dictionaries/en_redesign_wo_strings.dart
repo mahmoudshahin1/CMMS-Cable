@@ -70,6 +70,8 @@ const Map<String, String> enRedesignWoStrings = {
   'cwo_hs_assign_prompt':
       'Action required: triage the breakdown and dispatch an Electrical or Mechanical technician.',
   'cwo_hs_assign_btn': 'Assign technician',
+  'cwo_hs_start_or_assign_prompt':
+      'Action required: start the repair now, or give it to a technician if you prefer.',
   'cwo_hs_start_prompt':
       'Action required: accept the ticket and begin on-site diagnostic and repair.',
   'cwo_hs_start_btn': 'Start repair',

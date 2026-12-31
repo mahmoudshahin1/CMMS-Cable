@@ -23,7 +23,7 @@ const route = useRoute()
 const logoWhiteUrl = `${import.meta.env.BASE_URL}energya-logo-white.png`
 const contact = ref<ContactTopic | null>(null)
 const lockedOpen = ref(false)
-const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
+const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=5`
 const signedOutText = computed(() => route.query.reason === 'idle' ? t('idle.signedOut') : route.query.reason === 'session' ? t('idle.sessionEnded') : '')
 function writeToAdmin(topic: ContactTopic) { lockedOpen.value = false; contact.value = topic }
 

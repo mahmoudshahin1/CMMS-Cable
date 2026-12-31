@@ -5,7 +5,8 @@
   * Native Android stacks (ExoPlayer voice-note playback, WebViews) use this
     file: they trust the system store plus CAs installed on the device by IT
     (Settings > Security > Install certificate, or MDM).
-  Cleartext HTTP stays disabled.
+  The factory server on the LAN is served over plain HTTP on port 3400, so
+  cleartext is allowed for that host only.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
@@ -14,4 +15,10 @@
             <certificates src="user" />
         </trust-anchors>
     </base-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">192.168.5.61</domain>
+        <domain includeSubdomains="false">CMMS</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
 </network-security-config>

@@ -5,7 +5,7 @@ import { useLocaleStore } from '../stores/locale'
 
 const locale = useLocaleStore()
 const isAr = computed(() => locale.locale === 'ar')
-const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk`
+const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=5`
 </script>
 
 <template>

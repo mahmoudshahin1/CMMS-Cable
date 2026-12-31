@@ -180,23 +180,6 @@ class WorkOrderCubit extends Cubit<WorkOrderState> {
         () => repository.startRepair(workOrderId, caller: caller),
       );
 
-  /// Self-assigns a maintenance lead and starts repair in one tap (two
-  /// sequential outbox commands: assign_work_order then start_work_order).
-  Future<bool> selfAssignAndStart(
-    String workOrderId, {
-    required UserModel caller,
-  }) =>
-      _run(() async {
-        await repository.assignTechnician(
-          workOrderId,
-          caller.id,
-          caller.id,
-          caller: caller,
-          technicianName: caller.name,
-        );
-        await repository.startRepair(workOrderId, caller: caller);
-      });
-
   Future<bool> addSparePart(
     String workOrderId,
     SparePartModel sparePart, {

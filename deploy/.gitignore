@@ -25,3 +25,5 @@ factory/out/
 !volumes/functions/main/vendor/
 !volumes/functions/main/vendor/**
 __pycache__/
+cmms-release.keystore
+android-signing.properties

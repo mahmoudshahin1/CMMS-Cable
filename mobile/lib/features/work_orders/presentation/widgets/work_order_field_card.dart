@@ -133,7 +133,7 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
     final kind = _wo.workKind ?? 'repair';
     final helpers = [for (final p in _people) if (_helpers.contains(p.id)) p.name];
     final mayRun = runs && (widget.canRun || _leads);
-    if (!mayRun && !_leads && percent == null && !waiting && kind == 'repair') return const SizedBox.shrink();
+    if (!mayRun && percent == null && !waiting && helpers.isEmpty && kind == 'repair') return const SizedBox.shrink();
 
     StatusChip chip(String label, Color c, IconData icon) =>
         StatusChip(label: label, bg: c.withValues(alpha: 0.14), fg: c, icon: icon, compact: true);
@@ -181,21 +181,6 @@ class _WorkOrderFieldCardState extends State<WorkOrderFieldCard> {
                   label: isAr ? 'فنيين معاه' : 'More technicians',
                   icon: Icons.group_add_rounded,
                   onPressed: _busy ? null : _chooseHelpers,
-                ),
-            ]),
-          ],
-          if (_leads) ...[
-            const SizedBox(height: AppSpace.sm),
-            Text(isAr ? 'نوع الشغل' : 'Kind of work', style: AppText.caption(context).copyWith(color: colors.inkMuted)),
-            const SizedBox(height: 4),
-            Wrap(spacing: AppSpace.xs, runSpacing: AppSpace.xs, children: [
-              for (final k in workKinds)
-                ChoiceChip(
-                  key: Key('field_kind_${k.code}'),
-                  label: Text(isAr ? k.ar : k.en),
-                  showCheckmark: false,
-                  selected: k.code == kind,
-                  onSelected: _busy || k.code == kind ? null : (_) => _act(() => widget.service.setKind(_wo.id, k.code)),
                 ),
             ]),
           ],

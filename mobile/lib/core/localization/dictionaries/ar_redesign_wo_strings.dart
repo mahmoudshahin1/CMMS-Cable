@@ -70,6 +70,8 @@ const Map<String, String> arRedesignWoStrings = {
   'cwo_hs_assign_prompt':
       'مطلوب منك: فرز العطل وإسناده إلى فني كهرباء أو ميكانيكا.',
   'cwo_hs_assign_btn': 'إسناد فني',
+  'cwo_hs_start_or_assign_prompt':
+      'مطلوب منك: بدء الإصلاح مباشرة، أو إسناده لفني لو حابب.',
   'cwo_hs_start_prompt':
       'مطلوب منك: قبول التذكرة والبدء في الفحص والإصلاح الميداني.',
   'cwo_hs_start_btn': 'بدء الإصلاح',

@@ -75,6 +75,7 @@ class WorkOrderHandshakeMutator {
       WorkOrderStatus.inProgress,
     );
 
+    final takesOver = wo.assignedToTechnicianId != caller.id;
     final log = WorkOrderActivityLogger.createLog(
       stepName: 'REPAIR_STARTED',
       caller: caller,
@@ -85,6 +86,9 @@ class WorkOrderHandshakeMutator {
     return wo.copyWith(
       status: WorkOrderStatus.inProgress,
       startedAt: wo.startedAt ?? DateTime.now(),
+      assignedToTechnicianId: caller.id,
+      assignedBySupervisorId:
+          takesOver ? caller.id : (wo.assignedBySupervisorId ?? caller.id),
       activityLogs: [...wo.activityLogs, log],
     );
   }

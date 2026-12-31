@@ -13,6 +13,7 @@ import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../domain/enums/work_order_status.dart';
 import '../../domain/models/work_order_model.dart';
+import '../start_repair.dart';
 import 'handshake/action_card_operator_test_run_section.dart';
 import 'handshake/action_card_supervisor_assign_section.dart';
 import 'handshake/action_card_supervisor_review_section.dart';
@@ -121,13 +122,16 @@ class _InteractiveWorkOrderActionCardState
       workOrder: widget.workOrder,
     );
 
-    // Step 2: Maintenance Lead Assigns or Self-Assigns
+    // Step 2: Maintenance Lead starts at once; assigning a technician is optional.
     if (status == WorkOrderStatus.open && canAssignOrders(user)) {
       return ActionCardSupervisorAssignSection(
         workOrder: widget.workOrder,
         currentUser: user,
         isProcessing: _isProcessing,
         hideActionButtons: widget.hideActionButtons,
+        onStartRepair: () => _handleAction(() async {
+          await startRepairNow(context, widget.workOrder, user);
+        }),
       );
     }
 
