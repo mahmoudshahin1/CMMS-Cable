@@ -24,8 +24,10 @@ const testNumber = ref('')
 async function load(fill = false) {
   const { data, error: e } = await supabase!.rpc('rpc_admin_whatsapp_orders')
   if (e) throw e
+  // The first answer fills the form, even when the page's own first try failed.
+  const first = !state.value
   state.value = data as State
-  if (!fill) return
+  if (!fill && !first) return
   enabled.value = state.value.enabled
   template.value = state.value.template
   numbers.value = state.value.numbers.join('\n')

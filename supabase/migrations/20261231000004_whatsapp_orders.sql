@@ -33,7 +33,7 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
                     WHEN d ~ '^2001[0-9]{9}$' THEN '20' || substr(d, 4)
                     ELSE d END AS n
         FROM (SELECT regexp_replace(regexp_replace(
-                translate(coalesce(p_text, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+                translate(coalesce(p_text, ''), '٩٨٧٦٥٤٣٢١٠۹۸۷۶۵۴۳۲۱۰', '98765432109876543210'),
                 '[^0-9]', '', 'g'), '^00', '') AS d) x) y
 $$;
 
