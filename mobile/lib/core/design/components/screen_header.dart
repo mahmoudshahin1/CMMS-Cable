@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../features/notifications/notification_bell.dart';
 import '../app_typography.dart';
 import '../cmms_colors.dart';
 import '../tokens.dart';
@@ -27,6 +28,9 @@ class ScreenHeader extends StatelessWidget {
   final bool showWatermark;
   final bool includeTopSafeArea;
 
+  /// The notification bell; off on the notifications page itself.
+  final bool showBell;
+
   const ScreenHeader({
     super.key,
     required this.title,
@@ -37,6 +41,7 @@ class ScreenHeader extends StatelessWidget {
     this.bottom,
     this.showWatermark = true,
     this.includeTopSafeArea = true,
+    this.showBell = true,
   });
 
   const ScreenHeader.compact({
@@ -47,6 +52,7 @@ class ScreenHeader extends StatelessWidget {
     this.actions,
     this.bottom,
     this.includeTopSafeArea = true,
+    this.showBell = true,
   })  : variant = ScreenHeaderVariant.compact,
         showWatermark = false;
 
@@ -59,6 +65,7 @@ class ScreenHeader extends StatelessWidget {
     this.bottom,
     this.showWatermark = true,
     this.includeTopSafeArea = true,
+    this.showBell = true,
   }) : variant = ScreenHeaderVariant.hero;
 
   @override
@@ -140,6 +147,7 @@ class ScreenHeader extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (showBell) NotificationBell(color: fg),
                 if (actions != null && actions!.isNotEmpty) ...[
                   const SizedBox(width: AppSpace.xs),
                   Row(

@@ -7,6 +7,7 @@ import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { startDepartmentSync, stopDepartmentSync } from '../lib/departmentSync'
 import IdleLogout from './IdleLogout.vue'
+import NotificationBell from './NotificationBell.vue'
 import { useAuthStore } from '../stores/auth'
 import { useConfigStore } from '../stores/config'
 import { useDeptScopeStore } from '../stores/deptScope'
@@ -216,6 +217,7 @@ async function logout() { await auth.signOut(); await router.replace('/login') }
             <span>{{ t('deptScope.showOther') }}</span>
           </button>
           <div class="hidden items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold sm:flex" :class="connected ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'" role="status" data-testid="connection-status"><i class="h-1.5 w-1.5 rounded-full" :class="connected ? 'bg-emerald-500' : 'bg-red-500'"></i> {{ connected ? t('nav.connection') : t('plant.disconnected') }}</div>
+          <NotificationBell />
           <button class="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 text-slate-600 transition hover:border-brand hover:bg-brand-50 hover:text-brand" data-tour="tour-replay" :title="locale.t('tour.replay')" :aria-label="locale.t('tour.replay')" @click="runTour"><CircleHelp :size="16" /></button>
           <button class="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 px-2.5 text-xs font-bold text-slate-700 transition hover:border-brand hover:bg-brand-50" :aria-label="locale.locale === 'ar' ? 'Switch to English' : 'التبديل إلى العربية'" @click="locale.setLocale(locale.locale === 'ar' ? 'en' : 'ar')"><Languages :size="15"/><span>{{ locale.locale === 'ar' ? 'EN' : 'عربي' }}</span></button>
           <div class="hidden items-center gap-2.5 border-s border-slate-200 ps-2.5 sm:flex md:ps-4">

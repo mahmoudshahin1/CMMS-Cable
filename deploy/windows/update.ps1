@@ -175,7 +175,7 @@ Step 'The server functions'
 # The accounts function is read from the project folder, so its new file goes there before the restart.
 $adminFile = 'supabase\functions\admin-users\index.ts'
 Copy-Item (Join-Path $Pkg "project\$adminFile") (Join-Path $Project $adminFile) -Force
-$own = @{ 'daily-report' = @('index.ts', 'smtp.ts', 'html.ts'); 'code-login' = @('index.ts') }
+$own = @{ 'daily-report' = @('index.ts', 'smtp.ts', 'html.ts'); 'code-login' = @('index.ts'); 'push' = @('index.ts', 'fcm.ts') }
 foreach ($name in $own.Keys) {
   docker exec -u 0 $Functions mkdir -p "/home/deno/functions/$name"
   foreach ($f in $own[$name]) { docker cp (Join-Path $Pkg "project\supabase\functions\$name\$f") "${Functions}:/home/deno/functions/$name/$f" | Out-Null }

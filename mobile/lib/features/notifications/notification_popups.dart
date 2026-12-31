@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../core/localization/app_strings.dart';
+import '../../core/notifications/push_notification_service.dart';
+import '../auth/presentation/cubit/auth_cubit.dart';
+import '../work_orders/domain/logic/repair_rights.dart';
+import 'notification_center.dart';
+import 'notifications_screen.dart';
+import 'open_order.dart';
+
+/// New notifications pop up with a sound and a buzz. Several arriving together,
+/// or while one is open, share one window.
+class NotificationPopups {
+  NotificationPopups._();
+
+  static final ValueNotifier<List<AppNotification>> _shown = ValueNotifier(const []);
+  static bool _open = false;
+
+  static void show(GlobalKey<NavigatorState> navigator, List<AppNotification> fresh) {
+    final context = navigator.currentContext;
+    if (context == null) return;
+    final user = context.read<AuthCubit>().currentUser;
+    if (user == null || user.mustChangePassword) return;
+    HapticFeedback.vibrate();
+    PushNotificationService.instance.alert(fresh.first, context.isArabic);
+    if (_open) {
+      _shown.value = [...fresh, ..._shown.value];
+      return;
+    }
+    _open = true;
+    _shown.value = fresh;
+    showDialog<void>(
+      context: context,
+      builder: (_) => NewNotificationsDialog(
+        items: _shown,
+        mayStart: canExecuteRepairs(user),
+        onOpen: (item, start) {
+          NotificationCenter.instance.markRead([item.id]);
+          final at = navigator.currentContext;
+          if (at != null) openNotifiedOrder(at, item.workOrderId, start: start);
+        },
+      ),
+    ).whenComplete(() => _open = false);
+  }
+}
+
+class NewNotificationsDialog extends StatelessWidget {
+  final ValueNotifier<List<AppNotification>> items;
+  final bool mayStart;
+  final void Function(AppNotification item, bool start) onOpen;
+
+  const NewNotificationsDialog({super.key, required this.items, required this.mayStart, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final isAr = context.isArabic;
+    return ValueListenableBuilder<List<AppNotification>>(
+      valueListenable: items,
+      builder: (context, list, _) {
+        final single = list.length == 1 ? list.first : null;
+        void go(AppNotification item, bool start) {
+          Navigator.of(context).pop();
+          onOpen(item, start);
+        }
+
+        return AlertDialog(
+          key: const Key('new_notifications_dialog'),
+          title: Text(single != null ? single.label(isAr) : (isAr ? '${list.length} إشعارات جديدة' : '${list.length} new notifications')),
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          content: SizedBox(
+            width: 360,
+            child: ListView(
+              shrinkWrap: true,
+              children: [for (final n in list) NotificationTile(item: n, onTap: () => go(n, false))],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(isAr ? 'بعدين' : 'Later')),
+            if (single != null) ...[
+              OutlinedButton(
+                key: const Key('notification_open'),
+                onPressed: () => go(single, false),
+                child: Text(isAr ? 'افتح' : 'Open'),
+              ),
+              if (mayStart && single.asksToStart)
+                FilledButton(
+                  key: const Key('notification_start'),
+                  onPressed: () => go(single, true),
+                  child: Text(isAr ? 'ابدأ الإصلاح' : 'Start the repair'),
+                ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}

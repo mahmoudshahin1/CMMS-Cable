@@ -7,6 +7,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../localization/app_strings.dart';
+import '../../features/notifications/notification_center.dart';
 import '../../features/work_orders/domain/repositories/work_order_repository.dart';
 import '../../features/work_orders/presentation/screens/work_order_detail_screen.dart';
 
@@ -224,15 +225,11 @@ class PushNotificationService {
           ? 'web'
           : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
 
-      await Supabase.instance.client.from('device_tokens').upsert(
-        {
-          'user_id': userId,
-          'fcm_token': token,
-          'platform': platformStr,
-          'last_seen_at': DateTime.now().toIso8601String(),
-        },
-        onConflict: 'fcm_token',
-      );
+      // The server moves a shared phone to whoever signed in last.
+      await Supabase.instance.client.rpc('rpc_register_device', params: {
+        'p_token': token,
+        'p_platform': platformStr,
+      });
       debugPrint('🔔 Device token upserted for user $userId');
     } catch (e) {
       debugPrint('⚠️ PushNotificationService._upsertToken error: $e');
@@ -247,6 +244,12 @@ class PushNotificationService {
   /// is in the foreground (FCM doesn't auto-display in this case).
   void _onForegroundMessage(RemoteMessage message) {
     debugPrint('🔔 Foreground message received: ${message.messageId}');
+
+    // The bell pops up and sounds for these itself.
+    if (NotificationCenter.instance.active && message.data['notification_id'] != null) {
+      NotificationCenter.instance.refresh();
+      return;
+    }
 
     final notification = message.notification;
     if (notification == null) return;
@@ -273,6 +276,32 @@ class PushNotificationService {
         ),
         payload: jsonEncode(message.data),
       );
+    }
+  }
+
+  /// The sound and the banner for a notification that arrived while the app is open.
+  Future<void> alert(AppNotification item, bool isArabic) async {
+    if (kIsWeb) return;
+    try {
+      await _localNotifications.show(
+        item.id.hashCode,
+        '${item.label(isArabic)} · ${item.title}',
+        item.body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            _androidChannel.id,
+            _androidChannel.name,
+            channelDescription: _androidChannel.description,
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@mipmap/ic_launcher',
+          ),
+          iOS: const DarwinNotificationDetails(presentAlert: true, presentSound: true),
+        ),
+        payload: jsonEncode({'type': 'work_order_opened', 'work_order_id': item.workOrderId}),
+      );
+    } catch (e) {
+      debugPrint('⚠️ PushNotificationService.alert error: $e');
     }
   }
 

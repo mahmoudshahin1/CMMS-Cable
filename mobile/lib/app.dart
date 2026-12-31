@@ -20,6 +20,8 @@ import 'core/sync/manager/sync_manager.dart';
 import 'core/sync/presentation/refusal_listener.dart';
 
 import 'features/assets/presentation/cubit/machine_cubit.dart';
+import 'features/notifications/notification_center.dart';
+import 'features/notifications/notification_popups.dart';
 import 'features/downtime/presentation/cubit/downtime_cubit.dart';
 import 'features/work_orders/presentation/cubit/work_order_cubit.dart';
 
@@ -126,6 +128,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    NotificationCenter.instance.onFresh = (fresh) => NotificationPopups.show(appNavigatorKey, fresh);
     _shiftTimer = Timer.periodic(const Duration(seconds: 15), (_) => _checkShift());
   }
 
@@ -207,6 +210,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       unawaited(AppConfig.instance.refreshAgain());
       _checkShift();
       context.read<AuthCubit>().validateSession();
+      NotificationCenter.instance.refresh();
     }
   }
 
@@ -218,6 +222,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
           (previous is! Authenticated && current is Authenticated),
       listener: (context, state) {
         if (state is Authenticated) {
+          NotificationCenter.instance.start(state.user.id);
           final factoryScope =
               FactoryScopeCubit.maybeOf(context, listen: false);
           factoryScope?.syncWithUser(state.user);
@@ -227,6 +232,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
               );
           return;
         }
+        NotificationCenter.instance.stop();
         // Pop all pushed routes (SettingsScreen, dialogs, etc.) so user
         // lands directly on the LoginScreen root.
         appNavigatorKey.currentState?.popUntil((route) => route.isFirst);

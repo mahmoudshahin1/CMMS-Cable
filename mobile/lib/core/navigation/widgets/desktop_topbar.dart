@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../features/notifications/notification_bell.dart';
 import '../../design/cmms_colors.dart';
 import '../../localization/app_strings.dart';
 import '../../../features/auth/presentation/cubit/auth_cubit.dart';
@@ -60,6 +61,7 @@ class DesktopTopbar extends StatelessWidget {
           ),
           const Spacer(),
           const SyncStatusBadge(),
+          NotificationBell(color: CmmsColors.of(context).ink),
           const SizedBox(width: 16),
           if (canCreateOrders(context.watch<AuthCubit>().currentUser))
             ElevatedButton.icon(

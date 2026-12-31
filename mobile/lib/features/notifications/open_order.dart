@@ -1,0 +1,40 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../core/di/service_locator.dart';
+import '../../core/localization/app_strings.dart';
+import '../auth/presentation/cubit/auth_cubit.dart';
+import '../work_orders/domain/enums/work_order_status.dart';
+import '../work_orders/domain/logic/repair_rights.dart';
+import '../work_orders/domain/repositories/work_order_repository.dart';
+import '../work_orders/presentation/screens/work_order_detail_screen.dart';
+import '../work_orders/presentation/start_repair.dart';
+
+/// Opens the report a notification is about, starting the repair first when asked.
+Future<void> openNotifiedOrder(BuildContext context, String workOrderId, {bool start = false}) async {
+  final orders = getIt<WorkOrderRepository>();
+  final user = context.read<AuthCubit>().currentUser;
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final isAr = context.isArabic;
+  // A new order is usually announced before the phone has it.
+  var order = await orders.refreshWorkOrder(workOrderId).catchError((Object _) => null);
+  order ??= await orders.getWorkOrderById(workOrderId);
+  if (order == null) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(isAr ? 'مقدرناش نفتح البلاغ. اتأكد من الشبكة وجرّب تاني.' : 'The report could not be opened. Check the network and try again.'),
+    ));
+    return;
+  }
+  if (start &&
+      user != null &&
+      context.mounted &&
+      canExecuteRepairs(user) &&
+      !isOtherTrade(order, user) &&
+      (order.status == WorkOrderStatus.open || order.status == WorkOrderStatus.assigned)) {
+    await startRepairNow(context, order, user);
+    order = await orders.getWorkOrderById(workOrderId) ?? order;
+  }
+  if (!navigator.mounted) return;
+  await navigator.push(MaterialPageRoute<void>(builder: (_) => WorkOrderDetailScreen(workOrder: order!)));
+}

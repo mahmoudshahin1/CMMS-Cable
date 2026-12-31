@@ -1,4 +1,4 @@
-import { Boxes, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSpreadsheet, GitBranch, History, Inbox, KeyRound, ListChecks, Mail, MessageCircle, Route, SlidersHorizontal, UsersRound, Workflow, type LucideIcon } from 'lucide-vue-next'
+import { BellRing, Boxes, Building2, CalendarDays, ClipboardCheck, ClipboardList, FileSpreadsheet, GitBranch, History, Inbox, KeyRound, ListChecks, Mail, MessageCircle, Route, SlidersHorizontal, UsersRound, Workflow, type LucideIcon } from 'lucide-vue-next'
 
 // Everything the admin controls, in one place. `key` is the address: /admin/<key>.
 export type AdminSection = { key: string; ar: string; en: string; hintAr: string; hintEn: string; icon: LucideIcon }
@@ -27,6 +27,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   ] },
   { ar: 'التقارير والتنبيهات', en: 'Reports and alerts', sections: [
     s('mail', Mail, 'الإيميل اليومي', 'Daily e-mail', 'تقرير الساعة 9 لكل مهندس، وسيرفر الإيميل', 'The 9 o’clock report and the mail server'),
+    s('push', BellRing, 'إشعارات الموبايل', 'Phone notifications', 'إشعار يوصل للموبايل والتطبيق مقفول', 'Notifications that arrive while the app is closed'),
     s('whatsapp', MessageCircle, 'الواتساب', 'WhatsApp', 'رسالة واتساب ليك مع كل طلب جديد من الناس', 'A WhatsApp message to you for every new request'),
     s('reports', FileSpreadsheet, 'تقرير الأعطال', 'Breakdown report', 'أعطال وتوقفات أي فترة، ونزّلها إكسيل', 'Figures of any period, ready for Excel'),
   ] },

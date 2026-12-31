@@ -1,3 +1,4 @@
+import '../../../notifications/notification_bell.dart';
 import 'package:flutter/material.dart';
 import '../../../../core/design/cmms_colors.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -117,6 +118,7 @@ class WoHeader extends StatelessWidget {
                   ],
                 ),
               ),
+              const NotificationBell(color: Colors.white),
               for (final a in actions) ...[const SizedBox(width: 8), a],
             ],
           ),
