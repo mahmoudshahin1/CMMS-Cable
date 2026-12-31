@@ -112,3 +112,16 @@ def sql(query):
         check=True,
     )
     return proc.stdout.strip()
+
+
+def make_old_both(wo_id):
+    """An order from before "one trade per report": two trades on one order."""
+    sql(
+        "ALTER TABLE public.work_orders DISABLE TRIGGER trg_one_trade; "
+        "UPDATE public.work_orders SET breakdown_type='mechanical_electrical', "
+        f"failure_categories=ARRAY['mechanical','electrical'] WHERE id='{wo_id}'; "
+        "ALTER TABLE public.work_orders ENABLE TRIGGER trg_one_trade; "
+        "INSERT INTO public.work_order_specialty_tracks (work_order_id, specialty, status) "
+        f"VALUES ('{wo_id}','mechanical','open'), ('{wo_id}','electrical','open') "
+        "ON CONFLICT (work_order_id, specialty) DO NOTHING;"
+    )

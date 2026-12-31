@@ -13,6 +13,7 @@ from lib_http import (
     check,
     finish,
     login,
+    make_old_both,
     req,
     rpc,
     sql,
@@ -65,13 +66,14 @@ def main():
         s_m_block, _ = rpc("rpc_assign_specialty_track", ms_mech_tok, p_command_id=str(uuid.uuid4()), p_wo_id=wo_e, p_specialty="electrical", p_assignee_id=ms_mech_id)
         check("S3: electrical routing + mech supervisor blocked", s_ce == 200 and len(tr_e) == 1 and tr_e[0]["specialty"] == "electrical" and s_m_block == 403, (s_ce, tr_e, s_m_block))
 
-        # 4. Combined routing -> 1 WO with 2 independent tracks
+        # 4. An older two-trade order: 1 WO with 2 independent tracks
         wo_b = str(uuid.uuid4())
         created_wo_ids.append(wo_b)
         s_cb, _ = rpc("rpc_create_work_order", ps_tok, p_command_id=str(uuid.uuid4()), p_wo_id=wo_b, p_title="Accept Combined", p_description="Both", p_machine_id=draw_m, p_type="breakdown", p_priority="critical", p_breakdown_type="mechanical_electrical")
+        make_old_both(wo_b)
         _, tr_b = req("GET", f"/rest/v1/work_order_specialty_tracks?work_order_id=eq.{wo_b}&select=specialty,status", eng_tok)
         specs = sorted(r["specialty"] for r in tr_b)
-        check("S4: combined creates 2 tracks on 1 WO", s_cb == 200 and specs == ["electrical", "mechanical"], (s_cb, tr_b))
+        check("S4: an older two-trade order has 2 tracks on 1 WO", s_cb == 200 and specs == ["electrical", "mechanical"], (s_cb, tr_b))
 
         # 5. Assign + start + complete mechanical track with duration
         s_a1, _ = rpc("rpc_assign_specialty_track", ms_mech_tok, p_command_id=str(uuid.uuid4()), p_wo_id=wo_b, p_specialty="mechanical", p_assignee_id=ms_mech_id)

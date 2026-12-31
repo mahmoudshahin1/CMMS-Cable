@@ -313,7 +313,12 @@ async function handleSubmit() {
     submitError.value = t('workOrders.breakdownTypeRequired')
     return
   }
-  if (!title.value.trim()) {
+  // A breakdown needs no text: it is titled after the machine and the trade, as on the phone.
+  let reportTitle = title.value
+  if (!reportTitle.trim() && type.value === 'breakdown' && selectedMachine.value) {
+    reportTitle = `${selectedMachine.value.code}: ${t(`workOrders.breakdownTypes.${breakdownType.value}`)}`
+  }
+  if (!reportTitle.trim()) {
     submitError.value = t('workOrders.titleRequired')
     return
   }
@@ -325,7 +330,7 @@ async function handleSubmit() {
     if (!reported) await createWorkOrder({
       id: reportId,
       command,
-      title: title.value,
+      title: reportTitle,
       description: description.value,
       machineId: selectedMachineId.value,
       type: type.value,
@@ -424,7 +429,7 @@ async function handleSubmit() {
           </button>
         </div>
         <div class="grid gap-3 sm:grid-cols-[1fr_14rem]">
-          <label class="field order-2 sm:order-1">{{ tx('وصف العطل في سطر', 'The problem in one line') }}
+          <label class="field order-2 sm:order-1">{{ type === 'breakdown' ? tx('وصف العطل في سطر (اختياري)', 'The problem in one line (optional)') : tx('وصف العطل في سطر', 'The problem in one line') }}
             <input v-model="title" maxlength="160" class="form-control" data-testid="create-wo-title" :placeholder="t('workOrders.titlePlaceholder')" />
           </label>
           <label class="field order-1 sm:order-2">{{ tx('أو اختار عطل شائع', 'Or pick a common fault') }}

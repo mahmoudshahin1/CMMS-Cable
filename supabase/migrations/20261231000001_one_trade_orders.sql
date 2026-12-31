@@ -84,6 +84,8 @@ DECLARE
   v_old public.work_orders;
   v_done jsonb;
   v_now timestamptz := now();
+  v_code text;
+  v_title text;
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtext(p_command_id::text));
   IF v_me IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED: Authentication required' USING ERRCODE = '42501'; END IF;
@@ -119,6 +121,16 @@ BEGIN
     RAISE EXCEPTION 'ILLEGAL_STATE: the fault is already with %', p_to USING ERRCODE = 'P0001';
   END IF;
 
+  -- A report sent with no text is titled after its trade ("DR01: ميكانيكي"): the title follows.
+  -- A title somebody typed is left alone.
+  SELECT code INTO v_code FROM public.machines WHERE id = v_old.machine_id;
+  v_title := CASE v_old.title
+    WHEN v_code || ': ' || CASE v_from WHEN 'electrical' THEN 'كهربائي' ELSE 'ميكانيكي' END
+      THEN v_code || ': ' || CASE p_to WHEN 'electrical' THEN 'كهربائي' ELSE 'ميكانيكي' END
+    WHEN v_code || ': ' || CASE v_from WHEN 'electrical' THEN 'Electrical' ELSE 'Mechanical' END
+      THEN v_code || ': ' || CASE p_to WHEN 'electrical' THEN 'Electrical' ELSE 'Mechanical' END
+    ELSE v_old.title END;
+
   -- The old trade's tracks and helpers go first: the new trade starts clean.
   DELETE FROM public.work_order_specialty_tracks WHERE work_order_id = p_wo_id;
   DELETE FROM public.work_order_helpers WHERE work_order_id = p_wo_id;
@@ -127,6 +139,7 @@ BEGIN
   -- created_at and down_since stay, so the stop keeps counting from the first report.
   UPDATE public.work_orders
   SET breakdown_type = p_to,
+      title = v_title,
       failure_categories = ARRAY[p_to],
       failure_code = NULL,
       status = 'open',
@@ -144,7 +157,9 @@ BEGIN
   WHERE id = p_wo_id;
   PERFORM private.sync_wo_specialty_tracks(p_wo_id, p_to);
   -- Nobody is working on it now, unless another order on the machine is.
-  IF v_old.status IN ('inProgress', 'pendingParts') AND NOT EXISTS (SELECT 1 FROM public.work_orders o
+  -- An order that was running in part had set the machine's state too, started or not.
+  IF (v_old.status IN ('inProgress', 'pendingParts') OR v_old.running_percent IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM public.work_orders o
        WHERE o.machine_id = v_old.machine_id AND o.id <> p_wo_id AND o.status IN ('inProgress', 'pendingParts')) THEN
     UPDATE public.machines m
     SET status = CASE

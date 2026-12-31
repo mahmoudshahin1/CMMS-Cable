@@ -112,6 +112,20 @@ BEGIN
     PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_fix, 'electrical');
     PERFORM pg_temp.ok('a handed-over corrective order leaves the machine running',
                        (SELECT status FROM public.machines WHERE id = v_other) = 'running');
+
+    -- The same when it was only running in part and nobody had started it.
+    v_fix := gen_random_uuid();
+    PERFORM public.rpc_create_work_order(gen_random_uuid(), v_fix,
+      (SELECT code FROM public.machines WHERE id = v_other) || ': ميكانيكي', '', v_other, 'corrective', 'medium',
+      p_breakdown_type => 'mechanical');
+    PERFORM public.rpc_set_running(gen_random_uuid(), v_fix, 60);
+    PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_fix, 'electrical');
+    PERFORM pg_temp.ok('so does one that was running in part and not started',
+                       (SELECT status FROM public.machines WHERE id = v_other) = 'running');
+    PERFORM pg_temp.ok('a title written for the old trade follows the new one',
+                       (SELECT title FROM public.work_orders WHERE id = v_fix) LIKE '%: كهربائي');
+    PERFORM pg_temp.ok('a typed title is left alone',
+                       (SELECT title FROM public.work_orders WHERE id = v_wo) = 'T fault');
   END;
   PERFORM pg_temp.ok('the engineer hands it back', (SELECT breakdown_type FROM public.work_orders WHERE id = v_wo) = 'mechanical');
 END $$;

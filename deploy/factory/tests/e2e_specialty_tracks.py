@@ -6,7 +6,7 @@ Usage (from deploy/):
 import sys
 import uuid
 
-from lib_http import ADMIN_EMAIL, ADMIN_PASSWORD, admin_create_user, check, finish, login, req, rpc, sql
+from lib_http import ADMIN_EMAIL, ADMIN_PASSWORD, admin_create_user, check, finish, login, make_old_both, req, rpc, sql
 
 
 def main():
@@ -50,12 +50,15 @@ def main():
         _, tr2 = req("GET", f"/rest/v1/work_order_specialty_tracks?work_order_id=eq.{wo_elec}&select=specialty,status", elec_token)
         check("routing: electrical creates 1 electrical track", s2 == 200 and len(tr2) == 1 and tr2[0]["specialty"] == "electrical", (s2, tr2))
 
-        # 3. Combined breakdown creates 2 tracks on ONE work order
+        # 3. A two-trade report is recorded as one trade; an older two-trade order still has 2 tracks
         wo_both = str(uuid.uuid4())
         created_wo_ids.append(wo_both)
         s3, _ = rpc("rpc_create_work_order", ps_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_both, p_title="Combined fault", p_description="Motor + Gearbox", p_machine_id=draw_m, p_type="breakdown", p_priority="critical", p_breakdown_type="mechanical_electrical")
+        _, tr3 = req("GET", f"/rest/v1/work_order_specialty_tracks?work_order_id=eq.{wo_both}&select=specialty,status", eng_token)
+        check("routing: a two-trade report is recorded as mechanical", s3 == 200 and [t["specialty"] for t in tr3] == ["mechanical"], (s3, tr3))
+        make_old_both(wo_both)
         _, tr3 = req("GET", f"/rest/v1/work_order_specialty_tracks?work_order_id=eq.{wo_both}&select=specialty,status&order=specialty", eng_token)
-        check("routing: mechanical_electrical creates 2 tracks on 1 WO", s3 == 200 and [t["specialty"] for t in tr3] == ["electrical", "mechanical"], (s3, tr3))
+        check("routing: an older two-trade order has 2 tracks", [t["specialty"] for t in tr3] == ["electrical", "mechanical"], tr3)
 
         # 4. Negative specialty permission tests
         s_bad_a, _ = rpc("rpc_assign_specialty_track", elec_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_both, p_specialty="mechanical", p_assignee_id=tech_id)
@@ -101,9 +104,8 @@ def main():
         s_reasg2, _ = rpc("rpc_assign_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_assignee_id=eng_id)
         s_ms_st, _ = rpc("rpc_start_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical")
         s_ms_part, _ = rpc("rpc_add_work_order_part", mech_token, p_command_id=str(uuid.uuid4()), p_part_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_part_code="SEAL-01", p_part_name="Oil Seal", p_quantity=1)
-        s_no_cause, d_no_cause = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="", p_actions_taken="Replaced seal")
-        check("finish: the cause is required, nothing else", s_no_cause == 400 and "root_cause_required" in str(d_no_cause), (s_no_cause, d_no_cause))
-        s_ms_cmp, _ = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="Worn seal", p_actions_taken="")
+        s_ms_cmp, d_ms_cmp = rpc("rpc_complete_specialty_track", mech_token, p_command_id=str(uuid.uuid4()), p_wo_id=wo_mech, p_specialty="mechanical", p_root_cause="", p_actions_taken="")
+        check("finish: nothing is required, not even the cause", s_ms_cmp == 200, (s_ms_cmp, d_ms_cmp))
         reasg_cnt = int(sql(f"SELECT count(*) FROM public.work_order_events WHERE work_order_id = '{wo_mech}' AND event_type = 'TRACK_REASSIGNED';").strip())
         check("permissions: maint supervisor reassigns to engineer, starts, adds part, completes", all(s == 200 for s in (s_reasg1, s_reasg2, s_ms_st, s_ms_part, s_ms_cmp)) and reasg_cnt == 1, (s_reasg1, s_reasg2, s_ms_st, s_ms_part, s_ms_cmp, reasg_cnt))
     finally:

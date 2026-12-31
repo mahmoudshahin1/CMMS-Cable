@@ -378,7 +378,9 @@ def test_failure_codes_and_review(admin_token):
         s_res, wo_res, res_ok = None, None, False
     check("pending_parts_roundtrip", pp_ok and res_ok, {"pp": (s_pp, wo_pp), "resume": (s_res, wo_res)})
 
-    # 2. complete_breakdown_without_cause_rejected
+    # 2. complete_breakdown_without_cause_rejected (when the admin has turned that rule on)
+    rule = "UPDATE public.app_settings SET value=(value::jsonb || '{{\"require_root_cause\": {}}}')::text WHERE key='order_flow'"
+    sql(rule.format("true"))
     s_nofc, d_nofc = rpc(
         "rpc_complete_work_order",
         tech_t,
@@ -388,6 +390,7 @@ def test_failure_codes_and_review(admin_token):
         p_root_cause=" ",
         p_actions_taken="Replaced bearing",
     )
+    sql(rule.format("false"))
     check(
         "complete_breakdown_without_cause_rejected",
         s_nofc == 400 and "root_cause_required" in str(d_nofc).lower(),
