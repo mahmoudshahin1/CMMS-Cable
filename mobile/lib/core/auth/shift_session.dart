@@ -100,7 +100,8 @@ class ShiftSession {
     final current = now ?? DateTime.now();
     final end = saved == null
         ? endOfShift(since, times)
-        : (current.isBefore(saved) ? endOfShift(current, times) : saved);
+        // No arrival grace here: a change made late in a shift adds no shift.
+        : (current.isBefore(saved) ? endOfShift(current.subtract(arrivalGrace), times) : saved);
     _box?.put(_endsKey, end.millisecondsSinceEpoch);
     _box?.put(_endsForKey, key);
     _box?.put(_startsKey, times);

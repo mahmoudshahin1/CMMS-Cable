@@ -139,6 +139,7 @@ class AppConfig extends ChangeNotifier {
 
   /// The last copy kept on the phone for [userId], without asking the server.
   void loadCached(String userId) {
+    _userId = userId;
     final cached = _box?.get(_cacheKey);
     if (cached is! String) return;
     final copy = jsonDecode(cached) as Map<String, dynamic>;

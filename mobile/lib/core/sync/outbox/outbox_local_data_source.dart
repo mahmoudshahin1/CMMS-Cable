@@ -21,6 +21,7 @@ String? currentSessionUserId() {
 abstract class OutboxLocalDataSource {
   Future<void> enqueue(OutboxCommand command);
   Future<void> adoptUnowned(String userId);
+  Future<List<OutboxCommand>> getUnsentCommands();
   Future<List<OutboxCommand>> getPendingCommands();
   Future<List<OutboxCommand>> getCommandsForAggregate(String aggregateId);
   Future<bool> hasPendingForAggregate(String aggregateId);
@@ -72,6 +73,12 @@ class HiveOutboxLocalDataSource implements OutboxLocalDataSource {
       await _box.put(command.commandId, command.copyWith(ownerId: userId));
     }
   }
+
+  @override
+  Future<List<OutboxCommand>> getUnsentCommands() async => _box.values
+      .where((c) =>
+          c.status == OutboxCommandStatus.pending || c.status == OutboxCommandStatus.inFlight)
+      .toList();
 
   @override
   Future<List<OutboxCommand>> getPendingCommands() async {

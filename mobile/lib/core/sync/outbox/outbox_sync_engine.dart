@@ -16,6 +16,8 @@ import 'outbox_aggregate_reconciler.dart';
 
 export 'outbox_terminal_failure.dart';
 
+part 'outbox_ownership.dart';
+
 enum SyncEngineState { idle, syncing, offline, error }
 
 /// Sends queued changes in order per aggregate, with backoff and reconciliation.
@@ -89,13 +91,12 @@ class OutboxSyncEngine {
     unawaited(syncNow());
   }
 
-  /// Sends a command again that was given up after too many tries.
+  /// Sends a given-up command again.
   Future<void> retry(OutboxCommand command) => enqueueAndTrigger(
         command.copyWith(status: OutboxCommandStatus.pending, attempts: 0),
       );
 
-  /// Sends what is waiting. While that runs, every caller waits for the same
-  /// run, which also takes what was queued in the meantime.
+  /// Sends what is waiting; callers during a run share it.
   Future<int> syncNow() {
     final running = _running;
     if (running != null) {
@@ -138,36 +139,13 @@ class OutboxSyncEngine {
     _show(SyncEngineState.idle);
   }
 
-  bool get _isSignedIn {
-    try {
-      return Supabase.instance.client.auth.currentSession != null;
-    } catch (_) {
-      return true; // Supabase is not set up in tests.
-    }
-  }
-
-  bool _maySend(OutboxCommand command) =>
-      command.ownerId == null || command.ownerId == _signedInUserId();
-
-  Future<void> adoptQueuedWork(String userId) => _outboxLocal.adoptUnowned(userId);
-
-  /// This person's commands still waiting to go.
-  Future<int> ownPendingCount() async =>
-      (await _outboxLocal.getPendingCommands()).where(_maySend).length;
-
-  /// Resolves when the run that is going now has finished.
-  Future<void> waitForRun() async {
-    await _running;
-  }
-
   Future<void> _processAggregateCommands(List<OutboxCommand> commands) async {
     final aggregateId = commands.first.aggregateId;
     var orderChanged = false;
     OutboxTerminalFailure? failure;
     for (final queued in commands) {
-      // Somebody else's work waits until they sign in again, and what was done
-      // to the same order after it waits too. Checked before every send, because
-      // the person can change while a run is going.
+      // Checked before every send: the person can change during a run. Later
+      // work on the order waits behind somebody else's.
       if (!_isSignedIn || !_maySend(queued)) break;
       final cmd = _versions.apply(queued);
       await _outboxLocal.markInFlight(cmd.commandId);

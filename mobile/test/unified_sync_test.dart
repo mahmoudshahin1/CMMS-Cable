@@ -22,6 +22,12 @@ class FakeOutboxLocalDataSource implements OutboxLocalDataSource {
   }
 
   @override
+  Future<List<OutboxCommand>> getUnsentCommands() async => commands.values
+      .where((c) =>
+          c.status == OutboxCommandStatus.pending || c.status == OutboxCommandStatus.inFlight)
+      .toList();
+
+  @override
   Future<void> adoptUnowned(String userId) async {}
 
   @override

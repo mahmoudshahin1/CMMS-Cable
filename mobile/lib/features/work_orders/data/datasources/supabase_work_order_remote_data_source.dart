@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -133,6 +134,7 @@ class SupabaseWorkOrderRemoteDataSource
       return _executeAcknowledge(outboxCmd);
     }
 
+    final author = _client.auth.currentUser?.id;
     final rpcName = _resolveRpcName(outboxCmd.commandType);
     final params = _buildRpcParams(outboxCmd);
     if (outboxCmd.commandType == 'complete_work_order') {
@@ -142,6 +144,10 @@ class SupabaseWorkOrderRemoteDataSource
       );
     }
 
+    // A slow upload can outlast the session; never send under the next person.
+    if (_client.auth.currentUser?.id != author) {
+      throw TimeoutException('The signed-in person changed while sending');
+    }
     debugPrint(
       '📡 Supabase RPC Call: $rpcName [cmdId: ${outboxCmd.commandId}]',
     );

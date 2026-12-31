@@ -37,6 +37,8 @@ class AuthCubit extends Cubit<AuthState> {
 
   Timer? _periodicCheckTimer;
   bool _validatingSession = false;
+  bool _ending = false;
+  DateTime? _holdingSince;
 
   /// A first password that was saved before the server lifted the lock.
   (String userId, String password)? _saved;
@@ -96,6 +98,10 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> _expireSession(String message) async {
+    // The first reason given is the one the person reads.
+    if (_ending) return;
+    _ending = true;
+    _holdingSince = null;
     _cancelSessionTimers();
     await _syncManager?.waitForIdle(timeout: const Duration(seconds: 10));
     _syncManager?.onUserLoggedOut();
@@ -109,9 +115,10 @@ class AuthCubit extends Cubit<AuthState> {
     if (!isClosed) {
       emit(AuthError(message));
     }
+    _ending = false;
   }
 
-  /// How long after the change it keeps trying to send queued work first.
+  /// How long it keeps trying to send queued work, once the server answers.
   static const Duration sendBeforeSignOut = Duration(minutes: 10);
 
   /// Signs out when the shift this person signed in for is over. With the server
@@ -120,12 +127,15 @@ class AuthCubit extends Cubit<AuthState> {
   /// Hive caches and the pending outbox queue are kept.
   Future<bool> endShiftIfOver({DateTime? now, bool? isArabic}) async {
     if (state is! Authenticated || !ShiftSession.instance.isOver(now: now)) return false;
-    if (!await _serverReachable()) return false;
-    if (state is! Authenticated) return false;
+    if (!await _serverReachable()) {
+      _holdingSince = null;
+      return false;
+    }
     final unsent = await _syncManager?.sendQueuedWork() ?? 0;
-    final late = (now ?? DateTime.now()).difference(ShiftSession.instance.endsAt(now: now)!);
-    if (unsent > 0 && late < sendBeforeSignOut) return false;
-    if (state is! Authenticated) return false;
+    // Signed out by hand while sending.
+    if (state is! Authenticated || !ShiftSession.instance.isOver(now: now)) return false;
+    final since = _holdingSince ??= now ?? DateTime.now();
+    if (unsent > 0 && (now ?? DateTime.now()).difference(since) < sendBeforeSignOut) return false;
     final ar = isArabic ?? _readIsArabic();
     await _expireSession(ar ? shiftMessageAr : shiftMessageEn);
     return true;
@@ -134,7 +144,7 @@ class AuthCubit extends Cubit<AuthState> {
   /// Validates that the current session has not been revoked by a login on
   /// another device.
   Future<void> validateSession() async {
-    if (state is! Authenticated || _validatingSession) return;
+    if (state is! Authenticated || _validatingSession || _ending) return;
     _validatingSession = true;
     try {
       try {
@@ -189,7 +199,9 @@ class AuthCubit extends Cubit<AuthState> {
           final last = DateTime.tryParse(session.user.lastSignInAt ?? '');
           await ShiftSession.instance.begin(last?.toLocal());
         }
-        if (ShiftSession.instance.isOver() && await _serverReachable()) {
+        if (ShiftSession.instance.isOver() &&
+            await _serverReachable() &&
+            await (_syncManager?.sendQueuedWork() ?? Future.value(0)) == 0) {
           await _expireSession(_readIsArabic() ? shiftMessageAr : shiftMessageEn);
           return;
         }
@@ -272,6 +284,9 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Sign out and clear the session (keeping Hive caches and pending outbox).
   Future<void> signOut() async {
+    // Queued work goes while this person is still signed in, if the server answers.
+    if (await _serverReachable()) await _syncManager?.sendQueuedWork();
+    _holdingSince = null;
     _cancelSessionTimers();
     await _syncManager?.waitForIdle(timeout: const Duration(seconds: 10));
     _syncManager?.onUserLoggedOut();
