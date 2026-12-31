@@ -14,6 +14,7 @@ from lib_http import (
     check,
     finish,
     login,
+    make_old_both,
     req,
     rpc,
     sql,
@@ -131,12 +132,14 @@ def main():
             p_failure_categories=["electrical", "mechanical"],
         )
         check(
-            "create: PE creates breakdown in own dept with 2 categories",
-            s == 200 and wo1.get("failure_categories") == ["electrical", "mechanical"],
+            "create: PE creates breakdown in own dept; a two-trade report is recorded as mechanical",
+            s == 200 and wo1.get("failure_categories") == ["mechanical"],
             (s, wo1),
         )
         if s != 200:
             return finish()
+        # The rest of this script follows an order from before that rule, with both trades.
+        make_old_both(wo1_id)
 
         # 1.3 Production Engineer can SELECT work orders of all departments; Maintenance Engineer too
         wo2_id = str(uuid.uuid4())

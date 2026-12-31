@@ -158,11 +158,13 @@ BEGIN
   PERFORM private.sync_wo_specialty_tracks(p_wo_id, p_to);
   -- Nobody is working on it now, unless another order on the machine is.
   -- An order that was running in part had set the machine's state too, started or not.
-  IF (v_old.status IN ('inProgress', 'pendingParts') OR v_old.running_percent IS NOT NULL)
-     AND NOT EXISTS (SELECT 1 FROM public.work_orders o
-       WHERE o.machine_id = v_old.machine_id AND o.id <> p_wo_id AND o.status IN ('inProgress', 'pendingParts')) THEN
+  IF v_old.status IN ('inProgress', 'pendingParts') OR v_old.running_percent IS NOT NULL THEN
     UPDATE public.machines m
     SET status = CASE
+          -- Somebody is still on another order that has the machine stopped.
+          WHEN EXISTS (SELECT 1 FROM public.work_orders o
+                 WHERE o.machine_id = m.id AND o.id <> p_wo_id AND o.running_percent IS NULL
+                   AND o.status IN ('inProgress', 'pendingParts')) THEN 'underRepair'
           WHEN v_old.type = 'breakdown' OR EXISTS (SELECT 1 FROM public.work_orders o
                  WHERE o.machine_id = m.id AND o.type = 'breakdown' AND o.running_percent IS NULL
                    AND o.status IN ('open', 'assigned')) THEN 'downtimeMaintenance'

@@ -124,6 +124,22 @@ BEGIN
                        (SELECT status FROM public.machines WHERE id = v_other) = 'running');
     PERFORM pg_temp.ok('a title written for the old trade follows the new one',
                        (SELECT title FROM public.work_orders WHERE id = v_fix) LIKE '%: كهربائي');
+    -- Another order on the machine, being worked on and running in part, keeps it that way.
+    DECLARE
+      v_busy uuid := gen_random_uuid();
+    BEGIN
+      v_fix := gen_random_uuid();
+      PERFORM public.rpc_create_work_order(gen_random_uuid(), v_busy, 'T other', '', v_other, 'corrective', 'medium',
+                                           p_breakdown_type => 'mechanical');
+      PERFORM public.rpc_start_work_order(gen_random_uuid(), v_busy, (SELECT version FROM public.work_orders WHERE id = v_busy));
+      PERFORM public.rpc_set_running(gen_random_uuid(), v_busy, 50);
+      PERFORM public.rpc_create_work_order(gen_random_uuid(), v_fix, 'T second', '', v_other, 'corrective', 'medium',
+                                           p_breakdown_type => 'mechanical');
+      PERFORM public.rpc_set_running(gen_random_uuid(), v_fix, 60);
+      PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_fix, 'electrical');
+      PERFORM pg_temp.ok('a machine running in part for another order stays that way',
+                         (SELECT status FROM public.machines WHERE id = v_other) = 'partial');
+    END;
     PERFORM pg_temp.ok('a typed title is left alone',
                        (SELECT title FROM public.work_orders WHERE id = v_wo) = 'T fault');
   END;
