@@ -70,6 +70,11 @@ BEGIN
   PERFORM public.rpc_complete_work_order(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo), NULL, NULL);
   PERFORM pg_temp.ok('and finishing one tells the department', pg_temp.told(v_wo, 'done') = ARRAY[1, 5]);
 
+  v_wo := gen_random_uuid();
+  PERFORM pg_temp.act_as(1);
+  PERFORM public.rpc_create_work_order(gen_random_uuid(), v_wo, 'N no trade 3', '', v_machine, 'corrective', 'medium');
+  PERFORM pg_temp.ok('a new order without a trade is told to both trades', pg_temp.told(v_wo, 'new_order') = ARRAY[2, 3]);
+
   -- A supervisor with no speciality leads both trades.
   UPDATE public.user_profiles SET specialty = NULL WHERE id = 'c0000000-0000-0000-0000-000000000002';
   PERFORM pg_temp.act_as(1);

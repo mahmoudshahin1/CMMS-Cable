@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../localization/app_strings.dart';
 import '../../features/notifications/notification_center.dart';
+import '../../features/notifications/phone_watch.dart';
 import '../../features/work_orders/domain/repositories/work_order_repository.dart';
 import '../../features/work_orders/presentation/screens/work_order_detail_screen.dart';
 
@@ -281,8 +282,9 @@ class PushNotificationService {
   Future<void> alert(AppNotification item, bool isArabic) async {
     if (kIsWeb) return;
     try {
+      // The same id and tag as the phone service uses, so one report is one line.
       await _localNotifications.show(
-        item.id.hashCode,
+        0,
         '${item.label(isArabic)} · ${item.title}',
         item.body,
         NotificationDetails(
@@ -292,11 +294,13 @@ class PushNotificationService {
             channelDescription: _androidChannel.description,
             importance: Importance.high,
             priority: Priority.high,
-            icon: '@mipmap/ic_launcher',
+            icon: 'ic_stat_cmms',
+            tag: item.id,
+            onlyAlertOnce: true,
           ),
           iOS: const DarwinNotificationDetails(presentAlert: true, presentSound: true),
         ),
-        payload: jsonEncode({'type': 'work_order_opened', 'work_order_id': item.workOrderId}),
+        payload: jsonEncode({'type': 'work_order_opened', 'work_order_id': item.workOrderId, 'notification_id': item.id}),
       );
     } catch (e) {
       debugPrint('⚠️ PushNotificationService.alert error: $e');
@@ -342,6 +346,13 @@ class PushNotificationService {
     if (type != 'work_order_assigned' && type != 'work_order_opened') return;
 
     debugPrint('🔔 Notification tap: type=$type, workOrderId=$workOrderId');
+
+    // One of the bell's: opened only for a signed-in person, and marked read.
+    final notificationId = data['notification_id'] as String?;
+    if (notificationId != null) {
+      PhoneWatch.instance.onOpen?.call(workOrderId, notificationId);
+      return;
+    }
 
     final navigator = _navigatorKey?.currentState;
     if (navigator == null) {

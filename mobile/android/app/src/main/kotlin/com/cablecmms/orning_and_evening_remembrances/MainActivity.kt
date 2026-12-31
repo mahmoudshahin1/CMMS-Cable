@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
                             call.argument<String>("key")!!,
                             call.argument<String>("secret")!!,
                             call.argument<Boolean>("arabic") ?: true,
+                            call.argument<Number>("until")!!.toLong(),
                         )
                         result.success(null)
                     }
@@ -35,6 +36,7 @@ class MainActivity : FlutterActivity() {
                         WatchService.stop(applicationContext)
                         result.success(null)
                     }
+                    "alive" -> result.success(WatchService.running)
                     "takeOrder" -> result.success(takeOrder(intent))
                     else -> result.notImplemented()
                 }
@@ -74,7 +76,9 @@ class MainActivity : FlutterActivity() {
 
     /** The report behind the notification that was tapped, once. */
     private fun takeOrder(from: Intent?): Map<String, String?>? {
-        val order = from?.getStringExtra(WatchService.EXTRA_ORDER) ?: return null
+        // Reopened from the recent apps: that notification was already opened.
+        if (from == null || from.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        val order = from.getStringExtra(WatchService.EXTRA_ORDER) ?: return null
         val notification = from.getStringExtra(WatchService.EXTRA_NOTIFICATION)
         from.removeExtra(WatchService.EXTRA_ORDER)
         return mapOf("order" to order, "id" to notification)

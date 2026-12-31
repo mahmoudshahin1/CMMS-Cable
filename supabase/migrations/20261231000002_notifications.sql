@@ -64,9 +64,9 @@ BEGIN
       AND ((upper(private.effective_role(u.role)) = 'PRODUCTION_SUPERVISOR' AND private.user_owns_department(u.id, v_department))
            OR u.id = p_wo.reported_by);
   ELSE
-    v_trades := CASE p_wo.breakdown_type
-                  WHEN 'mechanical_electrical' THEN ARRAY['mechanical', 'electrical']
-                  ELSE ARRAY[p_wo.breakdown_type] END;
+    -- An order nobody has given a trade yet (a corrective one) is told to both.
+    v_trades := CASE WHEN p_wo.breakdown_type IN ('mechanical', 'electrical') THEN ARRAY[p_wo.breakdown_type]
+                     ELSE ARRAY['mechanical', 'electrical'] END;
     SELECT array_agg(u.id) INTO v_to FROM public.user_profiles u
     WHERE u.is_active
       AND upper(private.effective_role(u.role)) IN ('SUPERVISOR', 'MAINTENANCE_SUPERVISOR')
@@ -106,10 +106,7 @@ BEGIN
     -- Also an order that had no trade yet, handed to one.
     v_kind := 'transferred';
   END IF;
-  -- Only "finished" can be told without knowing the trade.
-  IF v_kind IS NULL OR (v_kind <> 'done' AND coalesce(NEW.breakdown_type, '') NOT IN ('mechanical', 'electrical', 'mechanical_electrical')) THEN
-    RETURN NULL;
-  END IF;
+  IF v_kind IS NULL THEN RETURN NULL; END IF;
   BEGIN
     PERFORM private.notify_order(NEW, v_kind);
   EXCEPTION WHEN others THEN

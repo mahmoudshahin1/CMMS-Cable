@@ -29,6 +29,11 @@ class PhoneWatch {
   bool _arabic = true;
   DateTime? _tried;
 
+  /// The end of the session the server was told, and a count of sign-ins so a
+  /// slow answer for an earlier one is dropped.
+  int? _sentEnd;
+  int _generation = 0;
+
   bool get _supported =>
       !kIsWeb &&
       defaultTargetPlatform == TargetPlatform.android &&
@@ -60,21 +65,34 @@ class PhoneWatch {
   Future<void> start({required bool isArabic}) async {
     _wanted = true;
     _running = false;
+    _generation++;
     _arabic = isArabic;
     await _start();
   }
 
-  /// After a start that did not get through (no network yet, or the app was hidden).
+  /// After a start that did not get through (no network yet, or the app was hidden),
+  /// a service that was stopped, or a change to when the shift ends.
   Future<void> retry() async {
-    if (!_wanted || _running) return;
+    if (!_wanted || !_supported) return;
     final last = _tried;
     if (last != null && DateTime.now().difference(last) < _retryEvery) return;
+    if (_running && _sentEnd == ShiftSession.instance.endsAt()?.millisecondsSinceEpoch && await _alive()) return;
     await _start();
+  }
+
+  Future<bool> _alive() async {
+    try {
+      return await _channel.invokeMethod<bool>('alive') ?? false;
+    } catch (e) {
+      debugPrint('phone watch: $e');
+      return false;
+    }
   }
 
   Future<void> _start() async {
     if (!_supported) return;
     _tried = DateTime.now();
+    final generation = _generation;
     try {
       final box = Hive.box<dynamic>(HiveBoxes.settingsBox);
       var device = box.get(_deviceKey) as String?;
@@ -82,18 +100,26 @@ class PhoneWatch {
         device = const Uuid().v4();
         await box.put(_deviceKey, device);
       }
-      final secret = await Supabase.instance.client.rpc('rpc_watch_device', params: {
+      final end = ShiftSession.instance.endsAt();
+      final Object? answer = await Supabase.instance.client.rpc('rpc_watch_device', params: {
         'p_device': device,
-        'p_until': ShiftSession.instance.endsAt()?.toUtc().toIso8601String(),
-      }) as String;
+        'p_until': end?.toUtc().toIso8601String(),
+      }).timeout(const Duration(seconds: 15));
+      final secret = answer! as String;
+      // Signed out, or somebody else in, while waiting for the server.
+      if (!_wanted || generation != _generation) {
+        await _forget(secret);
+        return;
+      }
       await box.put(_secretKey, secret);
-      if (!_wanted) return stop();
       await _channel.invokeMethod<void>('start', {
+        'until': (end ?? DateTime.now().add(const Duration(hours: 24))).millisecondsSinceEpoch,
         'url': SupabaseConfig.projectUrl,
         'key': SupabaseConfig.publishableKey,
         'secret': secret,
         'arabic': _arabic,
       });
+      _sentEnd = end?.millisecondsSinceEpoch;
       _running = true;
     } catch (e) {
       debugPrint('phone watch: $e');
@@ -104,16 +130,23 @@ class PhoneWatch {
     _wanted = false;
     _running = false;
     _tried = null;
+    _generation++;
     if (!_supported) return;
     try {
       final box = Hive.box<dynamic>(HiveBoxes.settingsBox);
       final secret = box.get(_secretKey) as String?;
       await box.delete(_secretKey);
       await _channel.invokeMethod<void>('stop');
-      if (secret != null) {
-        await Supabase.instance.client
-            .rpc('rpc_unwatch_device', params: {'p_secret': secret}).timeout(const Duration(seconds: 5));
-      }
+      if (secret != null) await _forget(secret);
+    } catch (e) {
+      debugPrint('phone watch: $e');
+    }
+  }
+
+  Future<void> _forget(String secret) async {
+    try {
+      await Supabase.instance.client
+          .rpc('rpc_unwatch_device', params: {'p_secret': secret}).timeout(const Duration(seconds: 5));
     } catch (e) {
       // Out of reach: the server ends it at the shift change anyway.
       debugPrint('phone watch: $e');

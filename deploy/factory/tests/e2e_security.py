@@ -27,7 +27,9 @@ def refused(status, body):
 
 
 TABLES = [t for t in sql("SELECT string_agg(c.relname, ' ' ORDER BY 1) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','v')").split()]
-FUNCS = [f for f in sql("SELECT string_agg(p.proname, ' ') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'rpc\\_%' AND has_function_privilege('anon', p.oid, 'execute')").split() if f != "rpc_contact_admin"]  # the message box of the sign-in page
+FUNCS = [f for f in sql("SELECT string_agg(p.proname, ' ') FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='public' AND p.proname LIKE 'rpc\\_%' AND has_function_privilege('anon', p.oid, 'execute')").split()
+         # The message box of the sign-in page, and what a closed phone asks with its own secret.
+         if f not in ("rpc_contact_admin", "rpc_poll_notifications", "rpc_unwatch_device")]
 
 admin = h.login(h.ADMIN_EMAIL, h.ADMIN_PASSWORD)
 assert admin, "admin login failed"
@@ -55,6 +57,10 @@ try:
             open_tables.append(t)
     check(f"A1: no table or view of {len(TABLES)} shows a row without signing in", not open_tables, open_tables)
     check("A2: no business function can be called without signing in", not FUNCS, FUNCS)
+    s, b = req("POST", "/rest/v1/rpc/rpc_poll_notifications", body={"p_secret": "guess"})
+    check("A2b: a wrong phone secret reads nothing", s == 200 and b == {"ok": False}, (s, b))
+    s, b = req("POST", "/rest/v1/rpc/rpc_watch_device", body={"p_device": "x" * 20})
+    check("A2c: a stranger gets no phone secret", s >= 400, (s, b))
     s, b = req("POST", "/auth/v1/signup", body={"email": f"x-{uuid.uuid4().hex[:8]}@test.local", "password": "Abcd1234!x"})
     check("A3: nobody can create an account for themselves", s >= 400, (s, b))
     s, b = req("POST", "/functions/v1/admin-users", body={"action": "list"})

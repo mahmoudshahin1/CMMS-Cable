@@ -20,19 +20,33 @@ RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
 $$;
 REVOKE ALL ON FUNCTION private.watch_hash(text) FROM PUBLIC, anon, authenticated;
 
+-- The first shift change after p_from, by the admin's shift times.
+CREATE OR REPLACE FUNCTION private.next_shift_change(p_from timestamptz)
+RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT min(((p_from AT TIME ZONE 'Africa/Cairo')::date + d.ahead + (c.v ->> s.name)::time) AT TIME ZONE 'Africa/Cairo')
+  FROM (SELECT coalesce(private.setting('shifts')::jsonb, '{"shift1":"07:30","shift2":"15:30","shift3":"23:30"}'::jsonb) AS v) c,
+       (VALUES ('shift1'), ('shift2'), ('shift3')) AS s(name),
+       (VALUES (0), (1), (2)) AS d(ahead)
+  WHERE ((p_from AT TIME ZONE 'Africa/Cairo')::date + d.ahead + (c.v ->> s.name)::time) AT TIME ZONE 'Africa/Cairo' > p_from
+$$;
+REVOKE ALL ON FUNCTION private.next_shift_change(timestamptz) FROM PUBLIC, anon, authenticated;
+
 -- p_device: the phone's own random name. p_until: when the app will sign out.
 CREATE OR REPLACE FUNCTION public.rpc_watch_device(p_device text, p_until timestamptz DEFAULT NULL)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_secret text := encode(extensions.gen_random_bytes(32), 'hex');
+  -- As the app reckons its own end: signing in just before a change counts for the next shift.
+  v_end timestamptz := private.next_shift_change(now() + interval '30 minutes');
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED: Authentication required' USING ERRCODE = '42501'; END IF;
   PERFORM private.assert_password_changed();
   IF coalesce(length(p_device), 0) NOT BETWEEN 16 AND 80 THEN RAISE EXCEPTION 'INVALID_ARGUMENT: device' USING ERRCODE = 'P0001'; END IF;
-  DELETE FROM private.phone_watch WHERE device_id = p_device OR valid_until < now();
-  -- Never longer than one shift and the time before it, whatever the phone says.
+  -- One phone to a person, as one person to a phone.
+  DELETE FROM private.phone_watch WHERE device_id = p_device OR user_id = auth.uid() OR valid_until < now();
+  -- Never past the shift change, whatever the phone says.
   INSERT INTO private.phone_watch (secret_hash, device_id, user_id, valid_until)
-  VALUES (private.watch_hash(v_secret), p_device, auth.uid(), least(coalesce(p_until, now() + interval '9 hours'), now() + interval '9 hours'));
+  VALUES (private.watch_hash(v_secret), p_device, auth.uid(), least(coalesce(p_until, v_end), v_end));
   RETURN v_secret;
 END $$;
 REVOKE ALL ON FUNCTION public.rpc_watch_device(text, timestamptz) FROM PUBLIC, anon;
@@ -51,7 +65,9 @@ DECLARE
 BEGIN
   SELECT w.* INTO v FROM private.phone_watch w
   JOIN public.user_profiles u ON u.id = w.user_id AND u.is_active AND NOT u.must_change_password
-  WHERE w.secret_hash = private.watch_hash(p_secret) AND w.valid_until > now();
+  WHERE w.secret_hash = private.watch_hash(p_secret) AND w.valid_until > now()
+    -- A shift change the admin moved earlier since then ends it too.
+    AND private.next_shift_change(w.created_at + interval '30 minutes') > now();
   -- The service stops itself on this.
   IF NOT FOUND THEN RETURN jsonb_build_object('ok', false); END IF;
   RETURN jsonb_build_object('ok', true, 'items', (

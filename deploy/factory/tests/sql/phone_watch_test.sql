@@ -30,8 +30,11 @@ BEGIN
   UPDATE public.user_profiles SET must_change_password = false WHERE id::text LIKE 'd0000000-%';
   PERFORM pg_temp.act_as(2);
   v_secret := public.rpc_watch_device(v_phone, now() + interval '30 days');
-  PERFORM pg_temp.ok('a secret never lasts longer than one shift',
-    (SELECT valid_until <= now() + interval '9 hours' FROM private.phone_watch));
+  PERFORM pg_temp.ok('a secret never lasts past the shift change',
+    (SELECT valid_until = private.next_shift_change(now() + interval '30 minutes') FROM private.phone_watch));
+  PERFORM pg_temp.ok('the next change is by the shift times',
+    private.next_shift_change('2027-01-01 03:00+02') = '2027-01-01 07:30+02'
+    AND private.next_shift_change('2027-01-01 23:30+02') = '2027-01-02 07:30+02');
   PERFORM pg_temp.ok('only its hash is kept', NOT EXISTS (SELECT 1 FROM private.phone_watch WHERE secret_hash = v_secret));
 
   PERFORM pg_temp.act_as(1);
@@ -52,6 +55,13 @@ BEGIN
   PERFORM pg_temp.ok('signing in on the same phone ends the earlier secret',
     NOT (public.rpc_poll_notifications(v_secret) ->> 'ok')::boolean
     AND jsonb_array_length(public.rpc_poll_notifications(v_next) -> 'items') = 0);
+
+  PERFORM public.rpc_watch_device('second-phone-0123456789');
+  PERFORM pg_temp.ok('a second phone ends the first one', NOT (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
+  v_next := public.rpc_watch_device(v_phone);
+  UPDATE private.phone_watch SET created_at = now() - interval '2 days';
+  PERFORM pg_temp.ok('a shift change since it was given ends it', NOT (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
+  v_next := public.rpc_watch_device(v_phone);
 
   UPDATE private.phone_watch SET valid_until = now() - interval '1 second';
   PERFORM pg_temp.ok('after the shift the phone is told to stop', NOT (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
