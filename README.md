@@ -62,13 +62,13 @@
 | **Icons** | Lucide Vue | Clean, consistent icon set |
 | **CSS** | Tailwind CSS 3.x | Utility-first styling with RTL support |
 | **Routing** | Vue Router 5.x | Auth guards, role-based route protection |
-| **Deployment** | GitHub Pages (CI/CD) | Auto-deploy on push via GitHub Actions |
+| **Deployment** | Factory server (Docker) | Updated on site with the scripts in `deploy/`; nothing is published from GitHub |
 
 ### 🗄️ Database & Backend
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Platform** | Supabase Cloud | Managed PostgreSQL + Auth + Realtime |
+| **Platform** | Self-hosted Supabase | PostgreSQL + Auth + Realtime on the factory server |
 | **Database** | PostgreSQL 15+ | Relational data with JSONB, views, functions |
 | **Auth** | Supabase Auth (email/password) | JWT-based session management |
 | **Security** | Row Level Security (RLS) | Every table gated by role + department |
@@ -404,32 +404,22 @@ flutter run
 ```bash
 cd web
 npm install
-cp .env.example .env.local   # fill in your Supabase project URL + anon key
+cp .env.example .env.local   # fill in your server's address and anon key
 npm run dev
 ```
 
-### Database (Supabase CLI)
+### Database
 
-```bash
-cd supabase
-supabase link --project-ref <your-project-ref>
-supabase db push
-```
+The database runs on the factory server. Apply migrations there with `deploy/factory/apply-migrations.sh`; see `deploy/`.
 
 ### Required environment variables for the web app
 
 ```env
-VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+VITE_SUPABASE_URL=http://<server-address>:<port>
 VITE_SUPABASE_ANON_KEY=<your-anon-key>
 ```
 
 > The anon key is safe to ship in a public bundle — it carries no privilege on its own. All real access control lives in Row Level Security and the RPC functions described above.
-
-### Live Demo (GitHub Pages)
-
-The web dashboard is auto-deployed to GitHub Pages on every push to `main`:
-
-🔗 **[https://mahmoudshahin1.github.io/CMMS-Cable/](https://mahmoudshahin1.github.io/CMMS-Cable/)**
 
 ---
 

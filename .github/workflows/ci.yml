@@ -69,5 +69,6 @@ jobs:
         working-directory: web
         run: npm run build
         env:
-          VITE_SUPABASE_URL: https://ptlzpwfrrxfqfprkvbuf.supabase.co
-          VITE_SUPABASE_ANON_KEY: sb_publishable_EejIRNDd-fW5B60sgLKtWA_n5VQWwKt
+          # Placeholders: CI only checks that the site builds.
+          VITE_SUPABASE_URL: http://supabase.invalid
+          VITE_SUPABASE_ANON_KEY: ci-placeholder

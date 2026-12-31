@@ -21,7 +21,7 @@
   - **Framework:** Vue 3 Composition API (`<script setup lang="ts">`) + Vite 8.
   - **State & Routing:** Pinia 4 + Vue Router 5.
   - **Styling:** Tailwind CSS 3.4 + Lucide Icons + ECharts.
-  - **Hosting:** GitHub Pages via automated GitHub Actions CI/CD (`deploy-web.yml`).
+  - **Hosting:** the factory's own server (see `deploy/`). Nothing is published from GitHub.
 * **Backend (Supabase / PostgreSQL):**
   - PostgreSQL schema with Row-Level Security (RLS).
   - Atomic Stored Procedures (`rpc_*`) enforcing security guards, versioning, and idempotency keys.
@@ -88,7 +88,6 @@ The plant is organized into **8 specialized manufacturing departments**:
 * **Test Suite:** **137 unit and widget tests passing (100% green)**.
 * **Automated CI/CD:**
   - `.github/workflows/ci.yml`: Tests Mobile (`flutter analyze` + `flutter test`) & Web (`vue-tsc` + `vite build`) on push & PRs.
-  - `.github/workflows/deploy-web.yml`: Deploys Web Dashboard to GitHub Pages on merge to `main`.
 * **Git Branches:**
   - `main`: Verified production base.
   - `feature/energya-web-ui-refresh`: UI & styling enhancements by Claude on web.

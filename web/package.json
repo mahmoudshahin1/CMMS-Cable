@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc -p tsconfig.json && vite build",
-    "build:pages": "vue-tsc -p tsconfig.json && vite build --mode=github-pages",
     "preview": "vite preview",
     "check:i18n": "node scripts/check-i18n.mjs",
     "test": "vitest run"

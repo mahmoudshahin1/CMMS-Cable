@@ -1,5 +1,7 @@
 # Cable Ops CMMS — Handoff Notes
 
+> **The system now runs only on the factory server** (self-hosted Supabase, `deploy/`). The cloud project and GitHub Pages described further down are history: do not point anything at them. The export and import scripts in `deploy/factory/` stay until the old cloud data has been exported or given up.
+
 ## Repository update
 
 - Repository: `https://github.com/mahmoudshahin1/CMMS-Cable`
@@ -50,4 +52,4 @@
 4. Provision a separate development Supabase project and validate downtime create/close RPCs, role policies, and Realtime row delivery there. Production has only been read-tested.
 5. Phase 5 dependency, analyzer, Flutter test, web build, and Git whitespace checks passed. The Flutter suite currently reports 91 passing tests.
 6. Production migration reconciliation remains separate: obtain a schema-only production snapshot, compare against a clean development schema, then review a baseline plan before enabling CLI deployment.
-7. For deployment, set Vercel/Cloudflare project root to `web` and set the two `VITE_SUPABASE_*` environment variables in hosting settings.
+7. Deploy on the factory server with the scripts in `deploy/`.
