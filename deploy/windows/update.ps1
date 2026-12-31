@@ -253,6 +253,13 @@ New-Item -ItemType Directory -Force (Join-Path $dist 'downloads') | Out-Null
 robocopy (Join-Path $Pkg 'web-dist') $dist /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { Stop-Here 'The site files could not be copied.' }
 Copy-Item (Join-Path $Pkg 'cmms-mobile.apk') (Join-Path $dist 'downloads\cmms-mobile.apk') -Force
+# What the phones ask for: when this build is newer than theirs they offer the download.
+$spec = Join-Path $Pkg 'project\mobile\pubspec.yaml'
+$ver = if (Test-Path $spec) { [regex]::Match([IO.File]::ReadAllText($spec), '(?m)^version:\s*([0-9.]+)\+(\d+)') }
+if ($ver -and $ver.Success) {
+  [IO.File]::WriteAllText((Join-Path $dist 'downloads\app-version.json'), ('{"version":"' + $ver.Groups[1].Value + '","build":' + $ver.Groups[2].Value + '}'), $Utf8)
+  Good "phones are told about version $($ver.Groups[1].Value)"
+} else { Note 'the app version was not found, so phones will not be told about this update' }
 Good 'in place'
 
 # ---------------------------------------------------------------- does it work

@@ -24,6 +24,7 @@ import 'features/notifications/notification_center.dart';
 import 'features/notifications/notification_popups.dart';
 import 'features/notifications/open_order.dart';
 import 'features/notifications/phone_watch.dart';
+import 'features/update/update_notice.dart';
 import 'features/downtime/presentation/cubit/downtime_cubit.dart';
 import 'features/work_orders/presentation/cubit/work_order_cubit.dart';
 
@@ -97,7 +98,7 @@ class CableCmmsApp extends StatelessWidget {
                   );
                   return AnnotatedRegion<SystemUiOverlayStyle>(
                     value: overlayStyle,
-                    child: child ?? const SizedBox.shrink(),
+                    child: UpdateNotice(child: child ?? const SizedBox.shrink()),
                   );
                 },
                 home: const _AuthGate(),
