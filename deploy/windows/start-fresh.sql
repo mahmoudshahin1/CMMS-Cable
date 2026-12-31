@@ -39,8 +39,15 @@ BEGIN
               OR (n.nspname = 'storage' AND c.relname = 'objects'))
   LOOP
     EXECUTE format('CREATE TABLE start_fresh_undo.%I AS SELECT * FROM %I.%I', t.s || '.' || t.r, t.s, t.r);
+    -- What could not be put back is not deleted in the first place.
+    IF t.s || '.' || t.r IN ('auth.users', 'auth.identities', 'auth.sessions', 'auth.refresh_tokens', 'storage.objects')
+       AND NOT has_table_privilege(format('%I.%I', t.s, t.r), 'INSERT') THEN
+      RAISE EXCEPTION 'No right to write %.%, so this could not be undone. Nothing was changed.', t.s, t.r;
+    END IF;
   END LOOP;
 END $snapshot$;
+CREATE TABLE start_fresh_undo.about AS
+SELECT now() AS at, (SELECT count(*) FROM auth.users) AS accounts, (SELECT count(*) FROM public.work_orders) AS reports;
 
 -- The history tables refuse deletes through triggers; replica mode lets this one job through.
 -- It also skips cascades, so the sweep at the end removes whatever hung on the deleted rows.

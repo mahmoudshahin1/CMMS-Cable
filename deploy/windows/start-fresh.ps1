@@ -11,6 +11,8 @@
 # The photo and voice files themselves stay on the disk, so -Undo brings them back with the rest.
 # Do not clean the storage folder or volume until the launch is accepted.
 # Order on launch day: update to 1.6.0, then this, then make the accounts from the people file.
+# Run -Forget before any later update. If Windows refuses to run the script, start it as:
+#   powershell -ExecutionPolicy Bypass -File .\start-fresh.ps1 -Keep "admin@example.com" -CheckOnly
 param(
   [string]$Keep,
   [switch]$CheckOnly,
@@ -48,6 +50,29 @@ function Confirm-Typed([string]$word) {
   if ([Console]::IsInputRedirected) { Stop-Here 'Run this yourself in a window: the confirmation has to be typed.' }
   if ((Read-Host "Type $word to go on") -cne $word) { Stop-Here 'Not confirmed. Nothing was changed.' }
 }
+function Take-Backup([string]$label) {
+  Write-Host ''
+  Write-Host 'Taking a full backup...'
+  $backup = Join-Path $Deploy ("backups\$label-" + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+  New-Item -ItemType Directory -Force $backup | Out-Null
+  docker exec -e "PGPASSWORD=$PgPassword" $Db pg_dump -U postgres -d $PgDb -Fc -Z 6 --no-comments -f /tmp/cmms-fresh.dump
+  if ($LASTEXITCODE -ne 0) { Stop-Here 'The backup failed. Nothing was changed.' }
+  $toc = docker exec $Db pg_restore --list /tmp/cmms-fresh.dump
+  foreach ($table in 'public work_orders ', 'public user_profiles ', 'auth users ') {
+    if (-not ($toc | Select-String -SimpleMatch "TABLE DATA $table")) { Stop-Here 'The backup is not readable. Nothing was changed.' }
+  }
+  $size = [long](docker exec $Db stat -c %s /tmp/cmms-fresh.dump)
+  $drive = (Get-Item $Deploy).PSDrive
+  if ($drive.Free -and $drive.Free -lt $size + 1GB) { Stop-Here 'Not enough free space on the disk for the backup. Nothing was changed.' }
+  docker cp "${Db}:/tmp/cmms-fresh.dump" (Join-Path $backup 'db.dump') | Out-Null
+  if ($LASTEXITCODE -ne 0) { Stop-Here 'The backup could not be copied out. Nothing was changed.' }
+  if (-not $size -or (Get-Item (Join-Path $backup 'db.dump') -ErrorAction SilentlyContinue).Length -ne $size) { Stop-Here 'The backup file is not whole. Nothing was changed.' }
+  docker exec $Db rm -f /tmp/cmms-fresh.dump
+  # The key that opens the saved mail and WhatsApp passwords.
+  docker cp "${Db}:/etc/postgresql-custom/pgsodium_root.key" (Join-Path $backup 'vault.key') 2>$null | Out-Null
+  if ($LASTEXITCODE -ne 0) { Write-Host 'Note: the vault key was not copied; after a restore from this file the mail and WhatsApp passwords are typed again.' -ForegroundColor Yellow }
+  Write-Host "Backup: $backup" -ForegroundColor Green
+}
 $counts = "SELECT 'NOW: ' || (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT count(*) FROM public.work_orders) || ' reports, ' || (SELECT count(*) FROM public.machines) || ' machines'"
 
 Write-Host ''
@@ -55,7 +80,11 @@ Write-Host "Server: $(EnvGet 'SUPABASE_PUBLIC_URL')   database: $PgDb   folder: 
 Write-Host ''
 
 if ($Undo) {
-  Write-Host 'This puts back the accounts and reports as they were before start-fresh. Anything entered since is lost.' -ForegroundColor Yellow
+  if ((Sql "SELECT count(*) FROM pg_namespace WHERE nspname = 'start_fresh_undo'") -ne '1') { Stop-Here 'There is nothing to take back.' }
+  Write-Host (Sql "SELECT 'The copy was made ' || to_char(at AT TIME ZONE 'Africa/Cairo', 'YYYY-MM-DD HH24:MI') || ' and holds ' || accounts || ' accounts, ' || reports || ' reports.' FROM start_fresh_undo.about")
+  Write-Host (Sql $counts)
+  Write-Host 'Everything entered since the copy is LOST: reports, accounts, store lines, settings.' -ForegroundColor Yellow
+  Take-Backup 'before-undo'
   Confirm-Typed 'PUT BACK'
   Run-File 'undo-start-fresh.sql' @()
   Write-Host (Sql $counts) -ForegroundColor Green
@@ -65,7 +94,7 @@ if ($Undo) {
 if ($Forget) {
   Write-Host 'After this, -Undo is no longer possible.' -ForegroundColor Yellow
   Confirm-Typed 'FORGET'
-  Sql 'DROP SCHEMA IF EXISTS start_fresh_undo CASCADE' | Out-Null
+  Sql 'SET client_min_messages = warning; DROP SCHEMA IF EXISTS start_fresh_undo CASCADE' | Out-Null
   Write-Host 'The copy is deleted.' -ForegroundColor Green
   exit 0
 }
@@ -84,27 +113,7 @@ Write-Host (Sql "SELECT 'PARTS taken for trial reports stay taken from the store
 Write-Host (Sql "SELECT 'STAYS: ' || (SELECT count(*) FROM public.machines) || ' machines, ' || (SELECT count(*) FROM public.factory_departments) || ' departments, ' || (SELECT count(*) FROM public.spare_parts) || ' store items, ' || (SELECT count(*) FROM public.pm_schedule) || ' preventive plans, ' || (SELECT count(*) FROM public.admin_audit_log) || ' admin log lines'")
 if ($CheckOnly) { Write-Host ''; Write-Host 'Only counted. Nothing was changed.' -ForegroundColor Green; exit 0 }
 
-Write-Host ''
-Write-Host 'Taking a full backup...'
-$backup = Join-Path $Deploy ('backups\before-start-fresh-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
-New-Item -ItemType Directory -Force $backup | Out-Null
-docker exec -e "PGPASSWORD=$PgPassword" $Db pg_dump -U postgres -d $PgDb -Fc -Z 6 --no-comments -f /tmp/cmms-fresh.dump
-if ($LASTEXITCODE -ne 0) { Stop-Here 'The backup failed. Nothing was changed.' }
-$toc = docker exec $Db pg_restore --list /tmp/cmms-fresh.dump
-foreach ($table in 'public work_orders ', 'public user_profiles ', 'auth users ') {
-  if (-not ($toc | Select-String -SimpleMatch "TABLE DATA $table")) { Stop-Here 'The backup is not readable. Nothing was changed.' }
-}
-$size = [long](docker exec $Db stat -c %s /tmp/cmms-fresh.dump)
-$drive = (Get-Item $Deploy).PSDrive
-if ($drive.Free -and $drive.Free -lt $size + 1GB) { Stop-Here 'Not enough free space on the disk for the backup. Nothing was changed.' }
-docker cp "${Db}:/tmp/cmms-fresh.dump" (Join-Path $backup 'db.dump') | Out-Null
-if ($LASTEXITCODE -ne 0) { Stop-Here 'The backup could not be copied out. Nothing was changed.' }
-if (-not $size -or (Get-Item (Join-Path $backup 'db.dump') -ErrorAction SilentlyContinue).Length -ne $size) { Stop-Here 'The backup file is not whole. Nothing was changed.' }
-docker exec $Db rm -f /tmp/cmms-fresh.dump
-# The key that opens the saved mail and WhatsApp passwords.
-docker cp "${Db}:/etc/postgresql-custom/pgsodium_root.key" (Join-Path $backup 'vault.key') 2>$null | Out-Null
-if ($LASTEXITCODE -ne 0) { Write-Host 'Note: the vault key was not copied; after a restore from this file the mail and WhatsApp passwords are typed again.' -ForegroundColor Yellow }
-Write-Host "Backup: $backup" -ForegroundColor Green
+Take-Backup 'before-start-fresh'
 
 Write-Host ''
 Write-Host 'This deletes the accounts and reports counted above.' -ForegroundColor Yellow
