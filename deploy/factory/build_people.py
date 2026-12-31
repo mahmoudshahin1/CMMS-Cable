@@ -173,9 +173,12 @@ def write(path, people, surplus):
             cell.font = Font(bold=True)
         for row in rows:
             ws.append([row.get(k) if row.get(k) not in (None, "") else None for k in columns])
-        code_column = list(columns).index("code") + 1
-        for line in range(2, ws.max_row + 1):
-            ws.cell(line, code_column).number_format = "@"  # keeps the zeros in front
+        for key in ("code", "phone"):
+            if key not in columns:
+                continue
+            column = list(columns).index(key) + 1
+            for line in range(2, ws.max_row + 1):
+                ws.cell(line, column).number_format = "@"  # keeps the zeros in front
         for letter, width in zip("ABCDEFGHIJKL", widths):
             ws.column_dimensions[letter].width = width
         ws.freeze_panes = "A2"

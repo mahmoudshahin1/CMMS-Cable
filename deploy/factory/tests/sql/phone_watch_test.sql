@@ -71,6 +71,9 @@ BEGIN
   PERFORM pg_temp.ok('changing the shift times now does not end it in the past',
     (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
 
+  PERFORM pg_temp.ok('nothing is given for a shift already over',
+    public.rpc_watch_device(v_phone, now() - interval '1 minute') IS NULL);
+
   -- Phone A, then the same person on phone B, then A renewing by itself.
   v_secret := public.rpc_watch_device(v_phone);
   v_next := public.rpc_watch_device('second-phone-0123456789');

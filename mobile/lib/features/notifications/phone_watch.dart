@@ -27,6 +27,9 @@ class PhoneWatch {
   /// A tap that arrived before the person was signed in.
   Map<String, Object?>? _held;
 
+  /// Whether this sign-in has had the server's answer once. Only after that is a
+  /// later start a renewal, which gives way to a newer phone.
+  bool _claimed = false;
   bool _wanted = false;
   bool _running = false;
   bool _arabic = true;
@@ -75,7 +78,8 @@ class PhoneWatch {
     _running = false;
     _generation++;
     _arabic = isArabic;
-    await _start(again: false);
+    _claimed = false;
+    await _start();
   }
 
   /// After a start that did not get through (no network yet, or the app was hidden),
@@ -88,7 +92,7 @@ class PhoneWatch {
     final end = ShiftSession.instance.endsAt();
     if (end != null && !end.isAfter(DateTime.now())) return;
     if (_running && _sentEnd == end?.millisecondsSinceEpoch && await _alive()) return;
-    await _start(again: true);
+    await _start();
   }
 
   Future<bool> _alive() async {
@@ -100,7 +104,7 @@ class PhoneWatch {
     }
   }
 
-  Future<void> _start({required bool again}) async {
+  Future<void> _start() async {
     if (!_supported) return;
     _tried = DateTime.now();
     final generation = _generation;
@@ -115,14 +119,15 @@ class PhoneWatch {
       final Object? answer = await Supabase.instance.client.rpc('rpc_watch_device', params: {
         'p_device': device,
         'p_until': end?.toUtc().toIso8601String(),
-        'p_again': again,
+        'p_again': _claimed,
       }).timeout(const Duration(seconds: 15));
       if (answer == null) {
-        // The person has signed in on another phone since: it has the watch now.
+        // The shift is over, or the person has signed in on another phone since.
         if (generation == _generation) _wanted = false;
         return;
       }
       final secret = answer as String;
+      if (generation == _generation) _claimed = true;
       // Signed out, or somebody else in, while waiting for the server.
       if (!_wanted || generation != _generation) {
         await _forget(secret);

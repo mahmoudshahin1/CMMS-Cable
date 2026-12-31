@@ -48,6 +48,8 @@ BEGIN
                          WHERE user_id = auth.uid() AND device_id <> p_device AND valid_until > now()) THEN
     RETURN NULL;
   END IF;
+  -- Already over (the phone's clock is behind): nothing to watch.
+  IF least(coalesce(p_until, v_end), v_end) <= now() THEN RETURN NULL; END IF;
   -- One phone to a person, as one person to a phone.
   DELETE FROM private.phone_watch WHERE device_id = p_device OR user_id = auth.uid() OR valid_until < now();
   -- Never past the shift change, whatever the phone says.

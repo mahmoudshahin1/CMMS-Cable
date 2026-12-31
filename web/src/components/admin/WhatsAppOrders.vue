@@ -11,7 +11,7 @@ import Notices from './Notices.vue'
 
 // Fault messages to the maintenance leads, through the account set up above.
 type Line = { id: number; created_at: string; to_number: string; kind: string; machine: string; status: number | null; error: string }
-type State = { enabled: boolean; template: string; numbers: string[]; without_phone: string[]; log: Line[] }
+type State = { ready: boolean; enabled: boolean; template: string; numbers: string[]; without_phone: string[]; log: Line[] }
 const locale = useLocaleStore()
 const { busy, error, notice, run, tx } = useSave()
 const state = ref<State | null>(null)
@@ -20,19 +20,23 @@ const template = ref('cmms_new_breakdown')
 const numbers = ref('')
 const testNumber = ref('')
 
-async function load() {
+// After a test or a refresh only the log changes: what was typed and not saved stays.
+async function load(fill = false) {
   const { data, error: e } = await supabase!.rpc('rpc_admin_whatsapp_orders')
   if (e) throw e
   state.value = data as State
+  if (!fill) return
   enabled.value = state.value.enabled
   template.value = state.value.template
   numbers.value = state.value.numbers.join('\n')
 }
-onMounted(() => run(load))
+onMounted(() => run(() => load(true)))
+const refresh = () => run(() => load())
+const accepted = (line: Line) => line.status !== null && line.status >= 200 && line.status < 300
 const save = () => run(async () => {
   const { error: e } = await supabase!.rpc('rpc_admin_save_whatsapp_orders', { p: { enabled: enabled.value, template: template.value.trim(), numbers: parseNumbers(numbers.value) } })
   if (e) throw e
-  await load()
+  await load(true)
 }, tx('اتحفظ', 'Saved'))
 const test = () => run(async () => {
   const { error: e } = await supabase!.rpc('rpc_admin_test_whatsapp_order', { p_to: testNumber.value })
@@ -58,17 +62,18 @@ const what = (kind: string) => (kind === 'test' ? tx('تجربة', 'Test') : kin
         <button type="button" class="btn-outline" :disabled="busy || !testNumber.trim()" @click="test"><Send :size="15" />{{ tx('ابعت تجربة', 'Send a test') }}</button>
       </div>
     </form>
+    <p v-if="state && state.enabled && !state.ready" class="surface-card p-4 text-sm font-bold text-red-700" data-testid="whatsapp-not-ready">{{ tx('الإرسال مفعّل بس حساب Meta ناقص (Phone number ID أو Access token) فمفيش رسايل هتطلع.', 'Sending is on but the Meta account is not complete (phone number ID or access token), so nothing is sent.') }}</p>
     <Notices :error="error" :notice="notice" />
     <section v-if="state?.without_phone.length" class="surface-card p-4 text-sm">
       <b>{{ tx('مشرفين صيانة من غير رقم موبايل (ضيفه من صفحة المستخدمين)', 'Maintenance supervisors with no number (add it under Users)') }}</b>
       <p class="mt-1 leading-7 text-slate-600">{{ state.without_phone.join('، ') }}</p>
     </section>
     <section v-if="state" class="surface-card p-4 text-sm">
-      <div class="flex items-center justify-between gap-2"><b>{{ tx('آخر الرسايل', 'Latest messages') }}</b><button type="button" class="btn-outline" :disabled="busy" @click="run(load)"><RefreshCw :size="14" />{{ tx('تحديث', 'Refresh') }}</button></div>
+      <div class="flex items-center justify-between gap-2"><b>{{ tx('آخر الرسايل', 'Latest messages') }}</b><button type="button" class="btn-outline" :disabled="busy" @click="refresh"><RefreshCw :size="14" />{{ tx('تحديث', 'Refresh') }}</button></div>
       <p v-if="!state.log.length" class="mt-2 text-slate-500">{{ tx('لسه مفيش رسايل', 'No messages yet') }}</p>
       <ul class="mt-2 divide-y divide-slate-100">
         <li v-for="line in state.log" :key="line.id" class="py-2">
-          <span class="font-bold" :class="line.status === null ? 'text-slate-500' : line.error ? 'text-red-700' : 'text-emerald-700'">{{ line.status === null ? tx('مستنية', 'Waiting') : line.error ? tx('فشلت', 'Failed') : tx('اتبعتت', 'Sent') }}</span>
+          <span class="font-bold" :class="line.status === null ? 'text-slate-500' : accepted(line) ? 'text-emerald-700' : 'text-red-700'">{{ line.status === null ? tx('مستنية', 'Waiting') : accepted(line) ? tx('Meta استلمتها', 'Accepted by Meta') : tx('فشلت', 'Failed') }}</span>
           · <bdi dir="ltr">{{ line.to_number }}</bdi> · {{ what(line.kind) }} · <bdi>{{ line.machine }}</bdi> · <span class="text-slate-500">{{ formatDateTime(line.created_at, locale.locale) }}</span>
           <p v-if="line.error" class="mt-1 break-words text-xs text-red-700" dir="ltr">{{ line.error }}</p>
         </li>

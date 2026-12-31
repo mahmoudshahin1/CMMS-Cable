@@ -23,11 +23,18 @@ CREATE TABLE IF NOT EXISTS private.whatsapp_log (
 REVOKE ALL ON private.whatsapp_log FROM PUBLIC, anon, authenticated;
 
 -- A mobile as Meta wants it: country code, digits only. NULL if it cannot be one.
+-- Arabic digits count; an Egyptian mobile is recognised also without its leading zero
+-- (a spreadsheet drops it), or written as +20 010...
 CREATE OR REPLACE FUNCTION private.wa_number(p_text text)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
   SELECT CASE WHEN n ~ '^[1-9][0-9]{7,14}$' THEN n END
-  FROM (SELECT CASE WHEN d ~ '^01[0-9]{9}$' THEN '2' || d ELSE regexp_replace(d, '^00', '') END AS n
-        FROM (SELECT regexp_replace(coalesce(p_text, ''), '[^0-9]', '', 'g') AS d) x) y
+  FROM (SELECT CASE WHEN d ~ '^01[0-9]{9}$' THEN '2' || d
+                    WHEN d ~ '^1[0125][0-9]{8}$' THEN '20' || d
+                    WHEN d ~ '^2001[0-9]{9}$' THEN '20' || substr(d, 4)
+                    ELSE d END AS n
+        FROM (SELECT regexp_replace(regexp_replace(
+                translate(coalesce(p_text, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+                '[^0-9]', '', 'g'), '^00', '') AS d) x) y
 $$;
 
 -- One templated message. Returns the request's number, or NULL when WhatsApp is not set up.
@@ -60,18 +67,24 @@ DECLARE
   v_params text[];
   v_to text;
   v_request bigint;
+  v_when timestamptz := now();
 BEGIN
   SELECT * INTO v FROM private.whatsapp;
   IF NOT v.orders_enabled OR p_kind NOT IN ('new_order', 'transferred', 'came_back') THEN RETURN; END IF;
   SELECT m.code || ' ' || m.name, coalesce(d.name_ar, m.department, '') INTO v_machine, v_department
   FROM public.machines m LEFT JOIN public.factory_departments d ON d.code = m.department
   WHERE m.id = p_wo.machine_id;
+  -- When the machine failed (a report written offline arrives later); when it came back.
+  IF p_kind <> 'came_back' THEN
+    v_when := least(now(), coalesce((SELECT min(e.occurred_at) FROM public.work_order_events e
+                                     WHERE e.work_order_id = p_wo.id AND e.event_type = 'REPORTED'), p_wo.created_at));
+  END IF;
   v_params := ARRAY[
     v_machine, v_department,
     CASE p_wo.breakdown_type WHEN 'electrical' THEN 'كهربا' WHEN 'mechanical' THEN 'ميكانيكا' ELSE 'صيانة' END
       || CASE p_kind WHEN 'transferred' THEN ' (محوّل)' WHEN 'came_back' THEN ' (العطل رجع)' ELSE '' END,
     coalesce((SELECT full_name FROM public.user_profiles WHERE id = p_wo.reported_by), '-'),
-    to_char(now() AT TIME ZONE 'Africa/Cairo', 'HH24:MI DD/MM')];
+    to_char(v_when AT TIME ZONE 'Africa/Cairo', 'HH24:MI DD/MM')];
   -- Those the bell has just told (in this same transaction), and the admin's numbers.
   FOR v_to IN
     SELECT DISTINCT private.wa_number(x.phone) FROM (
@@ -117,6 +130,8 @@ BEGIN
   EXCEPTION WHEN others THEN
     RAISE WARNING 'notification for order % not written: %', NEW.id, SQLERRM;
   END;
+  -- A new fault's message waits for the end of the transaction (below).
+  IF v_kind = 'new_order' THEN RETURN NULL; END IF;
   BEGIN
     PERFORM private.whatsapp_order(NEW, v_kind);
   EXCEPTION WHEN others THEN
@@ -125,11 +140,30 @@ BEGIN
   RETURN NULL;
 END $$;
 
+-- At commit, so that the report's own time (written just after the order) is there.
+CREATE OR REPLACE FUNCTION private.on_new_order_whatsapp()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+  BEGIN
+    PERFORM private.whatsapp_order(NEW, 'new_order');
+  EXCEPTION WHEN others THEN
+    RAISE WARNING 'whatsapp for order % not sent: %', NEW.id, SQLERRM;
+  END;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION private.on_new_order_whatsapp() FROM PUBLIC, anon, authenticated;
+DROP TRIGGER IF EXISTS trg_new_order_whatsapp ON public.work_orders;
+CREATE CONSTRAINT TRIGGER trg_new_order_whatsapp AFTER INSERT ON public.work_orders
+  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW
+  WHEN (NEW.type IN ('breakdown', 'corrective') AND NEW.status IN ('open', 'assigned', 'inProgress', 'pendingParts'))
+  EXECUTE FUNCTION private.on_new_order_whatsapp();
+
 -- Meta's answers stay only a few hours in net; copy them into the log.
 CREATE OR REPLACE FUNCTION private.collect_whatsapp()
 RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO '' AS $$
   UPDATE private.whatsapp_log l SET status = coalesce(r.status_code, 0),
-    error = CASE WHEN coalesce(r.status_code, 0) BETWEEN 200 AND 299 THEN '' ELSE left(coalesce(r.error_msg, r.content, ''), 300) END
+    error = CASE WHEN coalesce(r.status_code, 0) BETWEEN 200 AND 299 THEN ''
+                 ELSE left(coalesce(nullif(r.error_msg, ''), nullif(r.content, ''), 'HTTP ' || coalesce(r.status_code, 0)), 300) END
   FROM net._http_response r WHERE r.id = l.request_id AND l.status IS NULL;
   DELETE FROM private.whatsapp_log WHERE created_at < now() - interval '30 days';
 $$;
@@ -140,7 +174,7 @@ RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 BEGIN
   IF NOT private.is_admin() OR private.must_change_password() THEN RAISE EXCEPTION 'FORBIDDEN: Admin access required' USING ERRCODE = '42501'; END IF;
   PERFORM private.collect_whatsapp();
-  RETURN (SELECT jsonb_build_object('enabled', v.orders_enabled, 'template', v.order_template, 'numbers', to_jsonb(v.extra_numbers),
+  RETURN (SELECT jsonb_build_object('ready', v.phone_id <> '' AND v.token_id IS NOT NULL, 'enabled', v.orders_enabled, 'template', v.order_template, 'numbers', to_jsonb(v.extra_numbers),
       -- The maintenance leads are who hears of faults; those without a number are listed to be filled in.
       'without_phone', (SELECT coalesce(jsonb_agg(u.full_name ORDER BY u.full_name), '[]') FROM public.user_profiles u
          LEFT JOIN public.user_contacts c ON c.user_id = u.id

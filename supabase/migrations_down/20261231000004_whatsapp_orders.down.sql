@@ -4,6 +4,9 @@ EXCEPTION WHEN others THEN
   NULL;
 END $$;
 
+DROP TRIGGER IF EXISTS trg_new_order_whatsapp ON public.work_orders;
+DROP FUNCTION IF EXISTS private.on_new_order_whatsapp();
+
 -- Back to notifications only, as 20261231000002 wrote it.
 CREATE OR REPLACE FUNCTION private.on_order_notify()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
