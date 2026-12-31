@@ -19,7 +19,8 @@ type Mail = { id: string; kind: string; to_email: string; status: string; error:
 const auth = useAuthStore()
 const locale = useLocaleStore()
 const { busy, error, notice, run, tx } = useSave()
-const plan = reactive({ enabled: false, time: '09:00', days: [] as number[] })
+const plan = reactive({ enabled: false, time: '09:00', days: [] as number[], auto_engineers: false })
+const noEmail = ref<string[]>([])
 const server = reactive({ host: '', port: 587, security: 'starttls', username: '', from_email: '', from_name: '', ca_cert: '', has_password: false, scheduled: true })
 const password = ref('')
 const recipients = ref<Recipient[]>([])
@@ -42,6 +43,11 @@ async function loadMails() {
   const { data } = await supabase!.from('report_mails').select('id, kind, to_email, status, error, updated_at, user_id').order('created_at', { ascending: false }).limit(20)
   mails.value = (data ?? []) as Mail[]
 }
+async function loadNoEmail() {
+  const { data, error: e } = await supabase!.rpc('rpc_admin_engineers_without_email')
+  if (e) throw e
+  noEmail.value = (data ?? []) as string[]
+}
 async function loadRecipients() {
   const { data, error: e } = await supabase!.from('report_recipients').select('user_id, email, departments, machine_ids, is_active').order('created_at')
   if (e) throw e
@@ -51,7 +57,7 @@ async function load() {
   const db = supabase!
   const [s, m, p, mc, d] = await Promise.all([
     db.from('app_settings').select('value').eq('key', 'daily_report').maybeSingle(), db.rpc('rpc_admin_mail_server'),
-    db.from('user_profiles').select('id, full_name, email, role').eq('is_active', true).order('full_name').limit(1000), db.from('machines').select('id, code').order('code'), fetchDepartments(), loadRecipients(), loadMails(),
+    db.from('user_profiles').select('id, full_name, email, role').eq('is_active', true).order('full_name').limit(1000), db.from('machines').select('id, code').order('code'), fetchDepartments(), loadRecipients(), loadMails(), loadNoEmail(),
   ])
   for (const x of [s, m, p, mc]) if (x.error) throw x.error
   if (s.data) Object.assign(plan, JSON.parse(s.data.value))
@@ -65,7 +71,7 @@ onMounted(() => { void run(load); timer = setInterval(() => { if (mails.value.so
 onUnmounted(() => clearInterval(timer))
 
 const flipDay = (d: number) => { plan.days = plan.days.includes(d) ? plan.days.filter((x) => x !== d) : [...plan.days, d] }
-const savePlan = () => run(() => supabase!.from('app_settings').upsert({ key: 'daily_report', value: JSON.stringify({ enabled: plan.enabled, time: plan.time, days: plan.days }) }), tx('اتحفظ ميعاد الإرسال', 'Schedule saved'))
+const savePlan = () => run(() => supabase!.from('app_settings').upsert({ key: 'daily_report', value: JSON.stringify({ enabled: plan.enabled, time: plan.time, days: plan.days, auto_engineers: plan.auto_engineers }) }), tx('اتحفظ ميعاد الإرسال', 'Schedule saved'))
 const saveServer = () => run(async () => {
   const { error: e } = await supabase!.rpc('rpc_admin_save_mail_server', { p: {
     host: server.host, port: Number(server.port), security: server.security, username: server.username, from_email: server.from_email, from_name: server.from_name, ca_cert: server.ca_cert,
@@ -104,6 +110,7 @@ const sendTest = () => run(async () => {
       <form class="surface-card space-y-4 p-5" @submit.prevent="savePlan">
         <h2 class="font-extrabold text-brand-navy">{{ tx('ميعاد الإرسال', 'When it is sent') }}</h2>
         <Toggle v-model="plan.enabled" :label="tx('ابعت التقرير كل يوم', 'Send the report every day')" :hint="tx('تقرير امبارح بتاع ماكينات كل مهندس، والبلاغات المفتوحة دلوقتي', 'Yesterday’s report of each engineer’s machines, and what is open now')" class="!py-0" />
+        <Toggle v-model="plan.auto_engineers" data-testid="auto-engineers" :label="tx('ابعت لكل المهندسين تلقائي', 'Send to every engineer by itself')" :hint="tx('كل مهندس نشط ليه إيميل في حسابه يوصله تقرير أقسامه. وهي مقفولة، التقرير بيروح بس للي في القائمة تحت.', 'Each active engineer with an e-mail on their account gets their departments. While off, only those on the list below get it.')" class="!py-0" />
         <label class="block text-sm font-bold text-slate-700">{{ tx('الساعة', 'Time') }}<input v-model="plan.time" type="time" required class="form-control mt-1 !w-40" dir="ltr" /></label>
         <div class="flex flex-wrap gap-1.5"><button v-for="[d, ar, en] in DAYS" :key="d" type="button" class="chip" :class="{ 'is-on': plan.days.includes(d) }" :aria-pressed="plan.days.includes(d)" @click="flipDay(d)">{{ tx(ar, en) }}</button></div>
         <p v-if="!server.scheduled" class="rounded-lg bg-amber-50 p-3 text-xs font-semibold leading-5 text-amber-900">{{ tx('الساعة الداخلية لقاعدة البيانات مش شغالة على السيرفر ده، فالإرسال التلقائي مش هيشتغل. كلم اللي ركّب السيرفر.', 'The database scheduler is not running on this server, so nothing is sent by itself.') }}</p>
@@ -125,6 +132,11 @@ const sendTest = () => run(async () => {
         <button class="btn-blue" :disabled="busy">{{ tx('حفظ السيرفر', 'Save server') }}</button>
       </form>
     </div>
+
+    <section v-if="noEmail.length" class="surface-card p-4 text-sm" data-testid="engineers-without-email">
+      <b>{{ tx('مهندسين ناقصهم إيميل (ضيفه من صفحة المستخدمين)', 'Engineers with no e-mail (add it under Users)') }} ({{ noEmail.length }})</b>
+      <p class="mt-1 leading-7 text-slate-600">{{ noEmail.join('، ') }}</p>
+    </section>
 
     <section class="surface-card p-5">
       <div class="flex flex-wrap items-center justify-between gap-3">

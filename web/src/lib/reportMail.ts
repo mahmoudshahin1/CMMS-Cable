@@ -6,7 +6,7 @@ export type ReportData = {
   day: string
   internal: boolean
   machines: { code: string; name: string; department: string; status: string; running: number; breakdown_hours: number; breakdowns: number; internal_hours: number }[]
-  stops: { order: string | null; code: string; title: string; kind: string; hours: number; technician: string; open: boolean }[]
+  stops: { order: string | null; code: string; title: string; kind: string; hours: number; technician: string; open: boolean; cause?: string }[]
   open: { order: string; code: string; title: string; status: string; priority: string; hours: number; late: boolean }[]
 }
 
@@ -53,7 +53,7 @@ export function reportHtml(d: ReportData, siteUrl = ''): string {
   ]
   if (d.stops.length) {
     parts.push(title('إيه اللي حصل'), table(['البلاغ', 'العطل', 'النوع', 'المدة'], d.stops.slice(0, 60).map((s) =>
-      `<tr><td style="${cell}">${code(s.order ?? s.code)}</td><td style="${cell}">${esc(s.title) || '-'}${s.technician ? `<br><span style="font-size:12px;color:${GREY}">${esc(s.technician)}</span>` : ''}</td><td style="${cell}">${KINDS[s.kind] ?? esc(s.kind)}</td><td style="${cell}">${hours(s.hours)} ساعة${s.open ? '<br><span style="font-size:12px;color:' + RED + '">لسه واقفة</span>' : ''}</td></tr>`)))
+      `<tr><td style="${cell}">${code(s.order ?? s.code)}</td><td style="${cell}">${esc(s.title) || '-'}${s.cause ? `<br><span style="font-size:12px;color:${GREY}">السبب: ${esc(s.cause)}</span>` : ''}${s.technician ? `<br><span style="font-size:12px;color:${GREY}">${esc(s.technician)}</span>` : ''}</td><td style="${cell}">${KINDS[s.kind] ?? esc(s.kind)}</td><td style="${cell}">${hours(s.hours)} ساعة${s.open ? '<br><span style="font-size:12px;color:' + RED + '">لسه واقفة</span>' : ''}</td></tr>`)))
   }
   if (d.open.length) {
     parts.push(title('بلاغات مفتوحة دلوقتي'), table(['البلاغ', 'العطل', 'الحالة', 'من إمتى'], d.open.slice(0, 60).map((o) =>
