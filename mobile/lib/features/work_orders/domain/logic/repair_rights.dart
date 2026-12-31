@@ -20,9 +20,15 @@ bool leadsTrade(UserModel user, String specialty) {
 
 /// The fault is with the trade this supervisor does not lead: it is handed over
 /// before they can work on it.
-bool isOtherTrade(WorkOrderModel order, UserModel user) {
-  final trade = order.breakdownType;
-  return (trade == 'mechanical' || trade == 'electrical') && !leadsTrade(user, trade!);
+bool isOtherTrade(WorkOrderModel order, UserModel user) => _withOtherTrade(order.breakdownType, user);
+
+/// Only a supervisor of mechanical or electrical is kept to their own trade, as
+/// the server does; one of any other speciality is not.
+bool _withOtherTrade(String? trade, UserModel user) {
+  if (user.role != UserRole.maintenanceSupervisor) return false;
+  final spec = (user.speciality ?? '').trim().toLowerCase();
+  const trades = {'mechanical', 'electrical'};
+  return trades.contains(trade) && trades.contains(spec) && trade != spec;
 }
 
 /// The trade [user] may hand this fault to, or null. The server checks again:
@@ -41,7 +47,7 @@ String? handOverTarget(WorkOrderModel order, UserModel? user) {
   }
   final from = order.breakdownType ??
       (order.failureCategories.contains('electrical') ? 'electrical' : 'mechanical');
-  if (!leadsTrade(user, from)) return null;
+  if (_withOtherTrade(from, user)) return null;
   return from == 'mechanical' ? 'electrical' : 'mechanical';
 }
 

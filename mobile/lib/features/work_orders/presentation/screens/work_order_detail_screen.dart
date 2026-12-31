@@ -723,7 +723,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           );
         } else if (canChangeTechnician) {
           bottomBar = StickyActionBar(
-            secondary: !canExecuteRepairs(currentUser)
+            secondary: !canExecuteRepairs(currentUser) || isOtherTrade(wo, currentUser)
                 ? null
                 : AppButton.tonal(
                     key: const Key('cwo_hs_self_assign_btn'),

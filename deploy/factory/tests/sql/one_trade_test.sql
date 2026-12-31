@@ -99,6 +99,20 @@ BEGIN
   PERFORM pg_temp.ok('the machine counts as stopped again',
     (SELECT running_percent IS NULL AND partial_since IS NULL FROM public.work_orders WHERE id = v_wo)
     AND (SELECT status FROM public.machines WHERE id = v_machine) = 'downtimeMaintenance');
+
+  -- A corrective order handed over leaves the machine running again.
+  DECLARE
+    v_other text := (SELECT max(id) FROM public.machines WHERE department = 'drawing' AND id <> v_machine);
+    v_fix uuid := gen_random_uuid();
+  BEGIN
+    UPDATE public.machines SET status = 'running' WHERE id = v_other;
+    PERFORM public.rpc_create_work_order(gen_random_uuid(), v_fix, 'T corrective', '', v_other, 'corrective', 'medium',
+                                         p_breakdown_type => 'mechanical');
+    PERFORM public.rpc_start_work_order(gen_random_uuid(), v_fix, (SELECT version FROM public.work_orders WHERE id = v_fix));
+    PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_fix, 'electrical');
+    PERFORM pg_temp.ok('a handed-over corrective order leaves the machine running',
+                       (SELECT status FROM public.machines WHERE id = v_other) = 'running');
+  END;
   PERFORM pg_temp.ok('the engineer hands it back', (SELECT breakdown_type FROM public.work_orders WHERE id = v_wo) = 'mechanical');
 END $$;
 ROLLBACK;

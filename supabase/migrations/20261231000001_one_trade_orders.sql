@@ -144,9 +144,20 @@ BEGIN
   WHERE id = p_wo_id;
   PERFORM private.sync_wo_specialty_tracks(p_wo_id, p_to);
   -- Nobody is working on it now, unless another order on the machine is.
-  IF v_old.type = 'breakdown' AND NOT EXISTS (SELECT 1 FROM public.work_orders o
+  IF v_old.status IN ('inProgress', 'pendingParts') AND NOT EXISTS (SELECT 1 FROM public.work_orders o
        WHERE o.machine_id = v_old.machine_id AND o.id <> p_wo_id AND o.status IN ('inProgress', 'pendingParts')) THEN
-    UPDATE public.machines SET status = 'downtimeMaintenance', updated_at = v_now WHERE id = v_old.machine_id;
+    UPDATE public.machines m
+    SET status = CASE
+          WHEN v_old.type = 'breakdown' OR EXISTS (SELECT 1 FROM public.work_orders o
+                 WHERE o.machine_id = m.id AND o.type = 'breakdown' AND o.running_percent IS NULL
+                   AND o.status IN ('open', 'assigned')) THEN 'downtimeMaintenance'
+          -- A corrective order does not stop a machine once nobody is on it.
+          WHEN EXISTS (SELECT 1 FROM public.work_orders o
+                 WHERE o.machine_id = m.id AND o.running_percent IS NOT NULL
+                   AND o.status IN ('open', 'assigned', 'inProgress', 'pendingParts')) THEN 'partial'
+          ELSE 'running' END,
+        updated_at = v_now
+    WHERE m.id = v_old.machine_id;
   END IF;
 
   INSERT INTO public.work_order_events (id, work_order_id, command_id, event_type, actor_id, occurred_at, received_at, old_status, new_status, payload, shift)

@@ -100,10 +100,10 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   @override
   Widget build(BuildContext context) {
     // Production already chose the machine: one press on a trade is all it takes.
-    final machine = widget.initialMachine;
+    final preset = widget.initialMachine;
     final role = context.read<AuthCubit>().currentUser?.role;
-    if (machine != null && role != null && role.isProductionSide) {
-      return SimpleBreakdownScreen(machine: machine);
+    if (preset != null && role != null && role.isProductionSide) {
+      return SimpleBreakdownScreen(machine: preset);
     }
     final isAr = context.isArabic;
     final machines = _selectable(context, context.watch<AuthCubit>().currentUser);
