@@ -134,6 +134,11 @@ class AppConfig extends ChangeNotifier {
     } catch (e) {
       debugPrint('⚠️ AppConfig: could not read the settings: $e');
     }
+    loadCached(userId);
+  }
+
+  /// The last copy kept on the phone for [userId], without asking the server.
+  void loadCached(String userId) {
     final cached = _box?.get(_cacheKey);
     if (cached is! String) return;
     final copy = jsonDecode(cached) as Map<String, dynamic>;

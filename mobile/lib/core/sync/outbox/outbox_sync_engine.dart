@@ -128,10 +128,7 @@ class OutboxSyncEngine {
     if (!_isSignedIn) return;
     _show(SyncEngineState.syncing);
     final grouped = <String, List<OutboxCommand>>{};
-    final me = _signedInUserId();
     for (final cmd in await _outboxLocal.getPendingCommands()) {
-      // Somebody else's work waits until they sign in again.
-      if (cmd.ownerId != null && cmd.ownerId != me) continue;
       grouped.putIfAbsent(cmd.aggregateId, () => []).add(cmd);
     }
     for (final commands in grouped.values) {
@@ -149,11 +146,29 @@ class OutboxSyncEngine {
     }
   }
 
+  bool _maySend(OutboxCommand command) =>
+      command.ownerId == null || command.ownerId == _signedInUserId();
+
+  Future<void> adoptQueuedWork(String userId) => _outboxLocal.adoptUnowned(userId);
+
+  /// This person's commands still waiting to go.
+  Future<int> ownPendingCount() async =>
+      (await _outboxLocal.getPendingCommands()).where(_maySend).length;
+
+  /// Resolves when the run that is going now has finished.
+  Future<void> waitForRun() async {
+    await _running;
+  }
+
   Future<void> _processAggregateCommands(List<OutboxCommand> commands) async {
     final aggregateId = commands.first.aggregateId;
     var orderChanged = false;
     OutboxTerminalFailure? failure;
     for (final queued in commands) {
+      // Somebody else's work waits until they sign in again, and what was done
+      // to the same order after it waits too. Checked before every send, because
+      // the person can change while a run is going.
+      if (!_isSignedIn || !_maySend(queued)) break;
       final cmd = _versions.apply(queued);
       await _outboxLocal.markInFlight(cmd.commandId);
       try {

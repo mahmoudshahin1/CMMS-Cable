@@ -3,6 +3,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../database/hive_boxes.dart';
 import 'outbox_command.dart';
 
+String? queueAuthorId() =>
+    currentSessionUserId() ??
+    (Hive.isBoxOpen(HiveBoxes.settingsBox)
+        ? Hive.box(HiveBoxes.settingsBox).get(HiveOutboxLocalDataSource.lastUserKey) as String?
+        : null);
+
 String? currentSessionUserId() {
   try {
     return Supabase.instance.client.auth.currentUser?.id;
@@ -14,6 +20,7 @@ String? currentSessionUserId() {
 /// Contract for local durable outbox storage operations.
 abstract class OutboxLocalDataSource {
   Future<void> enqueue(OutboxCommand command);
+  Future<void> adoptUnowned(String userId);
   Future<List<OutboxCommand>> getPendingCommands();
   Future<List<OutboxCommand>> getCommandsForAggregate(String aggregateId);
   Future<bool> hasPendingForAggregate(String aggregateId);
@@ -38,13 +45,15 @@ abstract class OutboxLocalDataSource {
 
 /// Hive-backed implementation of [OutboxLocalDataSource].
 class HiveOutboxLocalDataSource implements OutboxLocalDataSource {
+  static const String lastUserKey = 'last_signed_in_user';
+
   final Box<OutboxCommand>? _injectedBox;
 
   final String? Function() _signedInUserId;
 
   HiveOutboxLocalDataSource({Box<OutboxCommand>? box, String? Function()? signedInUserId})
       : _injectedBox = box,
-        _signedInUserId = signedInUserId ?? currentSessionUserId;
+        _signedInUserId = signedInUserId ?? queueAuthorId;
 
   Box<OutboxCommand> get _box =>
       _injectedBox ?? Hive.box<OutboxCommand>(HiveBoxes.outboxCommandsBox);
@@ -55,6 +64,13 @@ class HiveOutboxLocalDataSource implements OutboxLocalDataSource {
       command.commandId,
       command.ownerId == null ? command.copyWith(ownerId: _signedInUserId()) : command,
     );
+  }
+
+  @override
+  Future<void> adoptUnowned(String userId) async {
+    for (final command in _box.values.where((c) => c.ownerId == null).toList()) {
+      await _box.put(command.commandId, command.copyWith(ownerId: userId));
+    }
   }
 
   @override
@@ -88,9 +104,11 @@ class HiveOutboxLocalDataSource implements OutboxLocalDataSource {
 
   @override
   Future<bool> hasPendingForAggregate(String aggregateId) async {
+    final me = _signedInUserId();
     return _box.values.any(
       (c) =>
           c.aggregateId == aggregateId &&
+          (c.ownerId == null || me == null || c.ownerId == me) &&
           (c.status == OutboxCommandStatus.pending ||
               c.status == OutboxCommandStatus.inFlight),
     );

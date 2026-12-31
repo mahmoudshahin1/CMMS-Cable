@@ -17,7 +17,8 @@ concurrency:
 jobs:
   mobile-ci:
     name: Mobile (Analyze & Test)
-    runs-on: ubuntu-latest
+    # The golden images are drawn on Windows, like the team's machines.
+    runs-on: windows-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4

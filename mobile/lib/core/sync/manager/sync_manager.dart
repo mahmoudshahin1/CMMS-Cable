@@ -89,8 +89,18 @@ class SyncManager {
     _syncStatusController.add(const SyncStatus(state: SyncState.idle));
   }
 
+  Future<void> adoptQueuedWork(String userId) => _outboxEngine.adoptQueuedWork(userId);
+
+  /// Sends what this person still has queued and says how much is left.
+  Future<int> sendQueuedWork({Duration timeout = const Duration(seconds: 20)}) async {
+    await _outboxEngine.syncNow().timeout(timeout, onTimeout: () => 0);
+    return _outboxEngine.ownPendingCount();
+  }
+
   /// Waits for any in-flight sync/upload cycle to finish before auto sign-out.
   Future<void> waitForIdle({Duration timeout = const Duration(seconds: 10)}) async {
+    // The engine also runs on its own timer, outside a coordinated cycle.
+    await _outboxEngine.waitForRun().timeout(timeout, onTimeout: () {});
     if (!_isCoordinating) return;
     final deadline = DateTime.now().add(timeout);
     while (_isCoordinating && DateTime.now().isBefore(deadline)) {

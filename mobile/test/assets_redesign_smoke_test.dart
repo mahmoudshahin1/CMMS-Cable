@@ -84,6 +84,8 @@ const _machines = [
   ),
 ];
 
+final _windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
 Future<void> _pump(
   WidgetTester tester,
   Widget child, {
@@ -91,8 +93,6 @@ Future<void> _pump(
   required Brightness brightness,
   Size size = const Size(390, 844),
 }) async {
-  debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-  addTearDown(() => debugDefaultTargetPlatformOverride = null);
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
@@ -143,7 +143,8 @@ Future<void> _pump(
 Future<void> _loadRoboto() async {
   // Default test font (Ahem) makes every glyph a full-width square, which
   // fakes overflows; use the SDK's Roboto when available for real metrics.
-  final dir = Directory('C:/src/flutter/bin/cache/artifacts/material_fonts');
+  final root = Platform.environment['FLUTTER_ROOT'] ?? 'C:/src/flutter';
+  final dir = Directory('$root/bin/cache/artifacts/material_fonts');
   final regular = File('${dir.path}/roboto-regular.ttf');
   final bold = File('${dir.path}/roboto-bold.ttf');
   if (!regular.existsSync() || !bold.existsSync()) return;
@@ -160,14 +161,14 @@ void main() {
     for (final brightness in [Brightness.light, Brightness.dark]) {
       final tag = '$lang/${brightness.name}';
 
-      testWidgets('plant floor renders without overflow [$tag]', (t) async {
+      testWidgets('plant floor renders without overflow [$tag]', variant: _windows, (t) async {
         await _pump(t, const PlantOverviewScreen(),
             lang: lang, brightness: brightness);
         expect(find.text(lang == 'ar' ? 'أرضية المصنع' : 'Plant Floor'),
             findsOneWidget);
       });
 
-      testWidgets('analytics renders without overflow [$tag]', (t) async {
+      testWidgets('analytics renders without overflow [$tag]', variant: _windows, (t) async {
         await _pump(t, const PlantAnalyticsScreen(repository: FakeMachineReportRepository()),
             lang: lang, brightness: brightness);
         expect(find.byType(PlantAnalyticsScreen), findsOneWidget);
@@ -177,7 +178,7 @@ void main() {
         await t.pump();
       });
 
-      testWidgets('scanner renders without overflow [$tag]', (t) async {
+      testWidgets('scanner renders without overflow [$tag]', variant: _windows, (t) async {
         await _pump(t, const QrMachineScannerScreen(),
             lang: lang, brightness: brightness);
         expect(find.byType(QrMachineScannerScreen), findsOneWidget);
@@ -192,7 +193,7 @@ void main() {
 
   for (final lang in ['ar', 'en']) {
     testWidgets('narrow 320px screens render without overflow [$lang]',
-        (t) async {
+        variant: _windows, (t) async {
       const narrow = Size(320, 640);
       await _pump(t, const PlantOverviewScreen(),
           lang: lang, brightness: Brightness.light, size: narrow);

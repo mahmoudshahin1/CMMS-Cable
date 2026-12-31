@@ -272,4 +272,36 @@ void main() {
     expect(fakeOutbox.getCommand('cmd-drain-1')!.status, equals(OutboxCommandStatus.completed));
     expect(fakeOutbox.getCommand('cmd-drain-2')!.status, equals(OutboxCommandStatus.completed));
   });
+
+  test('queued work goes only while its author is signed in, and later work waits behind it', () async {
+    var signedIn = 'user-b';
+    final shared = OutboxSyncEngine(
+      outboxLocal: fakeOutbox,
+      workOrderRemote: mockWorkOrderRemote,
+      downtimeRemote: mockDowntimeRemote,
+      periodicInterval: Duration.zero,
+      autoStartSync: false,
+      signedInUserId: () => signedIn,
+    );
+    addTearDown(shared.dispose);
+    final now = DateTime.now();
+    OutboxCommand command(String id, String order, String owner, int minutesAgo) => OutboxCommand(
+          commandId: id,
+          commandType: 'assign_work_order',
+          aggregateId: order,
+          payload: const {},
+          occurredAt: now.subtract(Duration(minutes: minutesAgo)),
+          ownerId: owner,
+        );
+    await fakeOutbox.enqueue(command('a-first', 'WO-1', 'user-a', 10));
+    await fakeOutbox.enqueue(command('b-behind', 'WO-1', 'user-b', 5));
+    await fakeOutbox.enqueue(command('b-other', 'WO-2', 'user-b', 1));
+
+    await shared.syncNow();
+    expect(mockWorkOrderRemote.executedCommands.map((c) => c.commandId), ['b-other']);
+
+    signedIn = 'user-a';
+    await shared.syncNow();
+    expect(mockWorkOrderRemote.executedCommands.map((c) => c.commandId), ['b-other', 'a-first']);
+  });
 }

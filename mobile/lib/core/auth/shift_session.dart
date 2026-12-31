@@ -10,14 +10,17 @@ bool endsSession(Object error) {
   if (error is AuthRetryableFetchException) return false;
   if (error is AuthSessionMissingException) return true;
   if (error is! AuthException) return false;
+  // Named refusals only. A bare 401 or 404 can come from a gateway or from a
+  // token that only looks fresh to a phone whose clock is slow.
   const refused = {
     'refresh_token_not_found',
     'refresh_token_already_used',
+    'session_expired',
     'session_not_found',
     'user_banned',
+    'user_not_found',
   };
-  if (refused.contains(error.code)) return true;
-  return const {'401', '403', '404'}.contains(error.statusCode);
+  return refused.contains(error.code);
 }
 
 /// A phone session lasts until the shift changes. The admin sets when each
@@ -33,6 +36,8 @@ class ShiftSession {
 
   static const String _signedInKey = 'shift_signed_in_ms';
   static const String _startsKey = 'shift_starts';
+  static const String _endsKey = 'shift_ends_ms';
+  static const String _endsForKey = 'shift_ends_for';
 
   DateTime? _signedIn;
 
@@ -54,12 +59,10 @@ class ShiftSession {
   List<int> get starts {
     final config = AppConfig.instance;
     if (config.isLoaded) {
-      final now = [
+      return [
         for (var i = 0; i < defaultStarts.length; i++)
           config.shiftStart('shift${i + 1}', defaultStarts[i]),
       ];
-      _box?.put(_startsKey, now);
-      return now;
     }
     final saved = _box?.get(_startsKey);
     return saved is List && saved.isNotEmpty ? saved.cast<int>() : defaultStarts;
@@ -74,21 +77,38 @@ class ShiftSession {
   Future<void> begin([DateTime? at]) async {
     _signedIn = at ?? DateTime.now();
     await _box?.put(_signedInKey, _signedIn!.millisecondsSinceEpoch);
+    await _box?.delete(_endsKey);
   }
 
   Future<void> end() async {
     _signedIn = null;
     await _box?.delete(_signedInKey);
+    await _box?.delete(_endsKey);
   }
 
-  /// When this session is over, or null if nobody is signed in.
-  DateTime? get endsAt {
+  /// When this session is over, or null if nobody is signed in. It is worked out
+  /// once; if the admin changes the shift times it is worked out again from now,
+  /// so a change never ends a session in the past.
+  DateTime? endsAt({DateTime? now}) {
     final since = signedIn;
-    return since == null ? null : endOfShift(since, starts);
+    if (since == null) return null;
+    final times = starts;
+    final key = times.join(',');
+    final ms = _box?.get(_endsKey);
+    final saved = ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+    if (saved != null && _box?.get(_endsForKey) == key) return saved;
+    final current = now ?? DateTime.now();
+    final end = saved == null
+        ? endOfShift(since, times)
+        : (current.isBefore(saved) ? endOfShift(current, times) : saved);
+    _box?.put(_endsKey, end.millisecondsSinceEpoch);
+    _box?.put(_endsForKey, key);
+    _box?.put(_startsKey, times);
+    return end;
   }
 
   bool isOver({DateTime? now}) {
-    final end = endsAt;
+    final end = endsAt(now: now);
     return end != null && !(now ?? DateTime.now()).isBefore(end);
   }
 }

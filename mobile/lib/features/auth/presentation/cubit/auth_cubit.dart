@@ -14,6 +14,7 @@ import '../../../../core/auth/shift_session.dart';
 import '../../../../core/database/hive_boxes.dart';
 import '../../../../core/errors/auth_exceptions.dart';
 import '../../../../core/sync/manager/sync_manager.dart';
+import '../../../../core/sync/outbox/outbox_local_data_source.dart';
 import '../../../../core/notifications/push_notification_service.dart';
 
 /// Manages authentication state using a [AuthRepository] backend.
@@ -50,17 +51,27 @@ class AuthCubit extends Cubit<AuthState> {
     _initAuth();
   }
 
+  /// Queued work is put in this name even if the session drops mid-action.
+  Future<void> _rememberUser(String userId) async {
+    if (Hive.isBoxOpen(HiveBoxes.settingsBox)) {
+      await Hive.box(HiveBoxes.settingsBox).put(HiveOutboxLocalDataSource.lastUserKey, userId);
+    }
+  }
+
   /// Any answer from the server counts, a refusal too.
   static Future<bool> _probeServer() async {
     try {
       await Supabase.instance.client.auth.getUser().timeout(const Duration(seconds: 4));
       return true;
     } on AuthException catch (e) {
-      return e is! AuthRetryableFetchException;
+      // A page from a captive portal or another device is not our server.
+      return e is! AuthRetryableFetchException && e is! AuthUnknownException;
     } catch (_) {
       return false;
     }
   }
+
+  Future<bool> canReachServer() => _serverReachable();
 
   bool _readIsArabic() {
     try {
@@ -100,12 +111,20 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  /// How long after the change it keeps trying to send queued work first.
+  static const Duration sendBeforeSignOut = Duration(minutes: 10);
+
   /// Signs out when the shift this person signed in for is over. With the server
-  /// out of reach nobody could sign in again, so it waits until it answers.
+  /// out of reach nobody could sign in again, so it waits until it answers, and
+  /// for a while until this person's queued work has gone.
   /// Hive caches and the pending outbox queue are kept.
   Future<bool> endShiftIfOver({DateTime? now, bool? isArabic}) async {
     if (state is! Authenticated || !ShiftSession.instance.isOver(now: now)) return false;
     if (!await _serverReachable()) return false;
+    if (state is! Authenticated) return false;
+    final unsent = await _syncManager?.sendQueuedWork() ?? 0;
+    final late = (now ?? DateTime.now()).difference(ShiftSession.instance.endsAt(now: now)!);
+    if (unsent > 0 && late < sendBeforeSignOut) return false;
     if (state is! Authenticated) return false;
     final ar = isArabic ?? _readIsArabic();
     await _expireSession(ar ? shiftMessageAr : shiftMessageEn);
@@ -128,7 +147,8 @@ class AuthCubit extends Cubit<AuthState> {
         }
         await _checkWithServer(client);
       } catch (e) {
-        if (endsSession(e)) await _expireSession(revokedMessage);
+        // Signed out meanwhile (shift change or by hand): keep that message.
+        if (state is Authenticated && endsSession(e)) await _expireSession(revokedMessage);
       }
     } finally {
       _validatingSession = false;
@@ -141,7 +161,14 @@ class AuthCubit extends Cubit<AuthState> {
     if (client.auth.currentSession?.isExpired ?? false) {
       await client.auth.refreshSession().timeout(const Duration(seconds: 4));
     }
-    await client.auth.getUser().timeout(const Duration(seconds: 4));
+    try {
+      await client.auth.getUser().timeout(const Duration(seconds: 4));
+    } on AuthException catch (e) {
+      if (e.statusCode != '401' && e.statusCode != '403') rethrow;
+      // With a slow phone clock the token is old although it does not look it.
+      await client.auth.refreshSession().timeout(const Duration(seconds: 4));
+      await client.auth.getUser().timeout(const Duration(seconds: 4));
+    }
   }
 
   /// Check for an existing session on app start.
@@ -153,6 +180,10 @@ class AuthCubit extends Cubit<AuthState> {
       final client = Supabase.instance.client;
       final session = client.auth.currentSession;
       if (session != null) {
+        // Work queued by the old version has no author; it is this person's.
+        await _syncManager?.adoptQueuedWork(session.user.id);
+        await _rememberUser(session.user.id);
+        AppConfig.instance.loadCached(session.user.id);
         // A session saved by an older version counts from its own sign-in.
         if (ShiftSession.instance.signedIn == null) {
           final last = DateTime.tryParse(session.user.lastSignInAt ?? '');
@@ -205,6 +236,7 @@ class AuthCubit extends Cubit<AuthState> {
         password: password,
       );
       await ShiftSession.instance.begin();
+      await _rememberUser(user.id);
       if (kDebugMode) {
         debugPrint('✅ AuthCubit.signIn success: ${user.name} (${user.role})');
       }

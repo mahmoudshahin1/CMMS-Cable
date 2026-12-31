@@ -119,6 +119,8 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
   Timer? _shiftTimer;
   bool _warningOpen = false;
   bool _checkingShift = false;
+  DateTime? _warnedFor;
+  DateTime? _signOutNotBefore;
 
   @override
   void initState() {
@@ -138,16 +140,28 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
     if (!mounted || _checkingShift) return;
     final authCubit = context.read<AuthCubit>();
     if (authCubit.state is! Authenticated) return;
-    final end = ShiftSession.instance.endsAt;
+    final end = ShiftSession.instance.endsAt();
     if (end == null) return;
-    final left = end.difference(DateTime.now());
+    final now = DateTime.now();
+    final left = end.difference(now);
     if (left > ShiftSession.warning) return;
-    if (left > Duration.zero) {
-      _warnShiftChange();
-      return;
-    }
     _checkingShift = true;
     try {
+      // With the server out of reach nobody is signed out; warn again later.
+      if (left <= Duration.zero && !await authCubit.canReachServer()) {
+        _warnedFor = null;
+        return;
+      }
+      if (!mounted) return;
+      if (_warnedFor != end) {
+        _warnedFor = end;
+        final soonest = now.add(ShiftSession.warning);
+        // At least a minute's notice, also when the server answers late.
+        _signOutNotBefore = left > Duration.zero ? end : soonest;
+        _warnShiftChange();
+        return;
+      }
+      if (now.isBefore(_signOutNotBefore ?? end)) return;
       _closeWarning();
       await authCubit.endShiftIfOver(isArabic: context.isArabic);
     } finally {
