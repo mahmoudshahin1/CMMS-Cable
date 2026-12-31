@@ -27,7 +27,7 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   ] },
   { ar: 'التقارير والتنبيهات', en: 'Reports and alerts', sections: [
     s('mail', Mail, 'الإيميل اليومي', 'Daily e-mail', 'تقرير الساعة 9 لكل مهندس، وسيرفر الإيميل', 'The 9 o’clock report and the mail server'),
-    s('whatsapp', MessageCircle, 'الواتساب', 'WhatsApp', 'رسالة واتساب ليك مع كل طلب جديد من الناس', 'A WhatsApp message to you for every new request'),
+    s('whatsapp', MessageCircle, 'الواتساب', 'WhatsApp', 'رسايل الأعطال للمشرفين، ورسالة ليك مع كل طلب جديد من الناس', 'Fault messages to the leads, and one to you for every new request'),
     s('reports', FileSpreadsheet, 'تقرير الأعطال', 'Breakdown report', 'أعطال وتوقفات أي فترة، ونزّلها إكسيل', 'Figures of any period, ready for Excel'),
   ] },
   { ar: 'النظام', en: 'System', sections: [

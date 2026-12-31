@@ -6,6 +6,7 @@ import { useSave } from '../../lib/adminUi'
 import { formatDateTime } from '../../lib/workOrders'
 import { useLocaleStore } from '../../stores/locale'
 import Notices from './Notices.vue'
+import WhatsAppOrders from './WhatsAppOrders.vue'
 
 // WhatsApp messages sent by the system itself, through Meta's official service.
 type State = { phone_id: string; template: string; language: string; to_number: string; has_token: boolean; last_at: string | null; last_status: number | null; last_error: string | null }
@@ -59,5 +60,6 @@ const STEPS: [string, string][] = [
     </form>
     <Notices :error="error" :notice="notice" />
     <section v-if="state?.last_at" class="surface-card p-4 text-sm"><b>{{ tx('آخر رسالة', 'Last message') }}</b> {{ formatDateTime(state.last_at, locale.locale) }}: <span class="font-bold" :class="state.last_error ? 'text-red-700' : state.last_status ? 'text-emerald-700' : 'text-slate-500'">{{ state.last_error ? tx('Meta رفضتها', 'Meta refused it') : state.last_status ? tx('Meta استلمتها', 'Accepted by Meta') : tx('مستنية الرد', 'waiting for the answer') }}</span><pre v-if="state.last_error" class="mt-2 max-h-40 overflow-auto whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs" dir="ltr">{{ state.last_error }}</pre></section>
+    <WhatsAppOrders />
   </div>
 </template>
