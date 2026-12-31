@@ -134,7 +134,6 @@ class SupabaseWorkOrderRemoteDataSource
       return _executeAcknowledge(outboxCmd);
     }
 
-    final author = _client.auth.currentUser?.id;
     final rpcName = _resolveRpcName(outboxCmd.commandType);
     final params = _buildRpcParams(outboxCmd);
     if (outboxCmd.commandType == 'complete_work_order') {
@@ -144,10 +143,7 @@ class SupabaseWorkOrderRemoteDataSource
       );
     }
 
-    // A slow upload can outlast the session; never send under the next person.
-    if (_client.auth.currentUser?.id != author) {
-      throw TimeoutException('The signed-in person changed while sending');
-    }
+    _ensureAuthorSignedIn(outboxCmd);
     debugPrint(
       '📡 Supabase RPC Call: $rpcName [cmdId: ${outboxCmd.commandId}]',
     );
@@ -225,6 +221,7 @@ class SupabaseWorkOrderRemoteDataSource
       rethrow;
     }
 
+    _ensureAuthorSignedIn(command);
     try {
       final response = await _client.rpc(
         'rpc_add_work_order_attachment',
@@ -246,6 +243,14 @@ class SupabaseWorkOrderRemoteDataSource
         throw VoiceNoteSkipped('link rejected ($code): ${e.message}');
       }
       rethrow;
+    }
+  }
+
+  /// A slow upload can outlast the session. Nothing is recorded under the next
+  /// person; the command stays queued and goes when its author signs in again.
+  void _ensureAuthorSignedIn(OutboxCommand command) {
+    if (command.ownerId != null && _client.auth.currentUser?.id != command.ownerId) {
+      throw TimeoutException('The signed-in person changed while sending');
     }
   }
 
@@ -327,6 +332,7 @@ class SupabaseWorkOrderRemoteDataSource
       command.aggregateId,
       command.payload['voice_note_local_path'] as String,
     );
+    _ensureAuthorSignedIn(command);
     final attachCommandId = command.payload['voice_note_command_id'] as String?;
     if (attachCommandId == null || attachCommandId.isEmpty) {
       throw VoiceNoteSkipped('missing idempotency key');

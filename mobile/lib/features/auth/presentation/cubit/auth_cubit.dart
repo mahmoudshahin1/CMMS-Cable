@@ -73,7 +73,12 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<bool> canReachServer() => _serverReachable();
+  /// An outage also restarts the wait for queued work.
+  Future<bool> canReachServer() async {
+    final reachable = await _serverReachable();
+    if (!reachable) _holdingSince = null;
+    return reachable;
+  }
 
   bool _readIsArabic() {
     try {
@@ -284,6 +289,17 @@ class AuthCubit extends Cubit<AuthState> {
 
   /// Sign out and clear the session (keeping Hive caches and pending outbox).
   Future<void> signOut() async {
+    // A second tap while queued work is being sent does nothing.
+    if (_ending) return;
+    _ending = true;
+    try {
+      await _signOut();
+    } finally {
+      _ending = false;
+    }
+  }
+
+  Future<void> _signOut() async {
     // Queued work goes while this person is still signed in, if the server answers.
     if (await _serverReachable()) await _syncManager?.sendQueuedWork();
     _holdingSince = null;
