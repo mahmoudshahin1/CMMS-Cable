@@ -11,6 +11,8 @@ export function readLock(message: string): LoginLock | null {
 
 export function loginErrorText(cause: unknown, ar: boolean): string {
   const text = cause instanceof Error ? cause.message : String(cause ?? '')
+  const wait = text.match(/^DEVICE_WAIT:(\d+)/)
+  if (wait) return ar ? `محاولات دخول غلط كتير على الجهاز ده. استنى ${wait[1]} دقيقة.` : `Too many wrong tries on this device. Wait ${wait[1]} min.`
   const lock = readLock(text)
   if (lock) return ar ? `الحساب مقفول. هيفتح لوحده بعد ${lock.minutes} دقيقة.` : `The account is locked. It opens by itself in ${lock.minutes} min.`
   if (/invalid login credentials/i.test(text))

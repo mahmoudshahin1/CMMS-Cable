@@ -13,6 +13,7 @@ import '../../domain/models/user_model.dart';
 import '../../domain/enums/user_role.dart';
 import '../../domain/repositories/auth_repository.dart';
 import '../mock_users.dart';
+import '../device_login_guard.dart';
 
 /// Supabase-backed implementation of [AuthRepository].
 ///
@@ -27,6 +28,8 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   UserModel? get cachedUser => _cachedUser;
+
+  final DeviceLoginGuard _guard = DeviceLoginGuard();
 
   /// The server finds the account behind the employee code and checks the
   /// password itself. A server from before 1.5 has no such door: there a code
@@ -51,6 +54,10 @@ class SupabaseAuthRepository implements AuthRepository {
     required String email,
     required String password,
   }) async {
+    final wait = _guard.minutesLeft;
+    if (wait > 0) {
+      throw InvalidCredentialsException('محاولات دخول غلط كتير على الجهاز ده. استنى $wait دقيقة.');
+    }
     try {
       if (kDebugMode) {
         debugPrint('📡 SupabaseAuthRepository: calling signInWithPassword for $email');
@@ -80,6 +87,9 @@ class SupabaseAuthRepository implements AuthRepository {
     } on AuthException catch (e) {
       debugPrint('❌ SupabaseAuthRepository AuthException: [${e.statusCode}] ${e.message}');
       final locked = AccountLockedException.parse(e.message);
+      if (locked != null || e.message.toLowerCase().contains('invalid login credentials')) {
+        await _guard.wrongPassword();
+      }
       if (locked != null) throw locked;
       String friendlyMessage = 'بيانات الدخول غير صحيحة';
       final msg = e.message.toLowerCase();

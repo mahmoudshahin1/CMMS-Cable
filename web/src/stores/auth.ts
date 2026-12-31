@@ -6,6 +6,7 @@ import { useLocaleStore } from './locale'
 import { supabase } from '../api/supabase'
 import { markActivity } from '../lib/idle'
 import { loginErrorText, readLock, type LoginLock } from '../lib/loginError'
+import { minutesLeft, wrongPassword } from '../lib/deviceGuard'
 import { signInWithCode } from '../api/codeLogin'
 import { latinDigits } from '../lib/loginId'
 import { WEB_ACCESS_ROLES, WEB_ROLE_LABELS, WEB_ROLE_LABELS_EN } from '../lib/roles'
@@ -162,6 +163,8 @@ export const useAuthStore = defineStore('auth', () => {
     error.value = ''
     lock.value = null
     try {
+      const wait = minutesLeft()
+      if (wait) throw new Error(`DEVICE_WAIT:${wait}`)
       const id = latinDigits(email).trim()
       const { data, error: authError } = id.includes('@')
         ? await supabase.auth.signInWithPassword({ email: id, password })
@@ -170,7 +173,9 @@ export const useAuthStore = defineStore('auth', () => {
       markActivity() // a fresh sign-in starts the inactivity clock from now
       await loadProfile(data.user)
     } catch (cause) {
-      lock.value = readLock(cause instanceof Error ? cause.message : '')
+      const said = cause instanceof Error ? cause.message : ''
+      if (/invalid login credentials/i.test(said) || readLock(said)) wrongPassword()
+      lock.value = readLock(said)
       error.value = loginErrorText(cause, useLocaleStore().locale === 'ar')
       throw cause
     } finally {

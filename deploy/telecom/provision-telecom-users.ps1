@@ -1,6 +1,8 @@
 <#
 .SYNOPSIS
-  Creates the 23 Telecom supervisor accounts from telecom-supervisors.csv.
+  Creates the Telecom supervisor accounts from a people file (CSV) that is kept outside the
+  project, because it holds names and codes. Pass its path with -CsvPath.
+  Columns: code,name_ar,first_name_en,kind,department,extra_departments,machines
   Run it yourself on the CMMS server (the machine running the supabase-db container).
 
 .DESCRIPTION
@@ -24,13 +26,13 @@
   Prints what would be created; changes nothing.
 
 .EXAMPLE
-  .\provision-telecom-users.ps1 -AdminEmail you@energyacables.com -DryRun
-  .\provision-telecom-users.ps1 -AdminEmail you@energyacables.com
+  .\provision-telecom-users.ps1 -AdminEmail you@example.com -CsvPath C:\people.csv -DryRun
+  .\provision-telecom-users.ps1 -AdminEmail you@example.com -CsvPath C:\people.csv
 #>
 param(
   [Parameter(Mandatory = $true)][string]$AdminEmail,
   [switch]$DryRun,
-  [string]$CsvPath = (Join-Path $PSScriptRoot 'telecom-supervisors.csv'),
+  [Parameter(Mandatory = $true)][string]$CsvPath,
   [string]$EnvPath = (Join-Path $PSScriptRoot '..\.env'),
   [string]$DbContainer = 'supabase-db',
   [string]$LoginDomain = 'energya.local'

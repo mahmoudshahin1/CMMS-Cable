@@ -20,7 +20,7 @@ $ErrorActionPreference = 'Continue'
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Release = '1.5.0'
-$FirstPassword = 'Energya1234'
+$FirstPassword = $env:CMMS_FIRST_PASSWORD   # never written in the project; asked for when needed
 $script:step = 0
 
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }
@@ -211,6 +211,9 @@ if (-not $SkipAccounts -and (Test-Path (Join-Path $Pkg 'accounts.json'))) {
   }
   $new = @($list.users | Where-Object { $have -notcontains $_.email.ToLower() })
   Good "already here and left as they are: $($list.users.Count - $new.Count)"
+  if (@($new | Where-Object { $_.role -ne 'ADMIN' }).Count) {
+    while (-not $FirstPassword -or $FirstPassword.Length -lt 8) { $FirstPassword = Read-Host '    Type the first password for the new accounts, 8 letters or more (each person changes it at first sign-in)' }
+  }
   $made = 0; $failed = @(); $admins = @()
   $adminHeaders = @{ apikey = $Service; Authorization = "Bearer $Service" }
   foreach ($u in $new) {
