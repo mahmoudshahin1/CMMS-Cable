@@ -26,6 +26,10 @@ class OutboxCommand extends Equatable {
   final DateTime? processedAt;
   final DateTime? nextRetryAt;
 
+  /// Who did this. It is only sent while that person is signed in, so work
+  /// done offline is never sent under the next shift's name.
+  final String? ownerId;
+
   const OutboxCommand({
     required this.commandId,
     required this.commandType,
@@ -38,6 +42,7 @@ class OutboxCommand extends Equatable {
     this.expectedVersion,
     this.processedAt,
     this.nextRetryAt,
+    this.ownerId,
   });
 
   OutboxCommand copyWith({
@@ -52,6 +57,7 @@ class OutboxCommand extends Equatable {
     int? expectedVersion,
     DateTime? processedAt,
     DateTime? nextRetryAt,
+    String? ownerId,
   }) {
     return OutboxCommand(
       commandId: commandId ?? this.commandId,
@@ -65,6 +71,7 @@ class OutboxCommand extends Equatable {
       expectedVersion: expectedVersion ?? this.expectedVersion,
       processedAt: processedAt ?? this.processedAt,
       nextRetryAt: nextRetryAt ?? this.nextRetryAt,
+      ownerId: ownerId ?? this.ownerId,
     );
   }
 
@@ -81,6 +88,7 @@ class OutboxCommand extends Equatable {
       'expectedVersion': expectedVersion,
       'processedAt': processedAt?.toIso8601String(),
       'nextRetryAt': nextRetryAt?.toIso8601String(),
+      'ownerId': ownerId,
     };
   }
 
@@ -118,6 +126,7 @@ class OutboxCommand extends Equatable {
       nextRetryAt: json['nextRetryAt'] != null
           ? DateTime.parse(json['nextRetryAt'] as String)
           : null,
+      ownerId: json['ownerId'] as String?,
     );
   }
 
@@ -134,5 +143,6 @@ class OutboxCommand extends Equatable {
         expectedVersion,
         processedAt,
         nextRetryAt,
+        ownerId,
       ];
 }

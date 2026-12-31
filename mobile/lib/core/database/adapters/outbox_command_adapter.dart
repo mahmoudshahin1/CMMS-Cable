@@ -60,13 +60,14 @@ class OutboxCommandAdapter extends TypeAdapter<OutboxCommand> {
       expectedVersion: fields[8] as int?,
       processedAt: fields[9] as DateTime?,
       nextRetryAt: fields[10] as DateTime?,
+      ownerId: fields[11] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, OutboxCommand obj) {
     writer
-      ..writeByte(11)
+      ..writeByte(12)
       ..writeByte(0)
       ..write(obj.commandId)
       ..writeByte(1)
@@ -88,6 +89,8 @@ class OutboxCommandAdapter extends TypeAdapter<OutboxCommand> {
       ..writeByte(9)
       ..write(obj.processedAt)
       ..writeByte(10)
-      ..write(obj.nextRetryAt);
+      ..write(obj.nextRetryAt)
+      ..writeByte(11)
+      ..write(obj.ownerId);
   }
 }

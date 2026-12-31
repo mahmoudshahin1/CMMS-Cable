@@ -1,6 +1,15 @@
 import 'package:hive/hive.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../database/hive_boxes.dart';
 import 'outbox_command.dart';
+
+String? currentSessionUserId() {
+  try {
+    return Supabase.instance.client.auth.currentUser?.id;
+  } catch (_) {
+    return null; // Supabase is not set up in tests.
+  }
+}
 
 /// Contract for local durable outbox storage operations.
 abstract class OutboxLocalDataSource {
@@ -31,15 +40,21 @@ abstract class OutboxLocalDataSource {
 class HiveOutboxLocalDataSource implements OutboxLocalDataSource {
   final Box<OutboxCommand>? _injectedBox;
 
-  HiveOutboxLocalDataSource({Box<OutboxCommand>? box})
-      : _injectedBox = box;
+  final String? Function() _signedInUserId;
+
+  HiveOutboxLocalDataSource({Box<OutboxCommand>? box, String? Function()? signedInUserId})
+      : _injectedBox = box,
+        _signedInUserId = signedInUserId ?? currentSessionUserId;
 
   Box<OutboxCommand> get _box =>
       _injectedBox ?? Hive.box<OutboxCommand>(HiveBoxes.outboxCommandsBox);
 
   @override
   Future<void> enqueue(OutboxCommand command) async {
-    await _box.put(command.commandId, command);
+    await _box.put(
+      command.commandId,
+      command.ownerId == null ? command.copyWith(ownerId: _signedInUserId()) : command,
+    );
   }
 
   @override

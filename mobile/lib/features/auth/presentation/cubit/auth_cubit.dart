@@ -10,7 +10,7 @@ import '../../domain/models/user_model.dart';
 import '../../domain/enums/user_role.dart';
 import '../../domain/enums/app_permission.dart';
 import '../../domain/repositories/auth_repository.dart';
-import '../../../../core/auth/idle_timeout_service.dart';
+import '../../../../core/auth/shift_session.dart';
 import '../../../../core/database/hive_boxes.dart';
 import '../../../../core/errors/auth_exceptions.dart';
 import '../../../../core/sync/manager/sync_manager.dart';
@@ -18,18 +18,21 @@ import '../../../../core/notifications/push_notification_service.dart';
 
 /// Manages authentication state using a [AuthRepository] backend.
 ///
-/// Enforces single-active-session validation against Supabase Auth and
-/// dynamic inactivity auto sign-out via [IdleTimeoutService] (`app_settings.idle_timeout_minutes`).
+/// The session stays open through a bad network and closes only when the server
+/// refuses it, when the person signs out, or when the shift changes.
 class AuthCubit extends Cubit<AuthState> {
   static const Duration _sessionCheckInterval = Duration(minutes: 2);
 
-  static const String inactivityMessageAr =
-      'تم تسجيل خروجك تلقائيًا بسبب عدم الاستخدام. سجّل الدخول مرة أخرى للمتابعة.';
-  static const String inactivityMessageEn =
-      'You were signed out automatically because of inactivity. Sign in again to continue.';
+  static const String shiftMessageAr =
+      'الوردية اتغيرت. سجّل الدخول مرة أخرى للمتابعة.';
+  static const String shiftMessageEn =
+      'The shift has changed. Sign in again to continue.';
+  static const String revokedMessage =
+      'تم تسجيل الدخول من جهاز آخر أو انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.';
 
   final AuthRepository _authRepository;
   final SyncManager? _syncManager;
+  final Future<bool> Function() _serverReachable;
 
   Timer? _periodicCheckTimer;
   bool _validatingSession = false;
@@ -40,9 +43,23 @@ class AuthCubit extends Cubit<AuthState> {
   AuthCubit(
     this._authRepository, {
     SyncManager? syncManager,
+    Future<bool> Function()? serverReachable,
   })  : _syncManager = syncManager,
+        _serverReachable = serverReachable ?? _probeServer,
         super(AuthInitial()) {
     _initAuth();
+  }
+
+  /// Any answer from the server counts, a refusal too.
+  static Future<bool> _probeServer() async {
+    try {
+      await Supabase.instance.client.auth.getUser().timeout(const Duration(seconds: 4));
+      return true;
+    } on AuthException catch (e) {
+      return e is! AuthRetryableFetchException;
+    } catch (_) {
+      return false;
+    }
   }
 
   bool _readIsArabic() {
@@ -77,16 +94,22 @@ class AuthCubit extends Cubit<AuthState> {
     try {
       await _authRepository.signOut();
     } catch (_) {}
+    await ShiftSession.instance.end();
     if (!isClosed) {
       emit(AuthError(message));
     }
   }
 
-  /// Signs out automatically due to inactivity while preserving Hive caches
-  /// (machines, departments) and the pending outbox queue.
-  Future<void> signOutForInactivity({bool? isArabic}) async {
+  /// Signs out when the shift this person signed in for is over. With the server
+  /// out of reach nobody could sign in again, so it waits until it answers.
+  /// Hive caches and the pending outbox queue are kept.
+  Future<bool> endShiftIfOver({DateTime? now, bool? isArabic}) async {
+    if (state is! Authenticated || !ShiftSession.instance.isOver(now: now)) return false;
+    if (!await _serverReachable()) return false;
+    if (state is! Authenticated) return false;
     final ar = isArabic ?? _readIsArabic();
-    await _expireSession(ar ? inactivityMessageAr : inactivityMessageEn);
+    await _expireSession(ar ? shiftMessageAr : shiftMessageEn);
+    return true;
   }
 
   /// Validates that the current session has not been revoked by a login on
@@ -103,17 +126,22 @@ class AuthCubit extends Cubit<AuthState> {
           );
           return;
         }
-        await client.auth.getUser().timeout(const Duration(seconds: 4));
-      } on AuthException {
-        await _expireSession(
-          'تم تسجيل الدخول من جهاز آخر أو انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.',
-        );
-      } catch (_) {
-        // Ignore transient offline/timeout errors.
+        await _checkWithServer(client);
+      } catch (e) {
+        if (endsSession(e)) await _expireSession(revokedMessage);
       }
     } finally {
       _validatingSession = false;
     }
+  }
+
+  /// An expired token is renewed first: after a long time offline the old one
+  /// is refused although the session is still good.
+  static Future<void> _checkWithServer(SupabaseClient client) async {
+    if (client.auth.currentSession?.isExpired ?? false) {
+      await client.auth.refreshSession().timeout(const Duration(seconds: 4));
+    }
+    await client.auth.getUser().timeout(const Duration(seconds: 4));
   }
 
   /// Check for an existing session on app start.
@@ -122,32 +150,33 @@ class AuthCubit extends Cubit<AuthState> {
   /// (e.g. in unit tests or when initialization fails).
   Future<void> _initAuth() async {
     try {
-      IdleTimeoutService.instance.loadCached();
       final client = Supabase.instance.client;
       final session = client.auth.currentSession;
       if (session != null) {
-        if (IdleTimeoutService.instance.isExpired()) {
-          await signOutForInactivity();
+        // A session saved by an older version counts from its own sign-in.
+        if (ShiftSession.instance.signedIn == null) {
+          final last = DateTime.tryParse(session.user.lastSignInAt ?? '');
+          await ShiftSession.instance.begin(last?.toLocal());
+        }
+        if (ShiftSession.instance.isOver() && await _serverReachable()) {
+          await _expireSession(_readIsArabic() ? shiftMessageAr : shiftMessageEn);
           return;
         }
 
         emit(AuthLoading());
         try {
-          await client.auth.getUser().timeout(const Duration(seconds: 4));
-        } on AuthException {
-          await _expireSession(
-            'تم تسجيل الدخول من جهاز آخر أو انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.',
-          );
-          return;
-        } catch (_) {
-          // Offline tolerance during startup
+          await _checkWithServer(client);
+        } catch (e) {
+          if (endsSession(e)) {
+            await _expireSession(revokedMessage);
+            return;
+          }
         }
 
         final userId = session.user.id;
         final profile = await _authRepository.getUserProfile(userId);
         emit(Authenticated(profile));
         _startSessionWatchers();
-        unawaited(IdleTimeoutService.instance.refreshFromServer());
         unawaited(_syncManager?.onUserAuthenticated(profile));
         // Register FCM token and process any cold-start notification
         unawaited(PushNotificationService.instance.registerDevice(userId));
@@ -175,13 +204,12 @@ class AuthCubit extends Cubit<AuthState> {
         email: email,
         password: password,
       );
-      IdleTimeoutService.instance.resetOnFreshLogin();
+      await ShiftSession.instance.begin();
       if (kDebugMode) {
         debugPrint('✅ AuthCubit.signIn success: ${user.name} (${user.role})');
       }
       emit(Authenticated(user));
       _startSessionWatchers();
-      unawaited(IdleTimeoutService.instance.refreshFromServer());
       unawaited(_syncManager?.onUserAuthenticated(user, forceInitialSync: true));
       // Register FCM token for push notifications
       unawaited(PushNotificationService.instance.registerDevice(user.id));
@@ -228,6 +256,7 @@ class AuthCubit extends Cubit<AuthState> {
     } catch (_) {
       // Always transition to unauthenticated even if network fails
     }
+    await ShiftSession.instance.end();
     emit(Unauthenticated());
   }
 

@@ -24,6 +24,7 @@ class OutboxSyncEngine {
   final WorkOrderRemoteDataSource _workOrderRemote;
   final DowntimeRemoteDataSource _downtimeRemote;
   final NetworkConnectivityChecker? _networkChecker;
+  final String? Function() _signedInUserId;
 
   final _stateController = StreamController<SyncEngineState>.broadcast();
   final _countController = StreamController<int>.broadcast();
@@ -45,7 +46,9 @@ class OutboxSyncEngine {
     NetworkConnectivityChecker? networkChecker,
     Duration periodicInterval = const Duration(seconds: 15),
     bool autoStartSync = true,
-  }) : _outboxLocal = outboxLocal,
+    String? Function()? signedInUserId,
+  }) : _signedInUserId = signedInUserId ?? currentSessionUserId,
+       _outboxLocal = outboxLocal,
        _workOrderRemote = workOrderRemote,
        _downtimeRemote = downtimeRemote,
        _networkChecker = networkChecker {
@@ -125,7 +128,10 @@ class OutboxSyncEngine {
     if (!_isSignedIn) return;
     _show(SyncEngineState.syncing);
     final grouped = <String, List<OutboxCommand>>{};
+    final me = _signedInUserId();
     for (final cmd in await _outboxLocal.getPendingCommands()) {
+      // Somebody else's work waits until they sign in again.
+      if (cmd.ownerId != null && cmd.ownerId != me) continue;
       grouped.putIfAbsent(cmd.aggregateId, () => []).add(cmd);
     }
     for (final commands in grouped.values) {

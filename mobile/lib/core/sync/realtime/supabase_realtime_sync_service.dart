@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import '../../auth/idle_timeout_service.dart';
 import '../../config/app_config.dart';
 import '../../database/hive_boxes.dart';
 import '../../departments/department_catalog.dart';
@@ -50,7 +49,6 @@ class SupabaseRealtimeSyncService {
         debugPrint('🌐 Network restored: re-subscribing realtime and triggering delta catch-up');
         reconnectWithAuth();
         _deltaSyncCoordinator?.syncDeltas();
-        unawaited(IdleTimeoutService.instance.refreshFromServer());
       }
     });
   }
@@ -256,11 +254,7 @@ class SupabaseRealtimeSyncService {
     final record = payload.newRecord;
     if (record.isEmpty) return;
     final key = record['key']?.toString();
-    if (key == IdleTimeoutService.settingKey) {
-      IdleTimeoutService.instance.applyRawValue(record['value']?.toString());
-    } else {
-      AppConfig.instance.refreshSoon();
-    }
+    AppConfig.instance.refreshSoon();
     _changeEventController.add('app_settings:$key');
   }
 
