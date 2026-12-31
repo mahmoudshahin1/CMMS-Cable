@@ -42,18 +42,18 @@
 `mobile/lib/core/config/supabase_config.dart` reads the backend URL and anon key at build time:
 
 ```bash
-# Plant LAN HTTPS host (arm64-v8a split APK, ~35 MB)
-flutter build apk --release --split-per-abi \
+# Plant LAN HTTPS host
+flutter build apk --release \
   --dart-define=SUPABASE_URL=https://cmms.factory.local \
   --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>
 
 # Or external VPN/public host
-flutter build apk --release --split-per-abi \
+flutter build apk --release \
   --dart-define=SUPABASE_URL=https://cmms.company.com \
   --dart-define=SUPABASE_ANON_KEY=<ANON_KEY>
 ```
 
-Host only the `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` artifact as `web/public/downloads/cmms-mobile.apk` (which `vite build` copies to `web/dist/downloads/cmms-mobile.apk`), so plant staff download the compact arm64 APK pointing to the active server.
+Host `build/app/outputs/flutter-apk/app-release.apk` as `web/public/downloads/cmms-mobile.apk` (which `vite build` copies to `web/dist/downloads/cmms-mobile.apk`). Do not split per processor: a split file carries another build number, and phones would refuse the next normal release. For every new release raise the number after `+` in `mobile/pubspec.yaml` and `kAppBuild` in `mobile/lib/features/update/app_release.dart`; that is how phones learn of it.
 
 ---
 

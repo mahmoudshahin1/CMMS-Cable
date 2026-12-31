@@ -64,6 +64,38 @@ function Wait-Healthy([string]$name, [int]$seconds) {
   return $false
 }
 
+# The build number (versionCode) written inside an app file; 0 when it cannot be read.
+function Get-ApkBuild([string]$path) {
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($path)
+    try {
+      $memory = New-Object IO.MemoryStream
+      $stream = $zip.GetEntry('AndroidManifest.xml').Open(); $stream.CopyTo($memory); $stream.Dispose()
+    } finally { $zip.Dispose() }
+    $x = $memory.ToArray()
+    # Android's binary XML: a list of chunks. One maps attribute names to their numbers,
+    # and the first start-of-element chunk is <manifest>.
+    $at = 8; $ids = @()
+    while ($at + 8 -le $x.Length) {
+      $type = [BitConverter]::ToUInt16($x, $at); $size = [BitConverter]::ToInt32($x, $at + 4)
+      if ($size -lt 8) { return 0 }
+      if ($type -eq 0x0180) { for ($i = $at + 8; $i -lt $at + $size; $i += 4) { $ids += [BitConverter]::ToInt32($x, $i) } }
+      if ($type -eq 0x0102) {
+        $first = $at + 16 + [BitConverter]::ToUInt16($x, $at + 24)
+        $count = [BitConverter]::ToUInt16($x, $at + 28)
+        for ($n = 0; $n -lt $count; $n++) {
+          $a = $first + 20 * $n
+          $name = [BitConverter]::ToInt32($x, $a + 4)
+          if ($name -lt $ids.Count -and $ids[$name] -eq 0x0101021b) { return [BitConverter]::ToInt32($x, $a + 16) }
+        }
+        return 0
+      }
+      $at += $size
+    }
+    return 0
+  } catch { return 0 }
+}
 Write-Host "CMMS update $Release" -ForegroundColor White
 
 # ---------------------------------------------------------------- checks
@@ -254,12 +286,22 @@ robocopy (Join-Path $Pkg 'web-dist') $dist /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { Stop-Here 'The site files could not be copied.' }
 Copy-Item (Join-Path $Pkg 'cmms-mobile.apk') (Join-Path $dist 'downloads\cmms-mobile.apk') -Force
 # What the phones ask for: when this build is newer than theirs they offer the download.
-$spec = Join-Path $Pkg 'project\mobile\pubspec.yaml'
-$ver = if (Test-Path $spec) { [regex]::Match([IO.File]::ReadAllText($spec), '(?m)^version:\s*([0-9.]+)\+(\d+)') }
-if ($ver -and $ver.Success) {
-  [IO.File]::WriteAllText((Join-Path $dist 'downloads\app-version.json'), ('{"version":"' + $ver.Groups[1].Value + '","build":' + $ver.Groups[2].Value + '}'), $Utf8)
-  Good "phones are told about version $($ver.Groups[1].Value)"
-} else { Note 'the app version was not found, so phones will not be told about this update' }
+# The number is read from the app file that is really there, so no phone is offered what it cannot get.
+$served = Join-Path $dist 'downloads\cmms-mobile.apk'
+$told = Join-Path $dist 'downloads\app-version.json'
+if ((Get-FileHash $served).Hash -ne (Get-FileHash (Join-Path $Pkg 'cmms-mobile.apk')).Hash) {
+  Note 'NOT OK: the new app file did not replace the old one, so phones were not told. Run the update again.'
+} else {
+  $build = Get-ApkBuild $served
+  # 1000 and up is a per-processor build; phones would refuse the next normal one.
+  if ($build -gt 0 -and $build -lt 1000) {
+    [IO.File]::WriteAllText($told, ('{"version":"' + $Release + '","build":' + $build + '}'), $Utf8)
+    Good "phones are told about version $Release (build $build)"
+  } else {
+    Remove-Item $told -ErrorAction SilentlyContinue
+    Note "the app file has build number '$build', so phones will not be told about this update"
+  }
+}
 Good 'in place'
 
 # ---------------------------------------------------------------- does it work

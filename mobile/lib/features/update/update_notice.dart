@@ -13,12 +13,14 @@ class UpdateNotice extends StatefulWidget {
   final Widget child;
   final Future<AppRelease?> Function() check;
   final Future<bool> Function(Uri) open;
+  final DateTime Function()? now;
 
   const UpdateNotice({
     super.key,
     required this.child,
     this.check = AppRelease.fetch,
     this.open = _openOutside,
+    this.now,
   });
 
   static Future<bool> _openOutside(Uri url) =>
@@ -30,7 +32,10 @@ class UpdateNotice extends StatefulWidget {
 
 class _UpdateNoticeState extends State<UpdateNotice> with WidgetsBindingObserver {
   AppRelease? _release;
-  int? _later; // the build the person put off until the app is opened again
+  // A shared phone: one person's "Later" must not hide it from the next shift.
+  static const Duration _putOff = Duration(hours: 8);
+  int? _later;
+  DateTime? _laterUntil;
   bool _failed = false;
   Timer? _timer;
 
@@ -64,6 +69,13 @@ class _UpdateNoticeState extends State<UpdateNotice> with WidgetsBindingObserver
     }
   }
 
+  DateTime _now() => (widget.now ?? DateTime.now)();
+
+  void _postpone(AppRelease release) => setState(() {
+        _later = release.build;
+        _laterUntil = _now().add(_putOff);
+      });
+
   Future<void> _download(AppRelease release) async {
     var opened = false;
     try {
@@ -75,7 +87,9 @@ class _UpdateNoticeState extends State<UpdateNotice> with WidgetsBindingObserver
   @override
   Widget build(BuildContext context) {
     final release = _release;
-    final show = release != null && release.build != _later;
+    final until = _laterUntil;
+    final show = release != null &&
+        !(release.build == _later && until != null && _now().isBefore(until));
     final isArabic = context.isArabic;
     final theme = Theme.of(context);
     // Always a Stack, so that showing the card never rebuilds the app under it.
@@ -122,7 +136,7 @@ class _UpdateNoticeState extends State<UpdateNotice> with WidgetsBindingObserver
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
                           TextButton(
-                            onPressed: () => setState(() => _later = release.build),
+                            onPressed: () => _postpone(release),
                             child: Text(isArabic ? 'بعدين' : 'Later'),
                           ),
                           const SizedBox(width: 8),

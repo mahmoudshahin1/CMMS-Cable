@@ -22,8 +22,10 @@ void main() {
 
   testWidgets('offers the download, and can be put off', (tester) async {
     final opened = <Uri>[];
+    var now = DateTime(2027, 1, 1, 8);
     await tester.pumpWidget(MaterialApp(
       builder: (context, child) => UpdateNotice(
+        now: () => now,
         check: () async => const AppRelease(99, '9.9.0'),
         open: (url) async {
           opened.add(url);
@@ -45,6 +47,12 @@ void main() {
     await tester.tap(find.text('Later'));
     await tester.pump();
     expect(find.byKey(const ValueKey('update-notice')), findsNothing);
+
+    // The next shift is told again.
+    now = now.add(const Duration(hours: 9));
+    await tester.pump(const Duration(hours: 1));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('update-notice')), findsOneWidget);
   });
 
   testWidgets('stays quiet when there is nothing newer or no server', (tester) async {
