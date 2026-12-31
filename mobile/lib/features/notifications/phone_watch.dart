@@ -24,6 +24,9 @@ class PhoneWatch {
   /// Called when a notification shown by the service is tapped.
   void Function(String workOrderId, String? notificationId)? onOpen;
 
+  /// A tap that arrived before the person was signed in.
+  Map<String, Object?>? _held;
+
   bool _wanted = false;
   bool _running = false;
   bool _arabic = true;
@@ -46,8 +49,13 @@ class PhoneWatch {
     });
   }
 
+  void hold(String workOrderId, String? notificationId) => _held = {'order': workOrderId, 'id': notificationId};
+
   /// The notification the app was opened from, if it was closed.
   Future<void> takeInitialOrder() async {
+    final held = _held;
+    _held = null;
+    if (held != null) return _open(held);
     if (!_supported) return;
     try {
       _open(await _channel.invokeMethod<Object?>('takeOrder'));
@@ -67,7 +75,7 @@ class PhoneWatch {
     _running = false;
     _generation++;
     _arabic = isArabic;
-    await _start();
+    await _start(again: false);
   }
 
   /// After a start that did not get through (no network yet, or the app was hidden),
@@ -76,8 +84,11 @@ class PhoneWatch {
     if (!_wanted || !_supported) return;
     final last = _tried;
     if (last != null && DateTime.now().difference(last) < _retryEvery) return;
-    if (_running && _sentEnd == ShiftSession.instance.endsAt()?.millisecondsSinceEpoch && await _alive()) return;
-    await _start();
+    // Past the end of the shift there is nothing to watch; sign-out is on its way.
+    final end = ShiftSession.instance.endsAt();
+    if (end != null && !end.isAfter(DateTime.now())) return;
+    if (_running && _sentEnd == end?.millisecondsSinceEpoch && await _alive()) return;
+    await _start(again: true);
   }
 
   Future<bool> _alive() async {
@@ -89,7 +100,7 @@ class PhoneWatch {
     }
   }
 
-  Future<void> _start() async {
+  Future<void> _start({required bool again}) async {
     if (!_supported) return;
     _tried = DateTime.now();
     final generation = _generation;
@@ -104,8 +115,14 @@ class PhoneWatch {
       final Object? answer = await Supabase.instance.client.rpc('rpc_watch_device', params: {
         'p_device': device,
         'p_until': end?.toUtc().toIso8601String(),
+        'p_again': again,
       }).timeout(const Duration(seconds: 15));
-      final secret = answer! as String;
+      if (answer == null) {
+        // The person has signed in on another phone since: it has the watch now.
+        if (generation == _generation) _wanted = false;
+        return;
+      }
+      final secret = answer as String;
       // Signed out, or somebody else in, while waiting for the server.
       if (!_wanted || generation != _generation) {
         await _forget(secret);

@@ -32,7 +32,9 @@ $$;
 REVOKE ALL ON FUNCTION private.next_shift_change(timestamptz) FROM PUBLIC, anon, authenticated;
 
 -- p_device: the phone's own random name. p_until: when the app will sign out.
-CREATE OR REPLACE FUNCTION public.rpc_watch_device(p_device text, p_until timestamptz DEFAULT NULL)
+-- p_again: the app renewing what it already had, not a sign-in: it must not take
+-- the watch back from another phone the person signed in on since (NULL is returned).
+CREATE OR REPLACE FUNCTION public.rpc_watch_device(p_device text, p_until timestamptz DEFAULT NULL, p_again boolean DEFAULT false)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_secret text := encode(extensions.gen_random_bytes(32), 'hex');
@@ -42,6 +44,10 @@ BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'UNAUTHORIZED: Authentication required' USING ERRCODE = '42501'; END IF;
   PERFORM private.assert_password_changed();
   IF coalesce(length(p_device), 0) NOT BETWEEN 16 AND 80 THEN RAISE EXCEPTION 'INVALID_ARGUMENT: device' USING ERRCODE = 'P0001'; END IF;
+  IF p_again AND EXISTS (SELECT 1 FROM private.phone_watch
+                         WHERE user_id = auth.uid() AND device_id <> p_device AND valid_until > now()) THEN
+    RETURN NULL;
+  END IF;
   -- One phone to a person, as one person to a phone.
   DELETE FROM private.phone_watch WHERE device_id = p_device OR user_id = auth.uid() OR valid_until < now();
   -- Never past the shift change, whatever the phone says.
@@ -49,8 +55,8 @@ BEGIN
   VALUES (private.watch_hash(v_secret), p_device, auth.uid(), least(coalesce(p_until, v_end), v_end));
   RETURN v_secret;
 END $$;
-REVOKE ALL ON FUNCTION public.rpc_watch_device(text, timestamptz) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.rpc_watch_device(text, timestamptz) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_watch_device(text, timestamptz, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_watch_device(text, timestamptz, boolean) TO authenticated;
 
 -- Without a session: the secret is all the service has.
 CREATE OR REPLACE FUNCTION public.rpc_unwatch_device(p_secret text)
@@ -66,8 +72,10 @@ BEGIN
   SELECT w.* INTO v FROM private.phone_watch w
   JOIN public.user_profiles u ON u.id = w.user_id AND u.is_active AND NOT u.must_change_password
   WHERE w.secret_hash = private.watch_hash(p_secret) AND w.valid_until > now()
-    -- A shift change the admin moved earlier since then ends it too.
-    AND private.next_shift_change(w.created_at + interval '30 minutes') > now();
+    -- A shift change the admin moved earlier ends it too; counted from the change of the
+    -- times at the earliest, so a change never ends a session in the past.
+    AND private.next_shift_change(greatest(w.created_at + interval '30 minutes',
+          (SELECT s.updated_at FROM public.app_settings s WHERE s.key = 'shifts'))) > now();
   -- The service stops itself on this.
   IF NOT FOUND THEN RETURN jsonb_build_object('ok', false); END IF;
   RETURN jsonb_build_object('ok', true, 'items', (

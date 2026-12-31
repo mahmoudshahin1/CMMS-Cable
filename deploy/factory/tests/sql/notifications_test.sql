@@ -69,6 +69,9 @@ BEGIN
   PERFORM public.rpc_start_work_order(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo));
   PERFORM public.rpc_complete_work_order(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo), NULL, NULL);
   PERFORM pg_temp.ok('and finishing one tells the department', pg_temp.told(v_wo, 'done') = ARRAY[1, 5]);
+  PERFORM pg_temp.act_as(1);
+  PERFORM public.rpc_confirm_test_run(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo), 'not_fixed', 'back');
+  PERFORM pg_temp.ok('and coming back without a trade tells both trades', pg_temp.told(v_wo, 'came_back') = ARRAY[2, 3]);
 
   v_wo := gen_random_uuid();
   PERFORM pg_temp.act_as(1);

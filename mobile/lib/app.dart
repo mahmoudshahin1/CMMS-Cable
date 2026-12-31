@@ -132,10 +132,15 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     NotificationCenter.instance.onFresh = (fresh) => NotificationPopups.show(appNavigatorKey, fresh);
     PhoneWatch.instance.onOpen = (workOrderId, notificationId) {
+      final at = appNavigatorKey.currentContext;
+      if (at == null || at.read<AuthCubit>().state is! Authenticated) {
+        // Still starting up: opened once the person is signed in.
+        PhoneWatch.instance.hold(workOrderId, notificationId);
+        return;
+      }
       NotificationPopups.drop(notificationId);
       if (notificationId != null) NotificationCenter.instance.markRead([notificationId]);
-      final at = appNavigatorKey.currentContext;
-      if (at != null && at.read<AuthCubit>().state is Authenticated) openNotifiedOrder(at, workOrderId);
+      openNotifiedOrder(at, workOrderId);
     };
     PhoneWatch.instance.listen();
     _shiftTimer = Timer.periodic(const Duration(seconds: 15), (_) => _checkShift());

@@ -166,23 +166,25 @@ class WatchService : Service() {
         } finally {
             connection.disconnect()
         }
-        // Someone else signed in while we were asking: this answer is not theirs.
-        if (prefs.getString("secret", null) != secret) return
-        if (!answer.optBoolean("ok")) {
-            end(secret)
-            return
+        synchronized(lock) {
+            // Signed out, or someone else in, while we were asking: this answer is not theirs.
+            if (prefs.getString("secret", null) != secret) return
+            if (!answer.optBoolean("ok")) {
+                end(secret)
+                return
+            }
+            val items = answer.optJSONArray("items") ?: return
+            val shown = prefs.getStringSet("shown", emptySet()) ?: emptySet()
+            val now = HashSet<String>()
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                val id = item.getString("id")
+                now.add(id)
+                if (!shown.contains(id) && !appVisible) show(item, prefs.getBoolean("arabic", true))
+            }
+            // Everything announced this shift, so nothing is announced as new twice.
+            prefs.edit().putStringSet("shown", HashSet(shown).apply { addAll(now) }).apply()
         }
-        val items = answer.optJSONArray("items") ?: return
-        val shown = prefs.getStringSet("shown", emptySet()) ?: emptySet()
-        val now = HashSet<String>()
-        for (i in 0 until items.length()) {
-            val item = items.getJSONObject(i)
-            val id = item.getString("id")
-            now.add(id)
-            if (!shown.contains(id) && !appVisible) show(item, prefs.getBoolean("arabic", true))
-        }
-        // Everything announced this shift, so nothing is announced as new twice.
-        prefs.edit().putStringSet("shown", HashSet(shown).apply { addAll(now) }).apply()
     }
 
     private fun end(secret: String) {

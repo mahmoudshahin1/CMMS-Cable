@@ -60,7 +60,23 @@ BEGIN
   PERFORM pg_temp.ok('a second phone ends the first one', NOT (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
   v_next := public.rpc_watch_device(v_phone);
   UPDATE private.phone_watch SET created_at = now() - interval '2 days';
+  -- Saving a setting stamps it (check_setting); put it in the past for this one.
+  ALTER TABLE public.app_settings DISABLE TRIGGER trg_check_setting;
+  UPDATE public.app_settings SET updated_at = now() - interval '3 days' WHERE key = 'shifts';
+  ALTER TABLE public.app_settings ENABLE TRIGGER trg_check_setting;
   PERFORM pg_temp.ok('a shift change since it was given ends it', NOT (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
+  v_next := public.rpc_watch_device(v_phone);
+  UPDATE private.phone_watch SET created_at = now() - interval '2 days';
+  UPDATE public.app_settings SET value = '{"shift1":"07:45","shift2":"15:30","shift3":"23:30"}' WHERE key = 'shifts';
+  PERFORM pg_temp.ok('changing the shift times now does not end it in the past',
+    (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
+
+  -- Phone A, then the same person on phone B, then A renewing by itself.
+  v_secret := public.rpc_watch_device(v_phone);
+  v_next := public.rpc_watch_device('second-phone-0123456789');
+  PERFORM pg_temp.ok('a renewal never takes the watch back from the newer phone',
+    public.rpc_watch_device(v_phone, NULL, true) IS NULL AND (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
+  PERFORM pg_temp.ok('but the newer phone renews', public.rpc_watch_device('second-phone-0123456789', NULL, true) IS NOT NULL);
   v_next := public.rpc_watch_device(v_phone);
 
   UPDATE private.phone_watch SET valid_until = now() - interval '1 second';

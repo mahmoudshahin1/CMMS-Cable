@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -13,6 +14,12 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var watch: MethodChannel? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Rebuilt by Android with the intent it had before: that tap was already handled.
+        if (savedInstanceState != null) intent?.removeExtra(WatchService.EXTRA_ORDER)
+        super.onCreate(savedInstanceState)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
