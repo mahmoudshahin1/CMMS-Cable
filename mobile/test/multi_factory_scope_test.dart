@@ -85,9 +85,9 @@ void main() {
 
   test('Telecom shift supervisor (scopeLevel=machine) acts ONLY on assigned machine', () {
     const shiftSup = UserModel(
-      id: 'u-862',
-      name: 'صابر جمال عبدالعزيز',
-      email: '862@energya.local',
+      id: 'u-9001',
+      name: 'Shift Supervisor',
+      email: '9001@energya.local',
       role: UserRole.productionSupervisor,
       departmentCode: 'telecom_extrusion',
       factoryCode: 'telecom',
@@ -105,10 +105,10 @@ void main() {
   });
 
   test('Telecom General Supervisor acts on owned areas/machines and cannot cross into Power', () {
-    const gs791 = UserModel(
-      id: 'u-791',
-      name: 'محمد احمد ابراهيم ابوالسعود',
-      email: '791@energya.local',
+    const gs9002 = UserModel(
+      id: 'u-9002',
+      name: 'General Supervisor',
+      email: '9002@energya.local',
       role: UserRole.productionSupervisor,
       departmentCode: 'telecom_extrusion',
       factoryCode: 'telecom',
@@ -117,11 +117,11 @@ void main() {
       assignedMachineIds: ['T-EX11', 'T-EX12', 'T-EX13', 'T-EX14'],
     );
 
-    expect(gs791.canAccessFactory('telecom'), isTrue);
-    expect(gs791.canAccessFactory('power'), isFalse);
-    expect(gs791.canActOnMachine(telecomEx11), isTrue);
-    expect(gs791.canActOnMachine(telecomEx12), isTrue);
-    expect(gs791.canActOnMachine(powerMachine), isFalse);
+    expect(gs9002.canAccessFactory('telecom'), isTrue);
+    expect(gs9002.canAccessFactory('power'), isFalse);
+    expect(gs9002.canActOnMachine(telecomEx11), isTrue);
+    expect(gs9002.canActOnMachine(telecomEx12), isTrue);
+    expect(gs9002.canActOnMachine(powerMachine), isFalse);
   });
 
   test('Maintenance & Admin act across both Power and Telecom factories', () {
@@ -186,7 +186,7 @@ void main() {
     const telecomOnly = UserModel(
       id: 'u-t',
       name: 'T Sup',
-      email: '830@energya.local',
+      email: '9003@energya.local',
       role: UserRole.productionSupervisor,
       factoryCode: 'telecom',
       factoryAccess: ['telecom'],

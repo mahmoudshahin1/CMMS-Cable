@@ -41,3 +41,4 @@ Thumbs.db
 # Files that hold people stay out of git.
 deploy/telecom/*.csv
 deploy/windows/accounts.json
+deploy/first-passwords-*.csv

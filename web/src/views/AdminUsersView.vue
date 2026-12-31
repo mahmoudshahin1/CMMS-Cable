@@ -14,6 +14,7 @@ import { departmentBoth, fetchDelegations, formatDateTime, grantDepartmentDelega
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
 import { useFactoryStore } from '../stores/factory'
+import PeopleImport from '../components/admin/PeopleImport.vue'
 
 const ROLE_CODE = /^[A-Z_]{3,40}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -357,6 +358,7 @@ onMounted(() => { void loadAll() })
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <button class="btn-outline" :disabled="refreshing || loading" @click="loadAll"><RefreshCw :size="14" :class="refreshing ? 'animate-spin' : ''" />{{ t('refresh') }}</button>
+          <PeopleImport v-show="tab === 'users'" :users="users" @created="replaceUser" />
           <button v-if="tab === 'users'" class="btn-primary" :disabled="loading || !roles.length" @click="openCreate"><UserPlus :size="14" />{{ t('createUser') }}</button>
           <button v-else class="btn-primary" @click="newRoleOpen = !newRoleOpen; newRoleError = ''"><Plus :size="14" />{{ t('roles.addRole') }}</button>
         </div>

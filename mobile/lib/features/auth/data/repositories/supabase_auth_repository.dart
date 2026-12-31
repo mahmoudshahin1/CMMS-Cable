@@ -87,10 +87,11 @@ class SupabaseAuthRepository implements AuthRepository {
     } on AuthException catch (e) {
       debugPrint('❌ SupabaseAuthRepository AuthException: [${e.statusCode}] ${e.message}');
       final locked = AccountLockedException.parse(e.message);
-      if (locked != null || e.message.toLowerCase().contains('invalid login credentials')) {
+      if (locked != null) throw locked;
+      // Only a wrong password counts: one locked account must not stop a shared phone.
+      if (e.message.toLowerCase().contains('invalid login credentials')) {
         await _guard.wrongPassword();
       }
-      if (locked != null) throw locked;
       String friendlyMessage = 'بيانات الدخول غير صحيحة';
       final msg = e.message.toLowerCase();
       if (msg.contains('invalid login credentials') || msg.contains('invalid_credentials')) {

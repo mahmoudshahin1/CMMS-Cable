@@ -41,7 +41,9 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            // Without the company key there is no release: a debug-signed file would be
+            // refused by every phone that already has the app.
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             isShrinkResources = false
         }
@@ -51,6 +53,13 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11)
+    }
+}
+
+// A release without the key stops here, with the reason, instead of making a file no phone takes.
+gradle.taskGraph.whenReady {
+    if (androidKeystoreFile.isNullOrBlank() && allTasks.any { it.name == "packageRelease" }) {
+        throw GradleException("Set ANDROID_KEYSTORE_FILE (and its passwords) to the company signing key to build a release.")
     }
 }
 

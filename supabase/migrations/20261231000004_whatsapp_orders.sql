@@ -159,14 +159,16 @@ CREATE CONSTRAINT TRIGGER trg_new_order_whatsapp AFTER INSERT ON public.work_ord
   EXECUTE FUNCTION private.on_new_order_whatsapp();
 
 -- Meta's answers stay only a few hours in net; copy them into the log.
+-- plpgsql, so that a server without pg_net can still take the update (nothing is sent there).
 CREATE OR REPLACE FUNCTION private.collect_whatsapp()
-RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path TO '' AS $$
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
   UPDATE private.whatsapp_log l SET status = coalesce(r.status_code, 0),
     error = CASE WHEN coalesce(r.status_code, 0) BETWEEN 200 AND 299 THEN ''
                  ELSE left(coalesce(nullif(r.error_msg, ''), nullif(r.content, ''), 'HTTP ' || coalesce(r.status_code, 0)), 300) END
   FROM net._http_response r WHERE r.id = l.request_id AND l.status IS NULL;
   DELETE FROM private.whatsapp_log WHERE created_at < now() - interval '30 days';
-$$;
+END $$;
 REVOKE ALL ON FUNCTION private.collect_whatsapp() FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.rpc_admin_whatsapp_orders()

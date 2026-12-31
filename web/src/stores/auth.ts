@@ -174,7 +174,7 @@ export const useAuthStore = defineStore('auth', () => {
       await loadProfile(data.user)
     } catch (cause) {
       const said = cause instanceof Error ? cause.message : ''
-      if (/invalid login credentials/i.test(said) || readLock(said)) wrongPassword()
+      if (/invalid login credentials/i.test(said)) wrongPassword()
       lock.value = readLock(said)
       error.value = loginErrorText(cause, useLocaleStore().locale === 'ar')
       throw cause

@@ -19,8 +19,7 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Release = '1.5.0'
-$FirstPassword = $env:CMMS_FIRST_PASSWORD   # never written in the project; asked for when needed
+$Release = '1.6.0'
 $script:step = 0
 
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }
@@ -88,6 +87,7 @@ $sha = [Security.Cryptography.SHA256]::Create()
 $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Anon)) | ForEach-Object { $_.ToString('x2') })
 if ($hash -ne (Get-Content (Join-Path $Pkg 'server-key.sha256') -Raw).Trim()) { Stop-Here 'This app and site were built for a server with another key. They would not be able to sign in here.' }
 Good 'the phone app and the site carry the key of this server'
+if ((EnvGet 'DISABLE_SIGNUP') -ne 'true') { Note 'new sign-ups are not switched off in .env (DISABLE_SIGNUP=true); tell whoever looks after the server' }
 
 $h = Http 'GET' '/auth/v1/health' @{ apikey = $Anon } ''
 if ($h.Code -ne 200) { Stop-Here "The system does not answer on $Site (code $($h.Code))." }
@@ -211,13 +211,14 @@ if (-not $SkipAccounts -and (Test-Path (Join-Path $Pkg 'accounts.json'))) {
   }
   $new = @($list.users | Where-Object { $have -notcontains $_.email.ToLower() })
   Good "already here and left as they are: $($list.users.Count - $new.Count)"
-  if (@($new | Where-Object { $_.role -ne 'ADMIN' }).Count) {
-    while (-not $FirstPassword -or $FirstPassword.Length -lt 8) { $FirstPassword = Read-Host '    Type the first password for the new accounts, 8 letters or more (each person changes it at first sign-in)' }
-  }
+  # Each person gets their own first password, written only to this file on the server.
+  $passwords = Join-Path $Deploy ('first-passwords-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.csv')
+  $random = [Security.Cryptography.RandomNumberGenerator]::Create()
+  $withPassword = 0
   $made = 0; $failed = @(); $admins = @()
   $adminHeaders = @{ apikey = $Service; Authorization = "Bearer $Service" }
   foreach ($u in $new) {
-    $password = $FirstPassword
+    $bytes = New-Object byte[] 8; $random.GetBytes($bytes); $password = -join ($bytes | ForEach-Object { $_ % 10 })
     if ($u.role -eq 'ADMIN') { $b = New-Object byte[] 12; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); $password = 'Cm1!' + [Convert]::ToBase64String($b).Replace('+', 'x').Replace('/', 'y') }
     $r = Http 'POST' '/auth/v1/admin/users' $adminHeaders (@{ email = $u.email; password = $password; email_confirm = $true; user_metadata = @{ full_name = $u.full_name } } | ConvertTo-Json -Compress)
     if ($r.Code -ne 200) { $failed += "$($u.email) (code $($r.Code))"; continue }
@@ -232,8 +233,15 @@ if (-not $SkipAccounts -and (Test-Path (Join-Path $Pkg 'accounts.json'))) {
     if (-not $script:sqlOk) { Http 'DELETE' "/auth/v1/admin/users/$id" $adminHeaders '' | Out-Null; $failed += $u.email; continue }
     $made++
     if ($u.role -eq 'ADMIN') { $admins += "$($u.email)   password: $password" }
+    else {
+      # Written one by one, so a stop half-way loses none. The mark at the start lets Excel read Arabic.
+      if (-not $withPassword) { [IO.File]::WriteAllText($passwords, "code,name,sign-in,password`r`n", (New-Object System.Text.UTF8Encoding $true)) }
+      [IO.File]::AppendAllText($passwords, ('"' + "$($u.employee_code)" + '","' + "$($u.full_name)".Replace('"', '""') + '","' + "$($u.email)" + '","' + $password + '"' + "`r`n"), $Utf8)
+      $withPassword++
+    }
   }
-  Good "created: $made (first password $FirstPassword, changed at the first sign-in)"
+  Good "created: $made (each with their own first password, changed at the first sign-in)"
+  if ($withPassword) { Write-Host "    first passwords: $passwords   <- hand them out, then delete this file" -ForegroundColor Magenta }
   foreach ($a in $admins) { Write-Host "    new admin: $a   <- write it down, it is not shown again" -ForegroundColor Magenta }
   foreach ($f in $failed) { Note "not created: $f" }
 }
