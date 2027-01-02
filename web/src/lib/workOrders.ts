@@ -488,6 +488,8 @@ export const workOrderTypes = [
 
 export const eventTypeLabels: Record<string, string> = {
   STEP_APPROVED: 'تمت الموافقة على خطوة',
+  STEP_REFUSED: 'خطوة اترفضت',
+  FLOW_REFUSED: 'البلاغ اترفض واتقفل',
   ADMIN_EDITED: 'تصحيح من الأدمن',
   AUTO_CLOSED: 'اتقفل تلقائي',
   REPORTED: 'تم تسجيل أمر الصيانة',
@@ -565,6 +567,8 @@ export function eventTypeLabel(eventType: string | null | undefined, locale: 'ar
   if (!eventType) return locale === 'en' ? 'Update' : 'تحديث'
   const english: Record<string, string> = {
     STEP_APPROVED: 'Step approved',
+    STEP_REFUSED: 'Step refused',
+    FLOW_REFUSED: 'The report was refused and closed',
     ADMIN_EDITED: 'Corrected by the admin',
     AUTO_CLOSED: 'Closed automatically',
     REPORTED: 'Work order reported',

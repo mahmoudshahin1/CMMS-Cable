@@ -3,10 +3,11 @@ import { EVENTS, fieldOf, nextOf, nodeOf, outcomeName, outcomesOf, PRIORITIES, R
 
 export type Option = { value: string; label: string }
 /** The names a flow can point at, in the language of the page. */
-export type Choices = { departments: Option[]; roles: Option[]; machines: Option[]; people: Option[]; reasons: string[] }
-export const noChoices = (): Choices => ({ departments: [], roles: [], machines: [], people: [], reasons: [] })
+export type Choices = { departments: Option[]; roles: Option[]; machines: Option[]; people: Option[]; requests: Option[]; reasons: string[] }
+export const noChoices = (): Choices => ({ departments: [], roles: [], machines: [], people: [], requests: [], reasons: [] })
 
 export const TRADES: Record<string, L> = { mechanical: { ar: 'ميكانيكا', en: 'mechanical' }, electrical: { ar: 'كهربا', en: 'electrical' } }
+export const YES_NO: Record<string, L> = { yes: { ar: 'أيوه', en: 'yes' }, no: { ar: 'لأ', en: 'no' } }
 export const SHIFTS: Record<string, L> = { shift1: { ar: 'الأولى', en: 'first' }, shift2: { ar: 'التانية', en: 'second' }, shift3: { ar: 'التالتة', en: 'third' } }
 
 export function wordsFor(lang: 'ar' | 'en', c: Choices) {
@@ -27,7 +28,22 @@ export function wordsFor(lang: 'ar' | 'en', c: Choices) {
     if (n >= 24 && n % 24 === 0) { const d = n / 24; return d === 1 ? t('يوم', 'a day') : d === 2 ? t('يومين', '2 days') : t(`${d} ${d < 11 ? 'أيام' : 'يوم'}`, `${d} days`) }
     return n === 1 ? t('ساعة', 'an hour') : n === 2 ? t('ساعتين', '2 hours') : t(`${n} ${n < 11 ? 'ساعات' : 'ساعة'}`, `${n} hours`)
   }
-  const value = (field: string, v: string) => (field === 'trade' ? l(TRADES[v]) : field === 'priority' ? l(PRIORITIES[v as Priority]) : field === 'shift' ? l(SHIFTS[v]) : field === 'department' ? label(c.departments, v) : field === 'machine' ? label(c.machines, v) : v) || v
+  /** What a yes/no question about this field can pick from. */
+  const named = (list: Record<string, L>): Option[] => Object.entries(list).map(([v, text]) => ({ value: v, label: l(text) }))
+  const optionsOf = (field: string): Option[] => {
+    switch (field) {
+      case 'trade': return named(TRADES)
+      case 'priority': return named(PRIORITIES)
+      case 'shift': return named(SHIFTS)
+      case 'urgent': return named(YES_NO)
+      case 'department': return c.departments
+      case 'machine': return c.machines
+      case 'kind': return c.requests
+      case 'reason': return c.reasons.map((r) => ({ value: r, label: r }))
+      default: return []
+    }
+  }
+  const value = (field: string, v: string) => label(optionsOf(field), v)
   const test = (x: Test, subject: Subject): string => {
     const field = fieldOf(subject, x.field)
     const name = l(field?.name) || x.field
@@ -95,7 +111,7 @@ export function wordsFor(lang: 'ar' | 'en', c: Choices) {
     }
     return list.slice(0, 5).join(t(' ← ', ' → ')) + (list.length > 5 ? '…' : '')
   }
-  return { t, l, join, who, whoAll, hours, value, test, action, written, title, name, about, start, scope, steps }
+  return { t, l, join, optionsOf, who, whoAll, hours, value, test, action, written, title, name, about, start, scope, steps }
 }
 export type Words = ReturnType<typeof wordsFor>
 

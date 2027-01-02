@@ -4,7 +4,8 @@ import { useRouter } from 'vue-router'
 import { Bell, CheckCheck } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
 import { createLiveRefresh } from '../lib/liveRefresh'
-import { kindLabel, type NotificationRow, unreadCount } from '../lib/notifications'
+import { loadMine } from '../lib/flow/mine'
+import { kindLabel, type NotificationRow, pageOf, unreadCount } from '../lib/notifications'
 import { formatDateTime } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
@@ -21,9 +22,10 @@ const arabic = computed(() => locale.locale === 'ar')
 const live = createLiveRefresh(async () => {
   if (!supabase || !auth.user?.id) { rows.value = []; return }
   const { data, error } = await supabase.from('notifications')
-    .select('id,kind,work_order_id,title,body,created_at,read_at')
+    .select('id,kind,work_order_id,subject,subject_id,title,body,created_at,read_at')
     .eq('user_id', auth.user.id).order('created_at', { ascending: false }).limit(100)
   if (!error) rows.value = (data ?? []) as NotificationRow[]
+  void loadMine()
 }, 300)
 let channel: ReturnType<typeof liveChannel> | null = null
 let poll: ReturnType<typeof setInterval> | undefined
@@ -50,7 +52,7 @@ async function markRead(ids: string[] | null) {
 async function show(row: NotificationRow) {
   open.value = false
   if (!row.read_at) void markRead([row.id])
-  await router.push(`/work-orders/${row.work_order_id}`)
+  await router.push(pageOf(row))
 }
 const outside = (event: MouseEvent) => { if (open.value && root.value && !root.value.contains(event.target as Node)) open.value = false }
 

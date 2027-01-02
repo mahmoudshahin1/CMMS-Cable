@@ -62,7 +62,7 @@ function say(g: RunLog): string {
     default: return tx('حصل خطأ في الفلو، والبلاغ كمّل عادي', 'The flow had an error; the report went on')
   }
 }
-const link = (r: FlowRun) => (r.subject === 'order' ? `/work-orders/${r.subject_id}` : '/internal-stops')
+const link = (r: FlowRun) => (r.subject === 'order' ? `/work-orders/${r.subject_id}` : r.subject === 'request' ? `/requests/${r.subject_id}` : '/internal-stops')
 </script>
 
 <template>

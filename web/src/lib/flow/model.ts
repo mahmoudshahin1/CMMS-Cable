@@ -65,6 +65,7 @@ export const WHO: Record<WhoKind, { name: L; subjects: Subject[] }> = {
   people: { name: { ar: 'ناس بالاسم', en: 'people by name' }, subjects: ['order', 'internal_stop', 'request'] },
 }
 
+export const SUBJECTS: Record<Subject, L> = { order: { ar: 'بلاغات الصيانة', en: 'Fault reports' }, internal_stop: { ar: 'التوقفات الداخلية', en: 'Internal stops' }, request: { ar: 'الطلبات', en: 'Requests' } }
 /** What can start a flow. The first of each subject is the report itself. */
 export const EVENTS: Record<string, { subject: Subject; name: L; hours?: L }> = {
   order_new: { subject: 'order', name: { ar: 'بلاغ صيانة جديد يتعمل', en: 'a new fault report is made' } },
@@ -77,6 +78,9 @@ export const EVENTS: Record<string, { subject: Subject; name: L; hours?: L }> = 
   order_back: { subject: 'order', name: { ar: 'العطل يرجع بعد ما اتصلح', en: 'a fault comes back' } },
   order_closed: { subject: 'order', name: { ar: 'بلاغ يتقفل', en: 'a report is closed' } },
   stop_new: { subject: 'internal_stop', name: { ar: 'توقف داخلي يتسجل', en: 'an internal stop is logged' } },
+  request_new: { subject: 'request', name: { ar: 'طلب جديد يتبعت', en: 'a new request is sent' } },
+  request_done: { subject: 'request', name: { ar: 'طلب يخلص', en: 'a request is finished' } },
+  request_refused: { subject: 'request', name: { ar: 'طلب يترفض', en: 'a request is refused' } },
 }
 
 export type Field = { key: string; kind: 'list' | 'number'; name: L; unit?: L }
@@ -93,14 +97,17 @@ export const FIELDS: Record<Subject, Field[]> = {
     { key: 'machine', kind: 'list', name: { ar: 'الماكينة', en: 'Machine' } }, { key: 'shift', kind: 'list', name: { ar: 'الوردية', en: 'Shift' } },
     { key: 'minutes', kind: 'number', name: { ar: 'مدة التوقف', en: 'How long' }, unit: { ar: 'دقيقة', en: 'minutes' } },
   ],
-  request: [],
+  request: [
+    { key: 'kind', kind: 'list', name: { ar: 'نوع الطلب', en: 'Kind of request' } }, { key: 'urgent', kind: 'list', name: { ar: 'مستعجل', en: 'Urgent' } },
+    { key: 'department', kind: 'list', name: { ar: 'القسم', en: 'Department' } }, { key: 'machine', kind: 'list', name: { ar: 'الماكينة', en: 'Machine' } },
+  ],
 }
 export const fieldOf = (subject: Subject, key: string) => FIELDS[subject].find((f) => f.key === key)
 /** What a notice can fill in by itself. */
 export const VARIABLES: Record<string, L> = {
-  machine: { ar: 'الماكينة', en: 'machine' }, title: { ar: 'العطل', en: 'title' }, code: { ar: 'رقم البلاغ', en: 'number' }, by: { ar: 'اللي بلّغ', en: 'reporter' }, minutes: { ar: 'المدة بالدقايق', en: 'minutes' }, reason: { ar: 'سبب التوقف', en: 'cause' },
+  machine: { ar: 'الماكينة', en: 'machine' }, title: { ar: 'العنوان', en: 'title' }, code: { ar: 'رقم البلاغ', en: 'number' }, by: { ar: 'اللي بلّغ', en: 'reporter' }, minutes: { ar: 'المدة بالدقايق', en: 'minutes' }, reason: { ar: 'سبب التوقف', en: 'cause' },
 }
-export const variablesFor = (subject: Subject) => (subject === 'internal_stop' ? ['machine', 'reason', 'minutes', 'by'] : ['machine', 'title', 'code', 'by', 'minutes'])
+export const variablesFor = (subject: Subject) => (subject === 'internal_stop' ? ['machine', 'reason', 'minutes', 'by'] : subject === 'request' ? ['machine', 'title', 'code', 'by'] : ['machine', 'title', 'code', 'by', 'minutes'])
 
 export const outcomesOf = (node: FlowNode | undefined): Outcome[] => (!node ? ['done'] : node.kind === 'approval' || node.kind === 'condition' ? ['yes', 'no'] : node.kind === 'end' ? [] : ['done'])
 export function outcomeName(node: FlowNode | undefined, out: Outcome): L {

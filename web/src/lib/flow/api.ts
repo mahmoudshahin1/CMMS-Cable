@@ -40,12 +40,12 @@ export const flowApi = {
 
 export async function loadChoices(): Promise<{ ar: Choices; en: Choices }> {
   const db = supabase!
-  const [departments, roles, machines, people, reasons] = await Promise.all([
+  const [departments, roles, machines, people, requests, reasons] = await Promise.all([
     db.from('factory_departments').select('code, name_ar, name_en').order('name_ar'), db.from('factory_roles').select('code, name_ar, name_en').order('created_at'),
     db.from('machines').select('id, code, name').eq('is_trial', false).order('code'), db.from('user_profiles').select('id, full_name, role').eq('is_active', true).order('full_name'),
-    db.from('app_settings').select('value').eq('key', 'internal_stop_reasons').maybeSingle(),
+    db.from('request_flows').select('code, name_ar, name_en').order('sort'), db.from('app_settings').select('value').eq('key', 'internal_stop_reasons').maybeSingle(),
   ])
-  const failed = [departments, roles, machines, people, reasons].find((r) => r.error)
+  const failed = [departments, roles, machines, people, requests, reasons].find((r) => r.error)
   if (failed?.error) throw failed.error
   let list: string[] = []
   try { list = JSON.parse(reasons.data?.value ?? '[]') as string[] } catch { /* none yet */ }
@@ -54,7 +54,7 @@ export async function loadChoices(): Promise<{ ar: Choices; en: Choices }> {
     return {
       departments: (departments.data ?? []).map(named), roles: (roles.data ?? []).map(named),
       machines: (machines.data ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` })),
-      people: (people.data ?? []).map((p) => ({ value: p.id, label: p.full_name })), reasons: list,
+      people: (people.data ?? []).map((p) => ({ value: p.id, label: p.full_name })), requests: (requests.data ?? []).map(named), reasons: list,
     }
   }
   return { ar: choices(true), en: choices(false) }

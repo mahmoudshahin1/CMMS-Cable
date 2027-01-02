@@ -3,8 +3,8 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { Check, Clock, RotateCcw, Undo2 } from 'lucide-vue-next'
 import { friendlyError } from '../../lib/adminUi'
 import { flowApi, type Rehearsal } from '../../lib/flow/api'
-import { FIELDS, nextOf, nodeOf, outcomeName, outcomesOf, PRIORITIES, RESULTS, type FlowGraph, type NodeOf, type Outcome, type Subject } from '../../lib/flow/model'
-import { SHIFTS, TRADES, type Choices, type Words } from '../../lib/flow/words'
+import { FIELDS, nextOf, nodeOf, outcomeName, outcomesOf, RESULTS, type FlowGraph, type NodeOf, type Outcome, type Subject } from '../../lib/flow/model'
+import type { Choices, Words } from '../../lib/flow/words'
 import type { Mark } from './FlowCard.vue'
 
 // A try on paper: made-up facts, answer by answer. Nothing is sent and nothing changes.
@@ -12,12 +12,9 @@ const props = defineProps<{ graph: FlowGraph; subject: Subject; words: Words; ch
 const emit = defineEmits<{ lights: [marks: Map<string, Mark>, lit: Set<string>]; go: [id: string] }>()
 const t = (ar: string, en: string) => props.words.t(ar, en)
 const l: Words['l'] = (text) => props.words.l(text)
-const facts = reactive<Record<string, string | number>>({ trade: 'mechanical', priority: 'high', shift: 'shift1', department: props.choices.departments[0]?.value ?? '', machine: '', reason: props.choices.reasons[0] ?? '', minutes: 30, repeats: 1 })
+const facts = reactive<Record<string, string | number>>({ trade: 'mechanical', priority: 'high', shift: 'shift1', department: props.choices.departments[0]?.value ?? '', machine: '', reason: props.choices.reasons[0] ?? '', kind: props.choices.requests[0]?.value ?? '', urgent: 'no', minutes: 30, repeats: 1 })
 const fields = computed(() => FIELDS[props.subject])
-const named = (list: Record<string, { ar: string; en: string }>) => Object.entries(list).map(([value, name]) => ({ value, label: l(name) }))
-const options: Record<string, () => { value: string; label: string }[]> = {
-  trade: () => named(TRADES), priority: () => named(PRIORITIES), shift: () => named(SHIFTS), department: () => props.choices.departments, machine: () => [{ value: '', label: t('أي ماكينة', 'Any machine') }, ...props.choices.machines], reason: () => props.choices.reasons.map((r) => ({ value: r, label: r })),
-}
+const options = (field: string) => [...(field === 'machine' ? [{ value: '', label: t('أي ماكينة', 'Any machine') }] : []), ...props.words.optionsOf(field)]
 const answers = ref<{ node: string; answer: Outcome }[]>([])
 const result = ref<Rehearsal | null>(null)
 const error = ref('')
@@ -61,7 +58,7 @@ function people(id: string, names: string[] = []): string {
     <p class="rounded-xl bg-brand-50 p-3 text-xs leading-5 text-brand-navy">{{ t('تجربة على الورق: مفيش إشعار هيتبعت ومفيش حاجة هتتغير.', 'On paper only: no notice is sent and nothing changes.') }}</p>
     <div class="grid grid-cols-2 gap-2">
       <label v-for="f in fields" :key="f.key" class="text-xs font-bold text-slate-600">{{ l(f.name) }}
-        <select v-if="f.kind === 'list'" v-model="facts[f.key]" class="form-control mt-1 !min-h-10 !bg-white !py-1.5 !text-sm" @change="answers = []"><option v-for="o in options[f.key]?.() ?? []" :key="o.value" :value="o.value">{{ o.label }}</option></select>
+        <select v-if="f.kind === 'list'" v-model="facts[f.key]" class="form-control mt-1 !min-h-10 !bg-white !py-1.5 !text-sm" @change="answers = []"><option v-for="o in options(f.key)" :key="o.value" :value="o.value">{{ o.label }}</option></select>
         <input v-else v-model.number="facts[f.key]" type="number" min="0" class="form-control mt-1 !min-h-10 !bg-white !py-1.5 !text-sm" dir="ltr" @input="answers = []" /></label>
     </div>
     <p v-if="error" class="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{{ error }}</p>

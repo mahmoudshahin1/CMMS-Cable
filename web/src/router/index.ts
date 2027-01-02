@@ -25,6 +25,7 @@ const router = createRouter({
       { path: 'work-orders', component: () => import('../views/WorkOrdersView.vue'), meta: { orders: true } },
       { path: 'work-orders/new', component: () => import('../views/CreateWorkOrderView.vue'), meta: { needs: 'order_create' } },
       { path: 'work-orders/:id', component: () => import('../views/WorkOrderDetailView.vue') },
+      { path: 'my-answers', component: () => import('../views/MyAnswersView.vue') },
       { path: 'shift', component: () => import('../views/ShiftView.vue'), meta: { shift: true } },
       { path: 'pm', component: () => import('../views/PreventiveView.vue'), meta: { needs: 'page_pm' } },
       { path: 'analytics', component: () => import('../views/AnalyticsView.vue'), meta: { needs: 'page_analytics' } },

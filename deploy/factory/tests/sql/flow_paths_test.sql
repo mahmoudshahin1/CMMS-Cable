@@ -277,4 +277,42 @@ BEGIN
   RESET ROLE;
   PERFORM pg_temp.ok('and its reports are not counted', hashtext((SELECT to_jsonb(k)::text FROM public.v_dashboard_kpis k)) = (SELECT h FROM before));
 END $$;
+
+-- ---------------------------------------------------------------- a flow beside a request
+DO $$
+DECLARE
+  k uuid := (SELECT id FROM public.request_flows WHERE code = 'WR');
+  f uuid;
+  q uuid := gen_random_uuid();
+  q2 uuid := gen_random_uuid();
+  q3 uuid := gen_random_uuid();
+  g jsonb := jsonb_build_object('start', '{"event":"request_new","departments":["drawing"],"title":{"ar":"","en":""},"x":0,"y":0}'::jsonb, 'first', 'hot', 'nodes', jsonb_build_array(
+    '{"id":"hot","kind":"condition","x":0,"y":0,"title":{"ar":"","en":""},"test":{"field":"urgent","op":"in","value":["yes"]},"next":{"yes":"ask","no":"end"}}'::jsonb,
+    pg_temp.question('ask', '{"yes":"tell","no":"end"}'), pg_temp.tell('tell', '{"who":"requester"}', 'end'), '{"id":"end","kind":"end","result":"none","next":{}}'::jsonb));
+BEGIN
+  PERFORM pg_temp.act_as(5);
+  UPDATE public.request_flows SET status = 'active', fields = '[]' WHERE id = k;
+  f := public.rpc_flow_create('طلب مستعجل', '', 'request', g);
+  PERFORM pg_temp.ok('the drawing is sound: ' || coalesce((SELECT string_agg(x ->> 'en', '; ') FROM jsonb_array_elements(private.flow_problems('request', false, g)) x WHERE (x ->> 'stops')::boolean), ''), pg_temp.stops(false, 'request', g) = 0);
+  PERFORM public.rpc_request_create(q, k, 'before', '', 'drawing', NULL, NULL, NULL, true);
+  PERFORM pg_temp.ok('a flow that is not confirmed does not start', NOT EXISTS (SELECT 1 FROM public.flow_runs WHERE subject_id = q));
+  PERFORM public.rpc_flow_trial(f);
+  PERFORM public.rpc_request_create(q2, k, 'on trial', '', 'drawing', 'TRIAL-01', NULL, NULL, true);
+  PERFORM pg_temp.ok('on trial it starts on the trial machine only', (SELECT is_trial FROM public.flow_runs WHERE subject_id = q2));
+  DELETE FROM public.flow_testers;
+  PERFORM pg_temp.act_as(6);
+  PERFORM pg_temp.ok('and nobody else sees that request', (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q2) IS NOT TRUE AND (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q));
+  PERFORM pg_temp.act_as(5);
+  PERFORM pg_temp.confirm(f);
+  PERFORM public.rpc_request_create(q3, k, 'after', '', 'drawing', NULL, NULL, NULL, true);
+  PERFORM pg_temp.ok('confirmed: it starts with the next request', (SELECT version = 1 AND NOT is_trial AND status = 'open' FROM public.flow_runs WHERE subject_id = q3));
+  PERFORM pg_temp.ok('the plant manager is told, and where it is', EXISTS (SELECT 1 FROM public.notifications WHERE subject = 'request' AND subject_id = q3 AND work_order_id IS NULL AND kind = 'flow_task' AND user_id = pg_temp.u(6)));
+  PERFORM pg_temp.ok('answered', pg_temp.answer(6, q3, 'yes') = 'accepted');
+  PERFORM pg_temp.ok('and over', (SELECT status = 'done' FROM public.flow_runs WHERE subject_id = q3));
+  PERFORM pg_temp.act_as(5);
+  PERFORM public.rpc_flow_trial_clear();
+  PERFORM pg_temp.ok('the trial request goes with the trial reports, real ones stay', NOT EXISTS (SELECT 1 FROM public.requests WHERE id = q2) AND EXISTS (SELECT 1 FROM public.requests WHERE id = q3));
+  PERFORM public.rpc_flow_switch(f, false);
+END $$;
+
 ROLLBACK;

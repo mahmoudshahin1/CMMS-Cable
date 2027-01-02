@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { Plus, Workflow } from 'lucide-vue-next'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { ArrowLeft, Plus, Workflow } from 'lucide-vue-next'
 import { flowApi, loadChoices, type FlowDetail, type FlowRow } from '../../lib/flow/api'
-import { EVENTS, type FlowGraph, type Subject } from '../../lib/flow/model'
+import { EVENTS, SUBJECTS, type FlowGraph, type Subject } from '../../lib/flow/model'
 import { noChoices, wordsFor, type Choices } from '../../lib/flow/words'
 import { useSave } from '../../lib/adminUi'
 import { useLocaleStore } from '../../stores/locale'
@@ -37,7 +37,7 @@ onMounted(load)
 watch(() => route.query.flow, load)
 const show = (id: string) => router.push({ path: '/admin/flows', query: { flow: id } })
 const back = () => router.push('/admin/flows')
-const events = computed(() => (['order', 'internal_stop'] as Subject[]).map((s) => ({ name: s === 'order' ? tx('بلاغات الصيانة', 'Fault reports') : tx('التوقفات الداخلية', 'Internal stops'), list: Object.entries(EVENTS).filter(([, e]) => e.subject === s) })))
+const events = computed(() => (Object.keys(SUBJECTS) as Subject[]).map((s) => ({ name: words.value.l(SUBJECTS[s]), list: Object.entries(EVENTS).filter(([, e]) => e.subject === s) })))
 async function create() {
   const event = EVENTS[form.value.event]!
   const graph: FlowGraph = { start: { event: form.value.event, departments: [], ...(event.hours ? { hours: 2 } : {}), title: { ar: '', en: '' }, x: 0, y: 0 }, first: null, nodes: [] }
@@ -59,6 +59,7 @@ async function create() {
             <span class="block text-xs text-slate-500">{{ tx(`${f.running} ماشيين دلوقتي · ${f.finished} خلصوا`, `${f.running} on the way · ${f.finished} finished`) }}<b v-if="f.late" class="text-red-700"> · {{ tx(`${f.late} رد متأخر`, `${f.late} late answers`) }}</b></span></span>
         </button></li>
       </ul>
+      <RouterLink to="/admin/request-kinds" class="surface-card flex items-center justify-between gap-3 p-4 text-sm hover:!border-brand"><span><b class="block text-slate-900">{{ tx('خطوات الطلبات (الورشة والفورك ليفت وغيرهم)', 'Steps of the requests (workshop, forklift and others)') }}</b><span class="text-xs text-slate-600">{{ tx('كل نوع طلب خطواته بتتعدل في صفحته. ولو عايز إشعار أو موافقة زيادة مع الطلب، اعمل فلو جديد يبدأ مع الطلب.', 'Each kind keeps its steps on its own page. For an extra notice or approval with a request, make a new flow that starts with it.') }}</span></span><ArrowLeft :size="18" class="shrink-0 text-slate-500 ltr:rotate-180" /></RouterLink>
       <p v-if="!flows.length && busy" class="p-8 text-center text-sm text-slate-500">{{ tx('بيحمّل…', 'Loading…') }}</p>
     </div>
     <FlowDialog v-if="making" :title="tx('فلو جديد', 'New flow')" @close="making = false">

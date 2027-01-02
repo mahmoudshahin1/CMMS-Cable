@@ -6,6 +6,7 @@ import { liveChannel, supabase } from '../api/supabase'
 import { fetchDepartments, type FactoryDepartment } from '../api/adminUsers'
 import { attachFile, fetchFlows, fetchRequest, fetchWaitingForMe, fetchWorkshops, isLate, openFile, peopleNames, stepsOf, type FlowStep, type RequestEvent, type RequestFile, type RequestFlow, type RequestRow, type Route, type Workshop } from '../api/requests'
 import Notices from '../components/admin/Notices.vue'
+import FlowTrail from '../components/flow/FlowTrail.vue'
 import FieldInputs from '../components/requests/FieldInputs.vue'
 import { useSave } from '../lib/adminUi'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -125,6 +126,7 @@ const print = () => window.print()
           <p v-if="request.description" class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-700">{{ request.description }}</p>
           <div class="mt-4 flex flex-wrap gap-2 print:hidden"><button v-for="(f, i) in files" :key="f.id" type="button" class="btn-outline max-w-56" @click="show(f)"><FileText :size="15" /><span class="truncate" dir="auto">{{ f.name || tx(`ملف ${i + 1}`, `File ${i + 1}`) }}</span></button><label class="btn-outline cursor-pointer">{{ tx('+ رسمة أو صورة', '+ Drawing or photo') }}<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="hidden" @change="addFile" /></label></div>
           <button v-if="request.status === 'open' && (request.created_by === auth.user?.id || auth.isAdmin)" type="button" class="mt-4 text-xs font-bold text-red-700 hover:underline print:hidden" @click="act('cancel')">{{ tx('إلغاء الطلب', 'Cancel the request') }}</button></section>
+        <FlowTrail :id="request.id" subject="request" :version="request.updated_at" />
         <section class="surface-card p-5"><h2 class="font-extrabold text-brand-navy">{{ tx('اللي حصل', 'History') }}</h2>
           <ol class="mt-3 space-y-3 border-s-2 border-slate-200 ps-4"><li v-for="e in events" :key="e.id" class="text-sm"><b class="text-slate-900">{{ names[e.actor_id] ?? '—' }}</b> {{ tx(...(ACTION[e.action] ?? [e.action, e.action])) }} <b v-if="e.step_name" class="text-brand-navy">{{ name(flow?.steps.find((s) => s.name_ar === e.step_name) ?? { name_ar: e.step_name, name_en: e.step_name }) }}</b><small class="block text-xs text-slate-500">{{ formatDateTime(e.created_at, locale.locale) }}{{ extra(e) ? ` · ${extra(e)}` : '' }}</small><p v-if="e.note" class="mt-0.5 rounded-lg bg-slate-50 px-3 py-1.5 text-slate-700" dir="auto">{{ e.note }}</p></li></ol>
           <form class="mt-4 flex gap-2 print:hidden" @submit.prevent="act('comment')"><input v-model="comment" required maxlength="2000" class="form-control !min-h-10 !py-1.5 !text-sm" :placeholder="tx('اكتب رد أو سؤال', 'Write a reply or question')" /><button class="btn-blue shrink-0" :disabled="busy">{{ tx('ابعت', 'Send') }}</button></form></section>

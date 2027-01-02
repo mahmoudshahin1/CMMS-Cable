@@ -15,7 +15,7 @@ import WoPmReadings from '../components/wo/WoPmReadings.vue'
 import { liveChannel, supabase } from '../api/supabase'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
-import WoApprovals from '../components/wo/WoApprovals.vue'
+import FlowTrail from '../components/flow/FlowTrail.vue'
 import { friendlyError } from '../lib/adminUi'
 import { isMaintenanceLead, isProductionScoped } from '../lib/roles'
 import { useConfigStore } from '../stores/config'
@@ -251,6 +251,8 @@ const trackerSteps = computed(() => {
   const done = { open: o.acknowledged_at ? 2 : 1, assigned: 2, inProgress: 3, pendingParts: 3, completed: 4, verified: 4, verifiedClosed: 5 }[o.status] ?? 1
   // The admin's own names win over the built-in ones.
   const tx = (status: string, ar: string, en: string) => config.orderFlow.names[status]?.[locale.locale]?.trim() || (locale.locale === 'ar' ? ar : en)
+  // Refused by its flow before the repair: the steps in between never happened.
+  if (events.value.some((e) => e.event_type === 'FLOW_REFUSED') && !o.started_at) return [{ label: tx('open', 'اتبلّغ', 'Reported'), at: o.created_at }, { label: tx('refused', 'اترفض', 'Refused'), at: o.closed_at }].map((step) => ({ ...step, done: true, next: false }))
   return [
     { label: tx('open', 'اتبلّغ', 'Reported'), at: o.created_at },
     { label: tx('assigned', 'الصيانة شافته', 'Seen'), at: o.acknowledged_at },
@@ -796,7 +798,7 @@ onUnmounted(() => { liveRefresh.dispose();
           {{ handOverTo === 'electrical' ? (locale.locale === 'ar' ? 'حوّلها كهرباء' : 'Hand to electrical') : (locale.locale === 'ar' ? 'حوّلها ميكانيكا' : 'Hand to mechanical') }}
         </button>
       </div>
-      <WoApprovals :order-id="order.id" :version="order.version" class="mt-4" @approved="load(true)" />
+      <FlowTrail :id="order.id" subject="order" :version="order.version" class="mt-4" @answered="load(true)" />
 
       <div
         v-if="order.acknowledged_at"

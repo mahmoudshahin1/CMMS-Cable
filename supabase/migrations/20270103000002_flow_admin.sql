@@ -27,6 +27,7 @@ BEGIN
     ['private.my_machine_ids', 'WHERE m.factory_code IN (SELECT private.my_factory_codes())', 'WHERE m.factory_code IN (SELECT private.my_factory_codes()) AND (NOT m.is_trial OR private.sees_trial())'],
     ['private.can_access_machine', 'SELECT coalesce(private.can_access_factory(private.machine_factory(p_machine_id)), false)',
        'SELECT coalesce(private.can_access_factory(private.machine_factory(p_machine_id)), false) AND (NOT private.on_trial_machine(p_machine_id) OR private.sees_trial())'],
+    ['private.can_see_request', 'SELECT private.is_admin() OR (', 'SELECT private.is_admin() OR ((NOT coalesce(private.on_trial_machine(p_request.machine_id), false) OR private.sees_trial()) AND '],
     -- It is in no report.
     ['private.report_machines', E'FROM public.machines m\n  WHERE CASE', E'FROM public.machines m\n  WHERE NOT m.is_trial AND CASE'],
     ['public.rpc_breakdown_report', 'JOIN public.machines m ON m.id = w.machine_id', 'JOIN public.machines m ON m.id = w.machine_id AND NOT m.is_trial'],
@@ -128,13 +129,14 @@ CREATE OR REPLACE FUNCTION private.flow_fields(p_subject text)
 RETURNS TABLE (field text, kind text) LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
   SELECT v.field, v.kind FROM (VALUES ('order', 'trade', 'list'), ('order', 'priority', 'list'), ('order', 'department', 'list'), ('order', 'machine', 'list'), ('order', 'shift', 'list'),
     ('order', 'type', 'list'), ('order', 'minutes', 'number'), ('order', 'repeats', 'number'),
-    ('internal_stop', 'reason', 'list'), ('internal_stop', 'department', 'list'), ('internal_stop', 'machine', 'list'), ('internal_stop', 'shift', 'list'), ('internal_stop', 'minutes', 'number')) v(subject, field, kind)
+    ('internal_stop', 'reason', 'list'), ('internal_stop', 'department', 'list'), ('internal_stop', 'machine', 'list'), ('internal_stop', 'shift', 'list'), ('internal_stop', 'minutes', 'number'),
+    ('request', 'kind', 'list'), ('request', 'urgent', 'list'), ('request', 'department', 'list'), ('request', 'machine', 'list')) v(subject, field, kind)
   WHERE v.subject = p_subject
 $$;
 CREATE OR REPLACE FUNCTION private.flow_events(p_subject text)
 RETURNS text[] LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
   SELECT CASE p_subject WHEN 'order' THEN ARRAY['order_new', 'order_started', 'order_hold', 'order_transferred', 'order_done', 'order_closed', 'order_back', 'order_waiting', 'order_late']
-    WHEN 'internal_stop' THEN ARRAY['stop_new'] ELSE '{}' END
+    WHEN 'internal_stop' THEN ARRAY['stop_new'] WHEN 'request' THEN ARRAY['request_new', 'request_done', 'request_refused'] ELSE '{}' END
 $$;
 
 CREATE OR REPLACE FUNCTION private.flow_who_problem(w jsonb, p_subject text)
@@ -594,6 +596,9 @@ BEGIN
     v_count := v_count + 1;
   END LOOP;
   DELETE FROM public.machine_internal_stops s USING public.machines m WHERE m.id = s.machine_id AND m.is_trial;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  v_count := v_count + n;
+  DELETE FROM public.requests q USING public.machines m WHERE m.id = q.machine_id AND m.is_trial;
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN v_count + n;
 END $$;

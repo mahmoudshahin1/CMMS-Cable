@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
-import { Boxes, Building2, CalendarClock, CalendarDays, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardList, Factory, FileSpreadsheet, Gauge, Hammer, Headphones, Languages, LayoutDashboard, LogOut, SlidersHorizontal, Smartphone, Timer, TriangleAlert, type LucideIcon, UsersRound } from 'lucide-vue-next'
+import { BadgeCheck, Boxes, Building2, CalendarClock, CalendarDays, CircleHelp, MonitorPlay, ChartColumnIncreasing, ClipboardList, Factory, FileSpreadsheet, Gauge, Hammer, Headphones, Languages, LayoutDashboard, LogOut, SlidersHorizontal, Smartphone, Timer, TriangleAlert, type LucideIcon, UsersRound } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
 import { countOpenTickets } from '../api/support'
 import { createLiveRefresh } from '../lib/liveRefresh'
+import { mine } from '../lib/flow/mine'
 import { startDepartmentSync, stopDepartmentSync } from '../lib/departmentSync'
 import IdleLogout from './IdleLogout.vue'
 import NotificationBell from './NotificationBell.vue'
@@ -103,6 +104,7 @@ const links = computed((): NavLink[] => {
     ...(config.seesOrders ? [{ to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard }] : []),
     ...(show('order_create') ? [{ to: '/work-orders/new', label: t('nav.reportBreakdown'), icon: TriangleAlert }] : []),
     ...(config.seesOrders ? [{ to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList }] : []),
+    ...(mine.value.length || route.path === '/my-answers' ? [{ to: '/my-answers', label: tx('مستني ردي', 'Waiting for me'), icon: BadgeCheck, count: mine.value.length }] : []),
     ...(config.followsShift ? [{ to: '/shift', label: tx('الوردية', 'The shift'), icon: UsersRound }] : []),
     ...(show('page_pm') ? [{ to: '/pm', label: tx('الصيانة الوقائية', 'Preventive'), icon: CalendarClock }] : []),
     ...(show('page_parts') ? [{ to: '/spare-parts', label: tx('المخزن وقطع الغيار', 'Store and parts'), icon: Boxes, count: lowParts.value }] : []),

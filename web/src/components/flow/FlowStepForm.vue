@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { fieldOf, FIELDS, mayStayOpen, nextOf, nodeOf, PRIORITIES, RESULTS, STAGES, testOf, type Act, type FlowGraph, type FlowNode, type Late, type NodeOf, type Priority, type Rules, type Subject, type Test } from '../../lib/flow/model'
-import { SHIFTS, TRADES, type Choices, type Words } from '../../lib/flow/words'
+import type { Choices, Words } from '../../lib/flow/words'
 import ChipPick from '../admin/ChipPick.vue'
 import Toggle from '../admin/Toggle.vue'
 import FlowText from './FlowText.vue'
@@ -27,13 +27,7 @@ const LATES = computed<{ value: Late; label: string }[]>(() => [
     { value: 'yes' as const, label: t('تتحسب موافقة', 'Count as approved') },
     ...(nodeOf(props.graph, nextOf(props.graph, { from: props.node.id, out: 'no' })) ? [{ value: 'no' as const, label: t('تتحسب رفض', 'Count as refused') }] : [])]),
 ])
-const options = computed(() => {
-  const named = (list: Record<string, { ar: string; en: string }>) => Object.entries(list).map(([value, name]) => ({ value, label: l(name) }))
-  const known: Record<string, { value: string; label: string }[]> = {
-    trade: named(TRADES), priority: named(PRIORITIES), shift: named(SHIFTS), department: props.choices.departments, machine: props.choices.machines, reason: props.choices.reasons.map((r) => ({ value: r, label: r })),
-  }
-  return known[condition.value?.test.field ?? ''] ?? []
-})
+const options = computed(() => props.words.optionsOf(condition.value?.test.field ?? ''))
 const field = computed(() => (condition.value ? fieldOf(props.subject, condition.value.test.field) : undefined))
 const setTest = (patch: Partial<Test>) => set({ test: { ...condition.value!.test, ...patch } })
 const MSG = computed(() => [

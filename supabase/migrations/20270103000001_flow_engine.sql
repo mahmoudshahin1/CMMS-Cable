@@ -123,6 +123,8 @@ ALTER TABLE public.notifications ALTER COLUMN work_order_id DROP NOT NULL;
 ALTER TABLE public.notifications
   ADD COLUMN flow_run_id uuid REFERENCES public.flow_runs(id) ON DELETE CASCADE,
   ADD COLUMN flow_task_id uuid REFERENCES public.flow_tasks(id) ON DELETE CASCADE,
+  ADD COLUMN subject text,                             -- what a flow's notice is about when it is no order: 'internal_stop' or 'request'
+  ADD COLUMN subject_id uuid,
   ADD COLUMN whatsapp boolean NOT NULL DEFAULT true;  -- may this one also go by WhatsApp, when that is on
 CREATE INDEX idx_notifications_flow_run ON public.notifications (flow_run_id) WHERE flow_run_id IS NOT NULL;
 CREATE INDEX idx_notifications_flow_task ON public.notifications (flow_task_id) WHERE flow_task_id IS NOT NULL;
@@ -203,6 +205,13 @@ BEGIN
       'minutes', round(extract(epoch FROM s.ended_at - s.started_at) / 60)::int,
       'by', (SELECT full_name FROM public.user_profiles WHERE id = s.created_by))
     INTO f FROM public.machine_internal_stops s JOIN public.machines m ON m.id = s.machine_id WHERE s.id = p_id;
+  ELSIF p_subject = 'request' THEN
+    SELECT jsonb_build_object('subject', 'request', 'kind', k.code, 'urgent', CASE WHEN q.urgent THEN 'yes' ELSE 'no' END, 'status', q.status,
+      'department', q.department, 'factory', coalesce(m.factory_code, (SELECT d.factory_code FROM public.factory_departments d WHERE d.code = q.department)), 'machine', q.machine_id,
+      'machine_name', coalesce(m.code || ' · ' || m.name, k.name_ar), 'code', q.code, 'title', q.title, 'requester', q.created_by, 'workshop', q.workshop_id,
+      'minutes', round(extract(epoch FROM coalesce(q.closed_at, now()) - q.created_at) / 60)::int,
+      'by', (SELECT full_name FROM public.user_profiles WHERE id = q.created_by))
+    INTO f FROM public.requests q JOIN public.request_flows k ON k.id = q.flow_id LEFT JOIN public.machines m ON m.id = q.machine_id WHERE q.id = p_id;
   END IF;
   RETURN coalesce(f, '{}');
 END $$;
@@ -301,8 +310,8 @@ RETURNS integer LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_count int;
 BEGIN
-  INSERT INTO public.notifications (user_id, kind, work_order_id, title, body, flow_run_id, flow_task_id, whatsapp)
-  SELECT DISTINCT p, p_kind, CASE WHEN r.subject = 'order' THEN r.subject_id END,
+  INSERT INTO public.notifications (user_id, kind, work_order_id, subject, subject_id, title, body, flow_run_id, flow_task_id, whatsapp)
+  SELECT DISTINCT p, p_kind, CASE WHEN r.subject = 'order' THEN r.subject_id END, CASE WHEN r.subject <> 'order' THEN r.subject END, CASE WHEN r.subject <> 'order' THEN r.subject_id END,
          CASE WHEN r.is_trial THEN 'تجربة · ' ELSE '' END || coalesce(f ->> 'machine_name', f ->> 'code', ''), coalesce(p_body, ''),
          r.id, p_task, p_whatsapp AND NOT r.is_trial
   FROM unnest(p_people) p
@@ -924,6 +933,20 @@ BEGIN
 END $$;
 CREATE TRIGGER trg_stop_flow AFTER INSERT ON public.machine_internal_stops FOR EACH ROW EXECUTE FUNCTION private.on_stop_flow();
 
+-- Requests keep the steps their kind has; flows start beside them. A kind on trial is seen by the admins only, so its flows are on trial too.
+CREATE OR REPLACE FUNCTION private.on_request_flow()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE
+  v_event text := CASE WHEN TG_OP = 'INSERT' THEN 'request_new' WHEN NEW.status = 'done' THEN 'request_done' WHEN NEW.status = 'rejected' THEN 'request_refused' END;
+BEGIN
+  IF v_event IS NOT NULL THEN
+    PERFORM private.flow_fire(v_event, 'request', NEW.id, coalesce(private.on_trial_machine(NEW.machine_id), false) OR EXISTS (SELECT 1 FROM public.request_flows k WHERE k.id = NEW.flow_id AND k.status = 'trial'));
+  END IF;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER trg_request_flow AFTER INSERT ON public.requests FOR EACH ROW EXECUTE FUNCTION private.on_request_flow();
+CREATE TRIGGER trg_request_flow_done AFTER UPDATE OF status ON public.requests FOR EACH ROW WHEN (OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION private.on_request_flow();
+
 -- A subject that is deleted takes its runs along.
 CREATE OR REPLACE FUNCTION private.forget_flow_runs()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
@@ -933,6 +956,7 @@ BEGIN
 END $$;
 CREATE TRIGGER trg_forget_flow_runs AFTER DELETE ON public.work_orders FOR EACH ROW EXECUTE FUNCTION private.forget_flow_runs();
 CREATE TRIGGER trg_forget_flow_runs AFTER DELETE ON public.machine_internal_stops FOR EACH ROW EXECUTE FUNCTION private.forget_flow_runs();
+CREATE TRIGGER trg_forget_flow_runs AFTER DELETE ON public.requests FOR EACH ROW EXECUTE FUNCTION private.forget_flow_runs();
 
 -- ---------------------------------------------------------------------------
 -- 7. Answers
@@ -1027,6 +1051,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
     WHEN 'order' THEN private.can_view_work_order(p_id)
     WHEN 'internal_stop' THEN private.is_admin() OR EXISTS (SELECT 1 FROM public.machine_internal_stops s WHERE s.id = p_id AND private.can_access_machine(s.machine_id)
            AND (s.created_by = auth.uid() OR upper(coalesce(private.current_app_role(), '')) = 'PLANT_MANAGER' OR private.user_owns_department(auth.uid(), private.machine_department(s.machine_id))))
+    WHEN 'request' THEN EXISTS (SELECT 1 FROM public.requests q WHERE q.id = p_id AND private.can_see_request(q))
     ELSE false END
     -- Somebody who is asked sees what they are asked about.
     OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND t.status = 'waiting' AND private.may_answer(auth.uid(), t)))
