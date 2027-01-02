@@ -12,6 +12,7 @@ import 'package:orning_and_evening_remembrances/features/machine_reports/domain/
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/machine_report_repository.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/stop_report_file.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/report_period.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_choices.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_event.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_sections.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/presentation/screens/stop_report_screen.dart';
@@ -21,18 +22,19 @@ import 'helpers/fake_auth_repository.dart';
 import 'helpers/fake_machine_report_repository.dart';
 import 'helpers/golden_fonts.dart';
 
-/// Answers as the server does: the newest first, a thousand at most, hours cut to what was asked for.
+/// Answers as the server does: the newest first, a thousand at most, those that began by [before] when it is given.
 class _ManyStops extends MachineReportRepository {
   final int count;
   const _ManyStops(this.count);
 
   @override
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async {
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to,
+      {String? machineId, DateTime? before, bool repairs = false}) async {
     final rows = <StopEvent>[];
     for (var i = 0; i < count && rows.length < MachineReportRepository.eventLimit; i++) {
       // Three begin at every moment, so an answer can end in the middle of them.
       final at = DateTime(2026, 5, 20).subtract(Duration(minutes: i ~/ 3));
-      if (!at.isBefore(to)) continue;
+      if (!at.isBefore(to) || (before != null && at.isAfter(before))) continue;
       final end = at.add(const Duration(minutes: 90));
       rows.add(StopEvent(
         id: '$i', machineId: 'A', code: 'A', department: 'd', kind: StopKind.mechanical, startedAt: at, endedAt: end,
@@ -51,7 +53,8 @@ class _LongReport extends FakeMachineReportRepository {
   Future<MachineReport> report(DateTime from, DateTime to) async => MachineReport([FakeMachineReportRepository.rows.first]);
 
   @override
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async => [
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to,
+      {String? machineId, DateTime? before, bool repairs = false}) async => [
         for (var i = 0; i < 12; i++)
           StopEvent(
             id: 'm$i', workOrderId: 'w$i', machineId: 'BN02', code: 'BN02', department: 'stranding',
@@ -66,7 +69,8 @@ class _EveryType extends FakeMachineReportRepository {
   const _EveryType();
 
   @override
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async => [
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to,
+      {String? machineId, DateTime? before, bool repairs = false}) async => [
         for (final kind in StopKind.values)
           for (var i = 0; i < 150; i++)
             StopEvent(
@@ -100,6 +104,7 @@ Future<void> _pump(WidgetTester t, Widget screen, {Size size = const Size(390, 8
 void main() {
   setUpAll(loadGoldenFonts);
   const report = MachineReport(FakeMachineReportRepository.rows);
+  final inArabic = ChoiceContext(isArabic: true, departmentName: (c) => c);
 
   test('an hour lost to two overlapping stops is counted once', () {
     // 20 h breakdown and an internal stop overlapping it by 5 h: 25 h were lost.
@@ -158,12 +163,12 @@ void main() {
     final period = ReportPeriod.of(PeriodKind.lastMonth);
     final events = await const FakeMachineReportRepository().stopEvents(period.from, period.to);
     final bytes = buildStopReportFile(StopReportData(
-      events: events, machines: report, period: period, scope: 'كل الأقسام', isArabic: true,
-      departmentName: (c) => c, statusName: (_) => 'اتقفل',
+      events: events, machines: report, period: period, scope: 'كل الأقسام', context: inArabic, statusName: (_) => 'اتقفل',
     ));
     final book = xl.Excel.decodeBytes(bytes);
     String cell(String sheet, int row, int column) => '${book.tables[sheet]!.rows[row][column]?.value ?? ''}';
-    expect(book.tables.keys, ['الملخص', 'ميكانيكا', 'كهرباء', 'توقفات داخلية', 'حسب الماكينة']);
+    expect(book.tables.keys,
+        ['الملخص', 'ميكانيكا', 'كهرباء', 'توقفات داخلية', 'حسب الماكينة', 'حسب الوردية', 'حسب المشغّل', 'حسب شخص الصيانة']);
     for (final type in ['ميكانيكا', 'كهرباء', 'توقفات داخلية']) {
       // Its name, count and hours, an empty line, the headings and its one stop.
       expect(book.tables[type]!.maxRows, 6, reason: type);
@@ -181,8 +186,8 @@ void main() {
     final period = ReportPeriod.of(PeriodKind.lastMonth);
     final events = await const FakeMachineReportRepository().stopEvents(period.from, period.to);
     final book = xl.Excel.decodeBytes(buildStopReportFile(StopReportData(
-      events: events, machines: report, period: period, scope: '', isArabic: false, departmentName: (c) => c,
-      statusName: (_) => '', internal: InternalView.some, note: 'only some', limit: 'too many',
+      events: events, machines: report, period: period, scope: '', statusName: (_) => '',
+      context: ChoiceContext(isArabic: false, departmentName: (c) => c), internal: InternalView.some, note: 'only some', limit: 'too many',
       seesInternal: (d) => d == 'drawing',
     )));
     String text(String sheet) => [
@@ -258,9 +263,10 @@ void main() {
 
   testWidgets('report: type, department, by machine, and what gets sent', (t) async {
     StopReportData? sent;
+    ReportFormatKind? format;
     await _pump(t, StopReportScreen(
       repository: const FakeMachineReportRepository(),
-      share: (data) async => sent = data,
+      share: (data, as) async => (sent = data, format = as),
       initialPeriod: ReportPeriod.of(PeriodKind.lastMonth),
     ), size: const Size(390, 1600));
     expect(find.byKey(const Key('stop_event_m1')), findsOneWidget);
@@ -273,14 +279,17 @@ void main() {
 
     await t.tap(find.byKey(const Key('report_share_btn')));
     await t.pumpAndSettle();
-    expect(sent!.events.map((e) => e.id), ['e1']);
+    expect(pickStops(sent!.events, sent!.choices, sent!.context).map((e) => e.id), ['e1']);
+    expect(format, ReportFormatKind.excel);
     // The running share stays that of every machine on the page.
     expect(sent!.machines.rows.length, 4);
-    expect(sent!.kind, StopKind.electrical);
-    expect(sent!.scope, contains('كهرباء'));
+    expect(sent!.choices[ChoiceKey.kind], {'electrical'});
+    await t.tap(find.byKey(const Key('report_pdf_btn')));
+    await t.pumpAndSettle();
+    expect(format, ReportFormatKind.pdf);
 
     await t.tap(find.byKey(const Key('kind_electrical')));
-    await t.tap(find.byKey(const Key('report_view_machines')));
+    await t.tap(find.byKey(const Key('report_view_machine')));
     await t.pumpAndSettle();
     expect(find.byKey(const Key('stop_row_BN02')), findsOneWidget);
     await t.tap(find.byType(ChoiceChip).last); // drawing

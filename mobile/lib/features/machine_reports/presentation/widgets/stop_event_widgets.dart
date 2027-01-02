@@ -134,7 +134,20 @@ class StopEventRow extends StatelessWidget {
 
   /// Off on the machine's own page, where there is nothing further to open.
   final bool opens;
-  const StopEventRow({super.key, required this.event, this.showDepartment = false, this.opens = true});
+
+  /// Who reported it and who was on it, in words; may be empty.
+  final String people;
+
+  /// Where the period begins: a machine that stood before it is here for its repair only.
+  final DateTime? from;
+  const StopEventRow({
+    super.key,
+    required this.event,
+    this.showDepartment = false,
+    this.opens = true,
+    this.people = '',
+    this.from,
+  });
 
   void _open(BuildContext context) {
     final state = context.read<WorkOrderCubit>().state;
@@ -171,7 +184,17 @@ class StopEventRow extends StatelessWidget {
         when,
         if (showDepartment) DepartmentCatalog.labelFor(event.department, isArabic: isAr),
         stopStatusLabel(event, isAr),
+        if (from case final begin? when event.endedAt?.isBefore(begin) ?? false)
+          isAr ? 'وقفت قبل الفترة' : 'stood before the period',
       ].join(' · '),
+      footer: people.isEmpty
+          ? null
+          : Text(
+              people,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.caption(context, color: colors.inkMuted),
+            ),
       accentColor: tone,
       badges: [
         StatusChip(
@@ -203,6 +226,9 @@ class StopSectionHead extends StatelessWidget {
 
   /// The period has more stops than the page got, so none here does not mean there were none.
   final bool limited;
+
+  /// Something was picked, so none here means none that fits it.
+  final bool narrowed;
   const StopSectionHead({
     super.key,
     required this.section,
@@ -210,6 +236,7 @@ class StopSectionHead extends StatelessWidget {
     required this.to,
     this.note = '',
     this.limited = false,
+    this.narrowed = false,
   });
 
   @override
@@ -245,6 +272,8 @@ class StopSectionHead extends StatelessWidget {
                     ? '${stopCount(events.length, isAr)} · ${context.duration(hours)}'
                     : limited
                         ? (isAr ? 'مفيش في الجزء المعروض' : 'None in the part shown')
+                        : narrowed
+                        ? (isAr ? 'مفيش بالاختيارات دي' : 'None with these choices')
                         : (isAr ? 'مفيش في الفترة دي' : 'None in this period'),
                 textAlign: TextAlign.end,
                 style: events.isEmpty ? muted : AppText.label(context),
@@ -284,7 +313,10 @@ class StopSectionHead extends StatelessWidget {
 class MachineStopsRow extends StatelessWidget {
   final List<StopEvent> stops;
   final double hours;
-  const MachineStopsRow({super.key, required this.stops, required this.hours});
+
+  /// Instead of the machine's own page.
+  final VoidCallback? onTap;
+  const MachineStopsRow({super.key, required this.stops, required this.hours, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -306,8 +338,9 @@ class MachineStopsRow extends StatelessWidget {
         context.duration(hours),
         style: AppText.label(context).copyWith(fontWeight: FontWeight.w800),
       ),
-      onTap: () => Navigator.of(context)
-          .push(MaterialPageRoute(builder: (_) => MachineDetailScreen(machineCode: sample.code))),
+      onTap: onTap ??
+          () => Navigator.of(context)
+              .push(MaterialPageRoute(builder: (_) => MachineDetailScreen(machineCode: sample.code))),
     );
   }
 }

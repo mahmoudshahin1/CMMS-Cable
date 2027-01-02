@@ -78,7 +78,8 @@ class FakeStops extends MachineReportRepository {
   Future<void> keepForLater(OutboxCommand command) async => waiting.add(command);
 
   @override
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async {
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to,
+      {String? machineId, DateTime? before, bool repairs = false}) async {
     asked.add(machineId);
     return events;
   }

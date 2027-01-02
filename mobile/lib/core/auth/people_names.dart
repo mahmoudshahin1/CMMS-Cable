@@ -37,9 +37,12 @@ class PeopleNames {
     final missing = [for (final id in asked) if (!_known.containsKey(id) && looksLikeId(id)) id];
     if (missing.isNotEmpty) {
       try {
-        for (final row in await (fetchForTest ?? _fetch)(missing)) {
-          final name = '${(row as Map)['full_name'] ?? ''}'.trim();
-          if (name.isNotEmpty) _known['${row['id']}'] = PersonName(name, '${row['role'] ?? ''}'.toUpperCase());
+        // The server answers for five hundred at a time.
+        for (var i = 0; i < missing.length; i += 500) {
+          for (final row in await (fetchForTest ?? _fetch)(missing.skip(i).take(500).toList())) {
+            final name = '${(row as Map)['full_name'] ?? ''}'.trim();
+            if (name.isNotEmpty) _known['${row['id']}'] = PersonName(name, '${row['role'] ?? ''}'.toUpperCase());
+          }
         }
       } catch (e) {
         debugPrint('PeopleNames: names did not load: $e');

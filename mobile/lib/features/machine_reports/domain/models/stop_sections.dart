@@ -35,8 +35,9 @@ enum InternalView {
 typedef StopSection = ({StopKind kind, List<StopEvent> events, double hours});
 
 /// The report divided by type. Mechanical and electrical are always there, internal stops for
-/// whoever is shown them, the other types only when there are some.
-List<StopSection> stopSections(Iterable<StopEvent> events, DateTime from, DateTime to, InternalView internal) {
+/// whoever is shown them, the other types only when there are some or they were [picked].
+List<StopSection> stopSections(Iterable<StopEvent> events, DateTime from, DateTime to, InternalView internal,
+    {Set<StopKind> picked = const {}}) {
   final byKind = {for (final kind in StopKind.values) kind: <StopEvent>[]};
   for (final e in events) {
     byKind[e.kind]!.add(e);
@@ -44,6 +45,7 @@ List<StopSection> stopSections(Iterable<StopEvent> events, DateTime from, DateTi
   return [
     for (final MapEntry(key: kind, value: own) in byKind.entries)
       if (own.isNotEmpty ||
+          picked.contains(kind) ||
           kind == StopKind.mechanical ||
           kind == StopKind.electrical ||
           kind == StopKind.internal && internal != InternalView.none)

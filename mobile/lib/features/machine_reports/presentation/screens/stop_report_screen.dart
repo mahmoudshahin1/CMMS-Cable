@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/auth/people_names.dart';
 import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
@@ -16,22 +20,65 @@ import '../../data/machine_report_repository.dart';
 import '../../data/stop_report_file.dart';
 import '../../domain/models/machine_report.dart';
 import '../../domain/models/report_period.dart';
+import '../../domain/models/stop_choices.dart';
 import '../../domain/models/stop_event.dart';
 import '../../domain/models/stop_sections.dart';
+import '../../domain/duration_text.dart';
 import '../report_format.dart';
+import '../widgets/report_choices.dart';
 import '../widgets/report_widgets.dart';
 import '../widgets/stop_event_widgets.dart';
 
-enum _View { types, machines }
+enum _View {
+  types(null),
+  machine(TotalsBy.machine),
+  shift(TotalsBy.shift),
+  reporter(TotalsBy.reporter),
+  person(TotalsBy.person);
+
+  final TotalsBy? by;
+  const _View(this.by);
+
+  String label(bool isArabic) => switch (this) {
+        types => isArabic ? 'حسب النوع' : 'By type',
+        machine => isArabic ? 'حسب الماكينة' : 'By machine',
+        shift => isArabic ? 'حسب الوردية' : 'By shift',
+        reporter => isArabic ? 'حسب المشغّل' : 'By operator',
+        person => isArabic ? 'حسب شخص الصيانة' : 'By maintenance person',
+      };
+}
 
 /// Each type shows this many of its stops until it is opened on its own.
 const _preview = 10;
 
-/// The engineer's report, top to bottom: which period, which department, the result
-/// divided by type of stop, and one button that sends it as an Excel file.
+/// What is on the page: what was loaded, with the choices applied to it.
+typedef _Page = ({
+  ChoiceContext context,
+
+  /// Only what this report can show: a department out of sight cannot stay picked.
+  Choices choices,
+  List<String> departments,
+  List<MachineReportRow> machineChoices,
+
+  /// The machines of the picked departments and machines.
+  MachineReport report,
+
+  /// Every stop there is to pick from, and those that were picked.
+  List<StopEvent> all,
+  List<StopEvent> shown,
+  List<StopSection> sections,
+  InternalView internal,
+  bool Function(String department) sees,
+  String note,
+  String limit,
+  String scope,
+});
+
+/// The engineer's report, top to bottom: which period, what to hold (machine, shift, operator, maintenance
+/// person, type…), the result divided by type or added up, and two buttons that send exactly that as Excel or PDF.
 class StopReportScreen extends StatefulWidget {
   final MachineReportRepository repository;
-  final Future<void> Function(StopReportData) share;
+  final Future<void> Function(StopReportData data, ReportFormatKind format) share;
   final ReportPeriod? initialPeriod;
   final String? initialDepartment;
   final StopKind? initialKind;
@@ -50,17 +97,32 @@ class StopReportScreen extends StatefulWidget {
 
 class _StopReportScreenState extends State<StopReportScreen> {
   late ReportPeriod _period = widget.initialPeriod ?? ReportPeriod.of(PeriodKind.month);
-  late String? _department = widget.initialDepartment;
-  late StopKind? _kind = widget.initialKind;
+  late Choices _choices = Choices({
+    ChoiceKey.dept: {?widget.initialDepartment},
+    ChoiceKey.kind: {?widget.initialKind?.code},
+  });
+  final _search = TextEditingController();
+  Timer? _pause;
   _View _view = _View.types;
-  ({MachineReport report, List<StopEvent> events, bool more})? _data;
+  ({MachineReport report, List<StopEvent> events, bool more, Map<String, String> names})? _data;
   bool _failed = false;
-  bool _sharing = false;
+  ReportFormatKind? _sharing;
+
+  // Kept between builds, as it remembers what every stop says.
+  ChoiceContext? _context;
+  Map<String, String> _departmentNames = const {};
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _pause?.cancel();
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -70,9 +132,20 @@ class _StopReportScreenState extends State<StopReportScreen> {
         widget.repository.report(period.from, period.to),
         widget.repository.reportStops(period.from, period.to),
       ).wait;
+      final people = await PeopleNames.instance.lookup({
+        for (final e in stops.events) ...[e.reporter, ...e.crew],
+        ..._choices[ChoiceKey.reporter],
+        ..._choices[ChoiceKey.person],
+      });
       if (!mounted || period != _period) return;
       setState(() {
-        _data = (report: report, events: stops.events, more: stops.more);
+        _data = (
+          report: report,
+          events: stops.events,
+          more: stops.more,
+          names: {for (final MapEntry(key: id, value: person) in people.entries) id: person.name},
+        );
+        _context = null;
         _failed = false;
       });
     } catch (_) {
@@ -108,10 +181,69 @@ class _StopReportScreenState extends State<StopReportScreen> {
     if (range != null && mounted) _setPeriod(ReportPeriod.days(range.start, range.end));
   }
 
-  Future<void> _share(StopReportData data) async {
-    setState(() => _sharing = true);
+  void _pick(ChoiceKey key, Set<String> values) => setState(() {
+        _choices = _choices.pick(key, values);
+        // A machine of a department that is no longer picked goes with it.
+        if (key == ChoiceKey.dept && values.isNotEmpty) {
+          final there = {for (final r in _data?.report.rows ?? const <MachineReportRow>[]) if (values.contains(r.department)) r.machineId};
+          _choices = _choices.pick(ChoiceKey.machine, _choices[ChoiceKey.machine].intersection(there));
+        }
+      });
+
+  /// From a line of one of the totals: its stops alone.
+  void _openOnly(ChoiceKey key, String value) {
+    setState(() {
+      if (key == ChoiceKey.fixed) _choices = _choices.pick(ChoiceKey.shift, const {});
+      if (key == ChoiceKey.shift) _choices = _choices.pick(ChoiceKey.fixed, const {});
+      _view = _View.types;
+    });
+    _pick(key, {value});
+  }
+
+  void _clear() {
+    _pause?.cancel();
+    _search.clear();
+    setState(() => _choices = const Choices());
+  }
+
+  // A long list takes a moment to draw again, so it waits for a pause in the typing.
+  void _typed(String text) {
+    _pause?.cancel();
+    _pause = Timer(const Duration(milliseconds: 250), _find);
+  }
+
+  void _find() {
+    _pause?.cancel();
+    if (mounted) setState(() => _choices = _choices.searching(_search.text));
+  }
+
+  /// Exactly what is on the page, with everything that was picked written at the top.
+  Future<void> _share(ReportFormatKind format) async {
+    _find();
+    setState(() => _sharing = format);
     try {
-      await widget.share(data);
+      // A long report takes a moment of work: first let the button say so.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted) return;
+      final page = _look(listen: false);
+      if (page == null) return;
+      final isAr = context.isArabic;
+      await widget.share(
+        StopReportData(
+          events: page.all,
+          choices: page.choices,
+          context: page.context,
+          machines: page.report,
+          period: _period,
+          scope: page.scope,
+          statusName: (e) => stopStatusLabel(e, isAr),
+          internal: page.internal,
+          note: page.note,
+          seesInternal: page.sees,
+          limit: page.limit,
+        ),
+        format,
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -119,9 +251,90 @@ class _StopReportScreenState extends State<StopReportScreen> {
         ));
       }
     } finally {
-      if (mounted) setState(() => _sharing = false);
+      if (mounted) setState(() => _sharing = null);
     }
   }
+
+  /// Null until it has loaded. [listen]: only while the page is being built.
+  _Page? _look({bool listen = true}) {
+    final data = _data;
+    if (data == null) return null;
+    final isAr = context.isArabic;
+    final user = context.read<AuthCubit>().currentUser;
+    final showOther = DepartmentScopeCubit.maybeOf(context, listen: listen)?.state ?? false;
+    final owned = user?.allDepartmentCodes ?? const <String>[];
+    bool mine(String department) => owned.isEmpty || showOther || owned.contains(department.toLowerCase());
+    bool sees(String department) => seesDepartmentStops(user, department);
+
+    final scoped = data.report.where((r) => mine(r.department));
+    final departments = scoped.departments;
+    final all = [for (final e in data.events) if (mine(e.department)) e];
+    final names = {for (final d in departments) d: DepartmentCatalog.labelFor(d, isArabic: isAr)};
+    if (_context?.isArabic != isAr || !mapEquals(names, _departmentNames)) {
+      _departmentNames = names;
+      _context = null;
+    }
+    final ctx = _context ??= ChoiceContext(
+      isArabic: isAr,
+      names: data.names,
+      machineNames: {
+        for (final r in data.report.rows) r.machineId: r.name.isEmpty || r.name == r.code ? r.code : '${r.code} · ${r.name}',
+      },
+      departmentName: (code) => names[code] ?? DepartmentCatalog.labelFor(code, isArabic: isAr),
+      until: _period.to,
+    );
+
+    var choices = _choices.pick(ChoiceKey.dept, _choices[ChoiceKey.dept].intersection({...departments}));
+    final picked = choices[ChoiceKey.dept];
+    final machineChoices = [for (final r in scoped.rows) if (picked.isEmpty || picked.contains(r.department)) r];
+    choices = choices.pick(
+        ChoiceKey.machine, choices[ChoiceKey.machine].intersection({for (final r in machineChoices) r.machineId}));
+    final machines = choices[ChoiceKey.machine];
+    final report = MachineReport([for (final r in machineChoices) if (machines.isEmpty || machines.contains(r.machineId)) r]);
+
+    final internal = InternalView.of(report.departments, sees);
+    final anyInternal = all.any((e) => e.kind == StopKind.internal);
+    // Internal stops cannot stay picked for whoever is shown none.
+    if (internal == InternalView.none && !anyInternal) {
+      choices = choices.pick(ChoiceKey.kind, choices[ChoiceKey.kind].difference({StopKind.internal.code}));
+    }
+    final kinds = {for (final code in choices[ChoiceKey.kind]) StopKind.fromCode(code)};
+    final anyKind = pickStops(all, choices, ctx, except: ChoiceKey.kind);
+    String say(ChoiceKey key) => choices[key].map((v) => ctx.label(key, v)).join(ctx.tx('، ', ', '));
+    return (
+      context: ctx,
+      choices: choices,
+      departments: departments,
+      machineChoices: machineChoices,
+      report: report,
+      all: all,
+      shown: kinds.isEmpty ? anyKind : [for (final e in anyKind) if (kinds.contains(e.kind)) e],
+      sections: stopSections(anyKind, _period.from, _period.to, internal, picked: kinds),
+      internal: internal,
+      sees: sees,
+      note: internal.note(present: anyInternal || report.split.other >= 0.05, isArabic: isAr),
+      limit: data.more ? limitNote(data.events.length, isAr) : '',
+      scope: machines.isNotEmpty
+          ? say(ChoiceKey.machine)
+          : picked.isNotEmpty
+              ? say(ChoiceKey.dept)
+              : departments.length == 1
+                  ? ctx.departmentName(departments.first)
+                  : ctx.tx('كل الأقسام', 'All departments'),
+    );
+  }
+
+  Future<void> _openChoice(ChoiceKey key, _Page page) => showChoiceSheet(
+        context,
+        title: key.title(context.isArabic),
+        options: optionsOf(page.all, key, page.choices, page.context, always: switch (key) {
+          ChoiceKey.dept => page.departments,
+          ChoiceKey.machine => [for (final r in page.machineChoices) r.machineId],
+          _ => const [],
+        }),
+        picked: page.choices[key],
+        onChanged: (values) => _pick(key, values),
+      );
 
   @override
   Widget build(BuildContext context) => DepartmentNamesBuilder(builder: _page);
@@ -129,60 +342,33 @@ class _StopReportScreenState extends State<StopReportScreen> {
   Widget _page(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final showOther = DepartmentScopeCubit.maybeOf(context)?.state ?? false;
-    final user = context.read<AuthCubit>().currentUser;
-    final owned = user?.allDepartmentCodes ?? const <String>[];
-    bool mine(String department) => owned.isEmpty || showOther || owned.contains(department.toLowerCase());
+    final page = _look();
+    final picked = page?.choices[ChoiceKey.dept] ?? const <String>{};
+    final ready = page != null && page.report.rows.isNotEmpty && !_failed && _sharing == null;
 
-    final all = _data?.report.where((r) => mine(r.department));
-    final departments = all?.departments ?? const <String>[];
-    final department = departments.contains(_department) ? _department : null;
-    final report = all?.ofDepartment(department);
-    final events = [
-      ...?_data?.events.where((e) => mine(e.department) && (department == null || e.department == department)),
-    ];
-    bool sees(String department) => seesDepartmentStops(user, department);
-    final internal = InternalView.of(report?.departments ?? const [], sees);
-    final note = internal.note(
-      present: events.any((e) => e.kind == StopKind.internal) || (report?.split.other ?? 0) >= 0.05,
-      isArabic: isAr,
-    );
-    final sections = stopSections(events, _period.from, _period.to, internal);
-    // A type the report has nothing to show for cannot stay chosen.
-    final kind = sections.any((s) => s.kind == _kind) ? _kind : null;
-    final shown = kind == null ? events : events.where((e) => e.kind == kind).toList();
-    final limit = (_data?.more ?? false) ? limitNote(_data!.events.length, isAr) : '';
-    final departmentText = department == null
-        ? (isAr ? 'كل الأقسام' : 'All departments')
-        : DepartmentCatalog.labelFor(department, isArabic: isAr);
+    Widget export(ReportFormatKind format) {
+      final excel = format == ReportFormatKind.excel;
+      return AppButton(
+        key: Key(excel ? 'report_share_btn' : 'report_pdf_btn'),
+        label: excel ? 'Excel' : 'PDF',
+        semanticsLabel: isAr ? 'ابعت التقرير ${excel ? 'Excel' : 'PDF'}' : 'Send the report as ${excel ? 'Excel' : 'PDF'}',
+        icon: excel ? Icons.table_chart_outlined : Icons.picture_as_pdf_outlined,
+        large: true,
+        expanded: true,
+        loading: _sharing == format,
+        onPressed: ready ? () => _share(format) : null,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.bg,
       bottomNavigationBar: StickyActionBar(
-        primary: AppButton.primary(
-          key: const Key('report_share_btn'),
-          label: isAr ? 'ابعت التقرير (Excel)' : 'Send report (Excel)',
-          icon: Icons.ios_share_rounded,
-          large: true,
-          expanded: true,
-          loading: _sharing,
-          onPressed: _sharing || report == null || _failed
-              ? null
-              : () => _share(StopReportData(
-                    events: shown,
-                    kind: kind,
-                    internal: internal,
-                    note: note,
-                    seesInternal: sees,
-                    limit: limit,
-                    machines: report,
-                    period: _period,
-                    scope: '$departmentText · ${kind?.label(isAr) ?? (isAr ? 'كل الأنواع' : 'All types')}',
-                    isArabic: isAr,
-                    departmentName: (code) => DepartmentCatalog.labelFor(code, isArabic: isAr),
-                    statusName: (e) => stopStatusLabel(e, isAr),
-                  )),
+        caption: Text(
+          isAr ? 'ابعت اللي ظاهر قدامك في ملف:' : 'Send what you see as a file:',
+          style: AppText.caption(context, color: colors.inkMuted),
         ),
+        primary: export(ReportFormatKind.excel),
+        secondary: export(ReportFormatKind.pdf),
       ),
       body: Column(children: [
         ScreenHeader.compact(
@@ -206,11 +392,12 @@ class _StopReportScreenState extends State<StopReportScreen> {
             ],
           ),
         ),
-        if (departments.length > 1)
+        // With two or more picked, their own button in the choices says which.
+        if (page != null && page.departments.length > 1 && picked.length < 2)
           DepartmentChipBar(
-            availableDepartmentCodes: departments,
-            selectedDepartmentCode: department,
-            onDepartmentCodeSelected: (code) => setState(() => _department = code),
+            availableDepartmentCodes: page.departments,
+            selectedDepartmentCode: picked.firstOrNull,
+            onDepartmentCodeSelected: (code) => _pick(ChoiceKey.dept, {?code}),
           )
         else
           const SizedBox(height: AppSpace.sm),
@@ -220,25 +407,11 @@ class _StopReportScreenState extends State<StopReportScreen> {
                   message: isAr ? 'مفيش اتصال. حاول تاني.' : 'No connection. Try again.',
                   onRetry: _retry,
                 )
-              : report == null
+              : page == null
                   ? const LoadingView(itemCount: 4)
-                  : report.rows.isEmpty
+                  : page.report.rows.isEmpty
                       ? EmptyView(icon: Icons.bar_chart_rounded, title: isAr ? 'مفيش بيانات' : 'No data')
-                      : RefreshIndicator(
-                          onRefresh: _load,
-                          child: _body(
-                            context,
-                            report: report,
-                            sections: sections,
-                            kind: kind,
-                            shown: shown,
-                            hideInternal: internal == InternalView.none && report.split.other < 0.05,
-                            note: note,
-                            limit: limit,
-                            title: departmentText,
-                            showDepartment: department == null,
-                          ),
-                        ),
+                      : RefreshIndicator(onRefresh: _load, child: _body(context, page)),
         ),
       ]),
     );
@@ -251,32 +424,48 @@ class _StopReportScreenState extends State<StopReportScreen> {
     return '${context.dayName(first)} – ${context.dayName(last)} ${last.year}';
   }
 
-  Widget _body(
-    BuildContext context, {
-    required MachineReport report,
-    required List<StopSection> sections,
-    required StopKind? kind,
-    required List<StopEvent> shown,
-    required bool hideInternal,
-    required String note,
-    required String limit,
-    required String title,
-    required bool showDepartment,
-  }) {
+  Widget _body(BuildContext context, _Page page) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
     final from = _period.from, to = _period.to;
+    final ctx = page.context, choices = page.choices, report = page.report, sections = page.sections;
+    final limit = page.limit, note = page.note;
+    final muted = AppText.caption(context, color: colors.inkMuted);
+    final kinds = {for (final code in choices[ChoiceKey.kind]) StopKind.fromCode(code)};
+    final picked = [for (final s in sections) if (kinds.isEmpty || kinds.contains(s.kind)) s];
+    final narrowed = choices.narrows;
+    final showDepartment = page.departments.length > 1 && choices[ChoiceKey.dept].length != 1;
+    final unexplained = _period.reachesToday && !narrowed && kinds.isEmpty ? report.unexplained : const <MachineReportRow>[];
 
-    final byMachine = <String, List<StopEvent>>{};
-    for (final e in shown) {
-      byMachine.putIfAbsent(e.machineId, () => []).add(e);
-    }
-    final machines = [
-      for (final list in byMachine.values) (stops: list, hours: mergedStopHours(list, from, to)),
-    ]..sort((a, b) => b.hours.compareTo(a.hours));
-    final unexplained = _period.reachesToday && kind == null ? report.unexplained : const <MachineReportRow>[];
+    String people(StopEvent e) => [
+          if (e.reporter case final id?) '${e.kind == StopKind.internal ? ctx.tx('سجّله', 'Logged by') : ctx.tx('بلّغ', 'Reported by')}: ${ctx.personName(id)}',
+          if (e.crew.isNotEmpty) '${ctx.tx('الصيانة', 'Maintenance')}: ${ctx.crewText(e)}',
+          if (e.repairHours case final h? when e.people.isNotEmpty) '${ctx.tx('الإصلاح', 'Repair')}: ${hoursText(h, isAr)}',
+        ].join(' · ');
 
     final head = <Widget>[
+      AppSearchField(
+        key: const Key('report_search'),
+        controller: _search,
+        hintText: isAr ? 'ماكينة، كود أمر، عطل، سبب، أو اسم شخص' : 'Machine, order, fault, cause or a name',
+        onChanged: _typed,
+      ),
+      ChoiceButtons(
+        keys: [
+          for (final key in ChoiceKey.values)
+            if (switch (key) {
+              ChoiceKey.dept => page.departments.length > 1,
+              ChoiceKey.machine => true,
+              _ => choices[key].isNotEmpty || page.all.any((e) => ctx.valuesOf(e, key).isNotEmpty),
+            })
+              key,
+        ],
+        choices: choices,
+        label: ctx.label,
+        onOpen: (key) => _openChoice(key, page),
+        onClear: (key) => _pick(key, const {}),
+        onClearAll: choices.isEmpty ? null : _clear,
+      ),
       if (limit.isNotEmpty)
         Text(limit, key: const Key('report_limited'), style: AppText.caption(context, color: colors.warning)),
       IntrinsicHeight(
@@ -289,73 +478,73 @@ class _StopReportScreenState extends State<StopReportScreen> {
                 kind: s.kind,
                 count: s.events.length,
                 hours: s.hours,
-                selected: kind == s.kind,
-                onTap: () => setState(() => _kind = kind == s.kind ? null : s.kind),
+                selected: kinds.contains(s.kind),
+                onTap: () => _pick(ChoiceKey.kind, kinds.length == 1 && kinds.contains(s.kind) ? const {} : {s.kind.code}),
               ),
             ),
           ],
         ]),
       ),
-      RunSummaryCard(report: report, title: title, hideInternal: hideInternal),
+      if (narrowed)
+        Text(
+          isAr
+              ? 'نسبة التشغيل بتظهر لما الاختيار يبقى بالقسم أو الماكينة أو النوع بس، لأنها مش بتتقسم على وردية أو شخص.'
+              : 'The running share is shown when you pick by department, machine or type only; it cannot be divided by shift or person.',
+          key: const Key('report_narrowed'),
+          style: muted,
+        )
+      else
+        RunSummaryCard(
+          report: report,
+          title: page.scope,
+          hideInternal: page.internal == InternalView.none && report.split.other < 0.05,
+        ),
       SectionHeader(
-        title: kind?.label(isAr) ?? (isAr ? 'كل الأعطال والتوقفات' : 'All breakdowns and stops'),
-        actionLabel: kind == null ? null : (isAr ? 'عرض الكل' : 'Show all'),
-        onAction: kind == null ? null : () => setState(() => _kind = null),
+        title: kinds.isEmpty
+            ? (isAr ? 'كل الأعطال والتوقفات' : 'All breakdowns and stops')
+            : [for (final s in picked) s.kind.label(isAr)].join(isAr ? '، ' : ', '),
+        actionLabel: kinds.isEmpty ? null : (isAr ? 'عرض الكل' : 'Show all'),
+        onAction: kinds.isEmpty ? null : () => _pick(ChoiceKey.kind, const {}),
       ),
       SegmentedTabs<_View>(
         selected: _view,
-        scrollable: false,
         onChanged: (v) => setState(() => _view = v),
         items: [
-          SegmentedTabItem(
-            key: const Key('report_view_types'),
-            value: _View.types,
-            label: isAr ? 'حسب النوع' : 'By type',
-            count: shown.length,
-          ),
-          SegmentedTabItem(
-            key: const Key('report_view_machines'),
-            value: _View.machines,
-            label: isAr ? 'حسب الماكينة' : 'By machine',
-            count: machines.length,
-          ),
+          for (final v in _View.values)
+            SegmentedTabItem(
+              key: Key('report_view_${v.name}'),
+              value: v,
+              label: v.label(isAr),
+              count: v == _View.types ? page.shown.length : null,
+            ),
         ],
       ),
     ];
     // Built only as they are scrolled to: a month can hold thousands of stops.
     final rows = <Widget Function()>[
-      if (_view == _View.types)
-        for (final s in sections)
-          if (kind == null || s.kind == kind) ...[
-            () => StopSectionHead(
-                  key: Key('section_${s.kind.name}'),
-                  section: s,
-                  from: from,
-                  to: to,
-                  note: s.kind == StopKind.internal ? note : '',
-                  limited: limit.isNotEmpty,
-                ),
-            for (final e in kind == null ? s.events.take(_preview) : s.events)
-              () => StopEventRow(event: e, showDepartment: showDepartment),
-            if (kind == null && s.events.length > _preview)
-              () => AppButton(
-                    key: Key('section_all_${s.kind.name}'),
-                    label: isAr ? 'اعرض الكل (${s.events.length})' : 'Show all ${s.events.length}',
-                    variant: AppButtonVariant.text,
-                    onPressed: () => setState(() => _kind = s.kind),
-                  ),
-          ],
-      if (_view == _View.machines) ...[
-        if (machines.isEmpty)
-          () => AppCard(
-                child: EmptyView(
-                  compact: true,
-                  icon: Icons.check_circle_outline_rounded,
-                  title: isAr ? 'مفيش توقفات متسجلة في الفترة دي' : 'No stops were recorded in this period',
-                ),
+      if (_view.by case final by?)
+        ..._totals(context, page, by, picked)
+      else
+        for (final s in picked) ...[
+          () => StopSectionHead(
+                key: Key('section_${s.kind.name}'),
+                section: s,
+                from: from,
+                to: to,
+                note: s.kind == StopKind.internal ? note : '',
+                limited: limit.isNotEmpty,
+                narrowed: !choices.isEmpty,
               ),
-        for (final m in machines) () => MachineStopsRow(stops: m.stops, hours: m.hours),
-      ],
+          for (final e in kinds.length == 1 ? s.events : s.events.take(_preview))
+            () => StopEventRow(event: e, showDepartment: showDepartment, people: people(e), from: from),
+          if (kinds.length != 1 && s.events.length > _preview)
+            () => AppButton(
+                  key: Key('section_all_${s.kind.name}'),
+                  label: isAr ? 'اعرض الكل (${s.events.length})' : 'Show all ${s.events.length}',
+                  variant: AppButtonVariant.text,
+                  onPressed: () => _pick(ChoiceKey.kind, {s.kind.code}),
+                ),
+        ],
     ];
     final tail = <Widget>[
       if (unexplained.isNotEmpty)
@@ -371,7 +560,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(AppSpace.sm, 0, AppSpace.sm, AppSpace.lg),
+      padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.xxs, AppSpace.sm, AppSpace.lg),
       itemCount: head.length + rows.length + tail.length,
       itemBuilder: (context, i) {
         final row = i - head.length;
@@ -383,5 +572,67 @@ class _StopReportScreenState extends State<StopReportScreen> {
         return Padding(padding: const EdgeInsets.only(bottom: AppSpace.xs), child: child);
       },
     );
+  }
+
+  /// The chosen stops added up by machine, shift, operator or maintenance person.
+  List<Widget Function()> _totals(BuildContext context, _Page page, TotalsBy by, List<StopSection> picked) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    final note = [
+      if (!page.choices.isEmpty) isAr ? 'الأرقام دي للي اخترته فوق بس.' : 'These numbers cover only what you picked above.',
+      if (totalsNote(by, isAr) case final text when text.isNotEmpty) text,
+    ].join(' ');
+    final List<Widget Function()> rows;
+    if (by == TotalsBy.machine) {
+      final byMachine = <String, List<StopEvent>>{};
+      for (final e in page.shown) {
+        byMachine.putIfAbsent(e.machineId, () => []).add(e);
+      }
+      final machines = [
+        for (final list in byMachine.values) (stops: list, hours: mergedStopHours(list, _period.from, _period.to)),
+      ]..sort((a, b) => b.hours.compareTo(a.hours));
+      rows = [
+        for (final m in machines)
+          () => MachineStopsRow(
+                stops: m.stops,
+                hours: m.hours,
+                // With something picked, its stops that fit are what was asked for.
+                onTap: !page.choices.narrows && page.choices[ChoiceKey.kind].isEmpty ? null : () => _openOnly(ChoiceKey.machine, m.stops.first.machineId),
+              ),
+      ];
+    } else {
+      final totals = stopTotals(page.all, page.choices, by, _period, page.context);
+      final columns = totalsColumns(
+        by,
+        [
+          for (final k in StopKind.values)
+            if (picked.any((s) => s.kind == k) || totals.any((r) => r.kinds.containsKey(k))) k,
+        ],
+        isAr,
+        unknown: totals.any((r) => r.unknown > 0),
+      );
+      rows = [
+        for (final r in totals)
+          () => StopTotalsCard(key: Key('total_${r.value}'), by: by, row: r, columns: columns, onOpen: _openOnly),
+      ];
+    }
+    return [
+      if (note.isNotEmpty) () => Text(note, style: AppText.caption(context, color: colors.inkMuted)),
+      if (rows.isEmpty)
+        () => AppCard(
+              child: EmptyView(
+                compact: true,
+                icon: Icons.check_circle_outline_rounded,
+                title: page.limit.isNotEmpty
+                    ? (isAr ? 'مفيش في الجزء المعروض من التوقفات' : 'None in the part of the stops shown')
+                    : by == TotalsBy.person
+                        ? (isAr ? 'مفيش حد من الصيانة على التوقفات دي' : 'Nobody from maintenance was on these stops')
+                        : page.choices.isEmpty
+                            ? (isAr ? 'مفيش توقفات متسجلة في الفترة دي' : 'No stops were recorded in this period')
+                            : (isAr ? 'مفيش توقفات بالاختيارات دي' : 'No stops with these choices'),
+              ),
+            ),
+      ...rows,
+    ];
   }
 }

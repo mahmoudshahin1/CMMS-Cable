@@ -33,11 +33,16 @@ class MachineReportRepository {
   static const int eventLimit = 1000;
 
   /// Every breakdown and internal stop between two moments, newest first; of one machine when it is given.
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async {
+  /// [before]: only those that began by then. [repairs]: also the faults whose repair was finished in the
+  /// period while the machine had been running in part since before it.
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to,
+      {String? machineId, DateTime? before, bool repairs = false}) async {
     final data = await _client.rpc('rpc_stop_events', params: {
       'p_from': from.toUtc().toIso8601String(),
       'p_to': to.toUtc().toIso8601String(),
       'p_machine_id': ?machineId,
+      'p_before': ?before?.toUtc().toIso8601String(),
+      if (repairs) 'p_repairs': true,
     });
     return [
       for (final row in data as List<dynamic>) StopEvent.fromJson(Map<String, dynamic>.from(row as Map)),
@@ -53,17 +58,16 @@ class MachineReportRepository {
     final found = <String, StopEvent>{};
     var more = false;
     // The newest come first, so what did not fit began no later than the last one that came.
-    for (var before = to; ;) {
-      final rows = await stopEvents(from, before);
+    for (DateTime? before; ;) {
+      final rows = await stopEvents(from, to, before: before, repairs: true);
       final known = found.length;
       for (final e in rows) {
-        // Further back the server counts up to `before` only, so the hours are counted here.
-        found.putIfAbsent(e.id, () => before == to ? e : e.withHours(mergedStopHours([e], from, to)));
+        found.putIfAbsent(e.id, () => e);
       }
       if (rows.length < eventLimit) break;
       more = found.length > reportLimit || found.length == known;
       if (more) break;
-      before = rows.last.startedAt.add(const Duration(milliseconds: 1));
+      before = rows.last.startedAt;
     }
     return (events: more ? found.values.take(reportLimit).toList() : found.values.toList(), more: more);
   }

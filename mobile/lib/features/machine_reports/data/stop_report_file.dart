@@ -1,26 +1,41 @@
+import 'dart:isolate';
 import 'dart:typed_data';
+
+import 'package:flutter/services.dart';
 
 import '../../../core/chronology/shift_clock.dart';
 import '../../../core/share/excel_book.dart';
+import '../../../core/share/file_share.dart';
+import '../../../core/share/pdf_writer.dart';
+import '../domain/duration_text.dart';
 import '../domain/models/machine_report.dart';
 import '../domain/models/report_period.dart';
+import '../domain/models/stop_choices.dart';
 import '../domain/models/stop_event.dart';
 import '../domain/models/stop_sections.dart';
 
+enum ReportFormatKind {
+  excel('xlsx'),
+  pdf('pdf');
+
+  final String extension;
+  const ReportFormatKind(this.extension);
+}
+
 /// What the engineer sees on the report page, ready to be written to a file.
 class StopReportData {
+  /// Every stop that could be picked from; [choices] say which of them are in the report.
   final List<StopEvent> events;
+  final Choices choices;
+  final ChoiceContext context;
+
+  /// The machines of the chosen departments and machines.
   final MachineReport machines;
   final ReportPeriod period;
 
-  /// Department and type the report was limited to, in words.
+  /// Department or machine, in words.
   final String scope;
-  final bool isArabic;
-  final String Function(String code) departmentName;
   final String Function(StopEvent event) statusName;
-
-  /// The one type that was chosen, or null for all of them.
-  final StopKind? kind;
 
   /// What this person is not shown of the internal stops, and the same in words.
   final InternalView internal;
@@ -34,13 +49,12 @@ class StopReportData {
 
   const StopReportData({
     required this.events,
+    this.choices = const Choices(),
+    required this.context,
     required this.machines,
     required this.period,
     required this.scope,
-    required this.isArabic,
-    required this.departmentName,
     required this.statusName,
-    this.kind,
     this.internal = InternalView.all,
     this.note = '',
     this.seesInternal = _everything,
@@ -49,76 +63,93 @@ class StopReportData {
 
   static bool _everything(String department) => true;
 
-  String _day(DateTime d) =>
-      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-
-  String get fileName => 'cmms-report-${_day(period.from)}_${_day(period.lastDay)}.xlsx';
+  bool get isArabic => context.isArabic;
+  String fileName(ReportFormatKind kind) => 'cmms-report-${dayKey(period.from)}_${dayKey(period.lastDay)}.${kind.extension}';
 }
 
-Future<void> shareStopReport(StopReportData data) =>
-    shareExcel(buildStopReportFile(data), data.fileName);
+/// [paper]: how wide it is in the PDF; 0 leaves the column to Excel. [hours]: written as a duration on paper.
+/// [paperOnly]: not in Excel, where its parts have columns of their own.
+typedef _Column = ({String title, double paper, bool hours, bool figure, bool paperOnly});
 
-/// The same sheets as the web: a summary, one for each type of stop, and one line per machine.
-Uint8List buildStopReportFile(StopReportData d) {
+/// [about]: the note is about the internal stops this person is not shown.
+typedef _Table = ({String name, List<_Column> columns, List<List<Object?>> rows, bool total, String note, String about});
+
+/// What the files hold, the same as the web's: the choices and the totals, one table for each type of stop,
+/// then by machine, shift, operator and maintenance person. Excel and PDF are both written from this.
+typedef _Content = ({
+  String title,
+  List<(String, Object)> facts,
+  List<(String, String)> notes,
+  String limitTitle,
+  List<_Table> summary,
+  List<(StopSection, _Table)> kinds,
+  List<_Table> groups,
+});
+
+_Column _text(String title, [double paper = 0]) => (title: title, paper: paper, hours: false, figure: false, paperOnly: false);
+_Column _figure(String title, double paper) => (title: title, paper: paper, hours: false, figure: true, paperOnly: false);
+_Column _hours(String title, double paper) => (title: title, paper: paper, hours: true, figure: true, paperOnly: false);
+
+/// 2027-01-02 07:30
+String _moment(DateTime? t) => t == null
+    ? ''
+    : '${dayKey(t)} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+_Content _content(StopReportData d) {
   final from = d.period.from, to = d.period.to;
-  String tx(String ar, String en) => d.isArabic ? ar : en;
-  double round(double hours) => (hours * 100).round() / 100;
-  double hoursOf(Iterable<StopEvent> events) => round(mergedStopHours(events, from, to));
-  String when(DateTime? t) => t == null
-      ? ''
-      : '${d._day(t)} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  final ctx = d.context, choices = d.choices, isArabic = d.isArabic;
+  final tx = ctx.tx;
+  double hoursOf(Iterable<StopEvent> events) => mergedStopHours(events, from, to);
 
+  final types = {for (final code in choices[ChoiceKey.kind]) StopKind.fromCode(code)};
   final sections = [
-    for (final s in stopSections(d.events, from, to, d.internal))
-      if (d.kind == null || s.kind == d.kind) s,
+    for (final s in stopSections(pickStops(d.events, choices, ctx), from, to, d.internal, picked: types))
+      if (types.isEmpty || types.contains(s.kind)) s,
   ];
   final events = [for (final s in sections) ...s.events];
-  final one = sections.length == 1;
-  // A row without any cell is dropped by the package, so an empty line holds an empty text.
-  const blank = [''];
-  final limitRow = [if (d.limit.isNotEmpty) [tx('تنبيه', 'Note'), d.limit]];
-  final noteRow = [if (d.note.isNotEmpty) [tx('التوقفات الداخلية', 'Internal stops'), d.note]];
+  final many = sections.length > 1;
+  final narrowed = choices.narrows;
+  // With types picked, only their stops; without, every machine that lost time and its running share.
+  final whole = !narrowed && types.isEmpty;
 
-  final internal = [for (final e in events) if (e.kind == StopKind.internal) e];
-  List<List<Object?>> block(String title, List<StopGroup> groups) => [
-        if (groups.isNotEmpty) ...[
-          blank,
-          [title, tx('العدد', 'Count'), tx('الساعات', 'Hours')],
-          for (final g in groups) [g.label, g.count, round(g.hours)],
-        ],
+  final count = _figure(tx('العدد', 'Count'), 1), hours = _hours(tx('الساعات', 'Hours'), 1.4);
+  List<_Table> block(String name, String first, List<StopGroup> groups) => [
+        if (groups.isNotEmpty)
+          (
+            name: name, columns: [_text(first, 5), count, hours], total: false, note: '', about: '',
+            rows: [for (final g in groups) [g.label, g.count, g.hours]],
+          ),
       ];
-  final about = <List<Object?>>[
-    [tx('الفترة', 'Period'), '${d._day(from)} → ${d._day(d.period.lastDay)}'],
-    [tx('التقرير عن', 'Report for'), d.scope],
-    [tx('عدد الماكينات', 'Machines'), d.machines.rows.length],
-    [tx('نسبة التشغيل %', 'Running %'), d.machines.split.runningPercent],
-    ...noteRow,
-    ...limitRow,
-    blank,
-  ];
-  final summary = (
-    name: tx('الملخص', 'Summary'),
-    widths: const <double>[34, 30, 12],
-    headerRow: about.length,
-    rows: <List<Object?>>[
-      ...about,
-      [tx('النوع', 'Type'), tx('العدد', 'Count'), tx('الساعات', 'Hours')],
-      for (final s in sections) [s.kind.label(d.isArabic), s.events.length, round(s.hours)],
-      if (!one) ...[
-        [tx('الإجمالي', 'Total'), events.length, hoursOf(events)],
-        [overlapNote(d.isArabic)],
+  final internal = [for (final e in events) if (e.kind == StopKind.internal) e];
+  final summary = <_Table>[
+    (
+      name: tx('نوع التوقف', 'Type of stop'),
+      columns: [_text(tx('النوع', 'Type'), 5), count, hours],
+      total: many,
+      note: many ? overlapNote(isArabic) : '',
+      about: '',
+      rows: [
+        for (final s in sections) [s.kind.label(isArabic), s.events.length, s.hours],
+        if (many) [tx('الإجمالي', 'Total'), events.length, hoursOf(events)],
       ],
-      ...block(tx('التوقفات الداخلية حسب السبب', 'Internal stops by cause'),
-          internalCauses(internal, from, to, isArabic: d.isArabic)),
-      ...block(tx('التوقفات الداخلية حسب الوردية', 'Internal stops by shift'),
-          internalShifts(internal, from, to, isArabic: d.isArabic)),
-    ],
-  );
+    ),
+    ...block(tx('التوقفات الداخلية حسب السبب', 'Internal stops by cause'), tx('السبب', 'Cause'),
+        internalCauses(internal, from, to, isArabic: isArabic)),
+    ...block(tx('التوقفات الداخلية حسب الوردية', 'Internal stops by shift'), tx('الوردية', 'Shift'),
+        internalShifts(internal, from, to, isArabic: isArabic)),
+  ];
 
-  final placeHead = [tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department')];
-  List<Object?> place(StopEvent e) => [e.code, e.name, d.departmentName(e.department)];
-  final hoursHead = tx('الساعات في الفترة', 'Hours in period');
-  final statusHead = tx('الحالة', 'Status');
+  final hidden = tx('التوقفات الداخلية', 'Internal stops');
+  List<Object?> place(StopEvent e) => [e.code, e.name, ctx.departmentName(e.department)];
+  List<_Column> placeHead([double name = 0]) =>
+      [_text(tx('الماكينة', 'Machine'), 6.2), _text(tx('اسم الماكينة', 'Machine name'), name), _text(tx('القسم', 'Department'), 8)];
+  final start = _text(tx('البداية', 'Start'), 7.6), end = _text(tx('النهاية', 'End'), 7.6);
+  final inPeriod = _hours(tx('الساعات في الفترة', 'Hours in period'), 6), status = _text(tx('الحالة', 'Status'), 6.5);
+  // A fault that is here for its repair only: the machine stood before the period and ran in part since.
+  String state(StopEvent e) => [
+        d.statusName(e),
+        if (e.endedAt?.isBefore(from) ?? false) tx('وقفت قبل الفترة', 'stood before the period'),
+      ].join(' · ');
 
   List<Object?> internalRow(StopEvent e) {
     final (shift, day) = shiftOf(e);
@@ -128,88 +159,249 @@ Uint8List buildStopReportFile(StopReportData d) {
     // Logged by shift and length: its clock times are not real, so they are left empty.
     final timed = e.byShift == null;
     return [
-      ...place(e), [e.title.trim(), if (hasOld) '(${old.label(d.isArabic)})'].where((t) => t.isNotEmpty).join(' '),
-      shift.plainName(d.isArabic), d._day(day), timed ? when(e.startedAt) : '', timed ? when(e.endedAt) : '',
-      round(e.hours), d.statusName(e),
+      ...place(e), [e.title.trim(), if (hasOld) '(${old.label(isArabic)})'].where((t) => t.isNotEmpty).join(' '),
+      shift.plainName(isArabic), dayKey(day), timed ? _moment(e.startedAt) : '', timed ? _moment(e.endedAt) : '',
+      if (e.reporter case final id?) ctx.personName(id) else '', e.hours, state(e),
     ];
   }
 
-  ExcelSheet typeSheet(StopSection s) {
-    final isInternal = s.kind == StopKind.internal;
-    final top = <List<Object?>>[
-      [s.kind.label(d.isArabic)],
-      [tx('العدد', 'Count'), s.events.length],
-      [tx('الساعات', 'Hours'), round(s.hours)],
-      ...limitRow,
-      if (isInternal) ...noteRow,
-      blank,
-    ];
-    return (
-      name: s.kind.label(d.isArabic),
-      widths: isInternal
-          ? const [16, 26, 16, 34, 18, 13, 17, 17, 14, 14]
-          : const [16, 17, 17, 11, 26, 16, 34, 24, 30, 22, 14, 16],
-      headerRow: top.length,
-      rows: [
-        ...top,
-        if (isInternal) ...[
-          [
-            ...placeHead, tx('السبب', 'Cause'), tx('الوردية', 'Shift'), tx('يوم الوردية', 'Shift day'),
-            tx('البداية', 'Start'), tx('النهاية', 'End'), hoursHead, statusHead,
-          ],
-          for (final e in s.events) internalRow(e),
-        ] else ...[
-          [
-            tx('كود الأمر', 'Order'), tx('البداية', 'Start'), tx('النهاية', 'End'), ...placeHead, tx('العطل', 'Problem'),
-            tx('السبب', 'Cause'), tx('اللي اتعمل', 'Work done'), tx('الفني', 'Technician'), hoursHead, statusHead,
-          ],
-          for (final e in s.events)
-            [
-              e.workOrderCode ?? '', when(e.startedAt), when(e.endedAt), ...place(e), e.title, e.cause, e.actionTaken,
-              e.technician, round(e.hours), d.statusName(e),
+  List<Object?> faultRow(StopEvent e) => [
+        e.workOrderCode ?? '', _moment(e.startedAt), _moment(e.endedAt), ...place(e), e.title, e.cause, e.actionTaken,
+        if (e.reporter case final id?) ctx.personName(id) else '',
+        e.people.isEmpty ? e.technician : ctx.people(e.people), ctx.people(e.helpers),
+        e.crew.isEmpty ? e.technician : ctx.crewText(e),
+        _moment(e.repairStartedAt), e.people.isEmpty ? '' : _moment(e.repairedAt), e.repairHours,
+        shiftOf(e).$1.plainName(isArabic), ctx.fixedOn(e)?.plainName(isArabic) ?? '', e.hours, state(e),
+      ];
+
+  final List<(StopSection, _Table)> kinds = [
+    for (final s in sections)
+      if (s.kind == StopKind.internal)
+        (
+          s,
+          (
+            name: s.kind.label(isArabic), total: false, note: d.note, about: hidden,
+            columns: [
+              ...placeHead(), _text(tx('السبب', 'Cause'), 18), _text(tx('الوردية', 'Shift'), 8),
+              _text(tx('يوم الوردية', 'Shift day'), 7.6), start, end, _text(tx('سجّله', 'Logged by'), 10), inPeriod, status,
             ],
-        ],
+            rows: [for (final e in s.events) internalRow(e)],
+          ),
+        )
+      else
+        (
+          s,
+          (
+            name: s.kind.label(isArabic), total: false, note: '', about: '',
+            columns: [
+              _text(tx('كود الأمر', 'Order'), 7.4), start, end, ...placeHead(), _text(tx('العطل', 'Problem'), 13),
+              _text(tx('السبب', 'Cause'), 11), _text(tx('اللي اتعمل', 'Work done'), 12),
+              _text(tx('المشغّل (اللي بلّغ)', 'Operator (reported by)'), 8), _text(tx('الصيانة', 'Maintenance')),
+              _text(tx('المساعدين', 'Helpers')),
+              (title: tx('الصيانة', 'Maintenance'), paper: 11.0, hours: false, figure: false, paperOnly: true),
+              _text(tx('بداية الإصلاح', 'Repair start')), _text(tx('نهاية الإصلاح', 'Repair end')),
+              _hours(tx('ساعات الإصلاح', 'Repair hours'), 6), _text(tx('وردية البداية', 'Shift it began on'), 7),
+              _text(tx('وردية نهاية الإصلاح', 'Shift that finished it')), inPeriod, status,
+            ],
+            rows: [for (final e in s.events) faultRow(e)],
+          ),
+        ),
+  ];
+
+  final ofMachine = <String, List<StopEvent>>{};
+  for (final e in events) {
+    ofMachine.putIfAbsent(e.machineId, () => []).add(e);
+  }
+  List<StopEvent> own(MachineReportRow r) => ofMachine[r.machineId] ?? const [];
+  double lost(MachineReportRow r) => whole && many ? r.split.stopped : hoursOf(own(r));
+  List<Object?> countAndHours(MachineReportRow r, StopKind kind) {
+    final some = [for (final e in own(r)) if (e.kind == kind) e];
+    // Stops that are there but not shown to this person are left empty, not written as zero.
+    if (some.isEmpty && kind == StopKind.internal && !d.seesInternal(r.department)) return [null, null];
+    return [some.length, hoursOf(some)];
+  }
+
+  final machines = d.machines.rows.where((r) => own(r).isNotEmpty || (whole && many && r.split.hasStop)).toList()
+    ..sort((a, b) => lost(b).compareTo(lost(a)));
+  final _Table byMachine = (
+    name: tx('حسب الماكينة', 'By machine'), total: false, note: d.note, about: hidden,
+    columns: [
+      ...placeHead(12),
+      if (whole) _figure(tx('تشغيل %', 'Running %'), 5),
+      for (final s in sections) ...[
+        _figure('${s.kind.label(isArabic)}: ${tx('العدد', 'count')}', 5),
+        _hours('${s.kind.label(isArabic)}: ${tx('الساعات', 'hours')}', 6),
       ],
+      if (many)
+        _hours(whole ? tx('ساعات الوقوف كلها', 'All stopped hours') : tx('ساعات اللي في التقرير', 'Hours of those in the report'), 6),
+    ],
+    rows: [
+      for (final r in machines)
+        [
+          r.code, r.name, ctx.departmentName(r.department), if (whole) r.split.runningPercent,
+          for (final s in sections) ...countAndHours(r, s.kind),
+          if (many) lost(r),
+        ],
+    ],
+  );
+
+  _Table totals(TotalsBy by, String name) {
+    final rows = stopTotals(d.events, choices, by, d.period, ctx);
+    final columns = totalsColumns(
+      by,
+      [for (final k in StopKind.values) if (sections.any((s) => s.kind == k) || rows.any((r) => r.kinds.containsKey(k))) k],
+      isArabic,
+      unknown: rows.any((r) => r.unknown > 0),
+    );
+    return (
+      name: name, total: false, note: totalsNote(by, isArabic), about: '',
+      columns: [
+        _text(by == TotalsBy.shift ? tx('الوردية', 'Shift') : by.key.title(isArabic), 14),
+        for (final c in columns) c.hours ? _hours(c.title, 6) : _figure(c.title, 6),
+      ],
+      rows: [for (final r in rows) [r.label, for (final c in columns) c.value(r) ?? '—']],
     );
   }
 
-  final ofMachine = <(String, StopKind), List<StopEvent>>{};
-  for (final e in events) {
-    ofMachine.putIfAbsent((e.machineId, e.kind), () => []).add(e);
-  }
-  List<Object?> countAndHours(MachineReportRow r, StopKind kind) {
-    final own = ofMachine[(r.machineId, kind)] ?? const <StopEvent>[];
-    // Stops that are there but not shown to this person are left empty, not written as zero.
-    if (own.isEmpty && kind == StopKind.internal && !d.seesInternal(r.department)) return ['', ''];
-    return [own.length, hoursOf(own)];
-  }
-
-  final stopped = {for (final e in events) e.machineId};
-  final machines = d.machines.rows.where((r) => stopped.contains(r.machineId) || (!one && r.split.hasStop)).toList()
-    ..sort((a, b) => b.split.stopped.compareTo(a.split.stopped));
-  final byMachine = (
-    name: tx('حسب الماكينة', 'By machine'),
-    widths: <double>[14, 26, 16, 11, for (final _ in sections) ...[18, 20], if (!one) 18],
-    headerRow: 0,
-    rows: <List<Object?>>[
-      [
-        ...placeHead, tx('تشغيل %', 'Running %'),
-        for (final s in sections) ...[
-          '${s.kind.label(d.isArabic)}: ${tx('العدد', 'count')}',
-          '${s.kind.label(d.isArabic)}: ${tx('الساعات', 'hours')}',
-        ],
-        if (!one) tx('ساعات الوقوف كلها', 'All stopped hours'),
+  final limitTitle = tx('تنبيه', 'Note');
+  return (
+    title: tx('تقرير التوقفات', 'Stop report'),
+    facts: [
+      (tx('الفترة', 'Period'), tx('من ${dayKey(from)} لحد ${dayKey(d.period.lastDay)}', '${dayKey(from)} to ${dayKey(d.period.lastDay)}')),
+      (tx('التقرير عن', 'Report for'), d.scope),
+      for (final (key, title, words) in choicesInWords(choices, ctx))
+        if (key != ChoiceKey.dept && key != ChoiceKey.machine) (title, words),
+      if (!narrowed) ...[
+        (tx('عدد الماكينات', 'Machines'), d.machines.rows.length),
+        (tx('نسبة التشغيل %', 'Running %'), d.machines.split.runningPercent),
       ],
-      for (final r in machines)
-        [
-          r.code, r.name, d.departmentName(r.department), r.split.runningPercent,
-          for (final s in sections) ...countAndHours(r, s.kind),
-          if (!one) round(r.split.stopped),
-        ],
-      if (limitRow.isNotEmpty || noteRow.isNotEmpty) ...[blank, ...limitRow, ...noteRow],
+    ],
+    notes: [if (d.note.isNotEmpty) (hidden, d.note), if (d.limit.isNotEmpty) (limitTitle, d.limit)],
+    limitTitle: limitTitle,
+    summary: summary,
+    kinds: kinds,
+    groups: [
+      byMachine,
+      for (final t in [
+        totals(TotalsBy.shift, tx('حسب الوردية', 'By shift')),
+        totals(TotalsBy.reporter, tx('حسب المشغّل', 'By operator')),
+        totals(TotalsBy.person, tx('حسب شخص الصيانة', 'By maintenance person')),
+      ])
+        if (t.rows.isNotEmpty) t,
     ],
   );
-  return buildExcel([summary, for (final s in sections) typeSheet(s), byMachine], isArabic: d.isArabic);
+}
+
+/// The same sheets as the web: a summary, one for each type of stop, one for each way of adding up.
+Uint8List buildStopReportFile(StopReportData d) {
+  final c = _content(d);
+  final tx = d.context.tx;
+  // A row without any cell is dropped by the package, so an empty line holds an empty text.
+  const blank = [''];
+  Object? cell(Object? v) => v is double ? (v * 100).round() / 100 : v ?? '';
+  List<Object?> heads(_Table t) => [for (final col in t.columns) if (!col.paperOnly) col.title];
+  List<List<Object?>> cells(_Table t) => [
+        for (final row in t.rows) [for (final (i, v) in row.indexed) if (!t.columns[i].paperOnly) cell(v)],
+      ];
+  List<List<Object?>> noteRow(_Table t) => [if (t.note.isNotEmpty) [if (t.about.isNotEmpty) t.about, t.note]];
+  final limit = [for (final (title, text) in c.notes) if (title == c.limitTitle) [title, text]];
+  List<double> widths(_Table t) => [
+        for (final (i, col) in t.columns.indexed)
+          if (!col.paperOnly)
+            [
+              col.title.length + 2, for (final row in t.rows.take(200)) '${cell(row[i])}'.length + 2,
+            ].fold(10, (a, b) => b > a ? b : a).clamp(10, 40).toDouble(),
+      ];
+
+  final about = [for (final (title, value) in c.facts) [title, value], for (final (title, text) in c.notes) [title, text]];
+  return buildExcel([
+    (
+      name: tx('الملخص', 'Summary'),
+      widths: const [34, 30, 12],
+      headerRow: about.length + 1,
+      rows: [...about, for (final t in c.summary) ...[blank, heads(t), ...cells(t), ...noteRow(t)]],
+    ),
+    for (final (s, t) in c.kinds)
+      (
+        name: t.name,
+        widths: widths(t),
+        headerRow: 4 + limit.length + noteRow(t).length,
+        rows: [
+          [t.name],
+          [tx('العدد', 'Count'), s.events.length],
+          [tx('الساعات', 'Hours'), cell(s.hours)],
+          ...limit,
+          ...noteRow(t),
+          blank,
+          heads(t),
+          ...cells(t),
+        ],
+      ),
+    for (final t in c.groups)
+      (
+        name: t.name,
+        widths: widths(t),
+        headerRow: 0,
+        rows: [heads(t), ...cells(t), if (limit.isNotEmpty || t.note.isNotEmpty) ...[blank, ...limit, ...noteRow(t)]],
+      ),
+  ], isArabic: d.isArabic);
+}
+
+const _kindColor = {
+  StopKind.mechanical: '1D63C4', StopKind.electrical: 'F59E0B', StopKind.both: '7c3aed', StopKind.internal: '0f9b8e',
+  StopKind.unspecified: '94a3b8',
+};
+
+/// The same on paper: the choices and the totals first, then every stop.
+PdfInput stopReportPdf(StopReportData d, DateTime made) {
+  final c = _content(d);
+  final tx = d.context.tx;
+  PdfTable table(_Table t, [double share = 1]) {
+    final shown = [for (final (i, col) in t.columns.indexed) if (col.paper > 0) (i, col)];
+    return PdfTable(
+      columns: [for (final (_, col) in shown) (title: col.title, width: col.paper, figure: col.figure)],
+      rows: [
+        for (final row in t.rows)
+          [for (final (i, col) in shown) switch (row[i]) { null => '—', num v when col.hours => hoursText(v.toDouble(), d.isArabic), final v => '$v' }],
+      ],
+      total: t.total,
+      share: share,
+    );
+  }
+
+  List<PdfBlock> note(String text) => [if (text.isNotEmpty) PdfNote(text)];
+  return (
+    blocks: [
+      PdfTitle(c.title, '${c.facts.first.$2}'),
+      PdfFacts([for (final (title, value) in c.facts.skip(1)) (title, '$value'), ...c.notes]),
+      for (final t in c.summary) ...[PdfHeading(t.name), table(t, 0.6), ...note(t.note)],
+      for (final t in c.groups)
+        if (t.rows.isNotEmpty) ...[PdfHeading(t.name), ...note(t.note), table(t)],
+      for (final (s, t) in c.kinds) ...[
+        PdfHeading(t.name,
+            aside: '${stopCount(s.events.length, d.isArabic)} · ${hoursText(s.hours, d.isArabic)}', color: _kindColor[s.kind]!),
+        ...note(t.note),
+        if (t.rows.isNotEmpty) table(t) else PdfNote(tx('مفيش توقفات بالاختيارات دي.', 'No stops with these choices.')),
+      ],
+    ],
+    rtl: d.isArabic,
+    title: '${c.title} ${dayKey(d.period.from)} - ${dayKey(d.period.lastDay)}',
+    foot: '${c.title} · ${tx('اتعمل', 'Made')} ${_moment(made)}',
+    page: tx('صفحة {n} من {of}', 'Page {n} of {of}'),
+  );
+}
+
+/// A long report takes seconds to lay out, so the page is left free meanwhile.
+Future<Uint8List> _write(PdfInput input, Uint8List regular, Uint8List bold) =>
+    Isolate.run(() => makePdf(input, (regular: PdfFont(regular), bold: PdfFont(bold))));
+
+Future<void> shareStopReport(StopReportData data, ReportFormatKind kind) async {
+  if (kind == ReportFormatKind.excel) return shareExcel(buildStopReportFile(data), data.fileName(kind));
+  Future<Uint8List> font(String name) async => Uint8List.sublistView(await rootBundle.load('assets/fonts/Cairo-$name.ttf'));
+  final regular = await font('Regular'), bold = await font('Bold');
+  final input = stopReportPdf(data, DateTime.now());
+  final bytes = await _write(input, regular, bold);
+  await FileShare.share(bytes, name: data.fileName(kind), type: 'application/pdf');
 }
 
 String overlapNote(bool isArabic) => isArabic

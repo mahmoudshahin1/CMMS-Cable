@@ -53,6 +53,22 @@ class StopEvent extends Equatable {
   final PlantShift? shift;
   final DateTime? shiftDay;
 
+  /// Who reported or logged it.
+  final String? reporter;
+
+  /// Who repaired it, and in the same order the hours of each; null where nobody recorded when he worked.
+  final List<String> people;
+  final List<double?> peopleHours;
+  final List<String> helpers;
+  final DateTime? repairStartedAt;
+
+  /// Hours of work on it inside the period: without the wait for a part or for somebody to take it.
+  final double? repairHours;
+
+  /// When the fault was repaired for good; only on its last stop. Null on one after which the machine ran
+  /// in part, or the work came back.
+  final DateTime? repairedAt;
+
   const StopEvent({
     required this.id,
     this.workOrderId,
@@ -72,11 +88,20 @@ class StopEvent extends Equatable {
     required this.hours,
     this.shift,
     this.shiftDay,
+    this.reporter,
+    this.people = const [],
+    this.peopleHours = const [],
+    this.helpers = const [],
+    this.repairStartedAt,
+    this.repairHours,
+    this.repairedAt,
   });
 
   factory StopEvent.fromJson(Map<String, dynamic> j) {
     String s(String k) => (j[k] ?? '').toString();
-    final ended = j['ended_at'];
+    DateTime? moment(String k) => DateTime.tryParse(s(k))?.toLocal();
+    List<String> ids(String k) => [for (final id in j[k] as List? ?? const []) '$id'];
+    double? hours(Object? h) => h is num ? math.max(0, h.toDouble()) : null;
     return StopEvent(
       id: s('event_id'),
       workOrderId: j['work_order_id']?.toString(),
@@ -92,22 +117,31 @@ class StopEvent extends Equatable {
       technician: s('technician'),
       status: s('status'),
       startedAt: DateTime.parse(s('started_at')).toLocal(),
-      endedAt: ended == null ? null : DateTime.parse(ended.toString()).toLocal(),
-      hours: math.max(0, (j['hours'] as num?)?.toDouble() ?? 0),
+      endedAt: moment('ended_at'),
+      hours: hours(j['hours']) ?? 0,
       shift: shiftFromKey(j['shift'] as String?),
       shiftDay: DateTime.tryParse(s('shift_day')),
+      reporter: j['reporter']?.toString(),
+      people: ids('people'),
+      peopleHours: [for (final h in j['people_hours'] as List? ?? const []) hours(h)],
+      helpers: ids('helpers'),
+      repairStartedAt: moment('repair_started_at'),
+      repairHours: hours(j['repair_hours']),
+      repairedAt: moment('repaired_at'),
     );
   }
 
-  StopEvent withHours(double hours) => StopEvent(
-        id: id, workOrderId: workOrderId, workOrderCode: workOrderCode, machineId: machineId, code: code, name: name,
-        department: department, kind: kind, title: title, cause: cause, actionTaken: actionTaken,
-        technician: technician, status: status, startedAt: startedAt, endedAt: endedAt, hours: hours,
-        shift: shift, shiftDay: shiftDay,
-      );
+  /// Everyone from maintenance who was on it: who repaired it, then who helped.
+  List<String> get crew => [...people, ...helpers];
+
+  /// The hours one of the repairers worked on it; null when nobody recorded them.
+  double? hoursOf(String person) {
+    final i = people.indexOf(person);
+    return i < 0 || i >= peopleHours.length ? null : peopleHours[i];
+  }
 
   @override
-  List<Object?> get props => [id, workOrderId, kind, status, startedAt, endedAt, hours, title, shift, shiftDay];
+  List<Object?> get props => [id, workOrderId, kind, status, startedAt, endedAt, hours, title, shift, shiftDay, reporter, people, helpers, repairedAt];
 
   /// "وردية الصبح" and its day, or null when the clock times are known.
   (PlantShift, DateTime)? get byShift {

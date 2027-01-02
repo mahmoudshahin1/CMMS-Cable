@@ -1,9 +1,7 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/localization/app_strings.dart';
+import '../domain/duration_text.dart';
 import '../domain/models/machine_report.dart';
 
 const _monthsAr = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
@@ -15,15 +13,10 @@ extension ReportFormat on BuildContext {
   String dayName(DateTime d) => '${d.day} ${monthName(d.month)}';
 
   /// 12.4 / 338 / 1,204 — one decimal only while it matters.
-  String reportNumber(double value) =>
-      NumberFormat(value < 100 ? '#,##0.#' : '#,##0', 'en').format(value);
+  String reportNumber(double value) => reportNumberText(value);
 
   /// A length of time in the unit a person would use: minutes, hours or days.
-  String duration(double hours) {
-    if (hours < 1) return '${math.max(1, (hours * 60).round())} ${isArabic ? 'دقيقة' : 'min'}';
-    if (hours < 72) return '${reportNumber(hours)} ${isArabic ? 'ساعة' : 'h'}';
-    return '${reportNumber(hours / 24)} ${isArabic ? 'يوم' : 'days'}';
-  }
+  String duration(double hours) => durationText(hours, isArabic);
 
   String _breakdownCount(int n) {
     if (!isArabic) return '$n ${n == 1 ? 'breakdown' : 'breakdowns'}';

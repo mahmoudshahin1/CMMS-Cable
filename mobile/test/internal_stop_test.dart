@@ -16,6 +16,7 @@ import 'package:orning_and_evening_remembrances/features/auth/domain/models/user
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/stop_report_file.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/machine_report.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/report_period.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_choices.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_event.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/presentation/screens/internal_stop_screen.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/screens/create_repair_request_screen.dart';
@@ -334,7 +335,7 @@ void main() {
     test('the Excel file shows the shift in place of a clock time', () {
       final bytes = buildStopReportFile(StopReportData(
         events: events, machines: const MachineReport([]), period: ReportPeriod.days(DateTime(2027), DateTime(2027, 1, 2)),
-        scope: '', isArabic: true, departmentName: (c) => c, statusName: (_) => '',
+        scope: '', context: ChoiceContext(isArabic: true, departmentName: (c) => c), statusName: (_) => '',
       ));
       final rows = xl.Excel.decodeBytes(bytes).tables['توقفات داخلية']!.rows;
       String cell(int row, int column) => '${rows[row][column]?.value ?? ''}';
