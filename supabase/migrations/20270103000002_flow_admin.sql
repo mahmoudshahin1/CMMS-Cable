@@ -33,6 +33,7 @@ BEGIN
     ['public.rpc_shift_summary', 'JOIN public.machines m ON m.id = w.machine_id', 'JOIN public.machines m ON m.id = w.machine_id AND NOT m.is_trial'],
     ['public.rpc_machine_report', 'WHERE p_department IS NULL OR m.department = p_department', 'WHERE NOT m.is_trial AND (p_department IS NULL OR m.department = p_department)'],
     ['public.rpc_stop_events', 'JOIN public.machines m ON m.id = e.machine_id', 'JOIN public.machines m ON m.id = e.machine_id AND NOT m.is_trial'],
+    ['private.pm_machines', 'SELECT m.id FROM public.machines m'||chr(10)||'  WHERE CASE', 'SELECT m.id FROM public.machines m'||chr(10)||'  WHERE NOT m.is_trial AND CASE'],
     ['public.rpc_stop_hours_daily', 'JOIN public.machines m ON m.id = h.machine_id', 'JOIN public.machines m ON m.id = h.machine_id AND NOT m.is_trial']]
   LOOP
     d := pg_get_functiondef(f[1]::regproc);
@@ -40,6 +41,38 @@ BEGIN
     EXECUTE replace(d, f[2], f[3]);
   END LOOP;
 END $$;
+
+-- Nor in the figures of the dashboards.
+DO $$
+DECLARE
+  v record;
+  d text;
+BEGIN
+  PERFORM set_config('search_path', '', true);
+  FOR v IN SELECT c.oid, c.relname, c.reloptions FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'v' LOOP
+    d := pg_catalog.pg_get_viewdef(v.oid);
+    CONTINUE WHEN d !~ 'public\.(machines|work_orders|machine_internal_stops)\M';
+    -- {1} marks a table that has been done. A table keeps its alias, or gets its own name as one.
+    d := regexp_replace(d, 'public\.(machines|work_orders|machine_internal_stops) (m|w|wo|o|s)\M', '{\1} \2', 'g');
+    d := regexp_replace(d, 'public\.(machines|work_orders|machine_internal_stops)\M', '{\1} \1', 'g');
+    d := replace(d, '{machines}', '(SELECT a.* FROM public.machines a WHERE NOT a.is_trial)');
+    d := regexp_replace(d, '\{(\w+)\}', '(SELECT a.* FROM public.\1 a WHERE a.machine_id <> ALL (ARRAY(SELECT x.id FROM public.machines x WHERE x.is_trial)))', 'g');
+    EXECUTE format('CREATE OR REPLACE VIEW public.%I %s AS %s', v.relname, CASE WHEN v.reloptions IS NULL THEN '' ELSE 'WITH (' || array_to_string(v.reloptions, ', ') || ')' END, d);
+  END LOOP;
+  PERFORM set_config('search_path', 'public', true);
+END $$;
+
+-- A role that a flow in use names is not deleted from under it.
+CREATE OR REPLACE FUNCTION private.guard_flow_role()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+DECLARE v text;
+BEGIN
+  SELECT l.name_ar INTO v FROM public.flows l JOIN public.flow_versions x ON x.flow_id = l.id AND x.number IN (l.live_version, l.trial_version),
+    jsonb_path_query(x.graph, '$.nodes[*].**.roles[*]') role WHERE role #>> '{}' = OLD.code LIMIT 1;
+  IF FOUND THEN RAISE EXCEPTION 'VALIDATION: role_in_flow' USING ERRCODE = '22023'; END IF;
+  RETURN OLD;
+END $$;
+CREATE TRIGGER trg_guard_flow_role BEFORE DELETE ON public.factory_roles FOR EACH ROW EXECUTE FUNCTION private.guard_flow_role();
 
 -- ---------------------------------------------------------------------------
 -- 2. The path's settings come from the drawing, and only from there
@@ -152,6 +185,7 @@ DECLARE
   v_no boolean;
   v_bad text[] := '{}';
   v_told boolean := false;
+  v_early text[] := '{}';
   v_order boolean := p_subject = 'order' AND p_main;
 BEGIN
   IF NOT private.flow_readable(g) THEN
@@ -261,6 +295,7 @@ BEGIN
     v_rank := v_state[2]::int;
     v_no := v_state[3] = 'no';
     IF v_order AND n ->> 'kind' = 'action' AND n -> 'act' ->> 'do' = 'notify' AND v_rank < 2 THEN v_told := true; END IF;
+    IF v_order AND v_rank < 1 AND n ->> 'kind' IN ('approval', 'task') AND n -> 'who' @> '[{"who":"technician"}]' AND NOT n ->> 'id' = ANY (v_early) THEN v_early := v_early || (n ->> 'id'); END IF;
     IF v_order AND n ->> 'kind' = 'stage' THEN
       v_to := private.stage_rank(n ->> 'stage');
       IF v_to <= v_rank THEN
@@ -284,6 +319,12 @@ BEGIN
   END LOOP;
   SELECT coalesce(array_agg(DISTINCT split_part(x, '|', 1)), '{}') INTO v_steps FROM unnest(v_seen) x;
   out := out || coalesce((SELECT jsonb_agg(jsonb_build_object('node', x, 'stops', false, 'ar', 'مفيش سهم بيوصل للخطوة دي', 'en', 'No arrow leads to this step')) FROM unnest(v_ids) x WHERE NOT x = ANY (v_steps)), '[]');
+  out := out || coalesce((SELECT jsonb_agg(jsonb_build_object('node', x, 'stops', false, 'ar', 'في الوقت ده البلاغ لسه مالوش فني، فالفني مش هيتسأل غير لما يتحدد', 'en', 'The report has no technician yet here, so the technician is asked only once there is one')) FROM unnest(v_early) x), '[]');
+  -- Somebody chosen by name who does not work in every factory.
+  out := out || coalesce((SELECT jsonb_agg(DISTINCT jsonb_build_object('node', x ->> 'id', 'stops', false, 'ar', u.full_name || ' مش شايف بلاغات ' || fa.name_ar || '، فمش هتوصله', 'en', u.full_name || ' does not see the reports of ' || coalesce(fa.name_en, fa.name_ar) || ' and will not get them'))
+    FROM jsonb_array_elements(g -> 'nodes') x, jsonb_path_query(x, '$.**.people[*]') pid JOIN public.user_profiles u ON u.id::text = pid #>> '{}' AND u.is_active, public.factories fa
+    WHERE NOT private.reaches_factory(u, fa.code) AND EXISTS (SELECT 1 FROM public.factory_departments d JOIN public.machines m ON m.department = d.code AND NOT m.is_trial WHERE d.factory_code = fa.code
+      AND (jsonb_array_length(coalesce(s -> 'departments', '[]')) = 0 OR (s -> 'departments') ? d.code))), '[]');
   -- A circle with nobody and no time in it would never stop.
   FOR k IN WITH RECURSIVE e AS (SELECT x ->> 'id' AS a, y.value AS b FROM jsonb_array_elements(g -> 'nodes') x, jsonb_each_text(coalesce(x -> 'next', '{}')) y WHERE x ->> 'kind' IN ('condition', 'action') AND y.value IS NOT NULL),
              r AS (SELECT a, b FROM e UNION SELECT r.a, e.b FROM r JOIN e ON e.a = r.b) SELECT DISTINCT a FROM r WHERE a = b LOOP
@@ -472,7 +513,7 @@ BEGIN
   -- Checked again: a role or a person in it may be gone since.
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(private.flow_problems(l.subject, l.key IS NOT NULL, g)) x WHERE (x ->> 'stops')::boolean) THEN RAISE EXCEPTION 'VALIDATION: flow_has_problems' USING ERRCODE = '22023'; END IF;
   UPDATE public.flow_versions SET confirmed_by = auth.uid(), confirmed_at = now() WHERE flow_id = p_id AND number = p_version;
-  UPDATE public.flows SET live_version = p_version, trial_version = NULL, is_on = true WHERE id = p_id;
+  UPDATE public.flows SET live_version = p_version, trial_version = NULL, is_on = true, live_since = now() WHERE id = p_id;
   IF l.key = 'maintenance' THEN PERFORM private.flow_publish_rules(); END IF;
   PERFORM private.admin_log(auth.uid(), 'flow.confirm', NULL, jsonb_build_object('what', l.name_ar, 'before', jsonb_build_object('version', l.live_version), 'after', jsonb_build_object('version', p_version)));
   RETURN public.rpc_flow(p_id);
@@ -488,7 +529,7 @@ BEGIN
   SELECT graph INTO g FROM public.flow_versions WHERE flow_id = p_id AND number = p_version AND confirmed_at IS NOT NULL;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND: version' USING ERRCODE = 'P0002'; END IF;
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(private.flow_problems(l.subject, l.key IS NOT NULL, g)) x WHERE (x ->> 'stops')::boolean) THEN RAISE EXCEPTION 'VALIDATION: flow_has_problems' USING ERRCODE = '22023'; END IF;
-  UPDATE public.flows SET live_version = p_version, trial_version = NULL, draft = g, draft_at = clock_timestamp(), draft_by = auth.uid() WHERE id = p_id;
+  UPDATE public.flows SET live_version = p_version, trial_version = NULL, live_since = now(), draft = g, draft_at = clock_timestamp(), draft_by = auth.uid() WHERE id = p_id;
   IF l.key = 'maintenance' THEN PERFORM private.flow_publish_rules(); END IF;
   PERFORM private.admin_log(auth.uid(), 'flow.restore', NULL, jsonb_build_object('what', l.name_ar, 'before', jsonb_build_object('version', l.live_version), 'after', jsonb_build_object('version', p_version)));
   RETURN public.rpc_flow(p_id);
@@ -499,7 +540,7 @@ RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE l public.flows := private.the_flow(p_id);
 BEGIN
   IF l.key IS NOT NULL THEN RAISE EXCEPTION 'VALIDATION: flow_built_in' USING ERRCODE = '22023'; END IF;
-  UPDATE public.flows SET is_on = p_on WHERE id = p_id;
+  UPDATE public.flows SET is_on = p_on, live_since = CASE WHEN p_on AND NOT is_on THEN now() ELSE live_since END WHERE id = p_id;
   PERFORM private.admin_log(auth.uid(), CASE WHEN p_on THEN 'flow.on' ELSE 'flow.off' END, NULL, jsonb_build_object('what', l.name_ar));
 END $$;
 CREATE OR REPLACE FUNCTION public.rpc_flow_delete(p_id uuid)

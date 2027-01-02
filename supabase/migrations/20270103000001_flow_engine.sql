@@ -34,6 +34,7 @@ CREATE TABLE public.flows (
   live_version int,                                   -- what new reports follow
   trial_version int,                                  -- what reports on the trial machine follow
   is_on boolean NOT NULL DEFAULT true,
+  live_since timestamptz NOT NULL DEFAULT now(),      -- what was already late before this is left alone
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE public.flow_versions (
@@ -85,6 +86,7 @@ CREATE TABLE public.flow_tasks (
   answered_at timestamptz,
   due_at timestamptz,
   late boolean NOT NULL DEFAULT false,                -- the time allowed ran out and was acted on
+  used boolean NOT NULL DEFAULT false,                -- the run has gone on with this answer; reached again, it is asked again
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_flow_tasks_run ON public.flow_tasks (run_id, pass, node);
@@ -93,7 +95,7 @@ CREATE TABLE public.flow_log (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   run_id uuid NOT NULL REFERENCES public.flow_runs(id) ON DELETE CASCADE,
   at timestamptz NOT NULL DEFAULT clock_timestamp(),
-  what text NOT NULL,        -- started, condition, notified, priority, asked, answered, late, waiting, stage, skipped, back, ended, error
+  what text NOT NULL,        -- started, condition, notified, priority, asked, answered, late, waiting, stage, skipped, back, placed, ended, error
   node text,
   by_user uuid REFERENCES public.user_profiles(id) ON DELETE SET NULL,
   info jsonb NOT NULL DEFAULT '{}'
@@ -186,14 +188,14 @@ DECLARE
 BEGIN
   IF p_subject = 'order' THEN
     SELECT jsonb_build_object('subject', 'order', 'status', w.status, 'trade', w.breakdown_type, 'priority', w.priority, 'type', w.type,
-      'department', m.department, 'machine', w.machine_id, 'machine_name', m.code || ' · ' || m.name, 'code', w.code, 'title', w.title,
+      'department', m.department, 'factory', m.factory_code, 'machine', w.machine_id, 'machine_name', m.code || ' · ' || m.name, 'code', w.code, 'title', w.title,
       'requester', w.reported_by, 'technician', w.assigned_to_technician_id, 'shift', private.cairo_shift_at(w.created_at),
       'minutes', round(extract(epoch FROM coalesce(w.completed_at, now()) - coalesce(w.down_since, w.created_at)) / 60)::int,
       'repeats', (SELECT count(*) FROM public.work_orders o WHERE o.machine_id = w.machine_id AND o.type = 'breakdown' AND o.created_at > w.created_at - interval '30 days' AND o.created_at <= w.created_at),
       'by', (SELECT full_name FROM public.user_profiles WHERE id = w.reported_by))
     INTO f FROM public.work_orders w JOIN public.machines m ON m.id = w.machine_id WHERE w.id = p_id;
   ELSIF p_subject = 'internal_stop' THEN
-    SELECT jsonb_build_object('subject', 'internal_stop', 'reason', s.reason, 'department', m.department, 'machine', s.machine_id,
+    SELECT jsonb_build_object('subject', 'internal_stop', 'reason', s.reason, 'department', m.department, 'factory', m.factory_code, 'machine', s.machine_id,
       'machine_name', m.code || ' · ' || m.name, 'title', s.reason, 'requester', s.created_by,
       -- A stop logged by its shift says so itself.
       'shift', coalesce(s.shift, private.cairo_shift_at(s.started_at)),
@@ -227,10 +229,20 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT EXISTS (SELECT 1 FROM public.user_profiles u WHERE u.id = p_user AND u.is_active
                  AND (upper(u.role) = 'ADMIN' OR EXISTS (SELECT 1 FROM public.flow_testers t WHERE t.user_id = u.id)))
 $$;
+-- The factories a person works in: private.can_access_factory, for anybody.
+CREATE OR REPLACE FUNCTION private.reaches_factory(u public.user_profiles, p_factory text)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT p_factory IS NULL
+    OR upper(private.effective_role(u.role)) IN ('ADMIN', 'SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'MAINTENANCE_ENGINEER', 'TECHNICIAN', 'MAINTENANCE_TECH')
+    OR EXISTS (SELECT 1 FROM public.user_factory_access a WHERE a.user_id = u.id AND a.factory_code = p_factory)
+    OR (upper(private.effective_role(u.role)) = 'PLANT_MANAGER' AND u.department IS NULL AND NOT EXISTS (SELECT 1 FROM public.user_factory_access x WHERE x.user_id = u.id))
+    OR EXISTS (SELECT 1 FROM public.factory_departments d WHERE d.factory_code = p_factory AND (d.code = u.department OR d.code = ANY (u.extra_departments)
+         OR EXISTS (SELECT 1 FROM public.department_delegations dd WHERE dd.delegate_user_id = u.id AND dd.department = d.code AND dd.revoked_at IS NULL AND now() >= dd.starts_at AND now() < dd.ends_at)))
+$$;
 -- Is this person one of `w` ({who, roles, people}) for this report?
 CREATE OR REPLACE FUNCTION private.flow_is(u public.user_profiles, w jsonb, f jsonb)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT coalesce(CASE w ->> 'who'
+  SELECT coalesce(private.reaches_factory(u, f ->> 'factory') AND CASE w ->> 'who'
     WHEN 'trade_supervisors' THEN upper(private.effective_role(u.role)) IN ('SUPERVISOR', 'MAINTENANCE_SUPERVISOR')
       -- No speciality on an account means both trades; a fault with no trade yet is for both.
       AND (f ->> 'trade' IS NULL OR f ->> 'trade' NOT IN ('mechanical', 'electrical') OR lower(btrim(coalesce(u.specialty, ''))) IN (f ->> 'trade', 'both', ''))
@@ -247,6 +259,14 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
       AND (f ->> 'department' IS NULL OR upper(private.effective_role(u.role)) NOT IN ('OPERATOR', 'PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER')
            OR private.user_owns_department(u.id, f ->> 'department'))
   END, false)
+$$;
+-- Is this one person among those asked? Without working out everybody else.
+CREATE OR REPLACE FUNCTION private.flow_includes(p_user uuid, p_who jsonb, f jsonb, p_trial boolean)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT EXISTS (SELECT 1 FROM public.user_profiles u WHERE u.id = p_user AND u.is_active AND (NOT p_trial OR private.is_tester(u.id))
+    AND (EXISTS (SELECT 1 FROM jsonb_array_elements(p_who) w WHERE private.flow_is(u, w, f))
+         OR (upper(private.effective_role(u.role)) = 'MAINTENANCE_ENGINEER' AND EXISTS (SELECT 1 FROM jsonb_array_elements(p_who) w WHERE w ->> 'who' = 'trade_supervisors')
+             AND NOT EXISTS (SELECT 1 FROM public.user_profiles x WHERE x.is_active AND private.flow_is(x, '{"who":"trade_supervisors"}', f)))))
 $$;
 CREATE OR REPLACE FUNCTION private.flow_people(p_who jsonb, f jsonb, p_trial boolean DEFAULT false)
 RETURNS uuid[] LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
@@ -298,6 +318,7 @@ DECLARE
   v_to uuid[];
   v_msg text := a ->> 'msg';
   v_due jsonb;
+  w public.work_orders;
 BEGIN
   IF a ->> 'do' = 'notify' THEN
     v_to := private.flow_people(a -> 'to', f, r.is_trial);
@@ -305,6 +326,17 @@ BEGIN
       CASE WHEN r.subject = 'order' AND v_msg IN ('new_order', 'done') THEN f ->> 'title' ELSE private.flow_fill(a -> 'text' ->> 'ar', f) END,
       coalesce((a ->> 'whatsapp')::boolean, false));
     PERFORM private.flow_note(r.id, 'notified', n ->> 'id', jsonb_build_object('people', to_jsonb(v_to)));
+    IF r.subject = 'order' AND v_msg = 'new_order' THEN
+      SELECT * INTO w FROM public.work_orders WHERE id = r.subject_id;
+      -- Whoever was chosen is gone: a fault never goes unannounced.
+      IF cardinality(v_to) = 0 THEN PERFORM private.notify_order(w, 'new_order'); END IF;
+      -- With the report itself the WhatsApp message goes out at the end; one told later sends its own.
+      IF coalesce((a ->> 'whatsapp')::boolean, false) AND NOT r.is_trial AND current_setting('cmms.new_order', true) IS DISTINCT FROM r.subject_id::text THEN
+        PERFORM set_config('cmms.flow_told_later', 'on', true);
+        BEGIN PERFORM private.whatsapp_order(w, 'new_order'); EXCEPTION WHEN others THEN RAISE WARNING 'whatsapp for order % not sent: %', w.id, SQLERRM; END;
+        PERFORM set_config('cmms.flow_told_later', '', true);
+      END IF;
+    END IF;
   ELSIF a ->> 'do' = 'priority' AND r.subject = 'order' THEN
     SELECT v.rules -> 'due_hours' INTO v_due FROM public.flow_runs m JOIN public.flow_versions v ON v.flow_id = m.flow_id AND v.number = m.version
     WHERE m.subject_id = r.subject_id AND m.main ORDER BY m.started_at DESC LIMIT 1;
@@ -326,6 +358,9 @@ END $$;
 -- next stage of the repair, or an end.
 --   p_to      the stage the repair has just reached
 --   p_quiet   the report came back to a place it had passed: notices are not sent twice
+-- The repair may go past "assigned" and an optional test without stopping there. So what is
+-- asked after such a stage is asked already ("ahead"), while notices after it wait for the
+-- stage. Once an answer is there, or the repair has moved on, the run goes past the stage.
 CREATE OR REPLACE FUNCTION private.flow_settle(p_run uuid, p_to text DEFAULT NULL, p_quiet boolean DEFAULT false)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
@@ -341,10 +376,10 @@ DECLARE
   v_quiet boolean := p_quiet;
   v_here int;                 -- how far the repair itself is
   v_rank int;
-  v_ahead boolean := false;   -- past a stage the repair may skip: answers are asked for already, nothing else happens yet
-  v_again boolean := false;   -- refused before the same stage was done: the question stays, without a new notice
+  v_ahead boolean := false;
+  v_through text;             -- the answered question that the run is going to, past the optional stages
+  v_refused text;             -- the question whose refusal brought the run back: not news to those who refused
   v_people uuid[];
-  v_due timestamptz;
 BEGIN
   SELECT * INTO r FROM public.flow_runs WHERE id = p_run FOR UPDATE;
   IF NOT FOUND OR r.status <> 'open' THEN RETURN; END IF;
@@ -368,42 +403,51 @@ BEGIN
       IF NOT v_ahead THEN PERFORM private.flow_note(r.id, 'condition', v_at, jsonb_build_object('out', v_out)); END IF;
 
     ELSIF v_kind = 'action' THEN
-      IF NOT v_ahead THEN
-        IF v_quiet AND n -> 'act' ->> 'do' = 'notify' THEN NULL;
-        ELSE PERFORM private.flow_act(r, n, f); END IF;
-      END IF;
+      IF NOT v_ahead AND NOT (v_quiet AND n -> 'act' ->> 'do' = 'notify') THEN PERFORM private.flow_act(r, n, f); END IF;
       v_at := n ->> 'id';
       v_out := 'done';
 
     ELSIF v_kind IN ('approval', 'task', 'choice') THEN
-      SELECT * INTO t FROM public.flow_tasks WHERE run_id = r.id AND node = n ->> 'id' AND pass = r.pass AND status <> 'void';
-      IF NOT FOUND THEN
-        -- The admin moved the report past this by hand.
+      SELECT * INTO t FROM public.flow_tasks WHERE run_id = r.id AND node = n ->> 'id' AND pass = r.pass AND status <> 'void' AND NOT used;
+      IF FOUND AND t.status = 'answered' THEN
+        IF v_ahead THEN
+          -- From where the run stands, this time for real.
+          v_ahead := false;
+          v_through := n ->> 'id';
+          v_at := r.node;
+          v_out := r.out;
+          CONTINUE;
+        END IF;
+        UPDATE public.flow_tasks SET used = true WHERE id = t.id;
+        v_through := NULL;
+        v_at := n ->> 'id';
+        v_out := t.answer;
+      ELSE
+        -- An optional stage reached when its place is already behind.
+        IF v_to IN ('assigned', 'verified') THEN v_to := NULL; END IF;
         IF v_to IS NOT NULL THEN
+          -- The repair has gone past this without an answer: it was never asked, or the admin moved it.
+          UPDATE public.flow_tasks SET status = 'void' WHERE id = t.id;
           v_at := n ->> 'id';
           v_out := CASE v_kind WHEN 'approval' THEN 'yes' WHEN 'task' THEN 'done' ELSE 'inside' END;
           PERFORM private.flow_note(r.id, 'skipped', v_at);
           UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id;
           CONTINUE;
         END IF;
-        v_due := now() + (n ->> 'hours')::numeric * interval '1 hour';
-        INSERT INTO public.flow_tasks (run_id, node, pass, title_ar, title_en, due_at)
-        VALUES (r.id, n ->> 'id', r.pass, private.flow_title(n, 'ar'), private.flow_title(n, 'en'), v_due) RETURNING * INTO t;
+        IF t.id IS NOT NULL THEN RETURN; END IF;
         v_people := private.flow_people(n -> 'who', f, r.is_trial);
+        -- The technician is asked once there is one.
+        IF cardinality(v_people) = 0 AND f ->> 'technician' IS NULL AND v_here < 2 AND n -> 'who' @> '[{"who":"technician"}]' THEN RETURN; END IF;
+        INSERT INTO public.flow_tasks (run_id, node, pass, title_ar, title_en, due_at)
+        VALUES (r.id, n ->> 'id', r.pass, private.flow_title(n, 'ar'), private.flow_title(n, 'en'), now() + (n ->> 'hours')::numeric * interval '1 hour') RETURNING * INTO t;
         PERFORM private.flow_note(r.id, 'asked', n ->> 'id', jsonb_build_object('people', to_jsonb(v_people)));
         -- Nobody fits: the admins can always answer, so they hear of it.
         IF cardinality(v_people) = 0 THEN SELECT coalesce(array_agg(id), '{}') INTO v_people FROM public.user_profiles WHERE is_active AND upper(role) = 'ADMIN'; END IF;
-        IF NOT v_again THEN
+        IF v_refused IS DISTINCT FROM n ->> 'id' THEN
           PERFORM private.flow_tell(r, f, v_people, 'flow_task', private.flow_title(n, 'ar') || coalesce(': ' || nullif(private.flow_fill(n -> 'text' ->> 'ar', f), ''), ''), false, t.id);
         END IF;
         RETURN;
-      ELSIF t.status = 'waiting' THEN
-        IF v_to IS NULL THEN RETURN; END IF;
-        UPDATE public.flow_tasks SET status = 'void' WHERE id = t.id;
-        CONTINUE;
       END IF;
-      v_at := n ->> 'id';
-      v_out := t.answer;
 
     ELSIF v_kind = 'wait' THEN
       IF r.wait_node IS DISTINCT FROM n ->> 'id' THEN
@@ -432,14 +476,19 @@ BEGIN
           PERFORM private.flow_send_back(r, n ->> 'stage');
           RETURN;      -- the change of status brings the run on from here
         END IF;
+        -- Refused while the repair was still at it: whoever repairs is told why.
+        t := private.flow_last_no(r.id);
+        v_refused := t.node;
+        PERFORM private.flow_tell(r, f, CASE WHEN f ->> 'technician' IS NOT NULL AND NOT r.is_trial THEN ARRAY[(f ->> 'technician')::uuid] ELSE private.flow_people('[{"who":"trade_supervisors"}]', f, r.is_trial) END,
+          'flow', 'اترفض: ' || t.title_ar || coalesce(': ' || nullif(t.note, ''), ''));
         UPDATE public.flow_runs SET pass = pass + 1, node = v_at, out = v_out WHERE id = r.id RETURNING * INTO r;
-        v_again := true;
         v_quiet := true;
-        v_ahead := false;
         CONTINUE;
       ELSIF private.stage_optional(n) THEN
-        v_ahead := true;
+        IF v_through IS NULL THEN v_ahead := true; ELSE PERFORM private.flow_note(r.id, 'skipped', n ->> 'id'); END IF;
       ELSE
+        -- Waits for the repair. What was asked on a way the report is no longer on is taken back.
+        UPDATE public.flow_tasks SET status = 'void' WHERE run_id = r.id AND status = 'waiting';
         RETURN;
       END IF;
       v_at := n ->> 'id';
@@ -453,7 +502,7 @@ BEGIN
       RETURN;
     END IF;
 
-    IF NOT v_ahead THEN UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id; END IF;
+    IF NOT v_ahead THEN UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id RETURNING * INTO r; END IF;
   END LOOP;
   PERFORM private.flow_note(r.id, 'error', v_at, '{"error": "too many steps"}');
 END $$;
@@ -488,10 +537,11 @@ DECLARE
 BEGIN
   SELECT * INTO w FROM public.work_orders WHERE id = r.subject_id FOR UPDATE;
   PERFORM private.flow_order_event(w, 'FLOW_REFUSED', 'verifiedClosed', t.answered_by, jsonb_build_object('summary', coalesce(t.title_ar, ''), 'reason', t.note));
-  PERFORM set_config('cmms.flow_override', 'on', true);
+  PERFORM set_config('cmms.flow_override', 'refused', true);
   UPDATE public.work_orders SET status = 'verifiedClosed', completed_at = now(), closed_at = now(), closed_by = t.answered_by,
     review_note = coalesce(nullif(t.note, ''), t.title_ar), version = version + 1, updated_at = now() WHERE id = w.id;
   PERFORM set_config('cmms.flow_override', '', true);
+  PERFORM private.flow_tell(r, private.flow_facts('order', w.id), ARRAY[w.reported_by], 'flow', 'البلاغ اترفض: ' || coalesce(nullif(t.note, ''), t.title_ar, ''));
 END $$;
 
 -- Which version a new report follows: the trial one on the trial machine, otherwise the confirmed one.
@@ -521,7 +571,7 @@ DECLARE
   s jsonb;
   v_department text;
 BEGIN
-  FOR fl IN SELECT * FROM public.flows WHERE key IS NULL AND is_on AND subject = p_subject LOOP
+  FOR fl IN SELECT * FROM public.flows WHERE key IS NULL AND (is_on OR (p_trial AND trial_version IS NOT NULL)) AND subject = p_subject LOOP
     BEGIN
       SELECT graph -> 'start' INTO s FROM public.flow_versions WHERE flow_id = fl.id AND number = private.flow_pick(fl, p_trial);
       CONTINUE WHEN s IS NULL OR s ->> 'event' <> p_event;
@@ -545,11 +595,15 @@ CREATE OR REPLACE FUNCTION private.order_run(p_wo uuid)
 RETURNS public.flow_runs LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT * FROM public.flow_runs WHERE subject_id = p_wo AND main ORDER BY started_at DESC, (status = 'open') DESC LIMIT 1
 $$;
+CREATE OR REPLACE FUNCTION private.live_rules()
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT coalesce((SELECT v.rules FROM public.flows l JOIN public.flow_versions v ON v.flow_id = l.id AND v.number = l.live_version WHERE l.key = 'maintenance'), '{}')
+$$;
 -- What this order's own version insists on; an order without a run goes by the confirmed one.
 CREATE OR REPLACE FUNCTION private.order_rules(p_wo uuid)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT coalesce((SELECT v.rules FROM private.order_run(p_wo) r JOIN public.flow_versions v ON v.flow_id = r.flow_id AND v.number = r.version),
-                  (SELECT v.rules FROM public.flows l JOIN public.flow_versions v ON v.flow_id = l.id AND v.number = l.live_version WHERE l.key = 'maintenance'), '{}')
+                  private.live_rules())
 $$;
 CREATE OR REPLACE FUNCTION private.order_rule(p_wo uuid, p_key text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
@@ -561,7 +615,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT coalesce((SELECT is_trial FROM public.machines WHERE id = p_machine), false)
 $$;
 
--- What still stands between the order and this status; NULL = nothing.
+-- The question that stands between the order and this status; NULL = nothing. Only a question
+-- that somebody has been asked holds a repair.
 CREATE OR REPLACE FUNCTION private.flow_gate(p_wo uuid, p_status text)
 RETURNS text LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
@@ -569,7 +624,6 @@ DECLARE
   g jsonb;
   f jsonb;
   n jsonb;
-  t public.flow_tasks;
   v_at text := r.node;
   v_out text := r.out;
 BEGIN
@@ -584,9 +638,7 @@ BEGIN
       WHEN 'condition' THEN v_out := CASE WHEN private.flow_test(f, n -> 'test') THEN 'yes' ELSE 'no' END;
       WHEN 'action' THEN v_out := 'done';
       WHEN 'approval', 'task' THEN
-        SELECT * INTO t FROM public.flow_tasks WHERE run_id = r.id AND node = v_at AND pass = r.pass AND status = 'answered';
-        IF NOT FOUND THEN RETURN private.flow_title(n, 'ar'); END IF;
-        v_out := t.answer;
+        RETURN (SELECT private.flow_title(n, 'ar') FROM public.flow_tasks WHERE run_id = r.id AND node = v_at AND pass = r.pass AND status = 'waiting');
       WHEN 'stage' THEN
         IF private.stage_rank(n ->> 'stage') >= private.stage_rank(p_status) THEN RETURN NULL; END IF;
         v_out := 'done';
@@ -602,7 +654,7 @@ DECLARE
   v_rules jsonb;
   v_first text;
 BEGIN
-  IF NEW.status = OLD.status OR current_setting('cmms.flow_override', true) = 'on' THEN
+  IF NEW.status = OLD.status OR coalesce(current_setting('cmms.flow_override', true), '') <> '' THEN
     RETURN NEW;
   END IF;
   v_rules := private.order_rules(NEW.id);
@@ -613,7 +665,9 @@ BEGIN
      AND NOT EXISTS (SELECT 1 FROM public.work_order_attachments a WHERE a.work_order_id = NEW.id AND a.kind = 'photo') THEN
     RAISE EXCEPTION 'FLOW: photo_required' USING ERRCODE = 'P0001';
   END IF;
-  IF NEW.status = 'verifiedClosed' AND OLD.status <> 'verified' AND NEW.type IN ('breakdown', 'corrective') AND v_rules ->> 'test_run' = 'required' THEN
+  IF NEW.status = 'verifiedClosed' AND OLD.status <> 'verified' AND NEW.type IN ('breakdown', 'corrective') AND v_rules ->> 'test_run' = 'required'
+     -- Once the flow has no test any more, the apps do not offer one: an older report does not wait for it.
+     AND private.live_rules() ->> 'test_run' <> 'off' THEN
     RAISE EXCEPTION 'FLOW: test_run_required' USING ERRCODE = 'P0001';
   END IF;
   IF private.stage_rank(NEW.status) > private.stage_rank(OLD.status) AND NEW.type IN ('breakdown', 'corrective') THEN
@@ -651,7 +705,7 @@ BEGIN
   WHERE n ->> 'kind' = 'stage' AND private.stage_rank(n ->> 'stage') <= private.stage_rank(p_status) ORDER BY private.stage_rank(n ->> 'stage') DESC LIMIT 1;
   UPDATE public.flow_tasks SET status = 'void' WHERE run_id = r.id AND status = 'waiting';
   UPDATE public.flow_runs SET pass = pass + 1, node = v_node, out = 'done', wait_node = NULL, wait_until = NULL WHERE id = r.id;
-  IF v_node IS NOT NULL THEN PERFORM private.flow_note(r.id, 'stage', v_node); END IF;
+  PERFORM private.flow_note(r.id, 'placed', v_node);
   PERFORM private.flow_settle(r.id, NULL, true);
 END $$;
 
@@ -663,7 +717,8 @@ DECLARE
   v_trial boolean := private.on_trial_machine(NEW.machine_id);
   v_from int := CASE WHEN TG_OP = 'UPDATE' THEN private.stage_rank(OLD.status) END;
   v_rank int := private.stage_rank(NEW.status);
-  v_override boolean := current_setting('cmms.flow_override', true) = 'on';
+  v_by_hand boolean := coalesce(current_setting('cmms.flow_override', true), '') = 'on';
+  v_override boolean := coalesce(current_setting('cmms.flow_override', true), '') <> '';   -- by hand, or refused by the flow itself
   v_kind text;
   v_moved boolean := TG_OP = 'UPDATE' AND NEW.status IS DISTINCT FROM OLD.status;
   v_run public.flow_runs;
@@ -682,6 +737,7 @@ BEGIN
   -- 1. The order's own flow.
   BEGIN
     IF TG_OP = 'INSERT' THEN
+      PERFORM set_config('cmms.new_order', NEW.id::text, true);
       SELECT private.flow_begin(l, true, NEW.id, v_trial) IS NULL INTO v_moved FROM public.flows l WHERE l.key = 'maintenance';
       IF v_moved IS DISTINCT FROM false THEN RAISE EXCEPTION 'there is no confirmed flow'; END IF;
     ELSIF v_moved OR v_kind = 'transferred' THEN
@@ -701,8 +757,10 @@ BEGIN
     END IF;
   END;
 
-  -- 2. Handed over, or back again: always told, whatever the drawing.
-  IF v_kind IN ('transferred', 'came_back') THEN
+  -- 2. Handed over, back again, or finished by the admin's hand: always told, whatever the drawing.
+  IF v_by_hand AND v_kind = 'done' THEN
+    BEGIN PERFORM private.notify_order(NEW, v_kind); EXCEPTION WHEN others THEN RAISE WARNING 'order % not told: %', NEW.id, SQLERRM; END;
+  ELSIF v_kind IN ('transferred', 'came_back') THEN
     BEGIN PERFORM private.notify_order(NEW, v_kind); EXCEPTION WHEN others THEN RAISE WARNING 'order % not told: %', NEW.id, SQLERRM; END;
     BEGIN PERFORM private.whatsapp_order(NEW, v_kind); EXCEPTION WHEN others THEN RAISE WARNING 'whatsapp for order % not sent: %', NEW.id, SQLERRM; END;
   END IF;
@@ -740,6 +798,9 @@ BEGIN
   IF position('n.created_at = now()' IN d) = 0 OR position('IF NOT v.orders_enabled OR' IN d) = 0 THEN RAISE EXCEPTION 'whatsapp_order is not the expected version'; END IF;
   d := replace(d, 'n.created_at = now()', 'n.created_at = now() AND n.whatsapp');
   d := replace(d, 'IF NOT v.orders_enabled OR', 'IF NOT v.orders_enabled OR private.on_trial_machine(p_wo.machine_id) OR');
+  -- The admin's numbers heard of the report when it was made.
+  IF position('SELECT unnest(v.extra_numbers)) x' IN d) = 0 THEN RAISE EXCEPTION 'whatsapp_order is not the expected version'; END IF;
+  d := replace(d, 'SELECT unnest(v.extra_numbers)) x', 'SELECT unnest(v.extra_numbers) WHERE current_setting(''cmms.flow_told_later'', true) IS DISTINCT FROM ''on'') x');
   EXECUTE d;
 END $$;
 
@@ -757,7 +818,7 @@ BEGIN
     ['public.rpc_complete_work_order', 'private.flow_flag(''require_failure_code'')', 'private.order_rule(p_wo_id, ''require_failure_code'')'],
     ['public.rpc_complete_specialty_track', 'private.flow_flag(''require_root_cause'')', 'private.order_rule(p_wo_id, ''require_root_cause'')'],
     ['public.rpc_complete_specialty_track', 'private.flow_flag(''require_failure_code'')', 'private.order_rule(p_wo_id, ''require_failure_code'')'],
-    ['public.rpc_confirm_test_run', 'private.flow_text(''test_run'') = ''off''', 'private.order_rules(p_wo_id) ->> ''test_run'' = ''off'''],
+    ['public.rpc_confirm_test_run', 'private.flow_text(''test_run'') = ''off''', 'private.order_rules(p_wo_id) ->> ''test_run'' = ''off'' AND private.live_rules() ->> ''test_run'' = ''off'''],
     ['public.rpc_transfer_order_trade', '  DELETE FROM public.work_order_approvals WHERE work_order_id = p_wo_id;' || chr(10), ''],
     ['public.rpc_admin_update_order', '  IF v_status = ''open'' THEN DELETE FROM public.work_order_approvals WHERE work_order_id = p_wo_id; END IF;' || chr(10), '']]
   LOOP
@@ -859,7 +920,7 @@ BEGIN
   SELECT * INTO r FROM public.flow_runs WHERE id = t.run_id;
   SELECT private.flow_node(graph, t.node) INTO n FROM public.flow_versions WHERE flow_id = r.flow_id AND number = r.version;
   v_who := coalesce(n -> 'who', '[]') || CASE WHEN t.late AND n ->> 'late' = 'escalate' THEN coalesce(n -> 'late_to', '[]') ELSE '[]' END;
-  RETURN p_user = ANY (private.flow_people(v_who, private.flow_facts(r.subject, r.subject_id), r.is_trial))
+  RETURN private.flow_includes(p_user, v_who, private.flow_facts(r.subject, r.subject_id), r.is_trial)
     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = p_user::text);
 END $$;
 
@@ -874,6 +935,7 @@ DECLARE
   f jsonb;
   v_note text := left(btrim(coalesce(p_note, '')), 1000);
   v_all boolean;
+  v_alone boolean;
 BEGIN
   SELECT run.* INTO r FROM public.flow_tasks k JOIN public.flow_runs run ON run.id = k.run_id WHERE k.id = p_task;
   -- The order first, then its run: the same order of locks as when the order itself moves.
@@ -888,20 +950,22 @@ BEGIN
     RAISE EXCEPTION 'INVALID_ARGUMENT: note_required' USING ERRCODE = 'P0001';
   END IF;
 
-  IF n ->> 'kind' = 'approval' AND n ->> 'need' = 'all' AND p_answer = 'yes' AND p_by IS NOT NULL AND NOT t.late THEN
+  IF n ->> 'kind' = 'approval' AND n ->> 'need' = 'all' AND p_answer = 'yes' AND p_by IS NOT NULL THEN
     f := private.flow_facts(r.subject, r.subject_id);
     t.votes := t.votes || jsonb_build_object('by', p_by, 'at', now(), 'note', v_note);
-    -- A yes from every line of the list that has somebody in it. An admin's yes is enough.
+    -- A yes from every line of the list that has somebody in it. An admin's yes is enough, and that of whoever it was passed to when it was late.
     SELECT bool_and(cardinality(x.people) = 0 OR EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE (v ->> 'by')::uuid = ANY (x.people))) INTO v_all
     FROM (SELECT private.flow_people(jsonb_build_array(l), f, r.is_trial) AS people FROM jsonb_array_elements(n -> 'who') l) x;
-    IF NOT v_all AND NOT EXISTS (SELECT 1 FROM public.user_profiles WHERE id = p_by AND upper(role) = 'ADMIN') THEN
+    v_alone := EXISTS (SELECT 1 FROM public.user_profiles WHERE id = p_by AND upper(role) = 'ADMIN')
+      OR (t.late AND n ->> 'late' = 'escalate' AND private.flow_includes(p_by, n -> 'late_to', f, r.is_trial));
+    IF NOT v_all AND NOT v_alone THEN
       UPDATE public.flow_tasks SET votes = t.votes WHERE id = t.id;
       PERFORM private.flow_note(r.id, 'answered', t.node, jsonb_build_object('answer', 'yes', 'note', v_note, 'part', true), p_by);
       RETURN;
     END IF;
   END IF;
 
-  UPDATE public.flow_tasks SET status = 'answered', answer = p_answer, votes = t.votes, note = v_note, answered_by = p_by, answered_at = now() WHERE id = t.id;
+  UPDATE public.flow_tasks SET status = 'answered', answer = p_answer, votes = t.votes, note = v_note, answered_by = p_by, answered_at = clock_timestamp() WHERE id = t.id;
   UPDATE public.notifications SET read_at = now() WHERE flow_task_id = t.id AND read_at IS NULL;
   PERFORM private.flow_note(r.id, 'answered', t.node, jsonb_build_object('answer', p_answer, 'note', v_note), p_by);
   IF r.subject = 'order' THEN
@@ -929,16 +993,16 @@ END $$;
 -- May the signed-in person read about this report at all?
 CREATE OR REPLACE FUNCTION private.can_see_flow_of(p_subject text, p_id uuid)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT NOT private.must_change_password() AND CASE p_subject
+  SELECT NOT private.must_change_password() AND (CASE p_subject
     WHEN 'order' THEN private.can_view_work_order(p_id)
     WHEN 'internal_stop' THEN private.is_admin() OR EXISTS (SELECT 1 FROM public.machine_internal_stops s WHERE s.id = p_id AND private.can_access_machine(s.machine_id)
            AND (s.created_by = auth.uid() OR upper(coalesce(private.current_app_role(), '')) = 'PLANT_MANAGER' OR private.user_owns_department(auth.uid(), private.machine_department(s.machine_id))))
     ELSE false END
     -- Somebody who is asked sees what they are asked about.
-    OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND t.status = 'waiting' AND private.may_answer(auth.uid(), t))
+    OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND t.status = 'waiting' AND private.may_answer(auth.uid(), t)))
 $$;
 
-CREATE OR REPLACE FUNCTION private.flow_task_json(t public.flow_tasks)
+CREATE OR REPLACE FUNCTION private.flow_task_json(t public.flow_tasks, p_mine boolean DEFAULT NULL)
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT jsonb_build_object('id', t.id, 'node', t.node, 'kind', n ->> 'kind', 'title_ar', t.title_ar, 'title_en', t.title_en,
     'text_ar', private.flow_fill(n -> 'text' ->> 'ar', private.flow_facts(r.subject, r.subject_id)), 'text_en', private.flow_fill(n -> 'text' ->> 'en', private.flow_facts(r.subject, r.subject_id)),
@@ -946,7 +1010,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
     'answers', (SELECT coalesce(jsonb_agg(k), '[]') FROM jsonb_each_text(n -> 'next') e(k, v) WHERE v IS NOT NULL), 'choices', n -> 'choices',
     'by', (SELECT full_name FROM public.user_profiles WHERE id = t.answered_by), 'at', t.answered_at, 'asked_at', t.created_at, 'due_at', t.due_at, 'late', t.late,
     'votes', (SELECT coalesce(jsonb_agg(jsonb_build_object('by', (SELECT full_name FROM public.user_profiles WHERE id = (v ->> 'by')::uuid), 'at', v -> 'at')), '[]') FROM jsonb_array_elements(t.votes) v),
-    'mine', private.may_answer(auth.uid(), t))
+    'mine', coalesce(p_mine, private.may_answer(auth.uid(), t)))
   FROM public.flow_runs r JOIN public.flow_versions v ON v.flow_id = r.flow_id AND v.number = r.version, LATERAL (SELECT private.flow_node(v.graph, t.node) AS n) x
   WHERE r.id = t.run_id
 $$;
@@ -964,7 +1028,7 @@ $$;
 -- What waits for the signed-in person's answer.
 CREATE OR REPLACE FUNCTION public.rpc_my_flow_tasks()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT coalesce(jsonb_agg(private.flow_task_json(t) || jsonb_build_object('subject', r.subject, 'subject_id', r.subject_id, 'trial', r.is_trial, 'flow_ar', l.name_ar, 'flow_en', coalesce(nullif(l.name_en, ''), l.name_ar),
+  SELECT coalesce(jsonb_agg(private.flow_task_json(t, true) || jsonb_build_object('subject', r.subject, 'subject_id', r.subject_id, 'trial', r.is_trial, 'flow_ar', l.name_ar, 'flow_en', coalesce(nullif(l.name_en, ''), l.name_ar),
       'about', private.flow_facts(r.subject, r.subject_id) - 'requester' - 'technician') ORDER BY t.due_at NULLS LAST, t.created_at), '[]')
   FROM public.flow_tasks t JOIN public.flow_runs r ON r.id = t.run_id AND r.status = 'open' JOIN public.flows l ON l.id = r.flow_id
   WHERE t.status = 'waiting' AND auth.uid() IS NOT NULL AND NOT private.must_change_password() AND private.may_answer(auth.uid(), t)
@@ -1028,6 +1092,10 @@ BEGIN
            WHERE t.status = 'waiting' AND NOT t.late AND t.due_at <= now() LIMIT 500 LOOP
     BEGIN
       n := private.flow_node(x.graph, x.node);
+      -- The order, its run, the question: the same order of locks as everywhere. Whoever is at it now goes first.
+      IF (x.run).subject = 'order' THEN PERFORM 1 FROM public.work_orders WHERE id = (x.run).subject_id FOR UPDATE SKIP LOCKED; CONTINUE WHEN NOT FOUND; END IF;
+      PERFORM 1 FROM public.flow_runs WHERE id = (x.run).id AND status = 'open' FOR UPDATE SKIP LOCKED;
+      CONTINUE WHEN NOT FOUND;
       UPDATE public.flow_tasks SET late = true WHERE id = x.task AND status = 'waiting' AND NOT late;
       CONTINUE WHEN NOT FOUND;
       PERFORM private.flow_note((x.run).id, 'late', x.node, jsonb_build_object('then', n ->> 'late'));
@@ -1043,6 +1111,24 @@ BEGIN
     END;
   END LOOP;
 
+  -- Runs that are not where their report is: one that failed on the way, or a question that
+  -- has come up since (an hour has passed, the priority was changed).
+  FOR x IN SELECT r.id, w.id AS wo, w.status, w.stage, r.is_trial, coalesce((
+             SELECT max(private.stage_rank(n.value ->> 'stage')) FROM public.flow_log g JOIN LATERAL jsonb_array_elements(v.graph -> 'nodes') n ON n.value ->> 'id' = g.node AND n.value ->> 'kind' = 'stage'
+             WHERE g.run_id = r.id AND g.id >= coalesce((SELECT max(b.id) FROM public.flow_log b WHERE b.run_id = r.id AND b.what IN ('back', 'placed')), 0)), 0) AS reached
+           FROM public.flow_runs r JOIN public.flow_versions v ON v.flow_id = r.flow_id AND v.number = r.version
+           JOIN LATERAL (SELECT o.id, o.status, private.stage_rank(o.status) AS stage FROM public.work_orders o WHERE o.id = r.subject_id) w ON true
+           WHERE r.status = 'open' AND r.main AND r.subject = 'order' AND v.graph @? '$.nodes[*] ? (@.kind == "approval" || @.kind == "task")'
+           LIMIT 2000 LOOP
+    BEGIN
+      PERFORM 1 FROM public.work_orders WHERE id = x.wo AND status = x.status FOR UPDATE SKIP LOCKED;
+      CONTINUE WHEN NOT FOUND;
+      IF x.stage >= 2 AND x.reached < x.stage AND x.status <> 'verified' THEN PERFORM private.flow_place(x.wo, x.status, x.is_trial);
+      ELSE PERFORM private.flow_settle(x.id); END IF;
+    EXCEPTION WHEN others THEN RAISE WARNING 'flow run %: %', x.id, SQLERRM;
+    END;
+  END LOOP;
+
   -- Reports nobody started in the time the flow gives, and reports past their own time.
   FOR x IN
     SELECT l, w.id AS wo, m.is_trial FROM public.flows l
@@ -1051,9 +1137,9 @@ BEGIN
     JOIN public.flow_versions v ON v.flow_id = l.id AND v.number = private.flow_pick(l, m.is_trial),
     LATERAL (SELECT v.graph -> 'start' AS s, coalesce(w.down_since, w.created_at) AS since) y,
     LATERAL (SELECT CASE y.s ->> 'event' WHEN 'order_waiting' THEN CASE WHEN w.status IN ('open', 'assigned') THEN y.since + (y.s ->> 'hours')::numeric * interval '1 hour' END WHEN 'order_late' THEN w.due_at END AS at) z
-    WHERE l.key IS NULL AND l.is_on AND l.subject = 'order' AND z.at <= now()
+    WHERE l.key IS NULL AND (l.is_on OR (m.is_trial AND l.trial_version IS NOT NULL)) AND l.subject = 'order' AND z.at <= now()
       -- Not for what was already late when the flow was put to work.
-      AND z.at > coalesce(CASE WHEN v.number = l.trial_version THEN v.created_at ELSE v.confirmed_at END, v.created_at)
+      AND z.at > CASE WHEN v.number = l.trial_version THEN v.created_at ELSE l.live_since END
       AND (jsonb_array_length(coalesce(y.s -> 'departments', '[]')) = 0 OR (y.s -> 'departments') ? m.department)
       AND NOT EXISTS (SELECT 1 FROM public.flow_runs r WHERE r.flow_id = l.id AND r.subject_id = w.id AND r.started_at >= y.since)
     LIMIT 500
@@ -1151,13 +1237,18 @@ BEGIN
   -- Open orders go on from where they are, with the approvals they already have.
   FOR w IN SELECT * FROM public.work_orders WHERE type IN ('breakdown', 'corrective') AND status <> 'verifiedClosed' LOOP
     PERFORM private.flow_place(w.id, w.status, false);
-    FOR s IN SELECT x.* FROM public.order_approval_steps x JOIN public.work_order_approvals a ON a.step_id = x.id AND a.work_order_id = w.id ORDER BY x.sort LOOP
+    -- One answer brings up the next question, which may have been answered before it.
+    LOOP
       UPDATE public.flow_tasks t SET status = 'answered', answer = 'yes', note = a.note, answered_by = (SELECT id FROM public.user_profiles WHERE id = a.approved_by), answered_at = a.approved_at
       FROM public.flow_runs r, public.work_order_approvals a
-      WHERE t.run_id = r.id AND r.subject_id = w.id AND t.status = 'waiting' AND t.node = 'a' || left(replace(s.id::text, '-', ''), 10) AND a.step_id = s.id AND a.work_order_id = w.id;
+      WHERE t.run_id = r.id AND r.subject_id = w.id AND t.status = 'waiting' AND a.work_order_id = w.id AND t.node = 'a' || left(replace(a.step_id::text, '-', ''), 10);
+      EXIT WHEN NOT FOUND;
       PERFORM private.flow_settle((private.order_run(w.id)).id, NULL, true);
     END LOOP;
   END LOOP;
+  IF EXISTS (SELECT 1 FROM public.order_approval_steps WHERE is_active AND order_types && ARRAY['preventive', 'inspection']) THEN
+    RAISE WARNING 'Approval steps for preventive and inspection orders are not carried over: flows are for fault reports.';
+  END IF;
   -- Being put on a flow is not news.
   DELETE FROM public.notifications WHERE flow_run_id IS NOT NULL;
 END $$;
