@@ -379,7 +379,10 @@ def test_failure_codes_and_review(admin_token):
     check("pending_parts_roundtrip", pp_ok and res_ok, {"pp": (s_pp, wo_pp), "resume": (s_res, wo_res)})
 
     # 2. complete_breakdown_without_cause_rejected (when the admin has turned that rule on)
-    rule = "UPDATE public.app_settings SET value=(value::jsonb || '{{\"require_root_cause\": {}}}')::text WHERE key='order_flow'"
+    rule = (
+        "UPDATE public.flow_versions v SET rules = v.rules || '{{\"require_root_cause\": {}}}' FROM public.flow_runs r "
+        f"WHERE r.flow_id=v.flow_id AND r.version=v.number AND r.main AND r.subject_id='{wo_id}'"
+    )
     sql(rule.format("true"))
     s_nofc, d_nofc = rpc(
         "rpc_complete_work_order",

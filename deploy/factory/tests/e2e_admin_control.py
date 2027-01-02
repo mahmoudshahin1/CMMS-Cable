@@ -36,9 +36,48 @@ def setting(key, value):
     return req("PATCH", f"/rest/v1/app_settings?key=eq.{key}", admin, {"value": json.dumps(value)}, {"Prefer": "return=representation"})
 
 
-def flow(**change):
-    s, b = setting("order_flow", {**json.loads(saved["order_flow"]), **change})
-    assert s == 200 and b, (s, b)
+maintenance = sql("SELECT id FROM public.flows WHERE key='maintenance'")
+first_version = int(sql("SELECT live_version FROM public.flows WHERE key='maintenance'"))
+first_graph = sql("SELECT v.graph FROM public.flows l JOIN public.flow_versions v ON v.flow_id=l.id AND v.number=l.live_version WHERE l.key='maintenance'")
+
+
+def publish(graph):
+    """Saves a drawing of the fault report's flow, puts it on trial and confirms it, the way the admin does."""
+    s, f = rpc("rpc_flow", admin, p_id=maintenance)
+    s, b = rpc("rpc_flow_save", admin, p_id=maintenance, p_name_ar=f["name_ar"], p_name_en=f["name_en"], p_graph=graph, p_seen=f["draft_at"])
+    assert s == 200, (s, b)
+    if not b["changed"]:
+        return
+    s, b = rpc("rpc_flow_trial", admin, p_id=maintenance)
+    assert s == 200, (s, b)
+    s, b = rpc("rpc_flow_confirm", admin, p_id=maintenance, p_version=b["trial_version"])
+    assert s == 200, (s, b)
+
+
+def flow(due=None, accept=None, **rules):
+    """The path as it was before this test, with these rules on its stages."""
+    graph = json.loads(first_graph)
+    nodes = {n["id"]: n for n in graph["nodes"]}
+    stage = {n["stage"]: n for n in graph["nodes"] if n["kind"] == "stage"}
+    for name, at in (("require_photo", "completed"), ("require_root_cause", "completed"), ("require_failure_code", "completed")):
+        if name in rules:
+            stage[at]["rules"] = {**stage[at].get("rules", {}), name: rules[name]}
+    test = rules.get("test_run")
+    if test == "off" and "verified" in stage:
+        gone = stage["verified"]
+        for n in nodes.values():
+            n["next"] = {k: gone["next"]["done"] if v == gone["id"] else v for k, v in n["next"].items()}
+        graph["nodes"] = [n for n in graph["nodes"] if n is not gone]
+    elif test and "verified" in stage:
+        stage["verified"]["rules"] = {"required": test == "required"}
+    if due:
+        graph["start"]["due"] = due
+    if accept:
+        close = stage["verifiedClosed"]["id"]
+        for n in graph["nodes"]:
+            n["next"] = {k: accept["id"] if v == close else v for k, v in n["next"].items()}
+        graph["nodes"].append({**accept, "next": {"yes": close, "no": None}})
+    publish(graph)
 
 
 def order(reporter, kind="mechanical"):
@@ -103,10 +142,11 @@ try:
     check("P8: a role in use, or a built-in one, cannot be deleted", s >= 400 and s2 >= 400, (s, b, s2, b2))
 
     # ---- the order's path ----
-    s, b = setting("order_flow", {"test_run": "sometimes"})
+    s, b = setting("order_flow", {"test_run": "required"})
     s2, b2 = setting("shifts", {"shift1": "25:00", "shift2": "15:30", "shift3": "23:30"})
-    check("O1: a wrong setting is refused", s >= 400 and s2 >= 400, (s, b, s2, b2))
-    setting("due_hours", {"critical": 4, "high": 10, "medium": 72, "low": 168})
+    check("O1: a wrong setting is refused, and the path is set by its flow only", s >= 400 and s2 >= 400, (s, b, s2, b2))
+    rpc("rpc_flow_trial_setup", admin, p_department="drawing", p_testers=[])
+    flow(due={"critical": 4, "high": 10, "medium": 72, "low": 168})
     wid = order(sup)
     check("O2: the due time follows the setting", sql(f"SELECT round(extract(epoch FROM due_at-created_at)/3600) FROM public.work_orders WHERE id='{wid}'") == "10")
     flow(test_run="required", require_photo=True, require_root_cause=False, require_failure_code=False)
@@ -126,10 +166,11 @@ try:
     finish(tech, wid)
     s, b = act("rpc_confirm_test_run", sup, wid, p_outcome="fixed")
     check("O7: with the test off, there is no test", s >= 400, (s, b))
-    flow()
-
-    s, step = req("POST", "/rest/v1/order_approval_steps", admin, {"name_ar": "موافقة المهندس (اختبار)", "before_status": "verifiedClosed", "roles": ["PRODUCTION_ENGINEER"], "departments": ["drawing"], "breakdown_types": ["mechanical"], "note_required": True}, {"Prefer": "return=representation"})
-    step = step[0]["id"]
+    flow(accept={"id": "accept", "kind": "approval", "x": 0, "y": 0, "title": {"ar": "موافقة المهندس (اختبار)", "en": ""}, "who": [{"who": "roles", "roles": ["PRODUCTION_ENGINEER"]}], "need": "any",
+                 "text": {"ar": "", "en": ""}, "note_required": True, "hours": None, "late": "remind", "late_to": []}, require_root_cause=False, require_failure_code=False)
+    wid = repaired(sup, lead, tech)
+    finish(tech, wid)
+    step = rpc("rpc_order_approvals", eng["token"], p_wo_id=wid)[1][0]["step_id"]
     s, b = act("rpc_close_work_order", lead, wid)
     check("O8: an added approval step holds the order", s >= 400 and "FLOW_APPROVAL_REQUIRED" in str(b), (s, b))
     s1, b1 = rpc("rpc_approve_order_step", lead["token"], p_wo_id=wid, p_step_id=step, p_note="ok")
@@ -140,8 +181,9 @@ try:
     s2, b2 = act("rpc_close_work_order", lead, wid)
     check("O10: then it closes", s2 == 200 and rows[0]["approved_at"], (s2, b2, rows))
     act("rpc_reopen_work_order", lead, wid, p_reason="again")
-    check("O11: reopening asks for the approval again", sql(f"SELECT count(*) FROM public.work_order_approvals WHERE work_order_id='{wid}'") == "0")
-    s, b = req("DELETE", f"/rest/v1/order_approval_steps?id=eq.{step}", admin)
+    check("O11: reopening asks for the approval again", all(not r["approved_at"] for r in rpc("rpc_order_approvals", lead["token"], p_wo_id=wid)[1]))
+    s, b = rpc("rpc_flow_restore", admin, p_id=maintenance, p_version=first_version)
+    check("O11b: going back to an earlier version", s == 200 and b["live_version"] == first_version, (s, b))
 
     s, b = rpc("rpc_admin_update_order", lead["token"], p_wo_id=wid, p_patch={"title": "x"}, p_reason="x")
     s2, b2 = rpc("rpc_admin_update_order", admin, p_wo_id=wid, p_patch={"title": "معدل", "breakdown_type": "electrical", "status": "verifiedClosed"}, p_reason="تصحيح")
@@ -274,17 +316,19 @@ try:
         finally:
             sql(f"DELETE FROM private.mail_server; INSERT INTO private.mail_server SELECT * FROM json_populate_record(NULL::private.mail_server, '{keep}')")
 finally:
+    rpc("rpc_flow_restore", admin, p_id=maintenance, p_version=first_version)
     for k, v in saved.items():
         sql(f"UPDATE public.app_settings SET value='{v.replace(chr(39), chr(39) * 2)}' WHERE key='{k}'")
     ids = ",".join(f"'{u}'" for u in made) or "NULL"
     sql("INSERT INTO public.role_permissions VALUES ('PRODUCTION_SUPERVISOR','order_create') ON CONFLICT DO NOTHING; "
         "DELETE FROM public.role_permissions WHERE (role_code='PRODUCTION_SUPERVISOR' AND action IN ('order_assign','attendance_manage')); "
-        "DELETE FROM public.order_approval_steps WHERE name_ar LIKE '%(اختبار)'; DELETE FROM public.employees WHERE code LIKE 'E2E-%'; "
+        "DELETE FROM public.employees WHERE code LIKE 'E2E-%'; "
         f"UPDATE public.request_flows SET status='trial' WHERE id='{flow_id}'; DELETE FROM public.report_mails WHERE user_id IN ({ids});")
     sql("BEGIN; SET LOCAL session_replication_role = replica; "
         f"CREATE TEMP TABLE w ON COMMIT DROP AS SELECT id FROM public.work_orders WHERE reported_by IN ({ids}); "
         f"CREATE TEMP TABLE q ON COMMIT DROP AS SELECT id FROM public.requests WHERE created_by IN ({ids}); "
-        + "".join(f"DELETE FROM public.{t} WHERE work_order_id IN (SELECT id FROM w); " for t in ("work_order_commands", "work_order_events", "work_order_specialty_tracks", "work_order_attachments", "work_order_approvals"))
+        + "".join(f"DELETE FROM public.{t} WHERE work_order_id IN (SELECT id FROM w); " for t in ("work_order_commands", "work_order_events", "work_order_specialty_tracks", "work_order_attachments"))
+        + "DELETE FROM public.flow_log WHERE run_id IN (SELECT id FROM public.flow_runs WHERE subject_id IN (SELECT id FROM w)); DELETE FROM public.flow_tasks WHERE run_id IN (SELECT id FROM public.flow_runs WHERE subject_id IN (SELECT id FROM w)); DELETE FROM public.flow_runs WHERE subject_id IN (SELECT id FROM w); "
         + "DELETE FROM public.work_orders WHERE id IN (SELECT id FROM w); DELETE FROM public.request_events WHERE request_id IN (SELECT id FROM q); DELETE FROM public.request_files WHERE request_id IN (SELECT id FROM q); DELETE FROM public.requests WHERE id IN (SELECT id FROM q); "
         + "".join(f"DELETE FROM public.{t} WHERE user_id IN ({ids}); " for t in ("workshop_members", "department_engineers", "report_recipients", "user_factory_access"))
         + f"DELETE FROM public.admin_audit_log WHERE target_user_id IN ({ids}); DELETE FROM public.user_profiles WHERE id IN ({ids}); COMMIT; DELETE FROM auth.users WHERE id IN ({ids}); "

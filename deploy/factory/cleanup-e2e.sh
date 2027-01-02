@@ -59,6 +59,9 @@ DELETE FROM public.work_order_events      WHERE work_order_id IN (SELECT id FROM
 DELETE FROM public.work_order_commands    WHERE work_order_id IN (SELECT id FROM e2e_wos) OR actor_id IN (SELECT id FROM e2e_users);
 DELETE FROM public.downtime_logs          WHERE work_order_id IN (SELECT id FROM e2e_wos) OR created_by IN (SELECT id FROM e2e_users);
 DELETE FROM storage.objects               WHERE bucket_id = 'work-order-attachments' AND split_part(name, '/', 1) IN (SELECT id::text FROM e2e_wos);
+DELETE FROM public.flow_log               WHERE run_id IN (SELECT id FROM public.flow_runs WHERE subject_id IN (SELECT id FROM e2e_wos));
+DELETE FROM public.flow_tasks             WHERE run_id IN (SELECT id FROM public.flow_runs WHERE subject_id IN (SELECT id FROM e2e_wos));
+DELETE FROM public.flow_runs              WHERE subject_id IN (SELECT id FROM e2e_wos);
 DELETE FROM public.work_orders            WHERE id IN (SELECT id FROM e2e_wos);
 DELETE FROM public.stock_movements        WHERE spare_part_id IN (SELECT id FROM e2e_parts) OR work_order_id IN (SELECT id FROM e2e_wos);
 DELETE FROM public.spare_parts            WHERE id IN (SELECT id FROM e2e_parts);

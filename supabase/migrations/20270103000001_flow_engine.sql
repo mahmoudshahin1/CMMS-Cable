@@ -196,7 +196,7 @@ BEGIN
     SELECT jsonb_build_object('subject', 'internal_stop', 'reason', s.reason, 'department', m.department, 'machine', s.machine_id,
       'machine_name', m.code || ' · ' || m.name, 'title', s.reason, 'requester', s.created_by,
       -- A stop logged by its shift says so itself.
-      'shift', coalesce(CASE WHEN to_jsonb(s) ->> 'shift' IN ('1', '2', '3') THEN 'shift' || (to_jsonb(s) ->> 'shift') ELSE nullif(to_jsonb(s) ->> 'shift', '') END, private.cairo_shift_at(s.started_at)),
+      'shift', coalesce(s.shift, private.cairo_shift_at(s.started_at)),
       'minutes', round(extract(epoch FROM s.ended_at - s.started_at) / 60)::int,
       'by', (SELECT full_name FROM public.user_profiles WHERE id = s.created_by))
     INTO f FROM public.machine_internal_stops s JOIN public.machines m ON m.id = s.machine_id WHERE s.id = p_id;
