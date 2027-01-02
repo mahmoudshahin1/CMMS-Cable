@@ -16,44 +16,79 @@ COMMENT ON COLUMN public.machine_internal_stops.shift IS
 COMMENT ON COLUMN public.machine_internal_stops.shift_day IS 'The day that shift began; the night shift runs into the next one.';
 
 -- Lays one machine's stops of one shift, known by length only, around the ones with exact times.
--- In the order they were logged, each takes the smallest free stretch it fits in, away from
--- breakdowns while there is room.
--- Returns the longest stretch without an internal stop that is left.
-CREATE OR REPLACE FUNCTION private.arrange_shift_stops(p_machine_id text, p_day date, p_shift text) RETURNS interval
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+-- The longest first, each in the smallest free stretch it fits in, and away from breakdowns
+-- while everything still fits that way. Either all of them get a place of their own, or
+-- nothing moves and the answer is false. p_last is placed after the others on the last try.
+-- The moves are the system's own, so the admin log leaves them out (cmms.arranging).
+CREATE OR REPLACE FUNCTION private.arrange_shift_stops(p_machine_id text, p_day date, p_shift text, p_last uuid DEFAULT NULL) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET cmms.arranging = 'on' AS $$
 DECLARE
   v_span tstzrange := private.shift_span(p_day, p_shift) * tstzrange(NULL, now());
-  v_free tstzmultirange;      -- no internal stop
-  v_running tstzmultirange;   -- no stop of any kind
+  v_stretches tstzmultirange := private.free_of_exact_stops(p_machine_id, p_day, p_shift);
+  v_breakdowns tstzmultirange;
+  v_free tstzmultirange;
+  v_ids uuid[];
+  v_places tstzrange[];
   v_place tstzrange;
   s record;
 BEGIN
-  IF isempty(v_span) THEN RETURN interval '0'; END IF;
-  SELECT tstzmultirange(v_span) - coalesce(range_agg(tstzrange(i.started_at, i.ended_at)), '{}'::tstzmultirange) INTO v_free
-  FROM public.machine_internal_stops i
-  WHERE i.machine_id = p_machine_id AND (i.shift, i.shift_day) IS DISTINCT FROM (p_shift, p_day) AND tstzrange(i.started_at, i.ended_at) && v_span;
-  SELECT v_free - coalesce(range_agg(m.span), '{}'::tstzmultirange) INTO v_running
+  SELECT coalesce(range_agg(m.span), '{}'::tstzmultirange) INTO v_breakdowns
   FROM public.v_machine_stops m WHERE m.machine_id = p_machine_id AND m.kind <> 'internal' AND m.span && v_span;
 
-  FOR s IN SELECT i.id, i.started_at, i.ended_at - i.started_at AS len FROM public.machine_internal_stops i
-           WHERE i.machine_id = p_machine_id AND i.shift = p_shift AND i.shift_day = p_day ORDER BY i.created_at, i.id LOOP
-    v_place := NULL;
-    SELECT tstzrange(upper(r) - s.len, upper(r)) INTO v_place FROM (
-      SELECT 1 AS choice, r FROM unnest(v_running) r UNION ALL SELECT 2, r FROM unnest(v_free) r
-    ) x WHERE upper(r) - lower(r) >= s.len ORDER BY choice, upper(r) - lower(r), upper(r) DESC LIMIT 1;
-    -- No stretch is long enough (an exact stop came after it): it stays where it was.
-    v_place := coalesce(v_place, tstzrange(s.started_at, s.started_at + s.len));
-    IF lower(v_place) <> s.started_at THEN
-      UPDATE public.machine_internal_stops SET started_at = lower(v_place), ended_at = upper(v_place) WHERE id = s.id;
-    END IF;
-    v_free := v_free - tstzmultirange(v_place);
-    v_running := v_running - tstzmultirange(v_place);
+  <<tries>>
+  FOR v_try IN 1..3 LOOP
+    v_free := v_stretches;
+    v_ids := '{}';
+    v_places := '{}';
+    FOR s IN SELECT i.id, i.ended_at - i.started_at AS len FROM public.machine_internal_stops i
+             WHERE i.machine_id = p_machine_id AND i.shift = p_shift AND i.shift_day = p_day
+             ORDER BY (v_try = 3 AND i.id IS NOT DISTINCT FROM p_last), len DESC, i.created_at, i.id LOOP
+      v_place := NULL;
+      SELECT tstzrange(upper(r) - s.len, upper(r)) INTO v_place
+      FROM unnest(CASE WHEN v_try = 1 THEN v_free - v_breakdowns ELSE v_free END) r
+      WHERE upper(r) - lower(r) >= s.len ORDER BY upper(r) - lower(r), upper(r) DESC LIMIT 1;
+      CONTINUE tries WHEN v_place IS NULL;
+      v_free := v_free - tstzmultirange(v_place);
+      v_ids := v_ids || s.id;
+      v_places := v_places || v_place;
+    END LOOP;
+    UPDATE public.machine_internal_stops i SET started_at = lower(x.place), ended_at = upper(x.place)
+    FROM unnest(v_ids, v_places) AS x(id, place) WHERE i.id = x.id AND i.started_at <> lower(x.place);
+    RETURN true;
   END LOOP;
-  RETURN coalesce((SELECT max(upper(r) - lower(r)) FROM unnest(v_free) r), interval '0');
+  RETURN false;
 END $$;
-REVOKE ALL ON FUNCTION private.arrange_shift_stops(text, date, text) FROM PUBLIC, anon, authenticated;
 
--- The same for every shift that touches a stretch of time.
+-- The shift up to now, without the stops whose times are known.
+CREATE OR REPLACE FUNCTION private.free_of_exact_stops(p_machine_id text, p_day date, p_shift text) RETURNS tstzmultirange
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT tstzmultirange(w.span) - coalesce(
+    (SELECT range_agg(tstzrange(i.started_at, i.ended_at)) FROM public.machine_internal_stops i
+     WHERE i.machine_id = p_machine_id AND i.shift IS NULL AND tstzrange(i.started_at, i.ended_at) && w.span), '{}'::tstzmultirange)
+  FROM (SELECT private.shift_span(p_day, p_shift) * tstzrange(NULL, now()) AS span) w
+$$;
+
+-- The longest stop that still fits beside the ones already there (p_id is left out), in minutes.
+CREATE OR REPLACE FUNCTION private.shift_room(p_machine_id text, p_day date, p_shift text, p_id uuid) RETURNS integer
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_free tstzmultirange := private.free_of_exact_stops(p_machine_id, p_day, p_shift);
+  v_place tstzrange;
+  s record;
+BEGIN
+  FOR s IN SELECT i.ended_at - i.started_at AS len FROM public.machine_internal_stops i
+           WHERE i.machine_id = p_machine_id AND i.shift = p_shift AND i.shift_day = p_day AND i.id <> p_id
+           ORDER BY len DESC, i.created_at, i.id LOOP
+    v_place := NULL;
+    SELECT tstzrange(upper(r) - s.len, upper(r)) INTO v_place FROM unnest(v_free) r
+    WHERE upper(r) - lower(r) >= s.len ORDER BY upper(r) - lower(r), upper(r) DESC LIMIT 1;
+    IF v_place IS NULL THEN RETURN 0; END IF;
+    v_free := v_free - tstzmultirange(v_place);
+  END LOOP;
+  RETURN coalesce((SELECT floor(extract(epoch FROM max(upper(r) - lower(r))) / 60) FROM unnest(v_free) r), 0);
+END $$;
+
+-- An exact stop has come or changed: the shifts it touches make room where they can.
 CREATE OR REPLACE FUNCTION private.arrange_shifts_around(p_machine_id text, p_from timestamptz, p_to timestamptz) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
@@ -62,24 +97,53 @@ BEGIN
     WHERE i.machine_id = p_machine_id AND i.shift IS NOT NULL AND tstzrange(i.started_at, i.ended_at) && tstzrange(p_from, p_to)
   ) d;
 END $$;
-REVOKE ALL ON FUNCTION private.arrange_shifts_around(text, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.arrange_shift_stops(text, date, text, uuid), private.free_of_exact_stops(text, date, text),
+  private.shift_room(text, date, text, uuid), private.arrange_shifts_around(text, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated;
 
--- An admin who corrects when it began knows the real time; who corrects the end only, corrects the length.
-CREATE OR REPLACE FUNCTION private.stop_begin_known() RETURNS trigger
-LANGUAGE plpgsql SET search_path = '' AS $$ BEGIN NEW.shift := NULL; NEW.shift_day := NULL; RETURN NEW; END $$;
-DROP TRIGGER IF EXISTS trg_stop_begin_known ON public.machine_internal_stops;
-CREATE TRIGGER trg_stop_begin_known BEFORE UPDATE OF started_at ON public.machine_internal_stops FOR EACH ROW
-  WHEN (current_user = 'authenticated' AND NEW.started_at IS DISTINCT FROM OLD.started_at) EXECUTE FUNCTION private.stop_begin_known();
-CREATE OR REPLACE FUNCTION private.stop_times_corrected() RETURNS trigger
+DROP TRIGGER IF EXISTS trg_log_setup_change ON public.machine_internal_stops;
+CREATE TRIGGER trg_log_setup_change AFTER INSERT OR UPDATE OR DELETE ON public.machine_internal_stops FOR EACH ROW
+  WHEN (coalesce(current_setting('cmms.arranging', true), '') <> 'on') EXECUTE FUNCTION private.log_setup_change();
+
+-- The admin corrects a stop: the length when only the shift is known, the times otherwise.
+-- Only through here, because a stop known by its shift may have moved since the page was opened.
+CREATE OR REPLACE FUNCTION public.rpc_admin_update_stop(
+  p_id uuid, p_category text, p_reason text, p_minutes integer DEFAULT NULL, p_started_at timestamptz DEFAULT NULL, p_ended_at timestamptz DEFAULT NULL
+) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  v_machine text;
+  v public.machine_internal_stops;
+  v_len interval;
+  v_from timestamptz;
+  v_to timestamptz;
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended('internal_stop:' || NEW.machine_id, 0));
-  PERFORM private.arrange_shifts_around(NEW.machine_id, NEW.started_at, NEW.ended_at);
-  RETURN NULL;
+  IF NOT private.is_admin() THEN RAISE EXCEPTION 'FORBIDDEN: Admin access required' USING errcode = '42501'; END IF;
+  PERFORM private.assert_password_changed();
+  SELECT machine_id INTO v_machine FROM public.machine_internal_stops WHERE id = p_id;
+  IF v_machine IS NOT NULL THEN
+    PERFORM pg_advisory_xact_lock(hashtextextended('internal_stop:' || v_machine, 0));
+    SELECT * INTO v FROM public.machine_internal_stops WHERE id = p_id;
+  END IF;
+  IF v.id IS NULL THEN RAISE EXCEPTION 'NOT_FOUND: internal stop' USING errcode = 'P0002'; END IF;
+
+  IF v.shift IS NOT NULL THEN
+    IF p_minutes NOT BETWEEN 1 AND 1440 THEN RAISE EXCEPTION 'VALIDATION: minutes' USING errcode = '22023'; END IF;
+    v_len := coalesce(make_interval(mins => p_minutes), v.ended_at - v.started_at);
+    UPDATE public.machine_internal_stops SET category = p_category, reason = left(coalesce(p_reason, ''), 500), ended_at = started_at + v_len WHERE id = p_id;
+    IF NOT private.arrange_shift_stops(v.machine_id, v.shift_day, v.shift, p_id) AND v_len > v.ended_at - v.started_at THEN
+      RAISE EXCEPTION 'VALIDATION: shift_full %', private.shift_room(v.machine_id, v.shift_day, v.shift, p_id) USING errcode = '22023';
+    END IF;
+  ELSE
+    v_from := coalesce(p_started_at, v.started_at);
+    v_to := coalesce(p_ended_at, v.ended_at);
+    IF v_to <= v_from OR v_to - v_from > interval '24 hours' THEN RAISE EXCEPTION 'VALIDATION: invalid time range' USING errcode = '22023'; END IF;
+    UPDATE public.machine_internal_stops SET category = p_category, reason = left(coalesce(p_reason, ''), 500), started_at = v_from, ended_at = v_to WHERE id = p_id;
+    PERFORM private.arrange_shifts_around(v.machine_id, v_from, v_to);
+  END IF;
 END $$;
-DROP TRIGGER IF EXISTS trg_stop_times_corrected ON public.machine_internal_stops;
-CREATE TRIGGER trg_stop_times_corrected AFTER UPDATE OF started_at, ended_at ON public.machine_internal_stops FOR EACH ROW
-  WHEN (current_user = 'authenticated' AND (NEW.started_at, NEW.ended_at) IS DISTINCT FROM (OLD.started_at, OLD.ended_at)) EXECUTE FUNCTION private.stop_times_corrected();
+REVOKE ALL ON FUNCTION public.rpc_admin_update_stop(uuid, text, text, integer, timestamptz, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_update_stop(uuid, text, text, integer, timestamptz, timestamptz) TO authenticated;
+REVOKE UPDATE (started_at, ended_at, category, reason) ON public.machine_internal_stops FROM authenticated;
 
 -- Who may log a stop on a machine: one rule for both ways of logging.
 CREATE OR REPLACE FUNCTION private.assert_may_log_stop(p_machine_id text) RETURNS void
@@ -149,7 +213,6 @@ DECLARE
   v_id uuid;
   v_today date := (now() AT TIME ZONE 'Africa/Cairo')::date;
   v_reason text := btrim(coalesce(p_reason, ''), E' \t\r\n\u00A0');
-  v_left interval;
   v_end timestamptz;
 BEGIN
   PERFORM private.assert_may_log_stop(p_machine_id);
@@ -170,17 +233,15 @@ BEGIN
   IF p_day > v_today OR lower(private.shift_span(p_day, p_shift)) >= now() THEN
     RAISE EXCEPTION 'VALIDATION: shift_not_started' USING errcode = '22023';
   END IF;
-  v_left := private.arrange_shift_stops(p_machine_id, p_day, p_shift);
-  IF make_interval(mins => p_minutes) > v_left THEN
-    -- With the minutes one more stop can take, for the pages to show.
-    RAISE EXCEPTION 'VALIDATION: shift_full %', floor(extract(epoch FROM v_left) / 60) USING errcode = '22023';
-  END IF;
 
   v_end := least(upper(private.shift_span(p_day, p_shift)), now());
-  INSERT INTO public.machine_internal_stops (command_id, machine_id, started_at, ended_at, category, reason, created_by, created_at, shift, shift_day)
-  VALUES (p_command_id, p_machine_id, v_end - make_interval(mins => p_minutes), v_end, 'internal', left(v_reason, 500), auth.uid(), clock_timestamp(), p_shift, p_day)
+  INSERT INTO public.machine_internal_stops (command_id, machine_id, started_at, ended_at, category, reason, created_by, shift, shift_day)
+  VALUES (p_command_id, p_machine_id, v_end - make_interval(mins => p_minutes), v_end, 'internal', left(v_reason, 500), auth.uid(), p_shift, p_day)
   RETURNING id INTO v_id;
-  PERFORM private.arrange_shift_stops(p_machine_id, p_day, p_shift);
+  IF NOT private.arrange_shift_stops(p_machine_id, p_day, p_shift, v_id) THEN
+    -- With the minutes one more stop can take, for the pages to show. The insert goes with it.
+    RAISE EXCEPTION 'VALIDATION: shift_full %', private.shift_room(p_machine_id, p_day, p_shift, v_id) USING errcode = '22023';
+  END IF;
   RETURN v_id;
 END $$;
 REVOKE ALL ON FUNCTION public.rpc_log_shift_stop(uuid, text, date, text, integer, text) FROM PUBLIC, anon;
