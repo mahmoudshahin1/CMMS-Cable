@@ -10,7 +10,7 @@
 # Keeps:   machines, departments, the store, preventive plans, settings and the admin log.
 # The photo and voice files themselves stay on the disk, so -Undo brings them back with the rest.
 # Do not clean the storage folder or volume until the launch is accepted.
-# Order on launch day: update to 1.6.0, then this, then make the accounts from the people file.
+# Order on launch day: update (update.ps1), then this, then make the accounts from the people file.
 # Run -Forget before any later update. If Windows refuses to run the script, start it as:
 #   powershell -ExecutionPolicy Bypass -File .\start-fresh.ps1 -Keep "admin@example.com" -CheckOnly
 param(
