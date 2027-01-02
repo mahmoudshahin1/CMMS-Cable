@@ -62,7 +62,9 @@ class ScannedMachineActions extends StatelessWidget {
           children: [
             if (canReport)
               AppButton.primary(
-                label: context.tr('qs_report_breakdown'),
+                label: canLogInternalStop(user, machine)
+                    ? (context.isArabic ? 'بلّغ عن عطل أو توقف' : 'Report a fault or a stop')
+                    : context.tr('qs_report_breakdown'),
                 icon: Icons.warning_amber_rounded,
                 expanded: true,
                 fitLabel: true,

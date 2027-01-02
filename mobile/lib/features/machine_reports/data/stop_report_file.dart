@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../core/chronology/shift_clock.dart';
 import '../../../core/share/excel_book.dart';
 import '../domain/models/machine_report.dart';
 import '../domain/models/report_period.dart';
@@ -44,6 +45,11 @@ Uint8List buildStopReportFile(StopReportData d) {
   String when(DateTime? t) => t == null
       ? ''
       : '${d._day(t)} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  // A stop logged by shift has no clock times to show.
+  String start(StopEvent e) => switch (e.byShift) {
+        (final shift, final day) => '${d._day(day)} · ${shift.plainName(d.isArabic)}',
+        null => when(e.startedAt),
+      };
   String cause(StopEvent e) {
     if (e.kind != StopKind.internal) return e.cause;
     final kind = StopKind.fromCode(e.cause);
@@ -65,7 +71,7 @@ Uint8List buildStopReportFile(StopReportData d) {
       ],
     [tx('الإجمالي', 'Total'), d.events.length, hoursOf(d.events)],
     ]),
-    (name: tx('التفاصيل', 'Details'), widths: const [14, 17, 17, 11, 26, 16, 18, 34, 24, 30, 22, 12, 16], headerRow: 0, rows: [
+    (name: tx('التفاصيل', 'Details'), widths: const [14, 26, 17, 11, 26, 16, 18, 34, 24, 30, 22, 12, 16], headerRow: 0, rows: [
     [
       tx('كود الأمر', 'Order'), tx('البداية', 'Start'), tx('النهاية', 'End'), tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'),
       tx('القسم', 'Department'), tx('النوع', 'Type'), tx('العطل', 'Problem'), tx('السبب', 'Cause'),
@@ -74,7 +80,7 @@ Uint8List buildStopReportFile(StopReportData d) {
     ],
     for (final e in d.events)
       [
-        e.workOrderCode ?? '', when(e.startedAt), when(e.endedAt), e.code, e.name, d.departmentName(e.department),
+        e.workOrderCode ?? '', start(e), e.byShift == null ? when(e.endedAt) : '', e.code, e.name, d.departmentName(e.department),
         e.kind.label(d.isArabic), e.title, cause(e), e.actionTaken, e.technician, round(e.hours), d.statusName(e),
       ],
     ]),

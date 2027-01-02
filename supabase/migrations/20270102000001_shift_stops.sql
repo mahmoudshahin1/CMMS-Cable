@@ -327,7 +327,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text) TO authenticated;
 
--- A maintenance engineer opens any machine of their factory and sees all that stopped it,
+-- A maintenance engineer opens any machine they can reach and sees all that stopped it,
 -- its internal stops too. The others keep to their own departments.
 ALTER POLICY internal_stops_select ON public.machine_internal_stops USING (
   (SELECT upper(coalesce(private.current_app_role(), '')) IN ('ADMIN', 'PLANT_MANAGER', 'MAINTENANCE_ENGINEER'))

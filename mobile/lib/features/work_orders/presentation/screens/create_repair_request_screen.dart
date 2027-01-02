@@ -17,14 +17,17 @@ import '../../../auth/domain/models/user_model.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/priority.dart';
 import '../../domain/enums/work_order_type.dart';
+import '../../domain/logic/order_rights.dart';
 import '../../domain/models/failure_category.dart';
 import '../widgets/create_request/breakdown_fields.dart';
 import '../widgets/create_request/create_request_controller.dart';
 import '../widgets/create_request/create_request_machine_selector.dart';
 import '../widgets/create_request/create_request_type_priority_section.dart';
+import '../widgets/create_request/report_kind_picker.dart';
 import '../widgets/photos/photo_picker_row.dart';
 
-/// Reports a breakdown in three short steps: machine, type, what happened.
+/// Reports a breakdown in three short steps: machine, type, what happened. Whoever may log
+/// internal stops chooses between the two after the machine.
 /// Other kinds of work, the priority and extra notes sit behind "more details".
 class CreateRepairRequestScreen extends StatefulWidget {
   final MachineModel? initialMachine;
@@ -48,6 +51,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   String? _voiceLocalPath;
   bool _submitting = false;
   bool _checked = false;
+  bool _faultChosen = false;
 
   bool get _isBreakdown => _type == WorkOrderType.breakdown;
 
@@ -112,10 +116,13 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
     final index = machines.indexWhere((m) => m.id == selectedId);
     final machine = index < 0 ? null : machines[index];
     const gap = SizedBox(height: AppSpace.sm);
+    // Whoever may log internal stops says first which of the two it is.
+    final asks = canLogInternalStop(context.read<AuthCubit>().currentUser);
+    final isFault = _faultChosen || !asks;
 
     return Scaffold(
       backgroundColor: CmmsColors.of(context).bg,
-      bottomNavigationBar: StickyActionBar(
+      bottomNavigationBar: !isFault ? null : StickyActionBar(
         primary: AppButton.primary(
           key: const Key('create_request_submit_btn'),
           label: isAr ? 'إرسال البلاغ' : context.tr('submit_request_btn'),
@@ -130,7 +137,11 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
       body: Form(
         key: _formKey,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          ScreenHeader.compact(title: isAr ? 'بلاغ عطل' : 'Report breakdown'),
+          ScreenHeader.compact(
+            title: asks
+                ? (isAr ? 'بلّغ عن عطل أو توقف' : 'Report a fault or a stop')
+                : (isAr ? 'بلاغ عطل' : 'Report breakdown'),
+          ),
           Expanded(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.sm, AppSpace.sm, AppSpace.lg),
@@ -146,32 +157,42 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                 ),
                 gap,
                 if (machine != null && _isBreakdown) OpenBreakdownsNotice(machineId: machine.id),
-                if (_isBreakdown) ...[
-                  BreakdownTypePicker(
-                    value: _breakdownType,
-                    hasError: _checked && _breakdownType == null,
-                    onChanged: _submitting ? null : (code) => setState(() => _breakdownType = code),
+                if (asks && machine != null) ...[
+                  ReportKindPicker(
+                    machine: machine,
+                    faultChosen: _faultChosen,
+                    onFault: _submitting ? null : () => setState(() => _faultChosen = true),
                   ),
                   gap,
                 ],
-                FaultField(
-                  controller: _fault,
-                  type: _breakdownType,
-                  enabled: !_submitting,
-                  validator: _isBreakdown
-                      ? null
-                      : (v) => (v ?? '').trim().isEmpty ? context.tr('fault_title_error') : null,
-                ),
-                gap,
-                EvidenceFields(
-                  workOrderId: _draftId,
-                  photos: _photos,
-                  enabled: !_submitting,
-                  onPhotosChanged: (photos) => setState(() => _photos = photos),
-                  onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
-                ),
-                gap,
-                _moreDetails(context, isAr),
+                if (isFault) ...[
+                  if (_isBreakdown) ...[
+                    BreakdownTypePicker(
+                      value: _breakdownType,
+                      hasError: _checked && _breakdownType == null,
+                      onChanged: _submitting ? null : (code) => setState(() => _breakdownType = code),
+                    ),
+                    gap,
+                  ],
+                  FaultField(
+                    controller: _fault,
+                    type: _breakdownType,
+                    enabled: !_submitting,
+                    validator: _isBreakdown
+                        ? null
+                        : (v) => (v ?? '').trim().isEmpty ? context.tr('fault_title_error') : null,
+                  ),
+                  gap,
+                  EvidenceFields(
+                    workOrderId: _draftId,
+                    photos: _photos,
+                    enabled: !_submitting,
+                    onPhotosChanged: (photos) => setState(() => _photos = photos),
+                    onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
+                  ),
+                  gap,
+                  _moreDetails(context, isAr),
+                ],
               ]),
             ),
           ),

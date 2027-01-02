@@ -125,7 +125,9 @@ class _ProductionSupervisorHomeScreenState
         SectionHeader(title: isAr ? 'ماكيناتي' : 'My machines'),
         Text(
           canReport
-              ? (isAr ? 'دوس على الماكينة علشان تبلّغ عن عطل' : 'Tap a machine to report a breakdown')
+              ? canLogInternalStop(user)
+                  ? (isAr ? 'دوس على الماكينة علشان تبلّغ عن عطل أو توقف' : 'Tap a machine to report a fault or a stop')
+                  : (isAr ? 'دوس على الماكينة علشان تبلّغ عن عطل' : 'Tap a machine to report a breakdown')
               : (isAr ? 'دوس على الماكينة علشان تشوف تفاصيلها' : 'Tap a machine to see its details'),
           style: AppText.caption(context, color: colors.inkMuted),
         ),

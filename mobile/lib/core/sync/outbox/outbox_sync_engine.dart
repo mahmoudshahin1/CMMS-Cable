@@ -11,6 +11,7 @@ import '../../../features/work_orders/data/datasources/work_order_outbox_factory
 import '../../../features/work_orders/data/datasources/work_order_remote_data_source.dart';
 import '../../../features/downtime/data/datasources/downtime_outbox_factory.dart';
 import '../../../features/downtime/data/datasources/downtime_remote_data_source.dart';
+import '../../../features/machine_reports/domain/models/stop_entry.dart';
 import 'order_versions.dart';
 import 'outbox_aggregate_reconciler.dart';
 
@@ -25,6 +26,7 @@ class OutboxSyncEngine {
   final OutboxLocalDataSource _outboxLocal;
   final WorkOrderRemoteDataSource _workOrderRemote;
   final DowntimeRemoteDataSource _downtimeRemote;
+  final Future<void> Function(OutboxCommand)? _sendStop;
   final NetworkConnectivityChecker? _networkChecker;
   final String? Function() _signedInUserId;
 
@@ -45,6 +47,7 @@ class OutboxSyncEngine {
     required OutboxLocalDataSource outboxLocal,
     required WorkOrderRemoteDataSource workOrderRemote,
     required DowntimeRemoteDataSource downtimeRemote,
+    Future<void> Function(OutboxCommand)? sendStop,
     NetworkConnectivityChecker? networkChecker,
     Duration periodicInterval = const Duration(seconds: 15),
     bool autoStartSync = true,
@@ -53,6 +56,7 @@ class OutboxSyncEngine {
        _outboxLocal = outboxLocal,
        _workOrderRemote = workOrderRemote,
        _downtimeRemote = downtimeRemote,
+       _sendStop = sendStop,
        _networkChecker = networkChecker {
     _initConnectivityListener();
     _initPeriodicSync(periodicInterval);
@@ -201,6 +205,11 @@ class OutboxSyncEngine {
     }
     if (DowntimeOutboxFactory.commandTypes.contains(cmd.commandType)) {
       return _downtimeRemote.executeCommand(cmd);
+    }
+    final sendStop = _sendStop;
+    if (cmd.commandType == StopEntry.commandType && sendStop != null) {
+      await sendStop(cmd);
+      return const {};
     }
     throw ArgumentError('Unknown commandType: ${cmd.commandType}');
   }

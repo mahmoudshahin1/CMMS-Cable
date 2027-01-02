@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../chronology/shift_clock.dart';
+
 /// What a person can do about [error], in plain words.
 String friendlyError(Object error, bool isArabic) {
   String tx(String ar, String en) => isArabic ? ar : en;
@@ -11,7 +13,19 @@ String friendlyError(Object error, bool isArabic) {
   final text = error is PostgrestException ? '${error.message}, code: ${error.code}' : '$error';
   final rule = friendlyRule(text, isArabic);
   if (rule != null) return rule;
+  final room = int.tryParse(RegExp(r'shift_full (\d+)').firstMatch(text)?.group(1) ?? '') ?? 0;
+  if (room > 0) {
+    return tx('الوردية دي فاضل فيها ${lengthText(room, true)} ورا بعض بس. راجع المدة، أو قسمها على توقفين',
+        'This shift has only ${lengthText(room, false)} in a row left. Check the length, or log it as two stops');
+  }
   for (final (pattern, ar, en) in [
+    ('shift_full', 'ساعات الوردية دي كلها متسجلة قبل كده', 'All the hours of this shift are already logged'),
+    ('shift_not_started', 'الوردية دي لسه مبدأتش', 'This shift has not started yet'),
+    ('VALIDATION: shift_day', 'راجع اليوم', 'Check the day'),
+    ('VALIDATION: minutes', 'اكتب المدة', 'Type how long it took'),
+    ('VALIDATION: reason', 'اختار السبب أو اكتبه', 'Choose the cause or write it'),
+    ('end time is in the future', 'النهاية لسه مجاتش', 'The end is still to come'),
+    ('outside your departments', 'الماكينة دي مش في القسم بتاعك', 'This machine is not in your department'),
     ('TOO_MANY', 'بعت رسايل كتير. استنى ساعة أو ابعت إيميل', 'Too many messages. Wait an hour or send an e-mail'),
     ('VALIDATION: phone', 'رقم الموبايل مش مظبوط', 'The phone number is not valid'),
     ('contact_name', 'اكتب اسمك', 'Type your name'),

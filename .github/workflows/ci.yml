@@ -48,6 +48,15 @@ jobs:
         working-directory: mobile
         run: flutter test
 
+      # What the screens look like now, when they no longer match the kept images.
+      - name: Keep the images that did not match
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: mobile/test/**/failures/*.png
+          if-no-files-found: ignore
+
       # Analyze and tests do not compile the Android side (Kotlin, manifest).
       - name: Build the Android app
         working-directory: mobile

@@ -1,23 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/config/app_config.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../assets/domain/models/machine_model.dart';
-import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
+import '../../../auth/presentation/cubit/auth_cubit.dart';
 import '../../domain/enums/priority.dart';
 import '../../domain/enums/work_order_type.dart';
+import '../../domain/logic/order_rights.dart';
 import '../../domain/models/failure_category.dart';
 import '../widgets/create_request/breakdown_fields.dart';
 import '../widgets/create_request/create_request_controller.dart';
+import '../widgets/create_request/report_kind_picker.dart';
 import '../widgets/photos/photo_picker_row.dart';
 
 /// Super-simple breakdown report for production supervisors.
 ///
-/// The machine is already chosen. One press on a trade sends the report;
+/// The machine is already chosen. First: a maintenance fault, or an internal stop, which has
+/// its own page. Then one press on a trade sends the fault;
 /// reason, photo and voice are optional and go with it.
 /// If the machine already has open breakdowns they are listed first, and a new
 /// report is simply added on the same machine.
@@ -37,15 +40,13 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
   String? _type; // the trade being sent: mechanical | electrical
   String? _voiceLocalPath;
   bool _submitting = false;
+  bool _faultChosen = false;
 
   @override
   void dispose() {
     _reason.dispose();
     super.dispose();
   }
-
-  bool get _mayLogInternalStop =>
-      AppConfig.instance.internalStops != 'off' && AppConfig.instance.can('stop_log', orElse: true);
 
   Future<void> _submit(String type) async {
     if (_submitting) return;
@@ -76,10 +77,12 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
     final isAr = context.isArabic;
     final m = widget.machine;
     const gap = SizedBox(height: AppSpace.sm);
+    final asks = canLogInternalStop(context.read<AuthCubit>().currentUser, m);
+    final isFault = _faultChosen || !asks;
 
     return Scaffold(
       backgroundColor: CmmsColors.of(context).bg,
-      bottomNavigationBar: Material(
+      bottomNavigationBar: !isFault ? null : Material(
         color: CmmsColors.of(context).surface,
         child: SafeArea(
           top: false,
@@ -110,35 +113,32 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
       ),
       body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         ScreenHeader.compact(
-          title: isAr ? 'بلاغ عطل' : 'Report breakdown',
+          title: asks
+              ? (isAr ? 'بلّغ عن عطل أو توقف' : 'Report a fault or a stop')
+              : (isAr ? 'بلاغ عطل' : 'Report breakdown'),
           subtitle: m.name.isEmpty ? m.code : '${m.code} · ${m.name}',
         ),
         Expanded(
           child: ListView(padding: const EdgeInsets.all(AppSpace.sm), children: [
             OpenBreakdownsNotice(machineId: m.id),
-            FaultField(controller: _reason, type: null, enabled: !_submitting),
-            gap,
-            EvidenceFields(
-              workOrderId: _draftId,
-              photos: _photos,
-              enabled: !_submitting,
-              onPhotosChanged: (photos) => setState(() => _photos = photos),
-              onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
-            ),
-            if (_mayLogInternalStop) ...[
-            const SizedBox(height: AppSpace.xs),
-            TextButton.icon(
-              key: const Key('simple_breakdown_internal_stop'),
-              onPressed: _submitting
-                  ? null
-                  : () => Navigator.of(context)
-                      .push(MaterialPageRoute(builder: (_) => InternalStopScreen(initialMachine: m))),
-              icon: const Icon(Icons.timer_outlined, size: AppIconSize.sm),
-              label: Text([
-                isAr ? 'مش عطل صيانة؟ سجّله توقف داخلي' : 'Not for maintenance? Log an internal stop',
-                if (AppConfig.instance.internalStops == 'trial') isAr ? '(تجريبي)' : '(trial)',
-              ].join(' ')),
-            ),
+            if (asks) ...[
+              ReportKindPicker(
+                machine: m,
+                faultChosen: _faultChosen,
+                onFault: _submitting ? null : () => setState(() => _faultChosen = true),
+              ),
+              gap,
+            ],
+            if (isFault) ...[
+              FaultField(controller: _reason, type: null, enabled: !_submitting),
+              gap,
+              EvidenceFields(
+                workOrderId: _draftId,
+                photos: _photos,
+                enabled: !_submitting,
+                onPhotosChanged: (photos) => setState(() => _photos = photos),
+                onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
+              ),
             ],
           ]),
         ),

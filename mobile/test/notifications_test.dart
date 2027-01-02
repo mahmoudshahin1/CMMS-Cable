@@ -26,9 +26,12 @@ Map<String, dynamic> row(String id, {Duration age = Duration.zero, bool read = f
       'work_order_id': 'wo-$id',
       'title': 'DR01 · machine',
       'body': 'fault $id',
-      'created_at': DateTime.now().subtract(age).toUtc().toIso8601String(),
+      'created_at': _now.subtract(age).toUtc().toIso8601String(),
       'read_at': read ? DateTime.now().toUtc().toIso8601String() : null,
     };
+
+// One moment for every row: made one after the other they could differ by a tick, and change order.
+final _now = DateTime.now();
 
 void main() {
   late _Source source;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/chronology/shift_clock.dart';
 import '../../../../core/departments/department_catalog.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
@@ -126,7 +127,10 @@ class StopKindTile extends StatelessWidget {
 class StopEventRow extends StatelessWidget {
   final StopEvent event;
   final bool showDepartment;
-  const StopEventRow({super.key, required this.event, this.showDepartment = false});
+
+  /// Off on the machine's own page, where there is nothing further to open.
+  final bool opens;
+  const StopEventRow({super.key, required this.event, this.showDepartment = false, this.opens = true});
 
   void _open(BuildContext context) {
     final state = context.read<WorkOrderCubit>().state;
@@ -148,7 +152,10 @@ class StopEventRow extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
     final tone = event.kind.tone(context);
-    final started = TimeOfDay.fromDateTime(event.startedAt).format(context);
+    final when = switch (event.byShift) {
+      (final shift, final day) => '${shift.plainName(isAr)} · ${context.dayName(day)}',
+      null => '${context.dayName(event.startedAt)} ${TimeOfDay.fromDateTime(event.startedAt).format(context)}',
+    };
     return RecordRow(
       key: Key('stop_event_${event.id}'),
       code: event.workOrderCode ?? event.code,
@@ -156,7 +163,7 @@ class StopEventRow extends StatelessWidget {
       title: event.title.trim().isNotEmpty ? event.title : event.kind.label(isAr),
       titleMaxLines: 1,
       subtitle: [
-        '${context.dayName(event.startedAt)} $started',
+        when,
         if (showDepartment) DepartmentCatalog.labelFor(event.department, isArabic: isAr),
         stopStatusLabel(event, isAr),
       ].join(' · '),
@@ -174,7 +181,7 @@ class StopEventRow extends StatelessWidget {
         context.duration(event.hours),
         style: AppText.label(context, color: colors.ink).copyWith(fontWeight: FontWeight.w800),
       ),
-      onTap: () => _open(context),
+      onTap: opens ? () => _open(context) : null,
     );
   }
 }

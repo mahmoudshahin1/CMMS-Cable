@@ -86,7 +86,7 @@ class AppConfig extends ChangeNotifier {
       [for (final r in (_setting('internal_stop_reasons') as List? ?? const [])) '$r'];
 
   /// off, trial or on.
-  String get internalStops => '${_map('features')['internal_stops'] ?? 'trial'}';
+  String get internalStops => '${_map('features')['internal_stops'] ?? 'on'}';
 
   /// Whether a lead can give a fault to a technician; the admin switches it.
   bool get technicianAssign => _map('features')['technician_assign'] != 'off';

@@ -85,7 +85,7 @@ async function save() {
     hours.value = mins.value = ''
     exact.value = false
     command = safeRandomUUID()
-    tried.value = false // the shift and the day stay, for the next stop of the same shift
+    tried.value = dayPicked.value = false // the shift and the day stay, for the next stop of the same shift
     emit('saved', savedOn)
   } catch (e) { error.value = friendlyError(e, lang.value === 'ar') } finally { saving.value = false }
 }
