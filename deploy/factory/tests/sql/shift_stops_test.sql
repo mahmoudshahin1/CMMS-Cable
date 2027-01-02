@@ -7,13 +7,15 @@ INSERT INTO auth.users (id, email) VALUES
   ('a0000000-0000-0000-0000-000000000002', 't-other@test.local'),
   ('a0000000-0000-0000-0000-000000000003', 't-tech@test.local'),
   ('a0000000-0000-0000-0000-000000000004', 't-eng@test.local'),
-  ('a0000000-0000-0000-0000-000000000005', 't-admin@test.local');
+  ('a0000000-0000-0000-0000-000000000005', 't-admin@test.local'),
+  ('a0000000-0000-0000-0000-000000000006', 't-meng@test.local');
 INSERT INTO public.user_profiles (id, full_name, role, department) VALUES
   ('a0000000-0000-0000-0000-000000000001', 'T production', 'PRODUCTION_SUPERVISOR', 'drawing'),
   ('a0000000-0000-0000-0000-000000000002', 'T other department', 'PRODUCTION_SUPERVISOR', 'stranding'),
   ('a0000000-0000-0000-0000-000000000003', 'T technician', 'TECHNICIAN', NULL),
   ('a0000000-0000-0000-0000-000000000004', 'T engineer', 'PRODUCTION_ENGINEER', 'drawing'),
-  ('a0000000-0000-0000-0000-000000000005', 'T admin', 'ADMIN', NULL)
+  ('a0000000-0000-0000-0000-000000000005', 'T admin', 'ADMIN', NULL),
+  ('a0000000-0000-0000-0000-000000000006', 'T maintenance engineer', 'MAINTENANCE_ENGINEER', NULL)
 ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, department = EXCLUDED.department;
 
 CREATE FUNCTION pg_temp.act_as(p_user int) RETURNS void LANGUAGE sql AS $$
@@ -123,6 +125,20 @@ BEGIN
   PERFORM pg_temp.ok('no such shift', pg_temp.refusal(format(v_call, v_machine, v_day, 'shift4', 30, 'x')) = 'VALIDATION: shift');
   PERFORM pg_temp.ok('a mistyped year is refused', pg_temp.refusal(format(v_call, v_machine, v_day - 400, 'shift2', 30, 'x')) = 'VALIDATION: shift_day');
 
+  -- Five hours by shift, then an exact half hour in the middle: the five hours have no place left.
+  -- What is still free in the shift can be used all the same.
+  v_span := private.shift_span(v_day - 3, 'shift1');
+  PERFORM public.rpc_log_shift_stop(gen_random_uuid(), v_machine, v_day - 3, 'shift1', 300, 'stuck');
+  PERFORM public.rpc_log_internal_stop(gen_random_uuid(), v_machine, lower(v_span) + interval '210 minutes', lower(v_span) + interval '240 minutes', 'internal', 'between');
+  PERFORM pg_temp.ok('a stop with no place left does not lock the rest of its shift',
+    pg_temp.refusal(format(v_call, v_machine, v_day - 3, 'shift1', 30, 'gap')) = 'accepted');
+  PERFORM pg_temp.ok('the new one overlaps nothing', NOT EXISTS (
+    SELECT 1 FROM public.machine_internal_stops a JOIN public.machine_internal_stops b ON b.machine_id = a.machine_id AND b.id <> a.id
+      AND tstzrange(a.started_at, a.ended_at) && tstzrange(b.started_at, b.ended_at) WHERE a.reason = 'gap'));
+  PERFORM pg_temp.ok('a longer one is told what is left',
+    pg_temp.refusal(format(v_call, v_machine, v_day - 3, 'shift1', 200, 'x')) = 'VALIDATION: shift_full 150');
+  PERFORM pg_temp.ok('and that much is accepted', pg_temp.refusal(format(v_call, v_machine, v_day - 3, 'shift1', 150, 'gap2')) = 'accepted');
+
   PERFORM pg_temp.act_as(2);
   PERFORM pg_temp.ok('another department cannot log on it', pg_temp.refusal(format(v_call, v_machine, v_day, 'shift2', 30, 'x')) LIKE 'FORBIDDEN%');
   PERFORM pg_temp.act_as(3);
@@ -162,10 +178,16 @@ BEGIN
   PERFORM pg_temp.act_as(4);
   SELECT min(id) INTO v_machine FROM public.machines WHERE department = 'drawing';
   PERFORM pg_temp.ok('the engineer pulls up this machine only', (
-    SELECT count(*) FILTER (WHERE shift = 'shift1') = 9 AND count(DISTINCT shift_day) FILTER (WHERE shift = 'shift3') = 1 AND bool_and(machine_id = v_machine)
+    SELECT count(*) FILTER (WHERE shift = 'shift1') = 12 AND count(DISTINCT shift_day) FILTER (WHERE shift = 'shift3') = 1 AND bool_and(machine_id = v_machine)
     FROM public.rpc_stop_events(v_from, now(), v_machine) WHERE kind = 'internal'));
   PERFORM pg_temp.ok('asked without a machine it answers for all, as older phones ask',
     (SELECT count(DISTINCT machine_id) FROM public.rpc_stop_events(v_from, now()) WHERE kind = 'internal') = 2);
+  PERFORM pg_temp.act_as(6);
+  PERFORM pg_temp.ok('the maintenance engineer sees them on any machine of the factory',
+    (SELECT count(*) FILTER (WHERE shift = 'shift1') > 0 FROM public.rpc_stop_events(v_from, now(), v_machine) WHERE kind = 'internal'));
+  PERFORM pg_temp.act_as(2);
+  PERFORM pg_temp.ok('production of another department does not',
+    NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(v_from, now(), v_machine) WHERE kind = 'internal' AND shift IS NOT NULL));
   PERFORM pg_temp.act_as(3);
   PERFORM pg_temp.ok('the technician sees no internal stop',
     NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(v_from, now()) WHERE kind = 'internal' AND shift IS NOT NULL));

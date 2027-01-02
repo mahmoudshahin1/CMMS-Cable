@@ -55,6 +55,7 @@ DROP FUNCTION IF EXISTS private.assert_may_log_stop(text);
 DROP FUNCTION IF EXISTS private.arrange_shifts_around(text, timestamptz, timestamptz);
 DROP FUNCTION IF EXISTS private.arrange_shift_stops(text, date, text, uuid);
 DROP FUNCTION IF EXISTS private.shift_room(text, date, text, uuid);
+DROP FUNCTION IF EXISTS private.gaps_between_stops(text, date, text, uuid);
 DROP FUNCTION IF EXISTS private.free_of_exact_stops(text, date, text);
 
 -- As 20261226000002 wrote it.
@@ -106,6 +107,14 @@ AS $function$
 $function$;
 REVOKE ALL ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz) TO authenticated;
+
+-- As 20261222000007 wrote it.
+ALTER POLICY internal_stops_select ON public.machine_internal_stops USING (
+  (SELECT upper(coalesce(private.current_app_role(), '')) IN ('ADMIN', 'PLANT_MANAGER'))
+  OR created_by = (SELECT auth.uid())
+  OR ((SELECT upper(coalesce(private.current_app_role(), '')) IN ('PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER', 'MAINTENANCE_ENGINEER', 'OPERATOR'))
+      AND machine_id IN (SELECT private.my_owned_machine_ids()))
+);
 
 ALTER TABLE public.machine_internal_stops DROP CONSTRAINT IF EXISTS internal_stop_shift_and_day, DROP COLUMN IF EXISTS shift, DROP COLUMN IF EXISTS shift_day;
 

@@ -17,11 +17,12 @@ COMMENT ON COLUMN public.machine_internal_stops.shift_day IS 'The day that shift
 
 -- Lays one machine's stops of one shift, known by length only, around the ones with exact times.
 -- The longest first, each in the smallest free stretch it fits in, and away from breakdowns
--- while everything still fits that way. Either all of them get a place of their own, or
--- nothing moves and the answer is false. p_last is placed after the others on the last try.
+-- while everything still fits that way. When one of them fits nowhere any more, because of an
+-- exact stop that came later, the others keep their places and only p_last looks for a gap.
+-- With no place for it, nothing moves and the answer is false.
 -- The moves are the system's own, so the admin log leaves them out (cmms.arranging).
-CREATE OR REPLACE FUNCTION private.arrange_shift_stops(p_machine_id text, p_day date, p_shift text, p_last uuid DEFAULT NULL) RETURNS boolean
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' SET cmms.arranging = 'on' AS $$
+CREATE OR REPLACE FUNCTION private.arrange_shift_stops(p_machine_id text, p_day date, p_shift text, p_last uuid) RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_span tstzrange := private.shift_span(p_day, p_shift) * tstzrange(NULL, now());
   v_stretches tstzmultirange := private.free_of_exact_stops(p_machine_id, p_day, p_shift);
@@ -42,7 +43,7 @@ BEGIN
     v_places := '{}';
     FOR s IN SELECT i.id, i.ended_at - i.started_at AS len FROM public.machine_internal_stops i
              WHERE i.machine_id = p_machine_id AND i.shift = p_shift AND i.shift_day = p_day
-             ORDER BY (v_try = 3 AND i.id IS NOT DISTINCT FROM p_last), len DESC, i.created_at, i.id LOOP
+             ORDER BY (v_try = 3 AND i.id = p_last), len DESC, i.created_at, i.id LOOP
       v_place := NULL;
       SELECT tstzrange(upper(r) - s.len, upper(r)) INTO v_place
       FROM unnest(CASE WHEN v_try = 1 THEN v_free - v_breakdowns ELSE v_free END) r
@@ -52,11 +53,22 @@ BEGIN
       v_ids := v_ids || s.id;
       v_places := v_places || v_place;
     END LOOP;
+    PERFORM set_config('cmms.arranging', 'on', true);
     UPDATE public.machine_internal_stops i SET started_at = lower(x.place), ended_at = upper(x.place)
     FROM unnest(v_ids, v_places) AS x(id, place) WHERE i.id = x.id AND i.started_at <> lower(x.place);
+    PERFORM set_config('cmms.arranging', '', true);
     RETURN true;
   END LOOP;
-  RETURN false;
+
+  SELECT tstzrange(upper(r) - x.len, upper(r)) INTO v_place
+  FROM (SELECT i.ended_at - i.started_at AS len FROM public.machine_internal_stops i WHERE i.id = p_last) x,
+       unnest(private.gaps_between_stops(p_machine_id, p_day, p_shift, p_last)) r
+  WHERE upper(r) - lower(r) >= x.len ORDER BY upper(r) - lower(r), upper(r) DESC LIMIT 1;
+  IF v_place IS NULL THEN RETURN false; END IF;
+  PERFORM set_config('cmms.arranging', 'on', true);
+  UPDATE public.machine_internal_stops SET started_at = lower(v_place), ended_at = upper(v_place) WHERE id = p_last;
+  PERFORM set_config('cmms.arranging', '', true);
+  RETURN true;
 END $$;
 
 -- The shift up to now, without the stops whose times are known.
@@ -68,11 +80,20 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
   FROM (SELECT private.shift_span(p_day, p_shift) * tstzrange(NULL, now()) AS span) w
 $$;
 
+-- What is left of it beside the stops known by length, where they are now (p_id is left out).
+CREATE OR REPLACE FUNCTION private.gaps_between_stops(p_machine_id text, p_day date, p_shift text, p_id uuid) RETURNS tstzmultirange
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$
+  SELECT private.free_of_exact_stops(p_machine_id, p_day, p_shift) - coalesce(
+    (SELECT range_agg(tstzrange(i.started_at, i.ended_at)) FROM public.machine_internal_stops i
+     WHERE i.machine_id = p_machine_id AND i.shift = p_shift AND i.shift_day = p_day AND i.id <> p_id), '{}'::tstzmultirange)
+$$;
+
 -- The longest stop that still fits beside the ones already there (p_id is left out), in minutes.
 CREATE OR REPLACE FUNCTION private.shift_room(p_machine_id text, p_day date, p_shift text, p_id uuid) RETURNS integer
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 DECLARE
   v_free tstzmultirange := private.free_of_exact_stops(p_machine_id, p_day, p_shift);
+  v_all_fit boolean := true;
   v_place tstzrange;
   s record;
 BEGIN
@@ -82,22 +103,30 @@ BEGIN
     v_place := NULL;
     SELECT tstzrange(upper(r) - s.len, upper(r)) INTO v_place FROM unnest(v_free) r
     WHERE upper(r) - lower(r) >= s.len ORDER BY upper(r) - lower(r), upper(r) DESC LIMIT 1;
-    IF v_place IS NULL THEN RETURN 0; END IF;
+    v_all_fit := v_place IS NOT NULL;
+    EXIT WHEN NOT v_all_fit;
     v_free := v_free - tstzmultirange(v_place);
   END LOOP;
-  RETURN coalesce((SELECT floor(extract(epoch FROM max(upper(r) - lower(r))) / 60) FROM unnest(v_free) r), 0);
+  -- As they would be laid out again, or as they lie now: whichever leaves the longer gap.
+  RETURN coalesce((SELECT floor(extract(epoch FROM max(upper(r) - lower(r))) / 60) FROM (
+    SELECT unnest(v_free) AS r WHERE v_all_fit
+    UNION ALL SELECT unnest(private.gaps_between_stops(p_machine_id, p_day, p_shift, p_id))) x), 0);
 END $$;
 
 -- An exact stop has come or changed: the shifts it touches make room where they can.
 CREATE OR REPLACE FUNCTION private.arrange_shifts_around(p_machine_id text, p_from timestamptz, p_to timestamptz) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+DECLARE
+  s record;
 BEGIN
-  PERFORM private.arrange_shift_stops(p_machine_id, d.shift_day, d.shift) FROM (
-    SELECT DISTINCT i.shift_day, i.shift FROM public.machine_internal_stops i
-    WHERE i.machine_id = p_machine_id AND i.shift IS NOT NULL AND tstzrange(i.started_at, i.ended_at) && tstzrange(p_from, p_to)
-  ) d;
+  FOR s IN SELECT i.id, i.shift_day, i.shift FROM public.machine_internal_stops i
+           WHERE i.machine_id = p_machine_id AND i.shift IS NOT NULL AND tstzrange(i.started_at, i.ended_at) && tstzrange(p_from, p_to)
+           ORDER BY i.started_at LOOP
+    PERFORM private.arrange_shift_stops(p_machine_id, s.shift_day, s.shift, s.id);
+  END LOOP;
 END $$;
 REVOKE ALL ON FUNCTION private.arrange_shift_stops(text, date, text, uuid), private.free_of_exact_stops(text, date, text),
+  private.gaps_between_stops(text, date, text, uuid),
   private.shift_room(text, date, text, uuid), private.arrange_shifts_around(text, timestamptz, timestamptz) FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS trg_log_setup_change ON public.machine_internal_stops;
@@ -297,6 +326,15 @@ AS $function$
 $function$;
 REVOKE ALL ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text) TO authenticated;
+
+-- A maintenance engineer opens any machine of their factory and sees all that stopped it,
+-- its internal stops too. The others keep to their own departments.
+ALTER POLICY internal_stops_select ON public.machine_internal_stops USING (
+  (SELECT upper(coalesce(private.current_app_role(), '')) IN ('ADMIN', 'PLANT_MANAGER', 'MAINTENANCE_ENGINEER'))
+  OR created_by = (SELECT auth.uid())
+  OR ((SELECT upper(coalesce(private.current_app_role(), '')) IN ('PRODUCTION_SUPERVISOR', 'PRODUCTION_ENGINEER', 'OPERATOR'))
+      AND machine_id IN (SELECT private.my_owned_machine_ids()))
+);
 
 -- A break is the cause people asked for that the list did not have.
 UPDATE public.app_settings SET value = jsonb_insert(value::jsonb, '{1}', '"راحة"', true)::text

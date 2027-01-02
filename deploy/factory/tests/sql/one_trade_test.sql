@@ -59,6 +59,11 @@ BEGIN
     AND (SELECT status FROM public.work_orders WHERE id = v_wo) = 'open');
 
   PERFORM pg_temp.act_as(2);
+  PERFORM public.rpc_assign_work_order(gen_random_uuid(), v_wo, v_w.version, auth.uid());
+  PERFORM pg_temp.act_as(3);
+  PERFORM pg_temp.ok('nor take it from the supervisor who has it',
+    pg_temp.refusal(format('SELECT public.rpc_assign_work_order(gen_random_uuid(), %L::uuid, %s, auth.uid())', v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo))) = '42501');
+  PERFORM pg_temp.act_as(2);
   PERFORM public.rpc_start_work_order(gen_random_uuid(), v_wo, (SELECT version FROM public.work_orders WHERE id = v_wo));
   PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), v_wo, 'electrical', 'looks electrical');
   SELECT * INTO v_w FROM public.work_orders WHERE id = v_wo;
