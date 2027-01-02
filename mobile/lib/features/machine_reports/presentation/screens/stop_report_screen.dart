@@ -175,7 +175,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
                     note: note,
                     seesInternal: sees,
                     limit: limit,
-                    machines: kind == null ? report : report.where((r) => shown.any((e) => e.machineId == r.machineId)),
+                    machines: report,
                     period: _period,
                     scope: '$departmentText · ${kind?.label(isAr) ?? (isAr ? 'كل الأنواع' : 'All types')}',
                     isArabic: isAr,

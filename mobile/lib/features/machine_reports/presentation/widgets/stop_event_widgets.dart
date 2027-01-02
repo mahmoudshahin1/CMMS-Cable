@@ -27,7 +27,7 @@ extension StopKindStyle on StopKind {
         StopKind.unspecified => Icons.help_outline_rounded,
       };
 
-  /// Two words at most: these sit four in a row.
+  /// Two words at most: up to five sit in a row.
   String shortLabel(bool isArabic) => switch (this) {
         StopKind.both => isArabic ? 'الاتنين' : 'Both',
         StopKind.internal => isArabic ? 'داخلية' : 'Internal',
@@ -98,11 +98,14 @@ class StopKindTile extends StatelessWidget {
                 border: Border.all(color: selected ? colors.brand : colors.border, width: 1.5),
               ),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(kind.icon, size: AppIconSize.sm, color: selected ? fg : kind.tone(context)),
-                  const SizedBox(width: AppSpace.xxs),
-                  Text('$count', style: AppText.heading(context, color: fg)),
-                ]),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(kind.icon, size: AppIconSize.sm, color: selected ? fg : kind.tone(context)),
+                    const SizedBox(width: AppSpace.xxs),
+                    Text('$count', style: AppText.heading(context, color: fg)),
+                  ]),
+                ),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(kind.shortLabel(isAr), style: AppText.label(context, color: fg)),
@@ -233,7 +236,7 @@ class StopSectionHead extends StatelessWidget {
             Icon(kind.icon, size: AppIconSize.md, color: kind.tone(context)),
             const SizedBox(width: AppSpace.xs),
             Expanded(
-              child: Text(kind.label(isAr), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.heading(context)),
+              child: Text(kind.label(isAr), style: AppText.heading(context)),
             ),
             const SizedBox(width: AppSpace.xs),
             Flexible(

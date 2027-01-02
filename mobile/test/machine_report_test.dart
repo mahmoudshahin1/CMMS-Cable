@@ -61,6 +61,21 @@ class _LongReport extends FakeMachineReportRepository {
       ];
 }
 
+/// A hundred and fifty stops of every type.
+class _EveryType extends FakeMachineReportRepository {
+  const _EveryType();
+
+  @override
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async => [
+        for (final kind in StopKind.values)
+          for (var i = 0; i < 150; i++)
+            StopEvent(
+              id: '${kind.name}$i', machineId: 'BN02', code: 'BN02', department: 'stranding', kind: kind, title: 'x',
+              startedAt: from, endedAt: from.add(const Duration(hours: 1)), hours: 1,
+            ),
+      ];
+}
+
 Future<void> _pump(WidgetTester t, Widget screen, {Size size = const Size(390, 844)}) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
@@ -259,7 +274,9 @@ void main() {
     await t.tap(find.byKey(const Key('report_share_btn')));
     await t.pumpAndSettle();
     expect(sent!.events.map((e) => e.id), ['e1']);
-    expect(sent!.machines.rows.map((r) => r.code), ['BN02']);
+    // The running share stays that of every machine on the page.
+    expect(sent!.machines.rows.length, 4);
+    expect(sent!.kind, StopKind.electrical);
     expect(sent!.scope, contains('كهرباء'));
 
     await t.tap(find.byKey(const Key('kind_electrical')));
@@ -290,6 +307,17 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(StopEventRow), findsNWidgets(12));
     expect(find.byKey(const Key('section_electrical')), findsNothing);
+  });
+
+  testWidgets('all five types with big counts fit a narrow phone', (t) async {
+    await _pump(t, StopReportScreen(
+      repository: const _EveryType(),
+      initialPeriod: ReportPeriod.of(PeriodKind.lastMonth),
+    ), size: const Size(320, 900));
+    for (final kind in StopKind.values) {
+      expect(find.byKey(Key('kind_${kind.name}')), findsOneWidget);
+    }
+    expect(find.text('150'), findsNWidgets(5));
   });
 
   testWidgets('internal stops say what they were for', (t) async {
