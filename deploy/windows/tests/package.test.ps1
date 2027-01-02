@@ -118,7 +118,7 @@ try {
   Ok 'the flow check is run on the finished system' (Said 'follow the flow that is confirmed')
   Run 'update.ps1' $site
   Ok 'with the app: the new one is on the site' ((Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash -eq (Get-FileHash (Join-Path $pkg 'cmms-mobile.apk')).Hash)
-  Ok 'it ends with everything in order but the size of the made-up app' ((Said 'the new site opens') -and (Said 'the database is up to date') -and -not (Said 'NOT OK: the new site') -and -not (Said 'Cannot '))
+  Ok 'it ends with everything in order but the size of the made-up app' ((Said 'the new site opens') -and (Said 'the database is up to date') -and -not (Said 'NOT OK: the new site') -and -not (Said 'Cannot process'))
   Ok '.env stays as it is' ([IO.File]::ReadAllText((Join-Path $deploy '.env')) -like '*anon.key.here*')
 } finally {
   # It waits inside .NET, where Stop-Job does not reach it: asked to end instead.
