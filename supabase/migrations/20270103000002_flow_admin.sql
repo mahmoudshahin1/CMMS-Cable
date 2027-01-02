@@ -450,8 +450,10 @@ BEGIN
   IF coalesce(char_length(btrim(p_name_ar)), 0) NOT BETWEEN 2 AND 80 THEN RAISE EXCEPTION 'VALIDATION: flow_name' USING ERRCODE = '22023'; END IF;
   PERFORM private.assert_flow_readable(p_graph);
   UPDATE public.flows SET name_ar = btrim(p_name_ar), name_en = left(btrim(coalesce(p_name_en, '')), 80), draft = p_graph, draft_at = clock_timestamp(), draft_by = auth.uid() WHERE id = p_id;
-  IF private.flow_plain(l.draft) IS DISTINCT FROM private.flow_plain(p_graph) OR l.name_ar <> btrim(p_name_ar) THEN
-    PERFORM private.admin_log(auth.uid(), 'flow.save', NULL, jsonb_build_object('what', btrim(p_name_ar), 'before', jsonb_build_object('steps', jsonb_array_length(l.draft -> 'nodes')), 'after', jsonb_build_object('steps', jsonb_array_length(p_graph -> 'nodes'))));
+  -- The page saves by itself after each change: one line in the log for an hour of drawing.
+  IF (private.flow_plain(l.draft) IS DISTINCT FROM private.flow_plain(p_graph) OR l.name_ar <> btrim(p_name_ar))
+     AND NOT EXISTS (SELECT 1 FROM public.admin_audit_log a WHERE a.actor_id = auth.uid() AND a.action = 'flow.save' AND a.details ->> 'flow' = p_id::text AND a.created_at > now() - interval '1 hour') THEN
+    PERFORM private.admin_log(auth.uid(), 'flow.save', NULL, jsonb_build_object('flow', p_id, 'what', btrim(p_name_ar), 'before', jsonb_build_object('steps', jsonb_array_length(l.draft -> 'nodes')), 'after', jsonb_build_object('steps', jsonb_array_length(p_graph -> 'nodes'))));
   END IF;
   RETURN public.rpc_flow(p_id);
 END $$;

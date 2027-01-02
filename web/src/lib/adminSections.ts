@@ -18,11 +18,11 @@ export const ADMIN_GROUPS: AdminGroup[] = [
   ] },
   { ar: 'البلاغات', en: 'Breakdowns', sections: [
     s('orders', ClipboardList, 'تصحيح ومسح البلاغات', 'Correct or delete orders', 'عدّل أي بلاغ أو توقف متسجل غلط', 'Fix any order or stop recorded wrongly'),
-    s('order-flow', Route, 'مسار البلاغ', 'Path of a report', 'أسماء الخطوات، الموافقات، والمهلة لكل أولوية', 'Step names, approvals and time limits'),
+    s('flows', Workflow, 'الفلوهات', 'Flows', 'ارسم طريق بلاغ الصيانة والتوقف الداخلي بالسحب، واعمل فلو جديد', 'Draw the path of fault reports and internal stops, and make your own'),
     s('lists', ListChecks, 'القوايم الجاهزة', 'Ready-made lists', 'الأعطال الشائعة، أكواد الأعطال، أسباب التوقف', 'Common faults, failure codes, stop reasons'),
   ] },
   { ar: 'الطلبات والحضور', en: 'Requests and attendance', sections: [
-    s('flows', Workflow, 'أنواع الطلبات ومساراتها', 'Requests and their paths', 'طلب إصلاح/تصنيع، فورك ليفت، أو أي طلب جديد بخطواته', 'Workshop jobs, forklifts, or any new request with its steps'),
+    s('request-kinds', Route, 'أنواع الطلبات ومساراتها', 'Requests and their paths', 'طلب إصلاح/تصنيع، فورك ليفت، أو أي طلب جديد بخطواته', 'Workshop jobs, forklifts, or any new request with its steps'),
     s('attendance', CalendarDays, 'الحضور والموظفين', 'Attendance and workers', 'الموظفين وأكوادهم، بداية الشهر، وأنواع الإجازات', 'Workers, the start of the month and kinds of leave'),
   ] },
   { ar: 'التقارير والتنبيهات', en: 'Reports and alerts', sections: [

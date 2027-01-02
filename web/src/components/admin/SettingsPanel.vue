@@ -8,7 +8,7 @@ import Notices from './Notices.vue'
 import Toggle from './Toggle.vue'
 
 const { busy, error, notice, run, tx } = useSave()
-const form = reactive({ email: '', whatsapp: '', notify: { email: true, whatsapp: true }, idle: String(IDLE_DEFAULT_MINUTES), shifts: { ...SHIFT_DEFAULTS }, internal: 'trial' as FeatureState, technicianAssign: false, lock: { enabled: true, tries: 5, minutes: 15 }, strictStock: false })
+const form = reactive({ email: '', whatsapp: '', notify: { email: true, whatsapp: true }, idle: String(IDLE_DEFAULT_MINUTES), shifts: { ...SHIFT_DEFAULTS }, internal: 'trial' as FeatureState, lock: { enabled: true, tries: 5, minutes: 15 }, strictStock: false })
 const SHIFTS = [['shift1', 'الوردية الأولى', 'First shift'], ['shift2', 'الوردية التانية', 'Second shift'], ['shift3', 'الوردية التالتة', 'Third shift']] as const
 
 onMounted(() => run(async () => {
@@ -22,16 +22,12 @@ onMounted(() => run(async () => {
   if (s.shifts) Object.assign(form.shifts, JSON.parse(s.shifts))
   if (s.login_lock) Object.assign(form.lock, JSON.parse(s.login_lock))
   if (s.stock) form.strictStock = JSON.parse(s.stock).over_issue === 'block'
-  if (s.features) {
-    const f = JSON.parse(s.features)
-    form.internal = f.internal_stops ?? 'trial'
-    form.technicianAssign = f.technician_assign !== 'off'
-  }
+  if (s.features) form.internal = JSON.parse(s.features).internal_stops ?? 'trial'
 }))
 const save = () => run(() => supabase!.from('app_settings').upsert([
   { key: 'admin_contact_email', value: form.email.trim() }, { key: 'admin_whatsapp', value: form.whatsapp.trim() }, { key: 'admin_notify', value: JSON.stringify(form.notify) },
   { key: 'idle_timeout_minutes', value: String(form.idle).trim() },
-  { key: 'shifts', value: JSON.stringify(form.shifts) }, { key: 'features', value: JSON.stringify({ internal_stops: form.internal, technician_assign: form.technicianAssign ? 'on' : 'off' }) }, { key: 'login_lock', value: JSON.stringify(form.lock) }, { key: 'stock', value: JSON.stringify({ over_issue: form.strictStock ? 'block' : 'flag' }) },
+  { key: 'shifts', value: JSON.stringify(form.shifts) }, { key: 'features', value: JSON.stringify({ internal_stops: form.internal }) }, { key: 'login_lock', value: JSON.stringify(form.lock) }, { key: 'stock', value: JSON.stringify({ over_issue: form.strictStock ? 'block' : 'flag' }) },
 ]), tx('اتحفظ', 'Saved'))
 </script>
 
@@ -58,9 +54,7 @@ const save = () => run(() => supabase!.from('app_settings').upsert([
     <section class="surface-card p-5 py-2">
       <Toggle v-model="form.strictStock" :label="tx('امنع صرف قطعة أكتر من الموجود في المخزن', 'Refuse to use more parts than the store has')" :hint="tx('مقفولة: الصرف يتسجل ويطلع تنبيه لأمين المخزن إنه يعدّها. افتحها بعد أول جرد.', 'Off: it is recorded and the store keeper is told to count. Switch it on after the first count.')" />
     </section>
-    <section class="surface-card p-5 py-2">
-      <Toggle v-model="form.technicianAssign" :label="tx('إسناد العطل لفني', 'Giving a fault to a technician')" :hint="tx('مقفولة: مشرف الصيانة يبدأ الإصلاح بنفسه من غير خطوة توزيع.', 'Off: the maintenance lead starts the repair without giving it out first.')" />
-    </section>
+    <p class="text-sm text-slate-600">{{ tx('توزيع العطل على فني، خطوة التجربة، والمهلة لكل أولوية بقوا جوه', 'Giving a fault to a technician, the test and the time limits are now in') }} <RouterLink to="/admin/flows" class="font-bold text-brand underline">{{ tx('الفلوهات', 'Flows') }}</RouterLink>.</p>
     <section class="surface-card p-5">
       <h2 class="font-extrabold text-brand-navy">{{ tx('التوقفات الداخلية', 'Internal stops') }}</h2>
       <div class="mt-3 flex flex-wrap gap-2">

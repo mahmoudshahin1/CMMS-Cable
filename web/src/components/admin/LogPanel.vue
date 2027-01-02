@@ -17,7 +17,9 @@ const PAGE = 50
 const WHAT: Record<string, [string, string]> = {
   'user.create': ['ضاف مستخدم', 'added a user'], 'user.update': ['عدّل مستخدم', 'edited a user'], 'user.activate': ['شغّل حساب', 'switched on a user'], 'user.deactivate': ['وقف حساب', 'switched off a user'], 'user.reset_password': ['غيّر كلمة سر', 'reset a password'],
   'user.login_locked': ['قفل بعد محاولات دخول غلط حساب', 'locked, after wrong passwords, the account of'], 'user.login_unlocked': ['فتح حساب', 'opened the account of'],
-  grant_delegation: ['كلّف بقسم مؤقتاً', 'granted temporary cover'], revoke_delegation: ['لغى تكليف', 'revoked cover'], 'order.edit': ['صحّح بلاغ', 'corrected an order'], 'order.delete': ['مسح بلاغ', 'deleted an order'], 'request.delete': ['مسح طلب', 'deleted a request'], 'mail_server.update': ['عدّل سيرفر الإيميل', 'edited the mail server'],
+  grant_delegation: ['كلّف بقسم مؤقتاً', 'granted temporary cover'], revoke_delegation: ['لغى تكليف', 'revoked cover'], 'order.edit': ['صحّح بلاغ', 'corrected an order'], 'order.delete': ['مسح بلاغ', 'deleted an order'], 'request.delete': ['مسح طلب', 'deleted a request'],
+  'flow.create': ['عمل فلو', 'made the flow'], 'flow.save': ['عدّل رسمة فلو', 'changed the drawing of'], 'flow.trial': ['بدأ تجربة فلو', 'started the trial of'], 'flow.trial_stop': ['وقّف تجربة فلو', 'ended the trial of'], 'flow.trial_setup': ['جهّز ماكينة التجربة في', 'set up the trial machine in'],
+  'flow.confirm': ['اعتمد فلو', 'confirmed the flow'], 'flow.restore': ['رجع لنسخة قديمة من فلو', 'went back to an earlier version of'], 'flow.on': ['شغّل فلو', 'switched on the flow'], 'flow.off': ['وقّف فلو', 'switched off the flow'], 'flow.delete': ['مسح فلو', 'deleted the flow'], 'mail_server.update': ['عدّل سيرفر الإيميل', 'edited the mail server'],
 }
 const TABLES: Record<string, [string, string]> = {
   app_settings: ['إعداد', 'setting'], factory_roles: ['دور', 'role'], role_permissions: ['صلاحية', 'permission'], factory_departments: ['قسم', 'department'], factories: ['مصنع', 'factory'], machines: ['ماكينة', 'machine'], failure_codes: ['كود عطل', 'failure code'],
