@@ -15,6 +15,7 @@ import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../../domain/models/stop_event.dart';
+import '../../domain/models/stop_sections.dart';
 import '../report_format.dart';
 
 extension StopKindStyle on StopKind {
@@ -187,16 +188,106 @@ class StopEventRow extends StatelessWidget {
   }
 }
 
+/// The head of one type's part of the report: how many, how long, and for internal
+/// stops also what they were for and on which shift.
+class StopSectionHead extends StatelessWidget {
+  final StopSection section;
+  final DateTime from;
+  final DateTime to;
+
+  /// What this person is not shown of it; may be empty.
+  final String note;
+
+  /// The period has more stops than the page got, so none here does not mean there were none.
+  final bool limited;
+  const StopSectionHead({
+    super.key,
+    required this.section,
+    required this.from,
+    required this.to,
+    this.note = '',
+    this.limited = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = CmmsColors.of(context);
+    final isAr = context.isArabic;
+    final (:kind, :events, :hours) = section;
+    final muted = AppText.caption(context, color: colors.inkMuted);
+    final groups = kind != StopKind.internal || events.isEmpty
+        ? const <(String, List<StopGroup>)>[]
+        : [
+            (isAr ? 'حسب السبب' : 'By cause', internalCauses(events, from, to, isArabic: isAr, most: 8)),
+            (
+              isAr ? 'حسب الوردية اللي بدأ فيها' : 'By the shift it began on',
+              internalShifts(events, from, to, isArabic: isAr),
+            ),
+          ];
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.sm),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Semantics(
+          header: true,
+          child: Row(children: [
+            Icon(kind.icon, size: AppIconSize.md, color: kind.tone(context)),
+            const SizedBox(width: AppSpace.xs),
+            Expanded(
+              child: Text(kind.label(isAr), maxLines: 1, overflow: TextOverflow.ellipsis, style: AppText.heading(context)),
+            ),
+            const SizedBox(width: AppSpace.xs),
+            Flexible(
+              child: Text(
+                events.isNotEmpty
+                    ? '${stopCount(events.length, isAr)} · ${context.duration(hours)}'
+                    : limited
+                        ? (isAr ? 'مفيش في الجزء المعروض' : 'None in the part shown')
+                        : (isAr ? 'مفيش في الفترة دي' : 'None in this period'),
+                textAlign: TextAlign.end,
+                style: events.isEmpty ? muted : AppText.label(context),
+              ),
+            ),
+          ]),
+        ),
+        if (note.isNotEmpty) Text(note, style: AppText.caption(context, color: colors.warning)),
+        if (groups.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.xs),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final (title, list) in groups) ...[
+                if (title != groups.first.$1) const SizedBox(height: AppSpace.sm),
+                Text(title, style: muted),
+                for (final g in list)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.xxs),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(g.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.label(context)),
+                      ),
+                      const SizedBox(width: AppSpace.xs),
+                      Text('${stopCount(g.count, isAr)} · ${context.duration(g.hours)}', style: muted),
+                    ]),
+                  ),
+              ],
+            ]),
+          ),
+        ],
+      ]),
+    );
+  }
+}
+
 /// A machine with the number and length of the stops shown on the page.
 class MachineStopsRow extends StatelessWidget {
-  final StopEvent sample;
-  final int count;
+  final List<StopEvent> stops;
   final double hours;
-  const MachineStopsRow({super.key, required this.sample, required this.count, required this.hours});
+  const MachineStopsRow({super.key, required this.stops, required this.hours});
 
   @override
   Widget build(BuildContext context) {
     final isAr = context.isArabic;
+    final sample = stops.first;
+    final counts = {for (final k in StopKind.values) k: stops.where((e) => e.kind == k).length};
     return RecordRow(
       key: Key('stop_row_${sample.code}'),
       code: sample.code,
@@ -205,7 +296,8 @@ class MachineStopsRow extends StatelessWidget {
       titleMaxLines: 1,
       subtitle: [
         DepartmentCatalog.labelFor(sample.department, isArabic: isAr),
-        isAr ? 'عدد التوقفات: $count' : '$count ${count == 1 ? 'stop' : 'stops'}',
+        for (final MapEntry(key: kind, value: n) in counts.entries)
+          if (n > 0) '${kind.shortLabel(isAr)} $n',
       ].join(' · '),
       trailing: Text(
         context.duration(hours),

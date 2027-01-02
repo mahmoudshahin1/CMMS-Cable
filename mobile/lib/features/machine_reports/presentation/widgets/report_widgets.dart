@@ -16,7 +16,10 @@ import 'hours_bar.dart';
 class RunSummaryCard extends StatelessWidget {
   final MachineReport report;
   final String title;
-  const RunSummaryCard({super.key, required this.report, required this.title});
+
+  /// Internal stops this person is not shown: a zero would be untrue.
+  final bool hideInternal;
+  const RunSummaryCard({super.key, required this.report, required this.title, this.hideInternal = false});
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +58,7 @@ class RunSummaryCard extends StatelessWidget {
         Wrap(spacing: AppSpace.md, runSpacing: AppSpace.xxs, children: [
           _Legend(tones.running, isAr ? 'تشغيل' : 'Running', split.running),
           _Legend(tones.breakdown, isAr ? 'أعطال' : 'Breakdowns', split.breakdown),
-          _Legend(tones.other, isAr ? 'توقف داخلي' : 'Internal stops', split.other),
+          if (!hideInternal) _Legend(tones.other, isAr ? 'توقف داخلي' : 'Internal stops', split.other),
         ]),
       ]),
     );
@@ -246,15 +249,20 @@ class MachineCodesFold extends StatelessWidget {
 
 /// Where the hours come from, under both pages.
 class ReportFootnote extends StatelessWidget {
-  const ReportFootnote({super.key});
+  /// More to say after it; may be empty.
+  final String more;
+  const ReportFootnote({super.key, this.more = ''});
 
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxs),
         child: Text(
-          context.isArabic
-              ? 'الساعات محسوبة على مدار اليوم كله (24 ساعة)، من بلاغات الأعطال والتوقفات المتسجلة.'
-              : 'Hours cover the full 24-hour day and come from recorded breakdowns and stops.',
+          [
+            context.isArabic
+                ? 'الساعات محسوبة على مدار اليوم كله (24 ساعة)، من بلاغات الأعطال والتوقفات المتسجلة.'
+                : 'Hours cover the full 24-hour day and come from recorded breakdowns and stops.',
+            if (more.isNotEmpty) more,
+          ].join(' '),
           style: AppText.caption(context, color: CmmsColors.of(context).inkMuted),
         ),
       );

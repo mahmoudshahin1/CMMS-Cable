@@ -308,10 +308,10 @@ void main() {
         events: events, machines: const MachineReport([]), period: ReportPeriod.days(DateTime(2027), DateTime(2027, 1, 2)),
         scope: '', isArabic: true, departmentName: (c) => c, statusName: (_) => '',
       ));
-      final rows = xl.Excel.decodeBytes(bytes).tables['التفاصيل']!.rows;
-      expect(rows[1][1]!.value.toString(), '2027-01-02 · وردية الصبح');
-      expect('${rows[1][2]?.value ?? ''}', '');
-      expect(rows[2][1]!.value.toString(), '2027-01-01 18:00');
+      final rows = xl.Excel.decodeBytes(bytes).tables['توقفات داخلية']!.rows;
+      String cell(int row, int column) => '${rows[row][column]?.value ?? ''}';
+      expect([for (var c = 3; c < 8; c++) cell(5, c)], ['تغيير مقاس', 'وردية الصبح', '2027-01-02', '', '']);
+      expect([for (var c = 3; c < 7; c++) cell(6, c)], ['راحة', 'وردية بعد الضهر', '2027-01-01', '2027-01-01 18:00']);
     });
 
     test('reads the shift the server sends', () {

@@ -99,6 +99,13 @@ class StopEvent extends Equatable {
     );
   }
 
+  StopEvent withHours(double hours) => StopEvent(
+        id: id, workOrderId: workOrderId, workOrderCode: workOrderCode, machineId: machineId, code: code, name: name,
+        department: department, kind: kind, title: title, cause: cause, actionTaken: actionTaken,
+        technician: technician, status: status, startedAt: startedAt, endedAt: endedAt, hours: hours,
+        shift: shift, shiftDay: shiftDay,
+      );
+
   @override
   List<Object?> get props => [id, workOrderId, kind, status, startedAt, endedAt, hours, title, shift, shiftDay];
 
