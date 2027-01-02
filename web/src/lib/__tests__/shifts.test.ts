@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { SHIFT_DEFAULTS } from '../../stores/config'
 import { friendlyError } from '../adminUi'
 import { lastDayOf, minutesText, shiftAndDay, shiftHours, shiftNow, timesInShift } from '../shifts'
 
-const times = { shift1: '07:30', shift2: '15:30', shift3: '23:30' }
+const times = SHIFT_DEFAULTS
 // Cairo is two hours ahead in winter.
 const cairo = (text: string) => new Date(`${text}:00+02:00`)
 
@@ -10,7 +11,10 @@ describe('which shift', () => {
   it('follows the hours the admin set, and after midnight it is still the night shift', () => {
     expect(shiftNow(times, cairo('2027-01-02T07:29'))).toBe('shift3')
     expect(shiftNow(times, cairo('2027-01-02T07:30'))).toBe('shift1')
-    expect(shiftNow(times, cairo('2027-01-02T23:29'))).toBe('shift2')
+    expect(shiftNow(times, cairo('2027-01-02T14:00'))).toBe('shift1')
+    expect(shiftNow(times, cairo('2027-01-02T22:59'))).toBe('shift2')
+    expect(shiftNow(times, cairo('2027-01-02T23:00'))).toBe('shift3')
+    expect(shiftNow(times, cairo('2027-01-02T02:00'))).toBe('shift3')
     expect(shiftNow({ ...times, shift3: '00:30' }, cairo('2027-01-02T00:10'))).toBe('shift2')
   })
   it('belongs to the day it began', () => {
@@ -20,7 +24,7 @@ describe('which shift', () => {
     expect(lastDayOf('shift2', times, cairo('2027-01-01T10:00'))).toBe('2026-12-31')
   })
   it('reads as a name, its hours and its day', () => {
-    expect(shiftHours('shift3', times)).toBe('23:30 - 07:30')
+    expect(shiftHours('shift3', times)).toBe('23:00 - 07:30')
     expect(shiftAndDay('shift1', '2027-01-02', 'en')).toBe('Morning shift · 2 Jan')
   })
 })
@@ -52,6 +56,6 @@ describe('words', () => {
   })
   it('says what is left of a full shift', () => {
     expect(friendlyError(new Error('VALIDATION: shift_full 90'), false)).toContain('1 h 30 min')
-    expect(friendlyError(new Error('VALIDATION: shift_full 0'), false)).toBe('All the hours of this shift are already logged')
+    expect(friendlyError(new Error('VALIDATION: shift_full 0'), false)).toBe('No time is left in this shift. If the stop was in the shift before, choose that one')
   })
 })

@@ -143,7 +143,7 @@ try:
 
     # ---- the order's path ----
     s, b = setting("order_flow", {"test_run": "required"})
-    s2, b2 = setting("shifts", {"shift1": "25:00", "shift2": "15:30", "shift3": "23:30"})
+    s2, b2 = setting("shifts", {"shift1": "25:00", "shift2": "15:30", "shift3": "23:00"})
     check("O1: a wrong setting is refused, and the path is set by its flow only", s >= 400 and s2 >= 400, (s, b, s2, b2))
     rpc("rpc_flow_trial_setup", admin, p_department="drawing", p_testers=[])
     flow(due={"critical": 4, "high": 10, "medium": 72, "low": 168})
