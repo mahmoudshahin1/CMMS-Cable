@@ -4,11 +4,16 @@
 #   prepare.ps1 -CheckOnly     only looks: builds nothing, downloads nothing
 #   prepare.ps1 -NoApp         the site only: the phones keep the app they have
 #   prepare.ps1 -KeyFile <..>  the site and the phone app, signed with the company key
+#     -AcceptKey   with it: go on although the key is not that of the app the phones have now, or cannot be
+#                  compared. Every phone with another signature has to remove its app first. Only on the owner's word.
+#     -CaFile <..> the certificate of a firewall that opens https, when downloads fail on certificates
 #
 # The password of the key is read from a key.properties beside it, or asked for here. It is never shown or saved.
 param(
   [switch]$CheckOnly,
   [switch]$NoApp,
+  [switch]$AcceptKey,
+  [string]$CaFile = '',
   [string]$KeyFile = '',
   [string]$KeyAlias = '',
   # The server's address inside the phone app. Found by itself from .env and the app the phones have now.
@@ -27,7 +32,8 @@ $script:step = 0
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }
 function Good([string]$text) { Write-Host "    OK  $text" -ForegroundColor Green }
 function Note([string]$text) { Write-Host "    --  $text" -ForegroundColor Yellow }
-function Stop-Here([string]$text) { Write-Host ''; Write-Host "STOPPED: $text" -ForegroundColor Red; Write-Host 'Nothing of the running system was changed.'; exit 1 }
+function Forget-Secrets { foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'KEY_ACCEPTED', 'PGPASSWORD') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } }
+function Stop-Here([string]$text) { Forget-Secrets; Write-Host ''; Write-Host "STOPPED: $text" -ForegroundColor Red; Write-Host 'Nothing of the running system was changed.'; exit 1 }
 
 # Is this text inside the app's own code?
 function Get-AppText([string]$apk) {
@@ -55,13 +61,19 @@ docker version --format 'ok' | Out-Null
 if ($LASTEXITCODE -ne 0) { Stop-Here 'Docker is not running. Is this the CMMS server? If it is, open Docker Desktop and wait until it is ready.' }
 $info = docker inspect $Db | ConvertFrom-Json
 if (-not $info) { Stop-Here "The database container '$Db' is not on this computer, so this is not the CMMS server. Nothing should be installed here." }
+if (@($info)[0].State.Health.Status -ne 'healthy') { Stop-Here "The database is not running well here. Start the system first." }
 $Deploy = @($info)[0].Config.Labels.'com.docker.compose.project.working_dir'
 if (-not $Deploy -or -not (Test-Path (Join-Path $Deploy '.env'))) { Stop-Here "The project folder was not found ($Deploy)." }
-Good "this is the CMMS server; its folder: $(Split-Path -Parent $Deploy)"
+Good "the CMMS is on this computer; its folder: $(Split-Path -Parent $Deploy)"
 $envText = [IO.File]::ReadAllText((Join-Path $Deploy '.env')).Replace("`r", '')
 function EnvGet([string]$key) { $m = [regex]::Matches($envText, "(?m)^$key=(.*)$"); if ($m.Count) { $m[$m.Count - 1].Groups[1].Value.Trim().Trim('"') } else { '' } }
 $Anon = EnvGet 'ANON_KEY'
 if (-not $Anon) { Stop-Here 'ANON_KEY is missing in .env.' }
+# A developer's computer may run a copy of the system. The name, the addresses and the numbers tell the two apart.
+$mine = @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { "$_" })
+$env:PGPASSWORD = EnvGet 'POSTGRES_PASSWORD'; $pgDb = EnvGet 'POSTGRES_DB'; if (-not $pgDb) { $pgDb = 'postgres' }
+$counts = docker exec -e PGPASSWORD $Db psql -U postgres -d $pgDb -X -t -A -c "SELECT (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT count(*) FROM public.work_orders) || ' reports, the last one ' || coalesce((SELECT to_char(max(created_at), 'YYYY-MM-DD') FROM public.work_orders), 'never')"
+Note "ASK THE OWNER if this is the real server: computer $([Net.Dns]::GetHostName()), address $($mine -join ', '), with $counts"
 foreach ($need in 'project\web\package-lock.json', 'project\mobile\pubspec.yaml', 'project\supabase\migrations', 'project\deploy\factory\flow-check.sql', 'project\deploy\build-apk.sh', 'project\deploy\windows\build-site.sh', 'update.ps1') {
   if (-not (Test-Path (Join-Path $Pkg $need))) { Stop-Here "The package is not complete: $need is missing. Unpack the whole zip again." }
 }
@@ -91,7 +103,18 @@ if (-not $AppUrl) {
     if ($seen.Count -eq 1) { $AppUrl = $seen[0] }
   }
 }
-if ($AppUrl) { Good "the new app will talk to $AppUrl" } elseif ($NoApp -or $CheckOnly) { Note 'the address for the new app is not known yet: give it with -AppUrl' } else { Stop-Here 'Say which address the phones use: -AppUrl http://...' }
+$given = $PSBoundParameters.ContainsKey('AppUrl')
+if ($AppUrl) {
+  # The phones must find this computer at that address.
+  $at = @(); try { $at = @([Net.Dns]::GetHostAddresses(([Uri]$AppUrl).Host) | ForEach-Object { "$_" }) } catch { }
+  $here = [bool]($at | Where-Object { $mine -contains $_ -or $_ -eq '127.0.0.1' -or $_ -eq '::1' })
+  $answer = 0; if ($here -or $given) { try { $answer = [int](Invoke-WebRequest "$AppUrl/auth/v1/health" -Headers @{ apikey = $Anon } -UseBasicParsing -TimeoutSec 15).StatusCode } catch { } }
+  $wrong = ''
+  if (-not $here -and -not $given) { $wrong = "The phones use $AppUrl, and that is not this computer. Either this is not the real server, or its address changed: then give the new one with -AppUrl." }
+  elseif ($answer -ne 200) { $wrong = "The system does not answer at $AppUrl, where the phones would look for it." }
+  if ($wrong) { if ($CheckOnly -or $NoApp) { Note $wrong } else { Stop-Here $wrong } }
+}
+if ($AppUrl) { Good "address in the new app: $AppUrl" } elseif ($NoApp -or $CheckOnly) { Note 'the address for the new app is not known yet: give it with -AppUrl' } else { Stop-Here 'Say which address the phones use: -AppUrl http://...' }
 
 # ---------------------------------------------------------------- the key
 Step 'The signing key'
@@ -102,17 +125,24 @@ elseif (-not $NoApp) {
     $SearchIn = @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem $_.Root -Directory -Force -ErrorAction SilentlyContinue } |
       Where-Object { $_.Name -notmatch '^(Windows|Program Files.*|ProgramData|\$.*|System Volume Information|Recovery)$' } | ForEach-Object { $_.FullName })
   }
-  $keys = @(Get-ChildItem $SearchIn -Recurse -File -Force -Include '*.jks', '*.keystore', 'key.properties' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\node_modules\\' })
+  # A key on a USB stick may lie outside any folder.
+  $loose = @(Get-PSDrive -PSProvider FileSystem | ForEach-Object { Get-ChildItem (Join-Path $_.Root '*') -File -Force -Include '*.jks', '*.keystore', 'key.properties' -ErrorAction SilentlyContinue })
+  $keys = $loose + @(Get-ChildItem $SearchIn -Recurse -File -Force -Include '*.jks', '*.keystore', 'key.properties' -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '\\node_modules\\' })
   foreach ($k in $keys) { Good ("found: {0}  ({1:yyyy-MM-dd})" -f $k.FullName, $k.LastWriteTime) }
   if (-not $keys.Count) { Note 'no key on this computer. It may be on the computer where the present app was built.' }
   elseif (-not $CheckOnly) { Stop-Here 'Say which key to use: -KeyFile <path>, or -NoApp for the site alone.' }
   if (-not $CheckOnly) { Stop-Here 'Without the key the phone app cannot be built. Use -NoApp to install the rest; the phones keep the app they have.' }
 } else { Note 'not needed: the phones keep the app they have' }
 
-if ($CheckOnly) { Write-Host ''; Write-Host 'Looked only. Nothing was built, downloaded or changed.' -ForegroundColor Green; exit 0 }
+if ($CheckOnly) { Forget-Secrets; Write-Host ''; Write-Host 'Looked only. Nothing was built, downloaded or changed.' -ForegroundColor Green; exit 0 }
 
-$ca = EnvGet 'EXTRA_CA_CERT'; $caArgs = @()
-if ($ca -and (Test-Path $ca)) { $caArgs = @('-v', "$((Resolve-Path $ca).Path):/etc/cmms-ca.pem:ro"); Good "using the firewall certificate $ca" }
+$ca = $CaFile; $caArgs = @()
+if ($ca -and -not (Test-Path $ca)) { Stop-Here "There is no file $ca" }
+if (-not $ca) {
+  $ca = EnvGet 'EXTRA_CA_CERT'
+  if ($ca) { $beside = Join-Path $Deploy $ca; if (-not (Test-Path $ca) -and (Test-Path $beside)) { $ca = $beside }; if (-not (Test-Path $ca)) { Note "the firewall certificate named in .env is not at $ca; if downloads fail on certificates, give it with -CaFile"; $ca = '' } }
+}
+if ($ca) { $caArgs = @('-v', "$((Resolve-Path $ca).Path):/etc/cmms-ca.pem:ro"); Good "using the firewall certificate $ca" }
 
 # ---------------------------------------------------------------- the key is the right one, before anything long
 if (-not $NoApp) {
@@ -126,14 +156,16 @@ if (-not $NoApp) {
     $env:ANDROID_KEYSTORE_PASSWORD = (New-Object Net.NetworkCredential('', $secret)).Password
   }
   if (-not $env:ANDROID_KEY_PASSWORD) { $env:ANDROID_KEY_PASSWORD = $env:ANDROID_KEYSTORE_PASSWORD }
+  if ($AcceptKey) { $env:KEY_ACCEPTED = '1' }
   $env:ANDROID_KEY_ALIAS = $KeyAlias; $env:SUPABASE_URL = $AppUrl; $env:SUPABASE_ANON_KEY = $Anon
   # Names only: docker takes the values from here, so no password stands in a command line.
   $run = @('run', '--rm', '-v', "${KeyFile}:/key:ro", '-v', "$(Join-Path $Pkg 'project\deploy\build-apk.sh'):/build-apk.sh:ro") + $caArgs
-  foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'ANDROID_KEY_ALIAS', 'SUPABASE_URL', 'SUPABASE_ANON_KEY') { $run += @('-e', $name) }
+  foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'ANDROID_KEY_ALIAS', 'KEY_ACCEPTED', 'SUPABASE_URL', 'SUPABASE_ANON_KEY') { $run += @('-e', $name) }
   if ($served) { $run += @('-v', "${served}:/served.apk:ro") }
   docker @run $FlutterImage bash /build-apk.sh check-key
   $code = $LASTEXITCODE
-  if ($code -eq 3) { Stop-Here 'This is not the key of the app the phones have now. Look for the right one, or use -NoApp.' }
+  if ($code -eq 3) { Stop-Here 'This is not the key of the app the phones have now. Look for the right one, or use -NoApp. -AcceptKey goes on with it, and then every phone must remove its app first.' }
+  if ($code -eq 4) { Stop-Here 'There is no present app to compare the key with. If the owner says it is the right key, add -AcceptKey.' }
   if ($code -ne 0) { Stop-Here "The key could not be checked (code $code); the reason is above." }
   Good 'the key opens'
 }
@@ -156,9 +188,9 @@ if (-not $NoApp) {
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path (Join-Path $out 'cmms-mobile.apk'))) { Stop-Here 'The phone app was not built; the reason is above.' }
   if (-not (Get-AppText (Join-Path $out 'cmms-mobile.apk')).Contains($AppUrl)) { Stop-Here "The new app does not carry the address $AppUrl." }
   Move-Item (Join-Path $out 'cmms-mobile.apk') (Join-Path $Pkg 'cmms-mobile.apk') -Force
-  foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
   Good 'built and signed: cmms-mobile.apk'
 }
+Forget-Secrets
 # update.ps1 compares this with the server's key, so a package made for another server is refused.
 $hash = -join ([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($Anon)) | ForEach-Object { $_.ToString('x2') })
 [IO.File]::WriteAllText((Join-Path $Pkg 'server-key.sha256'), $hash, $Utf8)

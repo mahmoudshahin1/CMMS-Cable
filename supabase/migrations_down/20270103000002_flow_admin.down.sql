@@ -952,4 +952,6 @@ DROP FUNCTION IF EXISTS public.rpc_flow_trial_stop(uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.rpc_flows() CASCADE;
 
 RESET check_function_bodies;
+-- So that the next update puts it in again.
+DO $$ BEGIN IF to_regclass('factory_meta.schema_migrations') IS NOT NULL THEN DELETE FROM factory_meta.schema_migrations WHERE version = '20270103000002'; END IF; END $$;
 NOTIFY pgrst, 'reload schema';

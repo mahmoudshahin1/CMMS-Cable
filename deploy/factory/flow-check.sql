@@ -7,7 +7,7 @@
 BEGIN;
 SET LOCAL lock_timeout = '20s';
 SET LOCAL statement_timeout = '180s';
-CREATE TEMP TABLE chk_said (n serial, what text) ON COMMIT DROP;
+CREATE TEMP TABLE chk_said (n serial, what text, note boolean NOT NULL DEFAULT false) ON COMMIT DROP;
 CREATE FUNCTION pg_temp.chk(p_what text, p_ok boolean) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
   IF p_ok IS NOT TRUE THEN RAISE EXCEPTION 'FLOW CHECK FAILED: %', p_what; END IF;
@@ -62,6 +62,36 @@ BEGIN
   PERFORM public.rpc_flow_save(id, name_ar, name_en, g, draft_at) FROM public.flows WHERE id = p_flow;
 END $$;
 
+-- Puts the saved drawing on trial and confirms it; says in words what is wrong with it if it cannot be.
+CREATE FUNCTION pg_temp.chk_problems(p_flow uuid, g jsonb) RETURNS text LANGUAGE sql AS $$
+  SELECT string_agg(x ->> 'en', '; ') FROM public.flows f, jsonb_array_elements(private.flow_problems(f.subject, f.key IS NOT NULL, g)) x WHERE f.id = p_flow AND (x ->> 'stops')::boolean
+$$;
+CREATE FUNCTION pg_temp.chk_trial(p_flow uuid) RETURNS int LANGUAGE plpgsql AS $$
+DECLARE wrong text := pg_temp.chk_problems(p_flow, (SELECT draft FROM public.flows WHERE id = p_flow));
+BEGIN
+  IF wrong IS NOT NULL THEN RAISE EXCEPTION 'FLOW CHECK FAILED: the drawing of % cannot be tried: %', (SELECT name_en FROM public.flows WHERE id = p_flow), wrong; END IF;
+  PERFORM pg_temp.chk_as(1);
+  PERFORM public.rpc_flow_trial(p_flow);
+  RETURN (SELECT trial_version FROM public.flows WHERE id = p_flow);
+END $$;
+-- The version that runs now. Should it ask for a role or a person that is gone, that is said, and the check goes on
+-- with the same drawing where the plant manager is asked and told instead.
+CREATE FUNCTION pg_temp.chk_base(p_flow uuid) RETURNS int LANGUAGE plpgsql AS $$
+DECLARE
+  v int := (SELECT live_version FROM public.flows WHERE id = p_flow);
+  g jsonb := (SELECT graph FROM public.flow_versions WHERE flow_id = p_flow AND number = v);
+  wrong text := pg_temp.chk_problems(p_flow, g);
+  pm jsonb := '[{"who":"roles","roles":["PLANT_MANAGER"]}]';
+BEGIN
+  IF wrong IS NULL THEN RETURN v; END IF;
+  INSERT INTO chk_said (what, note) VALUES ('the running flow "' || (SELECT name_ar FROM public.flows WHERE id = p_flow) || '" needs a look by the admin: ' || wrong, true);
+  PERFORM pg_temp.chk_save(p_flow, jsonb_set(g, '{nodes}', (SELECT jsonb_agg(n || CASE WHEN n ? 'who' THEN jsonb_build_object('who', pm) ELSE '{}' END || CASE WHEN n ? 'late_to' AND n ->> 'late' = 'escalate' THEN jsonb_build_object('late_to', pm) ELSE '{}' END
+    || CASE WHEN n -> 'act' ? 'to' THEN jsonb_build_object('act', n -> 'act' || jsonb_build_object('to', pm)) ELSE '{}' END) FROM jsonb_array_elements(g -> 'nodes') n)));
+  v := pg_temp.chk_trial(p_flow);
+  PERFORM public.rpc_flow_confirm(p_flow, v);
+  RETURN v;
+END $$;
+
 DO $$
 DECLARE
   m uuid := (SELECT id FROM public.flows WHERE key = 'maintenance');
@@ -74,14 +104,19 @@ DECLARE
 BEGIN
   PERFORM pg_temp.chk('the two flows are there and running', m IS NOT NULL AND s IS NOT NULL AND dep IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM public.flows f LEFT JOIN public.flow_versions v ON v.flow_id = f.id AND v.number = f.live_version WHERE f.key IS NOT NULL AND v.number IS NULL));
-  SELECT live_version INTO old_m FROM public.flows WHERE id = m;
-  SELECT live_version INTO old_s FROM public.flows WHERE id = s;
   INSERT INTO auth.users (id, email) VALUES (pg_temp.chk_u(1), 'flow-check-1@check.invalid'), (pg_temp.chk_u(2), 'flow-check-2@check.invalid'), (pg_temp.chk_u(3), 'flow-check-3@check.invalid');
   INSERT INTO public.user_profiles (id, email, full_name, role, is_active, must_change_password) VALUES
     (pg_temp.chk_u(1), 'flow-check-1@check.invalid', 'Flow check admin', 'ADMIN', true, false), (pg_temp.chk_u(2), 'flow-check-2@check.invalid', 'Flow check manager', 'PLANT_MANAGER', true, false),
     (pg_temp.chk_u(3), 'flow-check-3@check.invalid', 'Flow check maintenance', 'MAINTENANCE_SUPERVISOR', true, false)
   ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, is_active = true, must_change_password = false;
   INSERT INTO public.machines (id, code, name, department) SELECT 'FLOWCHK-' || i, 'FLOWCHK-' || i, 'flow check ' || i, dep FROM generate_series(1, 9) i;
+
+  -- What the factory lets a maintenance supervisor do is its own choice; here they may do everything.
+  INSERT INTO public.role_permissions (role_code, action) SELECT 'MAINTENANCE_SUPERVISOR', code FROM public.permission_actions ON CONFLICT DO NOTHING;
+  PERFORM pg_temp.chk_as(1);
+  PERFORM public.rpc_flow_trial_setup(dep, ARRAY[pg_temp.chk_u(2), pg_temp.chk_u(3)]);
+  old_m := pg_temp.chk_base(m);
+  old_s := pg_temp.chk_base(s);
 
   before := pg_temp.chk_report('FLOWCHK-1');
   PERFORM pg_temp.chk('a report follows the version that runs now (' || old_m || ')', pg_temp.chk_version(before, m) = old_m);
@@ -90,10 +125,7 @@ BEGIN
   w := pg_temp.chk_report('FLOWCHK-2');
   PERFORM pg_temp.chk('a drawing that is only saved changes nothing', pg_temp.chk_version(w, m) = old_m);
 
-  PERFORM pg_temp.chk_as(1);
-  PERFORM public.rpc_flow_trial_setup(dep, ARRAY[pg_temp.chk_u(2), pg_temp.chk_u(3)]);
-  PERFORM public.rpc_flow_trial(m);
-  SELECT trial_version INTO new_m FROM public.flows WHERE id = m;
+  new_m := pg_temp.chk_trial(m);
   tried := pg_temp.chk_report((SELECT id FROM public.machines WHERE is_trial LIMIT 1));
   real := pg_temp.chk_report('FLOWCHK-3');
   PERFORM pg_temp.chk('on trial: the trial machine follows the new version, a real report the old one', pg_temp.chk_version(tried, m) = new_m AND pg_temp.chk_version(real, m) = old_m);
@@ -128,8 +160,7 @@ BEGIN
   INSERT INTO public.machine_internal_stops (machine_id, started_at, ended_at, category, reason, created_by) VALUES ('FLOWCHK-7', now() - interval '2 hours', now() - interval '90 minutes', 'internal', 'flow check', pg_temp.chk_u(1)) RETURNING id INTO st;
   PERFORM pg_temp.chk('an internal stop follows the version that runs now (' || old_s || ')', pg_temp.chk_version(st, s) = old_s);
   PERFORM pg_temp.chk_save(s, pg_temp.chk_with_approval((SELECT graph FROM public.flow_versions WHERE flow_id = s AND number = old_s), 'refused'));
-  PERFORM public.rpc_flow_trial(s);
-  SELECT trial_version INTO new_s FROM public.flows WHERE id = s;
+  new_s := pg_temp.chk_trial(s);
   PERFORM public.rpc_flow_confirm(s, new_s);
   INSERT INTO public.machine_internal_stops (machine_id, started_at, ended_at, category, reason, created_by) VALUES ('FLOWCHK-8', now() - interval '2 hours', now() - interval '90 minutes', 'internal', 'flow check', pg_temp.chk_u(1)) RETURNING id INTO st;
   PERFORM pg_temp.chk('confirmed: the next internal stop follows the new version and waits for the approval', pg_temp.chk_version(st, s) = new_s AND pg_temp.chk_task(st, 'chkask') IS NOT NULL);
@@ -142,15 +173,13 @@ BEGIN
   PERFORM pg_temp.chk_clear(back);
   note := pg_temp.chk_start(back);
   PERFORM pg_temp.chk('a new flow that is not confirmed does not start (' || note || ')', note = 'started' AND pg_temp.chk_version(back, own) IS NULL);
-  PERFORM pg_temp.chk_as(1);
-  PERFORM public.rpc_flow_trial(own);
-  PERFORM public.rpc_flow_confirm(own, (SELECT trial_version FROM public.flows WHERE id = own));
+  PERFORM public.rpc_flow_confirm(own, pg_temp.chk_trial(own));
   w := pg_temp.chk_report('FLOWCHK-9');
   PERFORM pg_temp.chk('confirmed: it waits for its own trigger', pg_temp.chk_version(w, own) IS NULL);
   PERFORM pg_temp.chk_clear(w);
   note := pg_temp.chk_start(w);
   PERFORM pg_temp.chk('and starts when the repair starts', note = 'started' AND pg_temp.chk_version(w, own) = 1);
 END $$;
-SELECT 'ok  ' || what FROM chk_said ORDER BY n;
+SELECT CASE WHEN note THEN 'note' ELSE 'ok ' END || ' ' || what FROM chk_said ORDER BY n;
 SELECT 'FLOW CHECK OK';
 ROLLBACK;

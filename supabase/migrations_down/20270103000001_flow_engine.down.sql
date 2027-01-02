@@ -1298,4 +1298,6 @@ DROP TABLE IF EXISTS public.flow_log, public.flow_tasks, public.flow_runs, publi
 ALTER TABLE public.machines DROP COLUMN IF EXISTS is_trial;
 
 RESET check_function_bodies;
+-- So that the next update puts it in again.
+DO $$ BEGIN IF to_regclass('factory_meta.schema_migrations') IS NOT NULL THEN DELETE FROM factory_meta.schema_migrations WHERE version = '20270103000001'; END IF; END $$;
 NOTIFY pgrst, 'reload schema';

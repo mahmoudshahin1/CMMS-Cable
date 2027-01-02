@@ -6,6 +6,7 @@
 #   /served.apk   the app the phones have now (optional): the new one must carry the same signature
 #   /etc/cmms-ca.pem  the firewall's own certificate (optional)
 #   SUPABASE_URL SUPABASE_ANON_KEY ANDROID_KEYSTORE_PASSWORD [ANDROID_KEY_ALIAS] [ANDROID_KEY_PASSWORD]
+#   KEY_ACCEPTED=1  go on with a key that is not that of the app the phones have now, or cannot be compared
 # "check-key" as the only argument looks at the key and stops before the long build.
 set -euo pipefail
 export ANDROID_KEYSTORE_FILE="${ANDROID_KEYSTORE_FILE:-/key}"
@@ -25,11 +26,18 @@ export ANDROID_KEY_ALIAS
 mine="$(sed -n 's/^.*SHA256: *//p' <<<"$listing" | head -n1 | tr -d ': ' | tr 'A-F' 'a-f')"
 [ -n "$mine" ] || { echo "KEY: no certificate was found in this file." >&2; exit 2; }
 apksigner="$(command -v apksigner || ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk-linux}}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1 || true)"
-signers() { "$apksigner" verify --print-certs "$1" 2>/dev/null | sed -n 's/^.*certificate SHA-256 digest: *//p'; }
-if [ -f /served.apk ]; then
+signers() { { "$apksigner" verify --print-certs "$1" 2>/dev/null || true; } | sed -n 's/^.*certificate SHA-256 digest: *//p'; }
+echo "KEY: this key belongs to: $(sed -n 's/^Owner: //p' <<<"$listing" | head -n1), made $(sed -n 's/^Valid from: \(.*\) until.*/\1/p' <<<"$listing" | head -n1)"
+# The key's own password may be another one than the file's: found out now, not after the long build.
+keytool -certreq -keystore "$ANDROID_KEYSTORE_FILE" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1 \
+  || { echo "KEY: the file opens, but the key in it has another password." >&2; exit 2; }
+if [ "${KEY_ACCEPTED:-}" = 1 ]; then echo "KEY: accepted without comparing, as asked."
+elif [ ! -f /served.apk ]; then echo "KEY: there is no present app to compare it with." >&2; exit 4
+else
   [ -n "$apksigner" ] || { echo "KEY: apksigner is not in this image, so the signature of the present app cannot be compared." >&2; exit 2; }
   now="$(signers /served.apk)"
   [ -n "$now" ] || { echo "KEY: the signature of the app the phones have now could not be read." >&2; exit 2; }
+  echo "KEY: the app the phones have now belongs to: $({ "$apksigner" verify --print-certs /served.apk 2>/dev/null || true; } | sed -n 's/^.*certificate DN: *//p' | head -n1)"
   grep -qx "$mine" <<<"$now" || { echo "KEY: this is not the key of the app the phones have now. They would refuse the new one." >&2; exit 3; }
   echo "KEY: the same key as the app the phones have now."
 fi

@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $root = Join-Path $env:TEMP ('cmms-package-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
 $server = Join-Path $root 'server\cmms'; $deploy = Join-Path $server 'deploy'; $pkg = Join-Path $root 'package'; $keys = Join-Path $root 'keys'
-$url = 'http://192.168.9.9:3400'; $port = 3499
+$port = 3499; $url = "http://localhost:$port"
 $failed = 0
 function Ok([string]$what, [bool]$pass) { if ($pass) { Write-Host "ok   $what" } else { $script:failed++; Write-Host "FAIL $what" -ForegroundColor Red; Write-Host ($script:said | Out-String) } }
 function Put([string]$path, [string]$text) { New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null; [IO.File]::WriteAllText($path, $text) }
@@ -46,7 +46,7 @@ function global:docker {
       ConvertTo-Json -Depth 6 @(, @{ State = @{ Running = $true; Health = @{ Status = 'healthy' } }; Config = @{ Env = @('GOTRUE_HOOK_PASSWORD_VERIFICATION_ATTEMPT_ENABLED=true'); Labels = @{ 'com.docker.compose.project.working_dir' = $global:fake.deploy } } })
     }
     'run' {
-      if ($a -contains 'check-key') { $global:LASTEXITCODE = $global:fake.keyCode }
+      if ($a -contains 'check-key') { if ($env:KEY_ACCEPTED -ne '1') { $global:LASTEXITCODE = $global:fake.keyCode } }
       elseif ($a -contains '/build-site.sh') { $o = & $mount ':/out'; New-Item -ItemType Directory -Force (Join-Path $o 'assets') | Out-Null; [IO.File]::WriteAllText((Join-Path $o 'index.html'), '<script src="/assets/index-abc.js">') }
       elseif ($a -contains '/build-apk.sh') { New-App (Join-Path (& $mount ':/out') 'cmms-mobile.apk') "new app $($env:SUPABASE_URL)" }
     }
@@ -56,9 +56,10 @@ function global:docker {
     }
     'exec' {
       if ($a -contains 'pg_restore') { return '1; TABLE DATA public work_orders postgres' }
+      if ($a -contains '-c') { return '40 accounts, 12 reports, the last one 2027-01-01' }
       if ($a -notcontains 'psql') { return }
       $q = $global:fake.sql
-      if ($q -like '*FLOW CHECK OK*') { if ($global:fake.flows) { 'ok  one'; 'ok  two'; 'FLOW CHECK OK' } else { $global:LASTEXITCODE = 3 } }
+      if ($q -like '*FLOW CHECK OK*') { if ($global:fake.flows) { 'note the flow X needs a look'; 'ok  one'; 'ok  two'; 'FLOW CHECK OK' } else { $global:LASTEXITCODE = 3 } }
       elseif ($q -like '*schema_migrations ORDER BY*') { '20261217000002' }
       elseif ($q -like '*count(*) FROM factory_meta*') { '99' }
       elseif ($q -like '*INSERT INTO factory_meta*') { [void]$global:fake.ran.Add($q) }
@@ -86,7 +87,7 @@ try {
   # ---- prepare.ps1
   $global:fake.isServer = $false; Run 'prepare.ps1' @{ CheckOnly = $true }; Ok 'another computer is refused' ($code -eq 1 -and (Said 'not the CMMS server'))
   $global:fake.isServer = $true; Run 'prepare.ps1' @{ CheckOnly = $true; SearchIn = @($keys) }
-  Ok 'looking only: finds the key and the address, builds nothing' ($code -eq 0 -and (Said 'company.jks') -and (Said "talk to $url") -and -not (Called 'run --rm') -and -not (Test-Path (Join-Path $pkg 'web-dist')))
+  Ok 'looking only: finds the key and the address, builds nothing' ($code -eq 0 -and (Said 'company.jks') -and (Said "address in the new app: $url") -and (Said 'ASK THE OWNER') -and (Said '40 accounts') -and -not (Called 'run --rm') -and -not (Test-Path (Join-Path $pkg 'web-dist')))
   Run 'prepare.ps1' @{ SearchIn = @($keys) }; Ok 'it does not choose a key by itself' ($code -eq 1 -and -not (Called 'run --rm'))
   Run 'update.ps1' @{ CheckOnly = $true; Site = "http://localhost:$port" }; Ok 'the update wants a package that is ready' ($code -eq 1 -and (Said 'prepare.ps1 first'))
   Run 'prepare.ps1' @{ NoApp = $true }; Ok 'without the app: the site is built' ($code -eq 0 -and (Test-Path (Join-Path $pkg 'web-dist\index.html')) -and -not (Called 'build-apk.sh'))
@@ -94,6 +95,14 @@ try {
   Ok 'the package is marked with this server''s key' ([IO.File]::ReadAllText((Join-Path $pkg 'server-key.sha256')) -eq $want)
   Run 'update.ps1' @{ CheckOnly = $true; Site = "http://localhost:$port" }; Ok 'without the app file the update says so' ($code -eq 1 -and (Said '-NoApp'))
   $global:fake.keyCode = 3; Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks') }; Ok 'another key is refused before anything is built' ($code -eq 1 -and (Said 'not the key') -and -not (Called 'build-site.sh'))
+  Ok 'and no password stays behind' (-not $env:ANDROID_KEYSTORE_PASSWORD -and -not $env:PGPASSWORD)
+  Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks'); AcceptKey = $true }; Ok 'on the owner''s word it goes on with another key' ($code -eq 0 -and (Called 'build-site.sh') -and -not $env:KEY_ACCEPTED)
+  Remove-Item (Join-Path $pkg 'cmms-mobile.apk')
+  $envFile = Join-Path $deploy '.env'; $was = [IO.File]::ReadAllText($envFile); $apk = Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk'
+  [IO.File]::WriteAllText($envFile, $was.Replace($url, 'http://192.0.2.1:3400')); New-App $apk 'old app http://192.0.2.1:3400'; $global:fake.keyCode = 0
+  Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks') }; Ok 'an address that is another computer''s stops it' ($code -eq 1 -and (Said 'not this computer') -and -not (Called 'build-site.sh'))
+  [IO.File]::WriteAllText($envFile, $was); New-App $apk "old app $url"
+  Run 'prepare.ps1' @{ NoApp = $true; CaFile = (Join-Path $keys 'nothing.pem') }; Ok 'a certificate that is not there is said' ($code -eq 1 -and (Said 'nothing.pem'))
   $global:fake.keyCode = 0; Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks') }
   Ok 'with the key: the app is built' ($code -eq 0 -and (Test-Path (Join-Path $pkg 'cmms-mobile.apk')))
   Ok 'the password is never shown nor in a command' (-not (Called 'hidden-word') -and -not (Said 'hidden-word') -and -not $env:ANDROID_KEYSTORE_PASSWORD)
@@ -105,6 +114,7 @@ try {
   $global:fake.flows = $true; $old = (Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash
   Run 'update.ps1' (@{ NoApp = $true } + $site)
   Ok 'without the app: everything else is in, the old app stays' ($code -eq 0 -and $global:fake.ran.Count -eq 1 -and (Test-Path (Join-Path $deploy 'web-dist\index.html')) -and (Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash -eq $old -and -not (Test-Path (Join-Path $deploy 'web-dist\downloads\app-version.json')))
+  Ok 'what the check says about a flow is passed on' (Said 'the flow X needs a look')
   Ok 'the flow check is run on the finished system' (Said 'follow the flow that is confirmed')
   Run 'update.ps1' $site
   Ok 'with the app: the new one is on the site' ((Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash -eq (Get-FileHash (Join-Path $pkg 'cmms-mobile.apk')).Hash)

@@ -69,11 +69,13 @@ function Wait-Healthy([string]$name, [int]$seconds) {
 
 # The updates and a check that reports really follow the flow somebody confirmed, in one transaction that is taken back.
 function Try-Flows([object[]]$updates) {
+  $script:flowNotes = @()
   $text = "BEGIN;`nSET LOCAL lock_timeout = '20s';`n"
   foreach ($f in $updates) { $text += [IO.File]::ReadAllText($f.FullName).Replace("`r", '') + "`n" }
   $text += [IO.File]::ReadAllText((Join-Path $Pkg 'project\deploy\factory\flow-check.sql')).Replace("`r", '')
   $said = Sql $text
   $lines = @($said -split "`n" | Where-Object { $_ -like 'ok  *' })
+  foreach ($n in @($said -split "`n" | Where-Object { $_ -like 'note *' })) { $script:flowNotes += @($n.Substring(5).Trim()) }
   $script:flowsOk = $script:sqlOk -and ($said -like '*FLOW CHECK OK*')
   return $lines
 }
@@ -175,7 +177,8 @@ Good ("saved, {0:N1} MB: {1}" -f ($size / 1MB), $script:backup)
 # ---------------------------------------------------------------- trial of the updates
 Step 'Trying the database updates, and taking them back'
 $lines = Try-Flows $todo
-if (-not $script:flowsOk) { Stop-Here 'The trial did not pass (the reason is above), and was taken back. Nothing was changed. If it speaks of a lock, try at a quieter moment.' }
+if (-not $script:flowsOk) { Stop-Here 'The trial did not pass (the reason is above), and was taken back. Nothing was changed. If it speaks of a lock, try at a quieter moment; otherwise send the reason.' }
+foreach ($n in $script:flowNotes) { Note $n }
 Good "all $($todo.Count) go in, and a confirmed flow decides what the next report does ($($lines.Count) checks)"
 
 # ---------------------------------------------------------------- database
@@ -349,6 +352,7 @@ Check ((docker inspect $Auth | ConvertFrom-Json)[0].Config.Env -contains $on) 'a
 Check ((Sql 'SELECT count(*) FROM factory_meta.schema_migrations') -ge $files.Count) 'the database is up to date'
 $lines = Try-Flows @()
 foreach ($l in $lines) { Good $l.Substring(4) }
+foreach ($n in $script:flowNotes) { Note $n }
 Check $script:flowsOk 'reports, internal stops and new flows follow the flow that is confirmed (tried and taken back, nothing of it stays)'
 Good (Sql "SELECT (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT count(*) FROM public.work_orders) || ' reports, ' || (SELECT count(*) FROM public.machines) || ' machines'")
 
