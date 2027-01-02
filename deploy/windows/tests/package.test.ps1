@@ -73,6 +73,7 @@ $web = Start-Job -ArgumentList $port {
     if ($p -eq '/stop') { $c.Response.Close(); break }
     if ($p -eq '/functions/v1/daily-report') { $c.Response.StatusCode = 403 } elseif ($p -eq '/functions/v1/code-login') { $c.Response.StatusCode = 400 }
     if ($p -eq '/') { $body = '<script src="/assets/index-abc.js">' } elseif ($p -eq '/rest/v1/app_settings') { $body = '[{"key":"admin_contact_email"}]' }
+    $c.Response.ContentType = 'text/html; charset=utf-8'
     $b = [Text.Encoding]::UTF8.GetBytes($body); if ($c.Request.HttpMethod -ne 'HEAD') { $c.Response.OutputStream.Write($b, 0, $b.Length) }; $c.Response.Close()
   }
 }
@@ -107,6 +108,7 @@ try {
   Ok 'the flow check is run on the finished system' (Said 'follow the flow that is confirmed')
   Run 'update.ps1' $site
   Ok 'with the app: the new one is on the site' ((Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash -eq (Get-FileHash (Join-Path $pkg 'cmms-mobile.apk')).Hash)
+  Ok 'it ends with everything in order but the size of the made-up app' ((Said 'the new site opens') -and (Said 'the database is up to date') -and -not (Said 'NOT OK: the new site') -and -not (Said 'Cannot '))
   Ok '.env stays as it is' ([IO.File]::ReadAllText((Join-Path $deploy '.env')) -like '*anon.key.here*')
 } finally {
   # It waits inside .NET, where Stop-Job does not reach it: asked to end instead.
