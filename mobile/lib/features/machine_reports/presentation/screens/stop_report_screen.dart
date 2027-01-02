@@ -11,19 +11,24 @@ import '../../../../core/scope/department_scope_cubit.dart';
 import '../../../../core/widgets/department_chip_bar.dart';
 import '../../../../core/widgets/department_names_builder.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../work_orders/domain/logic/order_rights.dart';
 import '../../data/machine_report_repository.dart';
 import '../../data/stop_report_file.dart';
 import '../../domain/models/machine_report.dart';
 import '../../domain/models/report_period.dart';
 import '../../domain/models/stop_event.dart';
+import '../../domain/models/stop_sections.dart';
 import '../report_format.dart';
 import '../widgets/report_widgets.dart';
 import '../widgets/stop_event_widgets.dart';
 
-enum _View { events, machines }
+enum _View { types, machines }
 
-/// The engineer's report, top to bottom: which period, which department, which
-/// type of stop, the result, and one button that sends it as an Excel file.
+/// Each type shows this many of its stops until it is opened on its own.
+const _preview = 10;
+
+/// The engineer's report, top to bottom: which period, which department, the result
+/// divided by type of stop, and one button that sends it as an Excel file.
 class StopReportScreen extends StatefulWidget {
   final MachineReportRepository repository;
   final Future<void> Function(StopReportData) share;
@@ -47,8 +52,8 @@ class _StopReportScreenState extends State<StopReportScreen> {
   late ReportPeriod _period = widget.initialPeriod ?? ReportPeriod.of(PeriodKind.month);
   late String? _department = widget.initialDepartment;
   late StopKind? _kind = widget.initialKind;
-  _View _view = _View.events;
-  ({MachineReport report, List<StopEvent> events})? _data;
+  _View _view = _View.types;
+  ({MachineReport report, List<StopEvent> events, bool more})? _data;
   bool _failed = false;
   bool _sharing = false;
 
@@ -61,13 +66,13 @@ class _StopReportScreenState extends State<StopReportScreen> {
   Future<void> _load() async {
     final period = _period;
     try {
-      final (report, events) = await (
+      final (report, stops) = await (
         widget.repository.report(period.from, period.to),
-        widget.repository.stopEvents(period.from, period.to),
+        widget.repository.reportStops(period.from, period.to),
       ).wait;
       if (!mounted || period != _period) return;
       setState(() {
-        _data = (report: report, events: events);
+        _data = (report: report, events: stops.events, more: stops.more);
         _failed = false;
       });
     } catch (_) {
@@ -125,7 +130,8 @@ class _StopReportScreenState extends State<StopReportScreen> {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
     final showOther = DepartmentScopeCubit.maybeOf(context)?.state ?? false;
-    final owned = context.read<AuthCubit>().currentUser?.allDepartmentCodes ?? const <String>[];
+    final user = context.read<AuthCubit>().currentUser;
+    final owned = user?.allDepartmentCodes ?? const <String>[];
     bool mine(String department) => owned.isEmpty || showOther || owned.contains(department.toLowerCase());
 
     final all = _data?.report.where((r) => mine(r.department));
@@ -135,7 +141,17 @@ class _StopReportScreenState extends State<StopReportScreen> {
     final events = [
       ...?_data?.events.where((e) => mine(e.department) && (department == null || e.department == department)),
     ];
-    final shown = _kind == null ? events : events.where((e) => e.kind == _kind).toList();
+    bool sees(String department) => seesDepartmentStops(user, department);
+    final internal = InternalView.of(report?.departments ?? const [], sees);
+    final note = internal.note(
+      present: events.any((e) => e.kind == StopKind.internal) || (report?.split.other ?? 0) >= 0.05,
+      isArabic: isAr,
+    );
+    final sections = stopSections(events, _period.from, _period.to, internal);
+    // A type the report has nothing to show for cannot stay chosen.
+    final kind = sections.any((s) => s.kind == _kind) ? _kind : null;
+    final shown = kind == null ? events : events.where((e) => e.kind == kind).toList();
+    final limit = (_data?.more ?? false) ? limitNote(_data!.events.length, isAr) : '';
     final departmentText = department == null
         ? (isAr ? 'كل الأقسام' : 'All departments')
         : DepartmentCatalog.labelFor(department, isArabic: isAr);
@@ -154,9 +170,14 @@ class _StopReportScreenState extends State<StopReportScreen> {
               ? null
               : () => _share(StopReportData(
                     events: shown,
-                    machines: _kind == null ? report : report.where((r) => shown.any((e) => e.machineId == r.machineId)),
+                    kind: kind,
+                    internal: internal,
+                    note: note,
+                    seesInternal: sees,
+                    limit: limit,
+                    machines: report,
                     period: _period,
-                    scope: '$departmentText · ${_kind?.label(isAr) ?? (isAr ? 'كل الأنواع' : 'All types')}',
+                    scope: '$departmentText · ${kind?.label(isAr) ?? (isAr ? 'كل الأنواع' : 'All types')}',
                     isArabic: isAr,
                     departmentName: (code) => DepartmentCatalog.labelFor(code, isArabic: isAr),
                     statusName: (e) => stopStatusLabel(e, isAr),
@@ -205,7 +226,18 @@ class _StopReportScreenState extends State<StopReportScreen> {
                       ? EmptyView(icon: Icons.bar_chart_rounded, title: isAr ? 'مفيش بيانات' : 'No data')
                       : RefreshIndicator(
                           onRefresh: _load,
-                          child: _body(context, report, events, shown, departmentText, department == null),
+                          child: _body(
+                            context,
+                            report: report,
+                            sections: sections,
+                            kind: kind,
+                            shown: shown,
+                            hideInternal: internal == InternalView.none && report.split.other < 0.05,
+                            note: note,
+                            limit: limit,
+                            title: departmentText,
+                            showDepartment: department == null,
+                          ),
                         ),
         ),
       ]),
@@ -219,48 +251,56 @@ class _StopReportScreenState extends State<StopReportScreen> {
     return '${context.dayName(first)} – ${context.dayName(last)} ${last.year}';
   }
 
-  Widget _body(BuildContext context, MachineReport report, List<StopEvent> events, List<StopEvent> shown,
-      String departmentText, bool showDepartment) {
+  Widget _body(
+    BuildContext context, {
+    required MachineReport report,
+    required List<StopSection> sections,
+    required StopKind? kind,
+    required List<StopEvent> shown,
+    required bool hideInternal,
+    required String note,
+    required String limit,
+    required String title,
+    required bool showDepartment,
+  }) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    double hoursOf(Iterable<StopEvent> list) => mergedStopHours(list, _period.from, _period.to);
+    final from = _period.from, to = _period.to;
 
-    final kinds = [
-      for (final k in StopKind.values)
-        if (k != StopKind.unspecified || events.any((e) => e.kind == k)) k,
-    ];
     final byMachine = <String, List<StopEvent>>{};
     for (final e in shown) {
       byMachine.putIfAbsent(e.machineId, () => []).add(e);
     }
     final machines = [
-      for (final list in byMachine.values) (sample: list.first, count: list.length, hours: hoursOf(list)),
+      for (final list in byMachine.values) (stops: list, hours: mergedStopHours(list, from, to)),
     ]..sort((a, b) => b.hours.compareTo(a.hours));
-    final unexplained = _period.reachesToday && _kind == null ? report.unexplained : const <MachineReportRow>[];
+    final unexplained = _period.reachesToday && kind == null ? report.unexplained : const <MachineReportRow>[];
 
     final head = <Widget>[
+      if (limit.isNotEmpty)
+        Text(limit, key: const Key('report_limited'), style: AppText.caption(context, color: colors.warning)),
       IntrinsicHeight(
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final k in kinds) ...[
-            if (k != kinds.first) const SizedBox(width: AppSpace.xs),
+          for (final s in sections) ...[
+            if (s != sections.first) const SizedBox(width: AppSpace.xs),
             Expanded(
               child: StopKindTile(
-                key: Key('kind_${k.name}'),
-                kind: k,
-                count: events.where((e) => e.kind == k).length,
-                hours: hoursOf(events.where((e) => e.kind == k)),
-                selected: _kind == k,
-                onTap: () => setState(() => _kind = _kind == k ? null : k),
+                key: Key('kind_${s.kind.name}'),
+                kind: s.kind,
+                count: s.events.length,
+                hours: s.hours,
+                selected: kind == s.kind,
+                onTap: () => setState(() => _kind = kind == s.kind ? null : s.kind),
               ),
             ),
           ],
         ]),
       ),
-      RunSummaryCard(report: report, title: departmentText),
+      RunSummaryCard(report: report, title: title, hideInternal: hideInternal),
       SectionHeader(
-        title: _kind?.label(isAr) ?? (isAr ? 'كل الأعطال والتوقفات' : 'All breakdowns and stops'),
-        actionLabel: _kind == null ? null : (isAr ? 'عرض الكل' : 'Show all'),
-        onAction: _kind == null ? null : () => setState(() => _kind = null),
+        title: kind?.label(isAr) ?? (isAr ? 'كل الأعطال والتوقفات' : 'All breakdowns and stops'),
+        actionLabel: kind == null ? null : (isAr ? 'عرض الكل' : 'Show all'),
+        onAction: kind == null ? null : () => setState(() => _kind = null),
       ),
       SegmentedTabs<_View>(
         selected: _view,
@@ -268,9 +308,9 @@ class _StopReportScreenState extends State<StopReportScreen> {
         onChanged: (v) => setState(() => _view = v),
         items: [
           SegmentedTabItem(
-            key: const Key('report_view_events'),
-            value: _View.events,
-            label: isAr ? 'واحد واحد' : 'One by one',
+            key: const Key('report_view_types'),
+            value: _View.types,
+            label: isAr ? 'حسب النوع' : 'By type',
             count: shown.length,
           ),
           SegmentedTabItem(
@@ -281,21 +321,41 @@ class _StopReportScreenState extends State<StopReportScreen> {
           ),
         ],
       ),
-      if (shown.isEmpty)
-        AppCard(
-          child: EmptyView(
-            compact: true,
-            icon: Icons.check_circle_outline_rounded,
-            title: isAr ? 'مفيش توقفات متسجلة في الفترة دي' : 'No stops were recorded in this period',
-          ),
-        ),
-      if (_data!.events.length >= MachineReportRepository.eventLimit)
-        Text(
-          isAr
-              ? 'معروض آخر ${MachineReportRepository.eventLimit} توقف بس. اختار فترة أقصر علشان تشوف الكل.'
-              : 'Only the latest ${MachineReportRepository.eventLimit} stops are shown. Choose a shorter period to see all.',
-          style: AppText.caption(context, color: colors.warning),
-        ),
+    ];
+    // Built only as they are scrolled to: a month can hold thousands of stops.
+    final rows = <Widget Function()>[
+      if (_view == _View.types)
+        for (final s in sections)
+          if (kind == null || s.kind == kind) ...[
+            () => StopSectionHead(
+                  key: Key('section_${s.kind.name}'),
+                  section: s,
+                  from: from,
+                  to: to,
+                  note: s.kind == StopKind.internal ? note : '',
+                  limited: limit.isNotEmpty,
+                ),
+            for (final e in kind == null ? s.events.take(_preview) : s.events)
+              () => StopEventRow(event: e, showDepartment: showDepartment),
+            if (kind == null && s.events.length > _preview)
+              () => AppButton(
+                    key: Key('section_all_${s.kind.name}'),
+                    label: isAr ? 'اعرض الكل (${s.events.length})' : 'Show all ${s.events.length}',
+                    variant: AppButtonVariant.text,
+                    onPressed: () => setState(() => _kind = s.kind),
+                  ),
+          ],
+      if (_view == _View.machines) ...[
+        if (machines.isEmpty)
+          () => AppCard(
+                child: EmptyView(
+                  compact: true,
+                  icon: Icons.check_circle_outline_rounded,
+                  title: isAr ? 'مفيش توقفات متسجلة في الفترة دي' : 'No stops were recorded in this period',
+                ),
+              ),
+        for (final m in machines) () => MachineStopsRow(stops: m.stops, hours: m.hours),
+      ],
     ];
     final tail = <Widget>[
       if (unexplained.isNotEmpty)
@@ -306,26 +366,20 @@ class _StopReportScreenState extends State<StopReportScreen> {
           note: isAr ? 'ساعات وقوفها مش محسوبة' : 'Their stopped hours are not counted',
           rows: unexplained,
         ),
-      const ReportFootnote(),
+      ReportFootnote(more: [overlapNote(isAr), if (note.isNotEmpty) note].join(' ')),
     ];
-    final rows = _view == _View.events ? shown.length : machines.length;
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(AppSpace.sm, 0, AppSpace.sm, AppSpace.lg),
-      itemCount: head.length + rows + tail.length,
+      itemCount: head.length + rows.length + tail.length,
       itemBuilder: (context, i) {
-        final Widget child;
-        if (i < head.length) {
-          child = head[i];
-        } else if (i < head.length + rows) {
-          final r = i - head.length;
-          child = _view == _View.events
-              ? StopEventRow(event: shown[r], showDepartment: showDepartment)
-              : MachineStopsRow(sample: machines[r].sample, count: machines[r].count, hours: machines[r].hours);
-        } else {
-          child = tail[i - head.length - rows];
-        }
+        final row = i - head.length;
+        final child = row < 0
+            ? head[i]
+            : row < rows.length
+                ? rows[row]()
+                : tail[row - rows.length];
         return Padding(padding: const EdgeInsets.only(bottom: AppSpace.xs), child: child);
       },
     );

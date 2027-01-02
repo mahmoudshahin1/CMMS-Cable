@@ -3,19 +3,78 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:orning_and_evening_remembrances/core/chronology/plant_shift.dart';
 import 'package:orning_and_evening_remembrances/core/localization/locale_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/analytics/presentation/screens/plant_analytics_screen.dart';
 import 'package:orning_and_evening_remembrances/features/auth/data/mock_users.dart';
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/machine_report.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/data/machine_report_repository.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/stop_report_file.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/report_period.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_event.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_sections.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/presentation/screens/stop_report_screen.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/presentation/widgets/stop_event_widgets.dart';
 
 import 'helpers/fake_auth_repository.dart';
 import 'helpers/fake_machine_report_repository.dart';
 import 'helpers/golden_fonts.dart';
+
+/// Answers as the server does: the newest first, a thousand at most, hours cut to what was asked for.
+class _ManyStops extends MachineReportRepository {
+  final int count;
+  const _ManyStops(this.count);
+
+  @override
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async {
+    final rows = <StopEvent>[];
+    for (var i = 0; i < count && rows.length < MachineReportRepository.eventLimit; i++) {
+      // Three begin at every moment, so an answer can end in the middle of them.
+      final at = DateTime(2026, 5, 20).subtract(Duration(minutes: i ~/ 3));
+      if (!at.isBefore(to)) continue;
+      final end = at.add(const Duration(minutes: 90));
+      rows.add(StopEvent(
+        id: '$i', machineId: 'A', code: 'A', department: 'd', kind: StopKind.mechanical, startedAt: at, endedAt: end,
+        hours: (end.isBefore(to) ? end : to).difference(at).inMinutes / 60,
+      ));
+    }
+    return rows;
+  }
+}
+
+/// Twelve mechanical faults at the same hour and nothing else.
+class _LongReport extends FakeMachineReportRepository {
+  const _LongReport();
+
+  @override
+  Future<MachineReport> report(DateTime from, DateTime to) async => MachineReport([FakeMachineReportRepository.rows.first]);
+
+  @override
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async => [
+        for (var i = 0; i < 12; i++)
+          StopEvent(
+            id: 'm$i', workOrderId: 'w$i', machineId: 'BN02', code: 'BN02', department: 'stranding',
+            kind: StopKind.mechanical, title: 'fault $i', status: 'verifiedClosed', startedAt: from,
+            endedAt: from.add(const Duration(hours: 1)), hours: 1,
+          ),
+      ];
+}
+
+/// A hundred and fifty stops of every type.
+class _EveryType extends FakeMachineReportRepository {
+  const _EveryType();
+
+  @override
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async => [
+        for (final kind in StopKind.values)
+          for (var i = 0; i < 150; i++)
+            StopEvent(
+              id: '${kind.name}$i', machineId: 'BN02', code: 'BN02', department: 'stranding', kind: kind, title: 'x',
+              startedAt: from, endedAt: from.add(const Duration(hours: 1)), hours: 1,
+            ),
+      ];
+}
 
 Future<void> _pump(WidgetTester t, Widget screen, {Size size = const Size(390, 844)}) async {
   t.view.physicalSize = size;
@@ -95,7 +154,7 @@ void main() {
     expect(ReportPeriod.days(now, now).to, DateTime(2026, 3, 4));
   });
 
-  test('the Excel file has a summary, every stop and one line per machine', () async {
+  test('the Excel file has a summary, a sheet for each type and one line per machine', () async {
     final period = ReportPeriod.of(PeriodKind.lastMonth);
     final events = await const FakeMachineReportRepository().stopEvents(period.from, period.to);
     final bytes = buildStopReportFile(StopReportData(
@@ -103,12 +162,98 @@ void main() {
       departmentName: (c) => c, statusName: (_) => 'اتقفل',
     ));
     final book = xl.Excel.decodeBytes(bytes);
-    expect(book.tables.keys, containsAll(['الملخص', 'التفاصيل', 'حسب الماكينة']));
-    expect(book.tables.length, 3);
-    expect(book.tables['التفاصيل']!.maxRows, 4);
+    String cell(String sheet, int row, int column) => '${book.tables[sheet]!.rows[row][column]?.value ?? ''}';
+    expect(book.tables.keys, ['الملخص', 'ميكانيكا', 'كهرباء', 'توقفات داخلية', 'حسب الماكينة']);
+    for (final type in ['ميكانيكا', 'كهرباء', 'توقفات داخلية']) {
+      // Its name, count and hours, an empty line, the headings and its one stop.
+      expect(book.tables[type]!.maxRows, 6, reason: type);
+      expect(cell(type, 1, 1), '1', reason: type);
+      expect(book.tables[type]!.isRTL, isTrue);
+    }
+    expect(cell('ميكانيكا', 4, 0), 'كود الأمر');
+    expect(cell('ميكانيكا', 5, 6), 'fault m1');
+    expect(cell('توقفات داخلية', 5, 3), 'fault i1');
     expect(book.tables['حسب الماكينة']!.maxRows, 3);
-    expect(book.tables['التفاصيل']!.rows[1][6]!.value.toString(), 'ميكانيكا');
-    expect(book.tables['التفاصيل']!.isRTL, isTrue);
+    expect([for (var c = 4; c < 10; c++) cell('حسب الماكينة', 1, c)], ['1', '0.5', '1', '0.25', '0', '0']);
+  });
+
+  test('the Excel file leaves internal stops that are not shown empty, and says so', () async {
+    final period = ReportPeriod.of(PeriodKind.lastMonth);
+    final events = await const FakeMachineReportRepository().stopEvents(period.from, period.to);
+    final book = xl.Excel.decodeBytes(buildStopReportFile(StopReportData(
+      events: events, machines: report, period: period, scope: '', isArabic: false, departmentName: (c) => c,
+      statusName: (_) => '', internal: InternalView.some, note: 'only some', limit: 'too many',
+      seesInternal: (d) => d == 'drawing',
+    )));
+    String text(String sheet) => [
+          for (final row in book.tables[sheet]!.rows) row.map((c) => '${c?.value ?? ''}').join('|'),
+        ].join('\n');
+    final machine = text('By machine').split('\n').firstWhere((l) => l.startsWith('BN02'));
+    expect(machine, contains('|1|0.5|1|0.25|||'));
+    for (final sheet in ['Summary', 'Internal stops', 'By machine']) {
+      expect(text(sheet), contains('only some'), reason: sheet);
+    }
+    for (final sheet in book.tables.keys) {
+      expect(text(sheet), contains('too many'), reason: sheet);
+    }
+    expect(text('Mechanical'), isNot(contains('only some')));
+  });
+
+  group('the parts of the report', () {
+    final from = DateTime(2026, 5), to = DateTime(2026, 6);
+    StopEvent stop(String id, StopKind kind, DateTime at, {String title = '', PlantShift? shift, String machine = 'A'}) =>
+        StopEvent(
+          id: id, machineId: machine, code: machine, department: 'd', kind: kind, title: title, startedAt: at,
+          endedAt: at.add(const Duration(hours: 1)), hours: 1, shift: shift,
+          shiftDay: shift == null ? null : DateTime(at.year, at.month, at.day),
+        );
+
+    test('no stop is lost, and only a true zero is written', () {
+      List<StopKind> kinds(List<StopEvent> events, InternalView view) =>
+          [for (final s in stopSections(events, from, to, view)) s.kind];
+      expect(kinds([], InternalView.all), [StopKind.mechanical, StopKind.electrical, StopKind.internal]);
+      expect(kinds([], InternalView.none), [StopKind.mechanical, StopKind.electrical]);
+      expect(
+        kinds([for (final k in StopKind.values) stop(k.name, k, DateTime(2026, 5, 2))], InternalView.none),
+        StopKind.values,
+      );
+    });
+
+    test('whoever sees some departments only is told so', () {
+      bool own(String d) => d == 'a';
+      expect(InternalView.of(['a'], own), InternalView.all);
+      expect(InternalView.of(['a', 'b'], own), InternalView.some);
+      expect(InternalView.of(['b'], own), InternalView.none);
+      expect(InternalView.all.note(present: true, isArabic: true), isEmpty);
+    });
+
+    test('internal stops are added up by cause and by shift', () {
+      final events = [
+        stop('1', StopKind.internal, DateTime(2026, 5, 2, 9), title: 'راحة'),
+        stop('2', StopKind.internal, DateTime(2026, 5, 2, 9), title: ' تغيير مقاس ', machine: 'B'),
+        stop('3', StopKind.internal, DateTime(2026, 5, 3, 2), title: 'تغيير مقاس'),
+        stop('4', StopKind.internal, DateTime(2026, 5, 4, 9), shift: PlantShift.shift3_Night),
+      ];
+      final causes = internalCauses(events, from, to, isArabic: true);
+      expect((causes.first.label, causes.first.count, causes.first.hours), ('تغيير مقاس', 2, 2.0));
+      expect(causes.map((c) => c.label), contains('من غير سبب'));
+      expect(internalCauses(events, from, to, isArabic: true, most: 1).last.count, 2);
+      // Two in the morning belongs to the night that began the day before.
+      expect(shiftOf(events[2]), (PlantShift.shift3_Night, DateTime(2026, 5, 2)));
+      expect(internalShifts(events, from, to, isArabic: true).map((g) => g.count), [2, 2]);
+    });
+  });
+
+  test('a period with more stops than the server sends at once comes whole', () async {
+    final from = DateTime(2026, 5), to = DateTime(2026, 6);
+    Future<({List<StopEvent> events, bool more})> read(int n) => _ManyStops(n).reportStops(from, to);
+    final some = await read(2300);
+    expect(some.events.map((e) => e.id).toSet().length, 2300);
+    expect(some.events.map((e) => e.hours).toSet(), {1.5});
+    expect(some.more, isFalse);
+    expect((await read(5000)).more, isFalse);
+    final cut = await read(9000);
+    expect((cut.events.length, cut.more), (5000, true));
   });
 
   testWidgets('report: type, department, by machine, and what gets sent', (t) async {
@@ -129,7 +274,9 @@ void main() {
     await t.tap(find.byKey(const Key('report_share_btn')));
     await t.pumpAndSettle();
     expect(sent!.events.map((e) => e.id), ['e1']);
-    expect(sent!.machines.rows.map((r) => r.code), ['BN02']);
+    // The running share stays that of every machine on the page.
+    expect(sent!.machines.rows.length, 4);
+    expect(sent!.kind, StopKind.electrical);
     expect(sent!.scope, contains('كهرباء'));
 
     await t.tap(find.byKey(const Key('kind_electrical')));
@@ -140,6 +287,49 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('stop_row_BN02')), findsNothing);
     expect(find.byKey(const Key('stop_row_DR01')), findsOneWidget);
+  });
+
+  testWidgets('each type has its part, ten of a long one until it is opened', (t) async {
+    await _pump(t, StopReportScreen(
+      repository: const _LongReport(),
+      initialPeriod: ReportPeriod.of(PeriodKind.lastMonth),
+    ), size: const Size(390, 3200));
+    expect(find.byKey(const Key('section_mechanical')), findsOneWidget);
+    expect(find.byKey(const Key('section_electrical')), findsOneWidget);
+    expect(find.text('مفيش في الفترة دي'), findsOneWidget);
+    expect(find.text('12 توقف · 1 ساعة'), findsOneWidget);
+    // A maintenance supervisor is not shown internal stops: no part, no tile and no zero.
+    expect(find.byKey(const Key('section_internal')), findsNothing);
+    expect(find.byKey(const Key('kind_internal')), findsNothing);
+    expect(find.textContaining('مش ظاهرة لحسابك'), findsOneWidget);
+    expect(find.byType(StopEventRow), findsNWidgets(10));
+    await t.tap(find.byKey(const Key('section_all_mechanical')));
+    await t.pumpAndSettle();
+    expect(find.byType(StopEventRow), findsNWidgets(12));
+    expect(find.byKey(const Key('section_electrical')), findsNothing);
+  });
+
+  testWidgets('all five types with big counts fit a narrow phone', (t) async {
+    await _pump(t, StopReportScreen(
+      repository: const _EveryType(),
+      initialPeriod: ReportPeriod.of(PeriodKind.lastMonth),
+    ), size: const Size(320, 900));
+    for (final kind in StopKind.values) {
+      expect(find.byKey(Key('kind_${kind.name}')), findsOneWidget);
+    }
+    expect(find.text('150'), findsNWidgets(5));
+  });
+
+  testWidgets('internal stops say what they were for', (t) async {
+    await _pump(t, StopReportScreen(
+      repository: const FakeMachineReportRepository(),
+      initialPeriod: ReportPeriod.of(PeriodKind.lastMonth),
+      initialKind: StopKind.internal,
+    ), size: const Size(320, 1600));
+    expect(find.byKey(const Key('section_internal')), findsOneWidget);
+    expect(find.text('حسب السبب'), findsOneWidget);
+    expect(find.text('حسب الوردية اللي بدأ فيها'), findsOneWidget);
+    expect(find.byKey(const Key('section_mechanical')), findsNothing);
   });
 
   testWidgets('report fits a narrow phone', (t) async {

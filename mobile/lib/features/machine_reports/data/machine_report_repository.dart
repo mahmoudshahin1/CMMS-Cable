@@ -29,7 +29,7 @@ class MachineReportRepository {
     ]);
   }
 
-  /// The server returns at most this many stops; the page says so instead of hiding it.
+  /// The server returns at most this many stops at a time.
   static const int eventLimit = 1000;
 
   /// Every breakdown and internal stop between two moments, newest first; of one machine when it is given.
@@ -42,6 +42,30 @@ class MachineReportRepository {
     return [
       for (final row in data as List<dynamic>) StopEvent.fromJson(Map<String, dynamic>.from(row as Map)),
     ];
+  }
+
+  /// The report asks again for what did not fit, up to this many stops.
+  static const int reportLimit = 5000;
+
+  /// Every stop of the period, however many times the server has to be asked.
+  /// `more`: there were even more than that.
+  Future<({List<StopEvent> events, bool more})> reportStops(DateTime from, DateTime to) async {
+    final found = <String, StopEvent>{};
+    var more = false;
+    // The newest come first, so what did not fit began no later than the last one that came.
+    for (var before = to; ;) {
+      final rows = await stopEvents(from, before);
+      final known = found.length;
+      for (final e in rows) {
+        // Further back the server counts up to `before` only, so the hours are counted here.
+        found.putIfAbsent(e.id, () => before == to ? e : e.withHours(mergedStopHours([e], from, to)));
+      }
+      if (rows.length < eventLimit) break;
+      more = found.length > reportLimit || found.length == known;
+      if (more) break;
+      before = rows.last.startedAt.add(const Duration(milliseconds: 1));
+    }
+    return (events: more ? found.values.take(reportLimit).toList() : found.values.toList(), more: more);
   }
 
   /// Stopped hours per day and department.

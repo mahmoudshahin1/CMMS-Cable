@@ -12,7 +12,7 @@ import { useLocaleStore } from '../../stores/locale'
 // Stopped hours of each day as solid blocks: breakdowns below, internal stops on top.
 use([CustomChart, GridComponent, TooltipComponent, CanvasRenderer])
 
-const props = defineProps<{ days: { day: string; breakdown: number; other: number }[] }>()
+const props = defineProps<{ days: { day: string; breakdown: number; other: number }[]; /** Internal stops this person is not shown. */ hideInternal?: boolean }>()
 const locale = useLocaleStore()
 const ar = computed(() => locale.locale === 'ar')
 const tx = (a: string, e: string) => (ar.value ? a : e)
@@ -45,7 +45,7 @@ const trendOption = computed(() => {
         if (!d) return ''
         const unit = tx('ساعة', 'h')
         const whole = wholeDay(d.breakdown + d.other)
-        return `<div dir="${rtl ? 'rtl' : 'ltr'}"><b>${dayLabel(d.day)}</b><br/>${names.breakdown}: <b>${fmtNumber(d.breakdown)}</b> ${unit}<br/>${names.other}: <b>${fmtNumber(d.other)}</b> ${unit}${whole && `<br/>${whole}`}</div>`
+        return `<div dir="${rtl ? 'rtl' : 'ltr'}"><b>${dayLabel(d.day)}</b><br/>${names.breakdown}: <b>${fmtNumber(d.breakdown)}</b> ${unit}${props.hideInternal ? '' : `<br/>${names.other}: <b>${fmtNumber(d.other)}</b> ${unit}`}${whole && `<br/>${whole}`}</div>`
       },
     },
     xAxis: { type: 'category', inverse: rtl, data: list.map((d) => dayLabel(d.day)), axisTick: { show: false }, axisLine: { lineStyle: { color: '#94a3b8' } }, axisLabel: { color: '#475569', fontSize: 12, hideOverlap: true } },
@@ -85,7 +85,7 @@ const trendOption = computed(() => {
       <h2 class="font-extrabold text-brand-navy">{{ tx('ساعات الوقوف كل يوم', 'Stopped hours per day') }}</h2>
       <ul class="flex gap-4 text-xs text-slate-600">
         <li class="flex items-center gap-1.5"><i class="fill-breakdown h-2.5 w-2.5 rounded-sm" />{{ tx('أعطال', 'Breakdowns') }}</li>
-        <li class="flex items-center gap-1.5"><i class="fill-other h-2.5 w-2.5 rounded-sm" />{{ tx('توقف داخلي', 'Internal stops') }}</li>
+        <li v-if="!hideInternal" class="flex items-center gap-1.5"><i class="fill-other h-2.5 w-2.5 rounded-sm" />{{ tx('توقف داخلي', 'Internal stops') }}</li>
       </ul>
     </div>
     <p v-if="hasTrend" class="mt-1 text-sm text-slate-600">{{ tx('أكتر يوم', 'Worst day') }}: <b class="text-brand-navy">{{ dayLabel(peak.day) }}</b><template v-if="wholeDay(peak.breakdown + peak.other)">، {{ wholeDay(peak.breakdown + peak.other) }}</template></p>

@@ -62,11 +62,15 @@ bool canLogInternalStop(UserModel? user, [MachineModel? machine]) =>
 /// Whom the server shows a machine's internal stops: engineers and managers all of them,
 /// production its own departments'. Anybody else would read an untrue zero.
 bool seesInternalStops(UserModel? user, MachineModel machine) =>
+    seesDepartmentStops(user, machine.effectiveDepartmentCode);
+
+/// The same for a whole department.
+bool seesDepartmentStops(UserModel? user, String? department) =>
     user != null &&
     (AppConfig.instance.isAdmin ||
         user.role == UserRole.plantManager ||
         user.role == UserRole.maintenanceEngineer ||
-        user.role.isProductionSide && user.ownsDepartmentCode(machine.effectiveDepartmentCode));
+        user.role.isProductionSide && user.ownsDepartmentCode(department));
 
 bool canAssignOrders(UserModel user) =>
     AppConfig.instance.can('order_assign', orElse: user.role.isMaintenanceLead);
