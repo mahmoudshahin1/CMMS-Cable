@@ -33,6 +33,7 @@ BEGIN
     ['public.rpc_shift_summary', 'JOIN public.machines m ON m.id = w.machine_id', 'JOIN public.machines m ON m.id = w.machine_id AND NOT m.is_trial'],
     ['public.rpc_machine_report', 'WHERE p_department IS NULL OR m.department = p_department', 'WHERE NOT m.is_trial AND (p_department IS NULL OR m.department = p_department)'],
     ['public.rpc_stop_events', 'JOIN public.machines m ON m.id = e.machine_id', 'JOIN public.machines m ON m.id = e.machine_id AND NOT m.is_trial'],
+    ['private.people_on_orders', ') x GROUP BY x.user_id, x.id', ') x JOIN public.work_orders o ON o.id = x.id JOIN public.machines m ON m.id = o.machine_id AND NOT m.is_trial GROUP BY x.user_id, x.id'],
     ['private.pm_machines', 'SELECT m.id FROM public.machines m'||chr(10)||'  WHERE CASE', 'SELECT m.id FROM public.machines m'||chr(10)||'  WHERE NOT m.is_trial AND CASE'],
     ['public.rpc_stop_hours_daily', 'JOIN public.machines m ON m.id = h.machine_id', 'JOIN public.machines m ON m.id = h.machine_id AND NOT m.is_trial']]
   LOOP
@@ -46,17 +47,23 @@ END $$;
 DO $$
 DECLARE
   v record;
+  t record;
   d text;
 BEGIN
   PERFORM set_config('search_path', '', true);
   FOR v IN SELECT c.oid, c.relname, c.reloptions FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'v' LOOP
     d := pg_catalog.pg_get_viewdef(v.oid);
-    CONTINUE WHEN d !~ 'public\.(machines|work_orders|machine_internal_stops)\M';
-    -- {1} marks a table that has been done. A table keeps its alias, or gets its own name as one.
-    d := regexp_replace(d, 'public\.(machines|work_orders|machine_internal_stops) (m|w|wo|o|s)\M', '{\1} \2', 'g');
-    d := regexp_replace(d, 'public\.(machines|work_orders|machine_internal_stops)\M', '{\1} \1', 'g');
-    d := replace(d, '{machines}', '(SELECT a.* FROM public.machines a WHERE NOT a.is_trial)');
-    d := regexp_replace(d, '\{(\w+)\}', '(SELECT a.* FROM public.\1 a WHERE a.machine_id <> ALL (ARRAY(SELECT x.id FROM public.machines x WHERE x.is_trial)))', 'g');
+    CONTINUE WHEN d !~ 'public\.(machines|work_orders|machine_internal_stops|work_order_past_stops|downtime_logs)\M';
+    FOR t IN SELECT k.refobjid, x.relname, string_agg('a.' || quote_ident(a.attname), ', ' ORDER BY a.attnum) AS cols   -- only the columns the view reads
+             FROM pg_rewrite w JOIN pg_depend k ON k.objid = w.oid AND k.classid = 'pg_rewrite'::regclass AND k.refobjsubid > 0 JOIN pg_class x ON x.oid = k.refobjid
+             JOIN pg_attribute a ON a.attrelid = k.refobjid AND a.attnum = k.refobjsubid
+             WHERE w.ev_class = v.oid AND x.relname IN ('machines', 'work_orders', 'machine_internal_stops', 'work_order_past_stops', 'downtime_logs') GROUP BY 1, 2 LOOP
+      -- A table keeps its alias, or gets its own name as one.
+      d := regexp_replace(d, 'public\.' || t.relname || ' (m|w|wo|o|s|p|l|d|dl)\M', '<<here>> \1', 'g');
+      d := regexp_replace(d, 'public\.' || t.relname || '\M', '<<here>> ' || t.relname, 'g');
+      d := replace(d, '<<here>>', format('(SELECT %s FROM public.%I a WHERE %s)', t.cols, t.relname,
+        CASE WHEN t.relname = 'machines' THEN 'NOT a.is_trial' ELSE 'a.machine_id <> ALL (ARRAY(SELECT x.id FROM public.machines x WHERE x.is_trial))' END));
+    END LOOP;
     EXECUTE format('CREATE OR REPLACE VIEW public.%I %s AS %s', v.relname, CASE WHEN v.reloptions IS NULL THEN '' ELSE 'WITH (' || array_to_string(v.reloptions, ', ') || ')' END, d);
   END LOOP;
   PERFORM set_config('search_path', 'public', true);
@@ -362,7 +369,9 @@ BEGIN
         v_out := p_answers -> v_used ->> 'answer';
         v_used := v_used + 1;
       WHEN 'end' THEN RETURN jsonb_build_object('steps', v_steps || jsonb_build_object('node', v_at, 'out', ''), 'waits', NULL, 'ended', n ->> 'result');
-      ELSE v_out := 'done';
+      ELSE
+        v_out := 'done';
+        IF n -> 'act' ->> 'do' = 'priority' THEN f := f || jsonb_build_object('priority', n -> 'act' -> 'value'); END IF;
     END CASE;
     v_steps := v_steps || (jsonb_build_object('node', v_at, 'out', v_out)
       || CASE WHEN n -> 'act' ->> 'do' = 'notify' THEN jsonb_build_object('people', (SELECT coalesce(jsonb_agg(full_name ORDER BY full_name), '[]') FROM public.user_profiles WHERE id = ANY (private.flow_people(n -> 'act' -> 'to', f)))) ELSE '{}' END);

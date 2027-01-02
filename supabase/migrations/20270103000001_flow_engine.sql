@@ -335,6 +335,8 @@ BEGIN
         PERFORM set_config('cmms.flow_told_later', 'on', true);
         BEGIN PERFORM private.whatsapp_order(w, 'new_order'); EXCEPTION WHEN others THEN RAISE WARNING 'whatsapp for order % not sent: %', w.id, SQLERRM; END;
         PERFORM set_config('cmms.flow_told_later', '', true);
+        -- Another notice in the same moment is for its own people only.
+        UPDATE public.notifications SET whatsapp = false WHERE work_order_id = w.id AND kind = 'new_order' AND whatsapp;
       END IF;
     END IF;
   ELSIF a ->> 'do' = 'priority' AND r.subject = 'order' THEN
@@ -357,7 +359,7 @@ END $$;
 -- Moves a run on as far as it can go by itself: to somebody's answer, a time to wait, the
 -- next stage of the repair, or an end.
 --   p_to      the stage the repair has just reached
---   p_quiet   the report came back to a place it had passed: notices are not sent twice
+--   p_quiet   the report came back to a place it had passed: what the system did there is not done twice
 -- The repair may go past "assigned" and an optional test without stopping there. So what is
 -- asked after such a stage is asked already ("ahead"), while notices after it wait for the
 -- stage. Once an answer is there, or the repair has moved on, the run goes past the stage.
@@ -378,6 +380,7 @@ DECLARE
   v_rank int;
   v_ahead boolean := false;
   v_through text;             -- the answered question that the run is going to, past the optional stages
+  v_no boolean := false;      -- somebody has just refused
   v_refused text;             -- the question whose refusal brought the run back: not news to those who refused
   v_people uuid[];
 BEGIN
@@ -403,7 +406,10 @@ BEGIN
       IF NOT v_ahead THEN PERFORM private.flow_note(r.id, 'condition', v_at, jsonb_build_object('out', v_out)); END IF;
 
     ELSIF v_kind = 'action' THEN
-      IF NOT v_ahead AND NOT (v_quiet AND n -> 'act' ->> 'do' = 'notify') THEN PERFORM private.flow_act(r, n, f); END IF;
+      IF NOT v_ahead AND NOT v_quiet THEN
+        PERFORM private.flow_act(r, n, f);
+        IF n -> 'act' ->> 'do' = 'priority' THEN f := private.flow_facts(r.subject, r.subject_id); END IF;
+      END IF;
       v_at := n ->> 'id';
       v_out := 'done';
 
@@ -422,6 +428,7 @@ BEGIN
         v_through := NULL;
         v_at := n ->> 'id';
         v_out := t.answer;
+        v_no := v_out = 'no';
       ELSE
         -- An optional stage reached when its place is already behind.
         IF v_to IN ('assigned', 'verified') THEN v_to := NULL; END IF;
@@ -434,6 +441,8 @@ BEGIN
           UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id;
           CONTINUE;
         END IF;
+        -- Asked on a way the report is no longer on: taken back.
+        UPDATE public.flow_tasks SET status = 'void' WHERE run_id = r.id AND status = 'waiting' AND id IS DISTINCT FROM t.id;
         IF t.id IS NOT NULL THEN RETURN; END IF;
         v_people := private.flow_people(n -> 'who', f, r.is_trial);
         -- The technician is asked once there is one.
@@ -466,6 +475,9 @@ BEGIN
         IF v_rank > private.stage_rank(v_to) THEN RETURN; END IF;
         PERFORM private.flow_note(r.id, CASE WHEN n ->> 'stage' = v_to THEN 'stage' ELSE 'skipped' END, n ->> 'id');
         IF n ->> 'stage' = v_to THEN v_to := NULL; END IF;
+      ELSIF v_rank <= v_here AND NOT v_no THEN
+        -- The repair is there already.
+        PERFORM private.flow_note(r.id, 'stage', n ->> 'id');
       ELSIF v_rank <= v_here THEN
         -- A refusal sends the repair back to this stage.
         v_at := n ->> 'id';
@@ -479,6 +491,8 @@ BEGIN
         -- Refused while the repair was still at it: whoever repairs is told why.
         t := private.flow_last_no(r.id);
         v_refused := t.node;
+        v_no := false;
+        UPDATE public.flow_tasks SET status = 'void' WHERE run_id = r.id AND status = 'waiting';
         PERFORM private.flow_tell(r, f, CASE WHEN f ->> 'technician' IS NOT NULL AND NOT r.is_trial THEN ARRAY[(f ->> 'technician')::uuid] ELSE private.flow_people('[{"who":"trade_supervisors"}]', f, r.is_trial) END,
           'flow', 'اترفض: ' || t.title_ar || coalesce(': ' || nullif(t.note, ''), ''));
         UPDATE public.flow_runs SET pass = pass + 1, node = v_at, out = v_out WHERE id = r.id RETURNING * INTO r;
@@ -757,6 +771,16 @@ BEGIN
     END IF;
   END;
 
+  -- A question that waits for the technician waits for the new one.
+  IF TG_OP = 'UPDATE' AND NOT v_moved AND NEW.assigned_to_technician_id IS DISTINCT FROM OLD.assigned_to_technician_id AND NEW.assigned_to_technician_id IS NOT NULL THEN
+    BEGIN
+      PERFORM private.flow_tell(run, private.flow_facts('order', NEW.id), private.flow_people('[{"who":"technician"}]', private.flow_facts('order', NEW.id), run.is_trial), 'flow_task', t.title_ar, false, t.id)
+      FROM public.flow_runs run JOIN public.flow_tasks t ON t.run_id = run.id AND t.status = 'waiting' JOIN public.flow_versions v ON v.flow_id = run.flow_id AND v.number = run.version
+      WHERE run.subject_id = NEW.id AND run.status = 'open' AND private.flow_node(v.graph, t.node) -> 'who' @> '[{"who":"technician"}]';
+    EXCEPTION WHEN others THEN RAISE WARNING 'order % not told: %', NEW.id, SQLERRM;
+    END;
+  END IF;
+
   -- 2. Handed over, back again, or finished by the admin's hand: always told, whatever the drawing.
   IF v_by_hand AND v_kind = 'done' THEN
     BEGIN PERFORM private.notify_order(NEW, v_kind); EXCEPTION WHEN others THEN RAISE WARNING 'order % not told: %', NEW.id, SQLERRM; END;
@@ -777,6 +801,9 @@ BEGIN
   END IF;
   RETURN NULL;
 END $$;
+
+DROP TRIGGER trg_order_notify ON public.work_orders;
+CREATE TRIGGER trg_order_notify AFTER INSERT OR UPDATE OF status, breakdown_type, assigned_to_technician_id ON public.work_orders FOR EACH ROW EXECUTE FUNCTION private.on_order_notify();
 
 -- As in 20261231000002, and on the trial machine nobody is told but the people trying it.
 CREATE OR REPLACE FUNCTION private.notify_order(p_wo public.work_orders, p_kind text)
@@ -1062,7 +1089,8 @@ BEGIN
   SELECT k.* INTO t FROM public.flow_tasks k JOIN public.flow_runs r ON r.id = k.run_id AND r.subject_id = p_wo_id WHERE k.id = p_step_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND: step' USING ERRCODE = 'P0002'; END IF;
   -- Sent twice by a weak connection.
-  IF t.status = 'answered' AND t.answer IN ('yes', 'done') AND t.answered_by = auth.uid() THEN RETURN; END IF;
+  IF (t.status = 'answered' AND t.answer IN ('yes', 'done') AND t.answered_by = auth.uid())
+     OR (t.status = 'waiting' AND EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = auth.uid()::text)) THEN RETURN; END IF;
   PERFORM public.rpc_flow_answer(p_step_id, (SELECT CASE WHEN private.flow_node(v.graph, t.node) ->> 'kind' = 'task' THEN 'done' ELSE 'yes' END
     FROM public.flow_runs r JOIN public.flow_versions v ON v.flow_id = r.flow_id AND v.number = r.version WHERE r.id = t.run_id), p_note);
 END $$;
@@ -1080,7 +1108,7 @@ DECLARE
 BEGIN
   FOR x IN SELECT r.id, r.subject, r.subject_id FROM public.flow_runs r WHERE r.status = 'open' AND r.wait_until <= now() LIMIT 500 LOOP
     BEGIN
-      IF x.subject = 'order' THEN PERFORM 1 FROM public.work_orders WHERE id = x.subject_id FOR UPDATE; END IF;
+      IF x.subject = 'order' THEN PERFORM 1 FROM public.work_orders WHERE id = x.subject_id FOR UPDATE SKIP LOCKED; CONTINUE WHEN NOT FOUND; END IF;
       PERFORM private.flow_settle(x.id);
       v_count := v_count + 1;
     EXCEPTION WHEN others THEN RAISE WARNING 'flow run %: %', x.id, SQLERRM;
@@ -1145,7 +1173,8 @@ BEGIN
     LIMIT 500
   LOOP
     BEGIN
-      PERFORM 1 FROM public.work_orders WHERE id = x.wo FOR UPDATE;
+      PERFORM 1 FROM public.work_orders WHERE id = x.wo FOR UPDATE SKIP LOCKED;
+      CONTINUE WHEN NOT FOUND;
       PERFORM private.flow_begin(x.l, false, x.wo, x.is_trial);
       v_count := v_count + 1;
     EXCEPTION WHEN others THEN RAISE WARNING 'flow % on order %: %', (x.l).name_ar, x.wo, SQLERRM;
@@ -1168,6 +1197,7 @@ RETURNS jsonb LANGUAGE sql AS $$
 $$;
 DO $$
 DECLARE
+  o_run public.flow_runs;
   o jsonb := coalesce(private.setting('order_flow')::jsonb, '{}');
   v_due jsonb := coalesce(private.setting('due_hours')::jsonb, '{"critical":4,"high":24,"medium":72,"low":168}');
   v_assign boolean := coalesce(private.setting('features')::jsonb ->> 'technician_assign', 'on') <> 'off';
@@ -1237,14 +1267,15 @@ BEGIN
   -- Open orders go on from where they are, with the approvals they already have.
   FOR w IN SELECT * FROM public.work_orders WHERE type IN ('breakdown', 'corrective') AND status <> 'verifiedClosed' LOOP
     PERFORM private.flow_place(w.id, w.status, false);
-    -- One answer brings up the next question, which may have been answered before it.
-    LOOP
-      UPDATE public.flow_tasks t SET status = 'answered', answer = 'yes', note = a.note, answered_by = (SELECT id FROM public.user_profiles WHERE id = a.approved_by), answered_at = a.approved_at
-      FROM public.flow_runs r, public.work_order_approvals a
-      WHERE t.run_id = r.id AND r.subject_id = w.id AND t.status = 'waiting' AND a.work_order_id = w.id AND t.node = 'a' || left(replace(a.step_id::text, '-', ''), 10);
-      EXIT WHEN NOT FOUND;
-      PERFORM private.flow_settle((private.order_run(w.id)).id, NULL, true);
-    END LOOP;
+    SELECT * INTO o_run FROM private.order_run(w.id);
+    UPDATE public.flow_tasks t SET status = 'answered', answer = 'yes', note = a.note, answered_by = (SELECT id FROM public.user_profiles WHERE id = a.approved_by), answered_at = a.approved_at
+    FROM public.work_order_approvals a WHERE t.run_id = o_run.id AND t.status = 'waiting' AND a.work_order_id = w.id AND t.node = 'a' || left(replace(a.step_id::text, '-', ''), 10);
+    -- An answer that came before its turn waits for it.
+    INSERT INTO public.flow_tasks (run_id, node, pass, title_ar, title_en, status, answer, note, answered_by, answered_at)
+    SELECT o_run.id, 'a' || left(replace(a.step_id::text, '-', ''), 10), o_run.pass, x.name_ar, x.name_en, 'answered', 'yes', a.note, (SELECT id FROM public.user_profiles WHERE id = a.approved_by), a.approved_at
+    FROM public.work_order_approvals a JOIN public.order_approval_steps x ON x.id = a.step_id
+    WHERE o_run.id IS NOT NULL AND a.work_order_id = w.id AND NOT EXISTS (SELECT 1 FROM public.flow_tasks t WHERE t.run_id = o_run.id AND t.node = 'a' || left(replace(a.step_id::text, '-', ''), 10) AND t.status <> 'void');
+    PERFORM private.flow_settle(o_run.id, NULL, true);
   END LOOP;
   IF EXISTS (SELECT 1 FROM public.order_approval_steps WHERE is_active AND order_types && ARRAY['preventive', 'inspection']) THEN
     RAISE WARNING 'Approval steps for preventive and inspection orders are not carried over: flows are for fault reports.';

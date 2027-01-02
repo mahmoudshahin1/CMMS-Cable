@@ -135,6 +135,50 @@ BEGIN
   PERFORM pg_temp.ok('and is back on it a minute later', pg_temp.task(w) IS NOT NULL AND pg_temp.go(2, 'complete', w) LIKE 'FLOW_APPROVAL_REQUIRED%');
 END $$;
 
+-- ---------------------------------------------------------------- a technician's question, a way that changes, a priority set on the way
+DO $$
+DECLARE
+  g jsonb := (SELECT v::jsonb FROM kept WHERE k = 'g');
+  w uuid;
+  v_first uuid;
+BEGIN
+  UPDATE public.user_profiles SET role = 'TECHNICIAN' WHERE id = pg_temp.u(3);
+  INSERT INTO auth.users (id, email) VALUES ('a0000000-0000-0000-0000-000000000008', 't8@test.local');
+  INSERT INTO public.user_profiles (id, full_name, role, specialty) VALUES (pg_temp.u(8), 'T tech 2', 'TECHNICIAN', 'mechanical') ON CONFLICT (id) DO UPDATE SET role = 'TECHNICIAN', specialty = 'mechanical';
+  PERFORM pg_temp.live(pg_temp.patch(pg_temp.plus(pg_temp.plus(pg_temp.plus(g, pg_temp.question('ask', '{"yes":"assigned","no":null}', '{"who":[{"who":"technician"}]}')), pg_temp.stage('assigned', 'hello')), pg_temp.tell('hello', '{"who":"trade_supervisors"}', 'inProgress')), 'tell', '{"next":{"done":"ask"}}'));
+  w := pg_temp.report(1, pg_temp.machine());
+  PERFORM pg_temp.ok('no technician yet: not asked', pg_temp.task(w) IS NULL);
+  UPDATE public.work_orders SET status = 'assigned', assigned_to_technician_id = pg_temp.u(3) WHERE id = w;
+  PERFORM private.flow_tick();
+  PERFORM pg_temp.ok('asked once there is one', pg_temp.u(3) = ANY (pg_temp.told(w, 'flow_task')));
+  UPDATE public.work_orders SET assigned_to_technician_id = pg_temp.u(8) WHERE id = w;
+  PERFORM pg_temp.ok('a new technician is asked', pg_temp.u(8) = ANY (pg_temp.told(w, 'flow_task')));
+  PERFORM pg_temp.answer(8, w, 'yes');
+  PERFORM pg_temp.ok('the stage it is at already is no refusal', pg_temp.heard(w, 'اترفض%') = 0 AND pg_temp.heard(w, 'hello') = 2);
+
+  PERFORM pg_temp.live(pg_temp.patch(pg_temp.plus(pg_temp.plus(pg_temp.plus(pg_temp.plus(pg_temp.plus(g, '{"id":"urgent","kind":"condition","test":{"field":"priority","op":"in","value":["critical"]},"next":{"yes":"ask1","no":"ask2"}}'),
+    pg_temp.question('ask1', '{"yes":"inProgress","no":"bad"}')), pg_temp.question('ask2', '{"yes":"inProgress","no":"bad"}')), '{"id":"bad","kind":"end","result":"refused","next":{}}'), pg_temp.stage('assigned', 'urgent')), 'tell', '{"next":{"done":"assigned"}}'));
+  w := pg_temp.report(1, pg_temp.machine(), 'critical');
+  v_first := pg_temp.task(w);
+  UPDATE public.work_orders SET priority = 'low' WHERE id = w;
+  PERFORM private.flow_tick();
+  PERFORM pg_temp.act_as(6);
+  PERFORM pg_temp.ok('the question of the way it left is taken back', pg_temp.refusal(format('SELECT public.rpc_flow_answer(%L, ''no'', ''x'')', v_first)) LIKE '%already_answered%' AND pg_temp.task(w) <> v_first);
+  PERFORM pg_temp.answer(6, w, 'no', 'x');
+  PERFORM pg_temp.ok('and the new one counts', pg_temp.status(w) = 'verifiedClosed');
+
+  PERFORM pg_temp.live(pg_temp.patch(pg_temp.plus(pg_temp.plus(pg_temp.plus(g, '{"id":"up","kind":"action","act":{"do":"priority","value":"critical"},"next":{"done":"urgent"}}'),
+    '{"id":"urgent","kind":"condition","test":{"field":"priority","op":"in","value":["critical"]},"next":{"yes":"ask1","no":"inProgress"}}'), pg_temp.question('ask1', '{"yes":"inProgress","no":null}')), 'tell', '{"next":{"done":"up"}}'));
+  w := pg_temp.report(1, pg_temp.machine(), 'low');
+  PERFORM pg_temp.ok('a question after the priority sees the new one', (SELECT priority FROM public.work_orders WHERE id = w) = 'critical' AND pg_temp.task(w) IS NOT NULL);
+  PERFORM pg_temp.act_as(5);
+  PERFORM pg_temp.ok('on paper too', public.rpc_flow_rehearse((SELECT draft FROM public.flows WHERE key = 'maintenance'), '{"priority":"low"}', '[]') ->> 'waits' = 'ask1');
+  UPDATE public.work_orders SET priority = 'low' WHERE id = w;
+  PERFORM pg_temp.act_as(4);
+  PERFORM public.rpc_transfer_order_trade(gen_random_uuid(), w, 'electrical', 'x');
+  PERFORM pg_temp.ok('handed over, the priority stays as it was set by hand', (SELECT priority FROM public.work_orders WHERE id = w) = 'low');
+END $$;
+
 -- ---------------------------------------------------------------- factories, people who are gone, everyone and late
 DO $$
 DECLARE
@@ -206,7 +250,7 @@ BEGIN
   PERFORM pg_temp.act_as(6);
   SET LOCAL ROLE authenticated;
   FOREACH v IN ARRAY ARRAY['v_reliability_machine_90d', 'v_assets_in_downtime', 'v_machine_stops', 'v_bad_actors_30d'] LOOP
-    EXECUTE format('SELECT count(*) FROM public.%I x WHERE to_jsonb(x)::text LIKE ''%TRIAL-01%''', v) INTO n;
+    EXECUTE format('SELECT count(*) FROM public.%I x WHERE to_jsonb(x)::text LIKE ''%%TRIAL-01%%''', v) INTO n;
     PERFORM pg_temp.ok('the trial machine is not in ' || v, n = 0);
   END LOOP;
   RESET ROLE;
