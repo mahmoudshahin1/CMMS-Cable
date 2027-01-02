@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { EVENT_LIMIT, type StopEvent } from '../../lib/stopReport'
+import type { StopEvent } from '../../lib/stopReport'
 import { useAuthStore } from '../../stores/auth'
 import { useDeptScopeStore } from '../../stores/deptScope'
 import { useLocaleStore } from '../../stores/locale'
@@ -18,11 +18,12 @@ const row = (code: string, over: object = {}) => ({
   mechanical_count: 1, electrical_count: 0, both_count: 0, internal_stop_hours: 0, internal_stop_count: 0, finished_count: 0, finished_hours: 0, ...over,
 })
 const events = vi.fn<() => Promise<StopEvent[]>>()
+let more = false
 vi.mock('../../lib/machineReports', () => ({
   fetchStopDays: async () => [{ day: '2027-01-01', department: 'drawing', breakdown_hours: 1, other_hours: 0 }],
   fetchMachineReport: async () => machines(),
 }))
-vi.mock('../../lib/stopReport', async (original) => ({ ...(await original<object>()), fetchStopEvents: () => events() }))
+vi.mock('../../lib/stopReport', async (original) => ({ ...(await original<object>()), fetchReportStops: async () => ({ events: await events(), more }) }))
 import MachineReportView from '../MachineReportView.vue'
 
 const at = (id: string) => `[data-testid="${id}"]`
@@ -39,6 +40,7 @@ describe('the report page', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2027-01-02T10:00:00+02:00'), toFake: ['Date'] })
     localStorage.clear()
+    more = false
     setActivePinia(createPinia())
     useLocaleStore().locale = 'en'
     machines.mockReturnValue([row('DR01', { running_hours: 22, internal_stop_hours: 1, internal_stop_count: 1 })])
@@ -105,11 +107,12 @@ describe('the report page', () => {
   })
 
   it('claims no zero when the period has more stops than it got', async () => {
-    events.mockResolvedValue(Array.from({ length: EVENT_LIMIT }, (_, i) => stop(`i${i}`, 'internal', { title: `cause ${i % 40}` })))
+    more = true
+    events.mockResolvedValue(Array.from({ length: 50 }, (_, i) => stop(`i${i}`, 'internal', { title: `cause ${i % 40}` })))
     const w = await page('MAINTENANCE_ENGINEER')
     expect(w.get(at('section-mechanical')).text()).toContain('None in the part shown')
     expect(w.get(at('section-internal')).findAll('.groups li')).toHaveLength(8 + 1 + 1)
     await w.get(at('tab-machines')).trigger('click')
-    expect(w.find(at('report-limited')).exists()).toBe(true)
+    expect(w.get(at('report-limited')).text()).toContain('latest 50 stops')
   })
 })

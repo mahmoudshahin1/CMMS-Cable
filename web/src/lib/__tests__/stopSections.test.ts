@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineReportRow } from '../machineReports'
 import type { StopEvent } from '../stopReport'
-import { reportSheets } from '../stopReportFile'
+import { internalNote, limitNote, reportSheets } from '../stopReportFile'
 import { internalCauses, internalShifts, internalView, stopCount, stopSections } from '../stopSections'
 
 const event = (over: Partial<StopEvent>): StopEvent => ({
@@ -63,7 +63,7 @@ describe('the Excel file', () => {
   ]
   const file = (over: Partial<Parameters<typeof reportSheets>[0]> = {}) => reportSheets({
     sections: stopSections(list, period, 'all'), machines: [machine({}), machine({ machine_id: 'm2', code: 'DR02' }), machine({ machine_id: 'm9', code: 'DR09', running_hours: 24, downtime_hours: 0 })],
-    period, scope: 'All', locale: 'en', shifts, internal: 'all', limited: false, departmentName: (code) => code, ...over,
+    period, scope: 'All', locale: 'en', shifts, note: '', limit: '', seesInternal: () => true, departmentName: (code) => code, ...over,
   })
   const named = (sheets: ReturnType<typeof file>, name: string) => sheets.find((s) => s.name === name)!.rows
 
@@ -90,6 +90,12 @@ describe('the Excel file', () => {
     expect(rows[1]).toEqual(['DR01', 'Drawing 1', 'drawing', 83, 1, 2, 0, 0, 2, 3, 4])
     expect(rows).toHaveLength(3) // Not the machine that never stopped.
   })
+  it('leaves the internal stops of a machine empty, not zero, where they are not shown', () => {
+    const sheets = file({ note: internalNote('some', true, 'en'), seesInternal: (d) => d === 'drawing', machines: [machine({}), machine({ machine_id: 'm2', code: 'ST02', department: 'stranding' })] })
+    const rows = named(sheets, 'By machine')
+    expect(rows.find((r) => r[0] === 'ST02')!.slice(8, 10)).toEqual(['', ''])
+    for (const name of ['Summary', 'Internal stops', 'By machine']) expect(named(sheets, name).some((r) => String(r[1]).includes('your departments only')), name).toBe(true)
+  })
   it('of one type holds that type only, without a total', () => {
     const sheets = file({ sections: stopSections(list, period, 'all').filter((s) => s.kind === 'electrical') })
     expect(sheets.map((s) => s.name)).toEqual(['Summary', 'Electrical', 'By machine'])
@@ -97,10 +103,10 @@ describe('the Excel file', () => {
     expect(sheets[0]!.rows.some((r) => r[0] === 'Total')).toBe(false)
   })
   it('says what is missing from it', () => {
-    const rows = named(file({ internal: 'none', limited: true, sections: stopSections([event({})], period, 'none') }), 'Summary')
+    const rows = named(file({ note: internalNote('none', false, 'en'), limit: limitNote(5000, 'en'), sections: stopSections([event({})], period, 'none') }), 'Summary')
     expect(rows.some((r) => r[0] === 'Internal stops' && String(r[1]).includes('not shown'))).toBe(true)
     expect(rows.some((r) => r[0] === 'Note')).toBe(true)
-    for (const s of file({ limited: true })) expect(s.rows.some((r) => r[0] === 'Note'), s.name).toBe(true)
+    for (const s of file({ limit: 'short' })) expect(s.rows.some((r) => r[0] === 'Note'), s.name).toBe(true)
     expect(file().some((s) => s.rows.some((r) => r[0] === 'Note'))).toBe(false)
   })
 })

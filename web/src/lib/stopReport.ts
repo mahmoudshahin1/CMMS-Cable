@@ -43,29 +43,38 @@ export const seesInternalStops = (role: string, ownDepartment = true) => ['ADMIN
   || (ownDepartment && ['PRODUCTION_ENGINEER', 'PRODUCTION_SUPERVISOR', 'OPERATOR'].includes(role.toUpperCase()))
 export const kindLabel = (kind: StopKind, locale: 'ar' | 'en') => STOP_KINDS.find((k) => k.key === kind)![locale]
 
-/** The server sends this many rows at a time. */
-const PAGE = 1000
-/** No more than this many are asked for; the page says so instead of hiding it. */
-export const EVENT_LIMIT = 5000
+/** The server stops at this many rows; the page says so instead of hiding it. */
+export const EVENT_LIMIT = 1000
 
 /** Every stop of the period; of one machine when it is given. */
 export async function fetchStopEvents(from: Date, to: Date, machineId?: string): Promise<StopEvent[]> {
   if (!supabase) throw new Error('Supabase is not configured')
+  const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: to.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}) })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as StopEvent[]).map((row) => ({ ...row, hours: Math.max(0, Number(row.hours) || 0) }))
+}
+
+/** The report asks again for what did not fit, up to this many stops. */
+export const REPORT_LIMIT = 5000
+
+/** Every stop of the period, however many times the server has to be asked. `more`: there were even more than that. */
+export async function fetchReportStops(from: Date, to: Date): Promise<{ events: StopEvent[]; more: boolean }> {
   const found = new Map<string, StopEvent>()
+  let more = false
   // The newest come first, so what did not fit began no later than the last one that came.
-  for (let before = to; found.size < EVENT_LIMIT;) {
-    const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: before.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}) })
-    if (error) throw new Error(error.message)
-    const rows = (data ?? []) as StopEvent[]
+  for (let before = to; ;) {
+    const rows = await fetchStopEvents(from, before)
     const known = found.size
     for (const row of rows) {
       // Further back the server counts up to `before` only, so the hours are counted here.
-      if (!found.has(row.event_id)) found.set(row.event_id, { ...row, hours: before === to ? Math.max(0, Number(row.hours) || 0) : hoursInside(row, from, to) })
+      if (!found.has(row.event_id)) found.set(row.event_id, before === to ? row : { ...row, hours: hoursInside(row, from, to) })
     }
-    if (rows.length < PAGE || found.size === known) break
+    if (rows.length < EVENT_LIMIT) break
+    more = found.size > REPORT_LIMIT || found.size === known
+    if (more) break
     before = new Date(Date.parse(rows.at(-1)!.started_at) + 1)
   }
-  return [...found.values()]
+  return { events: more ? [...found.values()].slice(0, REPORT_LIMIT) : [...found.values()], more }
 }
 
 /** Hours one stop took inside the period, as the server counts them. */

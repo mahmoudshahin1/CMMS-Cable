@@ -2,7 +2,7 @@
 import { hadStop, runningPercent, splitOf, stoppedHours } from './machineReportStats'
 import type { MachineReportRow } from './machineReports'
 import { lastDayOf, shiftName, type ShiftTimes } from './shifts'
-import { causeText, EVENT_LIMIT, eventStatus, mergedHours, type Cell, type Period, type ReportSheet, type StopEvent } from './stopReport'
+import { causeText, eventStatus, mergedHours, type Cell, type Period, type ReportSheet, type StopEvent } from './stopReport'
 import { internalCauses, internalShifts, shiftOf, type InternalView, type StopSection } from './stopSections'
 
 export function reportSheets(input: {
@@ -14,9 +14,12 @@ export function reportSheets(input: {
   scope: string
   locale: 'ar' | 'en'
   shifts: ShiftTimes
-  internal: InternalView
-  /** The server left out older stops. */
-  limited: boolean
+  /** What this person is not shown of the internal stops, in words; empty when they see them all. */
+  note: string
+  /** Whether they are shown the internal stops of a department. */
+  seesInternal: (department: string) => boolean
+  /** In words, when older stops were left out; otherwise empty. */
+  limit: string
   departmentName: (code: string) => string
 }): ReportSheet[] {
   const { sections, period, locale, shifts, departmentName } = input
@@ -28,8 +31,8 @@ export function reportSheets(input: {
   const internalEvents = events.filter((e) => e.kind === 'internal')
   const total = input.machines.reduce((sum, m) => { const s = splitOf(m); return { running: sum.running + s.running, breakdown: sum.breakdown + s.breakdown, other: sum.other + s.other } }, { running: 0, breakdown: 0, other: 0 })
 
-  const note = internalNote(input.internal, internalEvents.length > 0, locale)
-  const limitRow: Cell[][] = input.limited ? [[tx('تنبيه', 'Note'), limitNote(locale)]] : []
+  const limitRow: Cell[][] = input.limit ? [[tx('تنبيه', 'Note'), input.limit]] : []
+  const noteRow: Cell[][] = input.note ? [[tx('التوقفات الداخلية', 'Internal stops'), input.note]] : []
 
   const block = (title: string, groups: readonly { label: string; count: number; hours: number }[]): Cell[][] => (groups.length
     ? [[], [title, tx('العدد', 'Count'), tx('الساعات', 'Hours')], ...groups.map((g) => [g.label, g.count, round(g.hours)])] : [])
@@ -40,7 +43,7 @@ export function reportSheets(input: {
       [tx('التقرير عن', 'Report for'), input.scope],
       [tx('عدد الماكينات', 'Machines'), input.machines.length],
       [tx('نسبة التشغيل %', 'Running %'), runningPercent(total)],
-      ...(note ? [[tx('التوقفات الداخلية', 'Internal stops'), note]] : []),
+      ...noteRow,
       ...limitRow,
       [],
       [tx('النوع', 'Type'), tx('العدد', 'Count'), tx('الساعات', 'Hours')],
@@ -57,7 +60,7 @@ export function reportSheets(input: {
   const typeSheet = (s: StopSection): ReportSheet => ({
     name: s[locale],
     rows: [
-      [s[locale]], [tx('العدد', 'Count'), s.events.length], [tx('الساعات', 'Hours'), round(s.hours)], ...limitRow, [],
+      [s[locale]], [tx('العدد', 'Count'), s.events.length], [tx('الساعات', 'Hours'), round(s.hours)], ...limitRow, ...(s.kind === 'internal' ? noteRow : []), [],
       ...(s.kind === 'internal'
         ? [
             [...placeHead, tx('السبب', 'Cause'), tx('الوردية', 'Shift'), tx('يوم الوردية', 'Shift day'), tx('البداية', 'Start'), tx('النهاية', 'End'), hoursHead, tx('الحالة', 'Status')],
@@ -84,9 +87,10 @@ export function reportSheets(input: {
     rows: [
       [...placeHead, tx('تشغيل %', 'Running %'), ...sections.flatMap((s) => [`${s[locale]}: ${tx('العدد', 'count')}`, `${s[locale]}: ${tx('الساعات', 'hours')}`]), ...(one ? [] : [tx('ساعات الوقوف كلها', 'All stopped hours')])],
       ...machines.map((m) => [m.code, m.name, departmentName(m.department), runningPercent(splitOf(m)),
-        ...sections.flatMap((s) => { const own = s.events.filter((e) => e.machine_id === m.machine_id); return [own.length, hoursOf(own)] }),
+        // Stops that are there but not shown to this person are left empty, not written as zero.
+        ...sections.flatMap((s): Cell[] => { const own = s.events.filter((e) => e.machine_id === m.machine_id); return own.length || s.kind !== 'internal' || input.seesInternal(m.department) ? [own.length, hoursOf(own)] : ['', ''] }),
         ...(one ? [] : [round(stoppedHours(splitOf(m)))])]),
-      ...(input.limited ? [[], ...limitRow] : []),
+      ...(limitRow.length || noteRow.length ? [[], ...limitRow, ...noteRow] : []),
     ],
   }
   return [summary, ...sections.map(typeSheet), byMachine]
@@ -103,9 +107,9 @@ export function internalNote(view: InternalView, present: boolean, locale: 'ar' 
   return locale === 'ar' ? ar : en
 }
 /** For when the period has more stops than were asked for. */
-export const limitNote = (locale: 'ar' | 'en') => (locale === 'ar'
-  ? `التقرير فيه آخر ${EVENT_LIMIT} توقف بس، فالأعداد والساعات ناقصة. اختار فترة أقصر عشان تشوف الكل.`
-  : `The report holds only the latest ${EVENT_LIMIT} stops, so its counts and hours are short. Choose a shorter period to see all of them.`)
+export const limitNote = (count: number, locale: 'ar' | 'en') => (locale === 'ar'
+  ? `التقرير فيه آخر ${count} توقف بس، فالأعداد والساعات ناقصة. اختار فترة أقصر عشان تشوف الكل.`
+  : `The report holds only the latest ${count} stops, so its counts and hours are short. Choose a shorter period to see all of them.`)
 export const overlapNote = (locale: 'ar' | 'en') => (locale === 'ar'
   ? 'لو الماكينة عليها توقفين في نفس الوقت، الإجمالي بيحسب الساعة مرة واحدة.'
   : 'When a machine had two stops at the same time, the total counts the hour once.')

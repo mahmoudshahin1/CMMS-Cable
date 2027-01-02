@@ -9,7 +9,7 @@ import { useLocaleStore } from '../stores/locale'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
 import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
-import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
+import { customRange, downloadExcel, fetchReportStops, hoursText, kindLabel, mergedHours, periodRange, seesInternalStops, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
 import { internalNote, limitNote, overlapNote, reportSheets } from '../lib/stopReportFile'
 import { internalView, stopSections } from '../lib/stopSections'
 import { departmentLabel } from '../lib/workOrders'
@@ -40,6 +40,7 @@ const chosenKind = ref<StopKind | ''>(STOP_KINDS.find((k) => k.key === linked('k
 const tab = ref<'events' | 'machines'>('events')
 const rows = ref<MachineReportRow[]>([])
 const events = ref<StopEvent[]>([])
+const more = ref(false)
 const stopDays = ref<StopDay[]>([])
 const loading = ref(true)
 const exporting = ref(false)
@@ -71,7 +72,7 @@ const allSections = computed(() => stopSections(ofScope.value, period.value, int
 const kind = computed(() => (allSections.value.some((s) => s.kind === chosenKind.value) ? chosenKind.value : ''))
 const sections = computed(() => allSections.value.filter((s) => !kind.value || s.kind === kind.value))
 const shownCount = computed(() => sections.value.reduce((n, s) => n + s.events.length, 0))
-const limited = computed(() => events.value.length >= EVENT_LIMIT)
+const limitText = computed(() => (more.value ? limitNote(events.value.length, locale.locale) : ''))
 const internalText = computed(() => internalNote(internal.value, ofScope.value.some((e) => e.kind === 'internal') || summary.value.other >= 0.05, locale.locale))
 // A zero they are not shown is left out; hours that are there always keep their name.
 const noInternal = computed(() => internal.value === 'none' && summary.value.other < 0.05)
@@ -111,11 +112,12 @@ async function load() {
   try {
     const last = period.value.toDate < today ? period.value.toDate : today
     const [report, list, perDay] = await Promise.all([
-      fetchMachineReport(period.value.from, period.value.to), fetchStopEvents(period.value.from, period.value.to), fetchStopDays(period.value.fromDate, last).catch(() => []),
+      fetchMachineReport(period.value.from, period.value.to), fetchReportStops(period.value.from, period.value.to), fetchStopDays(period.value.fromDate, last).catch(() => []),
     ])
     if (mine !== request) return
     rows.value = report
-    events.value = list
+    events.value = list.events
+    more.value = list.more
     stopDays.value = perDay
   } catch (e) {
     if (mine === request) error.value = friendlyError(e, locale.locale === 'ar')
@@ -140,7 +142,8 @@ async function exportExcel() {
   try {
     const sheets = reportSheets({
       sections: sections.value, machines: visible.value, period: period.value, scope: kind.value ? `${scopeText.value} · ${kindLabel(kind.value, locale.locale)}` : scopeText.value,
-      locale: locale.locale, shifts: config.shifts, internal: internal.value, limited: limited.value, departmentName: label,
+      locale: locale.locale, shifts: config.shifts, note: internalText.value, limit: limitText.value, departmentName: label,
+      seesInternal: (d) => seesInternalStops(auth.role, auth.allDepartments.includes(d)),
     })
     await downloadExcel(sheets, `stops-${period.value.fromDate}_${period.value.toDate}.xlsx`, locale.locale === 'ar')
   } catch (e) {
@@ -209,7 +212,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
     <p v-else-if="!visible.length" class="surface-card p-10 text-center text-sm text-slate-500">{{ tx('مفيش ماكينات للعرض.', 'No machines to show.') }}</p>
 
     <template v-else>
-      <p v-if="limited" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="report-limited">{{ limitNote(locale.locale) }}</p>
+      <p v-if="limitText" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="report-limited">{{ limitText }}</p>
       <div class="grid grid-cols-2 gap-3" :class="TILE_COLUMNS[tiles.length]">
         <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="kind === tile.key" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" :data-testid="`kind-${tile.key || 'all'}`" @select="showKind(tile.key)" />
       </div>
@@ -224,7 +227,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
         </div>
 
         <template v-if="tab === 'events'">
-          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :full="Boolean(kind) || printing" :limited="limited" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
+          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :full="Boolean(kind) || printing" :limited="more" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
         </template>
         <template v-else>
           <MachineStopList v-if="stopped.length" :rows="stopped" :show-department="!dept && departments.length > 1" :show-status="stillRunning" />
