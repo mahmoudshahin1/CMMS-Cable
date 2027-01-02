@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Moon, Sun, SunMedium } from 'lucide-vue-next'
 import { friendlyError } from '../../lib/adminUi'
 import { logInternalStop, logShiftStop } from '../../lib/machineReports'
@@ -22,12 +22,15 @@ const QUICK = [15, 30, 60, 120]
 const ICONS = { shift1: Sun, shift2: SunMedium, shift3: Moon }
 const picked = ref('')
 const written = ref('')
+// The shift is filled in from the time the page is opened, and changed only when it was another one.
 // The page stays open for hours: the shift and the day follow the clock while nothing is filled in.
 const now = ref(new Date())
 const shift = ref<Shift>(shiftNow(config.shifts))
 const day = ref(lastDayOf(shift.value, config.shifts))
+const changing = ref(false)
 const chosen = ref(false) // the shift or the day
 const dayPicked = ref(false)
+let carried = '' // the shift that was running when a stop was saved with a chosen shift
 const tried = ref(false)
 const hours = ref<number | ''>('')
 const mins = ref<number | ''>('')
@@ -42,11 +45,16 @@ const reason = computed(() => (picked.value === OTHER || !config.stopReasons.len
 const times = computed(() => (exact.value && from.value && to.value ? timesInShift(day.value, shift.value, from.value, to.value, config.shifts) : null))
 const minutes = computed(() => (exact.value ? (times.value ? (times.value.to.getTime() - times.value.from.getTime()) / 60_000 : 0) : (Number(hours.value) || 0) * 60 + (Number(mins.value) || 0)))
 const latestDay = computed(() => lastDayOf(shift.value, config.shifts, now.value))
+const running = computed(() => { const s = shiftNow(config.shifts, now.value); return `${s} ${lastDayOf(s, config.shifts, now.value)}` })
+const isRunning = computed(() => `${shift.value} ${day.value}` === running.value)
 
 function followClock() {
   now.value = new Date()
   const filled = picked.value || written.value || hours.value !== '' || mins.value !== '' || from.value || to.value
-  if (chosen.value || filled || tried.value) return
+  if (filled || tried.value) return
+  // A choice carried over from a saved stop ends with the shift it was made in.
+  if (carried && carried !== running.value) { chosen.value = false; carried = '' }
+  if (chosen.value) return
   shift.value = shiftNow(config.shifts, now.value)
   day.value = latestDay.value
 }
@@ -56,8 +64,16 @@ onUnmounted(() => window.clearInterval(timer))
 watch(() => config.shifts, followClock)
 watch(saving, (value) => emit('busy', value))
 
+const shiftBox = ref<HTMLElement | null>(null)
+async function changeShift() {
+  changing.value = true
+  await nextTick()
+  shiftBox.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
+}
+function choose() { chosen.value = true; carried = '' }
+function pickDay() { choose(); dayPicked.value = true }
 function chooseShift(s: Shift) {
-  chosen.value = true
+  choose()
   now.value = new Date()
   shift.value = s
   // A day somebody picked stays, unless this shift has not begun on it yet.
@@ -85,7 +101,8 @@ async function save() {
     hours.value = mins.value = ''
     exact.value = false
     command = safeRandomUUID()
-    tried.value = dayPicked.value = false // the shift and the day stay, for the next stop of the same shift
+    tried.value = dayPicked.value = changing.value = false // the shift and the day stay, for the next stop of the same shift
+    if (chosen.value) carried = running.value
     emit('saved', savedOn)
   } catch (e) { error.value = friendlyError(e, lang.value === 'ar') } finally { saving.value = false }
 }
@@ -107,16 +124,25 @@ async function save() {
       </label>
     </div>
 
-    <div class="field"><span id="stop-shift">{{ tx('الوردية', 'Shift') }}</span>
-      <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="stop-shift">
-        <button v-for="s in SHIFTS" :key="s" type="button" role="radio" class="pick-tile" :class="{ on: shift === s }" :aria-checked="shift === s" :data-testid="`internal-${s}`" @click="chooseShift(s)">
-          <component :is="ICONS[s]" :size="20" /><span>{{ shiftName(s, lang) }}</span><small dir="ltr">{{ shiftHours(s, config.shifts) }}</small>
-        </button>
+    <div ref="shiftBox" class="field"><span id="stop-shift">{{ tx('الوردية', 'Shift') }}</span>
+      <div v-if="!changing" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5" data-testid="internal-shift-line">
+        <component :is="ICONS[shift]" :size="20" class="text-brand" />
+        <span class="text-sm text-brand-navy">{{ day ? shiftAndDay(shift, day, lang) : shiftName(shift, lang) }}</span>
+        <span class="text-xs font-semibold text-slate-500"><bdi dir="ltr">{{ shiftHours(shift, config.shifts) }}</bdi></span>
+        <button type="button" class="ms-auto text-xs font-bold text-brand hover:underline" data-testid="internal-change-shift" @click="changeShift">{{ tx('وردية أو يوم تاني', 'Another shift or day') }}</button>
       </div>
-      <label class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('يوم', 'Of') }}
-        <input v-model="day" type="date" @input="chosen = dayPicked = true" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
-        <span v-if="day" class="text-xs text-slate-500">{{ shiftAndDay(shift, day, lang) }}</span>
-      </label>
+      <template v-else>
+        <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="stop-shift">
+          <button v-for="s in SHIFTS" :key="s" type="button" role="radio" class="pick-tile" :class="{ on: shift === s }" :aria-checked="shift === s" :data-testid="`internal-${s}`" @click="chooseShift(s)">
+            <component :is="ICONS[s]" :size="20" /><span>{{ shiftName(s, lang) }}</span><small dir="ltr">{{ shiftHours(s, config.shifts) }}</small>
+          </button>
+        </div>
+        <label class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('يوم', 'Of') }}
+          <input v-model="day" type="date" @input="pickDay" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
+          <span v-if="day" class="text-xs text-slate-500">{{ shiftAndDay(shift, day, lang) }}</span>
+        </label>
+      </template>
+      <p v-if="!isRunning" class="text-xs font-semibold text-amber-700" data-testid="internal-not-running">{{ tx('دي مش الوردية الشغالة دلوقتي.', 'This is not the shift running now.') }}</p>
     </div>
 
     <div class="field"><span>{{ tx('وقفت قد إيه؟', 'How long?') }}<b v-if="minutes > 0" class="ms-2 text-brand-navy" data-testid="internal-length">{{ minutesText(minutes, lang) }}</b></span>

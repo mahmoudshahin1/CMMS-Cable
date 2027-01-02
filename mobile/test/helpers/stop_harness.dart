@@ -99,7 +99,7 @@ void useConfig(List<String> permissions, {String internalStops = 'on'}) {
     'settings': {
       'features': '{"internal_stops":"$internalStops"}',
       'internal_stop_reasons': '["تغيير مقاس","راحة","تنظيف"]',
-      'shifts': '{"shift1":"07:30","shift2":"15:30","shift3":"23:30"}',
+      'shifts': '{"shift1":"07:30","shift2":"15:30","shift3":"23:00"}',
     },
   });
   addTearDown(() => AppConfig.instance.setForTest(null));

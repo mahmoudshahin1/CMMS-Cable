@@ -56,6 +56,8 @@ void main() {
     test('which one is running, and the day it began', () {
       expect(shiftAt(_ten()), PlantShift.shift1_Morning);
       expect(shiftAt(DateTime(2027, 1, 2, 15, 30)), PlantShift.shift2_Evening);
+      expect(shiftAt(DateTime(2027, 1, 2, 22, 59)), PlantShift.shift2_Evening);
+      expect(shiftAt(DateTime(2027, 1, 2, 23)), PlantShift.shift3_Night);
       final night = DateTime(2027, 1, 2, 3);
       expect(shiftAt(night), PlantShift.shift3_Night);
       expect(PlantShift.shift3_Night.lastDay(night), DateTime(2027));
@@ -65,8 +67,8 @@ void main() {
 
     test('clock times count only inside the shift and in order', () {
       final day = DateTime(2027, 1, 2);
-      expect(PlantShift.shift3_Night.timesInside(day, 23 * 60 + 45, 30),
-          (DateTime(2027, 1, 2, 23, 45), DateTime(2027, 1, 3, 0, 30)));
+      expect(PlantShift.shift3_Night.timesInside(day, 23 * 60, 30),
+          (DateTime(2027, 1, 2, 23), DateTime(2027, 1, 3, 0, 30)));
       expect(PlantShift.shift3_Night.timesInside(day, 60, 120), (DateTime(2027, 1, 3, 1), DateTime(2027, 1, 3, 2)));
       expect(PlantShift.shift1_Morning.timesInside(day, 15 * 60, 16 * 60), isNull);
       expect(PlantShift.shift1_Morning.timesInside(day, 9 * 60, 9 * 60), isNull);
@@ -77,7 +79,7 @@ void main() {
       expect(friendlyError(const PostgrestException(message: 'VALIDATION: shift_full 90', code: '22023'), true),
           contains('1 س 30 د'));
       expect(friendlyError(const PostgrestException(message: 'VALIDATION: shift_full 0', code: '22023'), false),
-          'All the hours of this shift are already logged');
+          'No time is left in this shift. If the stop was in the shift before, choose that one');
     });
   });
 
@@ -136,6 +138,7 @@ void main() {
     testWidgets('sends the cause, the shift and the length, with no clock time', (t) async {
       final stops = await open(t);
       await _cause(t, 'راحة');
+      await _tap(t, _key('internal_stop_shift'));
       await _tap(t, _key('internal_shift3'));
       await _tap(t, _key('internal_quick_120'));
       await _tap(t, _key('internal_stop_save'));
@@ -146,6 +149,29 @@ void main() {
         'p_command_id': sent.commandId, 'p_machine_id': dr01.id, 'p_day': '2027-01-01', 'p_shift': 'shift3',
         'p_minutes': 120, 'p_reason': 'راحة',
       });
+    });
+
+    testWidgets('fills in the shift of the hour, which they can change', (t) async {
+      useConfig(['stop_log']);
+      final stops = FakeStops(error: const SocketException('no route'));
+      await pumpFor(t, _operator, const Scaffold());
+      Navigator.of(t.element(find.byType(Scaffold))).push(MaterialPageRoute<bool>(
+        builder: (_) => InternalStopScreen(initialMachine: dr01, repository: stops, clock: () => DateTime(2027, 1, 3, 2)),
+      ));
+      await t.pumpAndSettle();
+      // Two in the morning still belongs to the night that began the day before.
+      expect(find.text('وردية الليل · 2 يناير'), findsOneWidget);
+      expect(_key('internal_stop_not_running'), findsNothing);
+      expect(_key('internal_shift1'), findsNothing);
+      await _tap(t, _key('internal_stop_shift'));
+      await _tap(t, _key('internal_shift1'));
+      expect(_key('internal_stop_not_running'), findsOneWidget);
+      await _tap(t, _key('internal_shift3'));
+      await _cause(t, 'راحة');
+      await _tap(t, _key('internal_quick_30'));
+      await _tap(t, _key('internal_stop_save'));
+      // The same with no connection: what waits on the phone has its shift and day.
+      expect(params(stops.waiting.single), allOf(containsPair('p_shift', 'shift3'), containsPair('p_day', '2027-01-02')));
     });
 
     testWidgets('takes a cause and a length people write', (t) async {
@@ -219,6 +245,8 @@ void main() {
     useConfig(['stop_log']);
     await pumpFor(t, _operator, InternalStopScreen(initialMachine: dr01, repository: FakeStops(), clock: _ten),
         size: const Size(320, 568));
+    await _tap(t, _key('internal_stop_shift'));
+    expect(_key('internal_stop_change_day'), findsOneWidget);
     await t.tap(_key('internal_stop_save'));
     await t.pumpAndSettle();
     expect(_key('internal_stop_error').hitTestable(), findsOneWidget);

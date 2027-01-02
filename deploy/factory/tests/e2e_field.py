@@ -151,5 +151,5 @@ check("the summary shows what waits, why, and that it is not maintenance", len(m
 s, b = rpc("rpc_shift_summary", user("OPERATOR", "drawing")["token"])
 check("an operator does not get it", s == 403, (s, b))
 t = sql("SELECT to_char(lower(s) AT TIME ZONE 'Africa/Cairo','DD HH24:MI')||' '||to_char(upper(s) AT TIME ZONE 'Africa/Cairo','DD HH24:MI') FROM private.shift_span('2026-12-20','shift3') s")
-check("the night shift ends the next morning and keeps its day", t == "20 23:30 21 07:30" and sql("SELECT private.shift_day('2026-12-21 03:00+02')") == "2026-12-20", t)
+check("the night shift ends the next morning and keeps its day", t == "20 23:00 21 07:30" and sql("SELECT private.shift_day('2026-12-21 03:00+02')") == "2026-12-20", t)
 raise SystemExit(h.finish())
