@@ -13,7 +13,7 @@ import StatusBadge from '../components/StatusBadge.vue'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { dayKey, fmtDuration, summarize } from '../lib/machineReportStats'
 import { fetchMachineReport, type MachineReportRow } from '../lib/machineReports'
-import { fetchStopEvents, type StopEvent } from '../lib/stopReport'
+import { EVENT_LIMIT, fetchStopEvents, hoursText, mergedHours, type StopEvent } from '../lib/stopReport'
 import { departmentLabel, formatDateTime, relativeTime, statusClass, statusLabel } from '../lib/workOrders'
 import { useConfigStore } from '../stores/config'
 import { useDeptScopeStore } from '../stores/deptScope'
@@ -38,11 +38,24 @@ const row = ref<MachineReportRow | null>(null)
 const stops = ref<StopEvent[]>([])
 const days = ref<(typeof PERIODS)[number]>(30)
 const loading = ref(true)
+// Maintenance's faults and the work's own stops, together or one at a time.
+type StopFilter = '' | 'maintenance' | 'internal'
+const shownStops = ref<StopFilter>(route.query.stops === 'internal' ? 'internal' : '')
+const stopGroups = computed(() => ([
+  { key: '', label: tx('الكل', 'All'), list: stops.value },
+  { key: 'maintenance', label: tx('أعطال صيانة', 'Maintenance faults'), list: stops.value.filter((e) => e.kind !== 'internal') },
+  { key: 'internal', label: tx('توقفات داخلية', 'Internal stops'), list: stops.value.filter((e) => e.kind === 'internal') },
+] as const).filter((g) => g.key !== 'internal' || g.list.length || config.can('stop_log')))
+const shownList = computed(() => stopGroups.value.find((g) => g.key === shownStops.value)?.list ?? stops.value)
+const mayReport = computed(() => Boolean(machine.value) && config.can('order_create') && deptScope.canActOnDept(machine.value!.department))
+const mayLogStop = computed(() => Boolean(machine.value) && config.internalStops !== 'off' && config.can('stop_log') && deptScope.canActOnDept(machine.value!.department))
 const error = ref('')
 const key = computed(() => decodeURIComponent(String(route.params.id ?? '')))
 const summary = computed(() => (row.value ? summarize([row.value]) : null))
-const range = computed(() => { const to = new Date(); return { from: new Date(to.getFullYear(), to.getMonth(), to.getDate() - days.value + 1), to } })
-const reportLink = computed(() => ({ path: '/reports/machines', query: { from: dayKey(range.value.from), to: dayKey(range.value.to), machine: machine.value?.id } }))
+// Up to this moment every time it is asked, so a stop that has just come in is part of it.
+const range = () => { const to = new Date(); return { from: new Date(to.getFullYear(), to.getMonth(), to.getDate() - days.value + 1), to } }
+const reportLink = computed(() => { const { from, to } = range(); return { path: '/reports/machines', query: { from: dayKey(from), to: dayKey(to), machine: machine.value?.id } } })
+const hoursOf = (list: readonly StopEvent[]) => { const { from, to } = range(); return hoursText(mergedHours(list, from, to), locale.locale) }
 const forward = computed(() => (locale.direction === 'rtl' ? ChevronLeft : ChevronRight))
 let channel: RealtimeChannel | null = null
 let request = 0
@@ -60,12 +73,12 @@ async function load() {
     if (mine !== request) return
     if (!data) { error.value = tx('الماكينة دي مش موجودة أو مش من أقسامك.', 'This machine does not exist or is not in your departments.'); return }
     const m = data as Machine
-    const { from, to } = range.value
+    const { from, to } = range()
     const [open, parts, last, report, events] = await Promise.all([
       db.from('work_orders').select('id, code, title, status, created_at').eq('machine_id', m.id).eq('type', 'breakdown').neq('status', 'verifiedClosed').order('created_at', { ascending: false }),
       db.from('machine_bom').select('id, quantity_per_machine, part:spare_parts(part_code, name, unit, quantity_on_hand, reorder_level)').eq('machine_id', m.id),
       db.from('machine_process_logs').select('speed_mpm, meter_count, recorded_at').eq('machine_id', m.id).order('recorded_at', { ascending: false }).limit(1).maybeSingle(),
-      fetchMachineReport(from, to), fetchStopEvents(from, to),
+      fetchMachineReport(from, to), fetchStopEvents(from, to, m.id),
     ])
     if (mine !== request) return
     if (open.error) throw open.error
@@ -74,7 +87,7 @@ async function load() {
     bom.value = (parts.data ?? []) as unknown as BomItem[]
     reading.value = (last.data as Reading | null) ?? null
     row.value = report.find((r) => r.machine_id === m.id) ?? null
-    stops.value = events.filter((x) => x.machine_id === m.id)
+    stops.value = events
     error.value = ''
   } catch (cause) {
     if (mine === request) error.value = cause instanceof Error ? cause.message : String((cause as { message?: string })?.message ?? cause)
@@ -90,7 +103,7 @@ watch(key, (id) => {
   machine.value = null
   void load()
   channel = liveChannel(`machine-detail-${id}`)
-  for (const table of ['machines', 'work_orders', 'machine_bom', 'spare_parts']) channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => live.request())
+  for (const table of ['machines', 'work_orders', 'machine_bom', 'spare_parts', 'machine_internal_stops']) channel.on('postgres_changes', { event: '*', schema: 'public', table }, () => live.request())
   channel.subscribe()
 }, { immediate: true })
 onUnmounted(() => { live.dispose(); if (supabase && channel) void supabase.removeChannel(channel) })
@@ -110,10 +123,12 @@ onUnmounted(() => { live.dispose(); if (supabase && channel) void supabase.remov
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <RouterLink :to="`/machines/qr-print?codes=${encodeURIComponent(machine.code)}`" class="btn-outline"><QrCode :size="15" />QR</RouterLink>
-          <RouterLink v-if="config.can('order_create') && deptScope.canActOnDept(machine.department)" :to="`/work-orders/new?machine=${encodeURIComponent(machine.id)}`" class="btn-primary"><Plus :size="15" />{{ tx('تسجيل بلاغ عطل', 'Report a breakdown') }}</RouterLink>
+          <RouterLink v-if="mayReport" :to="`/work-orders/new?machine=${encodeURIComponent(machine.id)}`" class="btn-primary" data-testid="machine-report"><Plus :size="15" />{{ mayLogStop ? tx('بلّغ عن عطل أو توقف', 'Report a fault or a stop') : tx('تسجيل بلاغ عطل', 'Report a breakdown') }}</RouterLink>
+          <RouterLink v-else-if="mayLogStop" :to="`/internal-stops?machine=${encodeURIComponent(machine.id)}`" class="btn-primary" data-testid="machine-log-stop"><Plus :size="15" />{{ tx('سجّل توقف داخلي', 'Log an internal stop') }}</RouterLink>
         </div>
       </header>
 
+      <p v-if="route.query.saved" class="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{{ tx('التوقف اتسجل على الماكينة.', 'The stop is saved on the machine.') }}</p>
       <RouterLink v-for="wo in orders" :key="wo.id" :to="`/work-orders/${wo.id}`" class="open-breakdown" data-testid="open-breakdown">
         <TriangleAlert :size="20" class="shrink-0 text-red-600" />
         <span class="min-w-0 flex-1"><b class="block truncate text-sm text-red-900"><bdi>{{ wo.title }}</bdi></b><span class="text-xs text-red-800"><b dir="ltr">{{ wo.code }}</b> · {{ relativeTime(wo.created_at, locale.locale) }}</span></span>
@@ -134,9 +149,13 @@ onUnmounted(() => { live.dispose(); if (supabase && channel) void supabase.remov
         </div>
       </div>
       <article class="surface-card overflow-hidden">
-        <h2 class="px-4 py-3.5 font-extrabold text-brand-navy sm:px-5">{{ tx('كل اللي وقّفها', 'Everything that stopped it') }}</h2>
-        <StopEventList v-if="stops.length" :events="stops" class="border-t border-slate-100" />
+        <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5">
+          <h2 class="font-extrabold text-brand-navy">{{ tx('كل اللي وقّفها', 'Everything that stopped it') }}</h2>
+          <div class="flex flex-wrap gap-2" role="group" :aria-label="tx('النوع', 'Type')"><button v-for="g in stopGroups" :key="g.key" type="button" class="chip" :class="{ 'is-on': shownStops === g.key }" :aria-pressed="shownStops === g.key" :data-testid="`stops-${g.key || 'all'}`" @click="shownStops = g.key">{{ g.label }} <b>{{ g.list.length }}</b><template v-if="g.list.length"> · {{ hoursOf(g.list) }}</template></button></div>
+        </div>
+        <StopEventList v-if="shownList.length" :events="shownList" class="border-t border-slate-100" />
         <p v-else class="flex items-center justify-center gap-2 border-t border-slate-100 px-5 py-10 text-sm text-slate-500"><CircleCheck :size="18" class="text-emerald-600" />{{ tx('مفيش توقفات في الفترة دي.', 'No stops in this period.') }}</p>
+        <p v-if="stops.length >= EVENT_LIMIT" class="border-t border-slate-100 px-5 py-3 text-xs text-amber-800">{{ tx(`ظاهر آخر ${EVENT_LIMIT} توقف بس. صغّر الفترة عشان تشوف الباقي.`, `Only the latest ${EVENT_LIMIT} stops are shown. Choose a shorter period to see the rest.`) }}</p>
       </article>
       <article v-if="bom.length" class="surface-card overflow-hidden">
         <h2 class="px-4 py-3.5 font-extrabold text-brand-navy sm:px-5">{{ tx('قطع غيارها', 'Its spare parts') }}</h2>

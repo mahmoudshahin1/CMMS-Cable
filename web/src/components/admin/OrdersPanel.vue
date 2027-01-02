@@ -4,6 +4,8 @@ import { RouterLink } from 'vue-router'
 import { Pencil, Search, Trash2 } from 'lucide-vue-next'
 import { supabase } from '../../api/supabase'
 import { useSave } from '../../lib/adminUi'
+import type { InternalStop } from '../../lib/machineReports'
+import { minutesText, shiftAndDay } from '../../lib/shifts'
 import { fetchFailureCodes, fetchTechnicians, formatDateTime, priorityInfo, statusClass, statusLabel, workOrderPriorities, workOrderStatuses, type FailureCodeOption, type Technician } from '../../lib/workOrders'
 import { useConfigStore } from '../../stores/config'
 import { useLocaleStore } from '../../stores/locale'
@@ -11,7 +13,7 @@ import Notices from './Notices.vue'
 
 // Correct or remove any order or internal stop. Every change needs a reason and is kept in the log.
 type Order = { id: string; code: string; title: string; description: string | null; type: string; status: string; priority: string; breakdown_type: string | null; assigned_to_technician_id: string | null; due_at: string | null; created_at: string; completed_at: string | null; root_cause: string | null; actions_taken: string | null; failure_code: string | null }
-type Stop = { id: string; machine_id: string; started_at: string; ended_at: string; category: string; reason: string }
+type Stop = Omit<InternalStop, 'category'> & { category: string }
 const locale = useLocaleStore()
 const config = useConfigStore()
 const { busy, error, notice, run, tx } = useSave()
@@ -37,7 +39,7 @@ const setTime = (key: 'due_at' | 'created_at' | 'completed_at', value: string) =
 
 async function load() {
   if (tab.value === 'stops') {
-    const { data, error: e } = await supabase!.from('machine_internal_stops').select('id, machine_id, started_at, ended_at, category, reason').order('started_at', { ascending: false }).limit(LIMIT)
+    const { data, error: e } = await supabase!.from('machine_internal_stops').select('id, machine_id, started_at, ended_at, category, reason, shift, shift_day').order('started_at', { ascending: false }).limit(LIMIT)
     if (e) throw e
     stops.value = data as Stop[]
     return
@@ -73,9 +75,16 @@ async function remove(o: Order) {
     orders.value = orders.value.filter((x) => x.id !== o.id)
   }
 }
+const stopMinutes = ref(0)
+function openStop(s: Stop) { editStop.value = { ...s }; stopMinutes.value = Math.round((Date.parse(s.ended_at) - Date.parse(s.started_at)) / 60_000); error.value = '' }
+const stopWhen = (s: Stop) => (s.shift && s.shift_day
+  ? `${shiftAndDay(s.shift, s.shift_day, locale.locale)} · ${minutesText((Date.parse(s.ended_at) - Date.parse(s.started_at)) / 60_000, locale.locale)}`
+  : `${formatDateTime(s.started_at, locale.locale)} ← ${formatDateTime(s.ended_at, locale.locale)}`)
 async function saveStop() {
-  const { id, started_at, ended_at, category, reason: text } = editStop.value!
-  if (await run(() => supabase!.from('machine_internal_stops').update({ started_at, ended_at, category, reason: text }).eq('id', id), tx('اتحفظ', 'Saved'))) { editStop.value = null; await run(load) }
+  const { id, started_at, ended_at, category, reason: text, shift } = editStop.value!
+  // Known by shift and length only: the length is corrected, and the shift stays.
+  const times = shift ? { ended_at: new Date(Date.parse(started_at) + stopMinutes.value * 60_000).toISOString() } : { started_at, ended_at }
+  if (await run(() => supabase!.from('machine_internal_stops').update({ ...times, category, reason: text }).eq('id', id), tx('اتحفظ', 'Saved'))) { editStop.value = null; await run(load) }
 }
 async function removeStop(s: Stop) {
   if (window.confirm(tx(`تمسح توقف ${s.machine_id} نهائي؟`, `Delete this stop of ${s.machine_id} for good?`)) && await run(() => supabase!.from('machine_internal_stops').delete().eq('id', s.id), tx('اتمسح', 'Deleted'))) stops.value = stops.value.filter((x) => x.id !== s.id)
@@ -106,8 +115,8 @@ const catName = (c: string) => { const x = CATEGORIES.find((k) => k[0] === c); r
       <ul v-else class="divide-y divide-slate-100">
         <li v-if="!stops.length" class="p-8 text-center text-sm text-slate-500">{{ tx('مفيش توقفات.', 'No stops.') }}</li>
         <li v-for="s in stops" :key="s.id" class="flex items-center gap-3 px-4 py-2.5">
-          <span class="min-w-0 flex-1"><b class="font-mono text-xs text-brand" dir="ltr">{{ s.machine_id }}</b><span class="ms-2 text-sm font-semibold text-slate-800">{{ s.reason || catName(s.category) }}</span><small class="block text-xs text-slate-500">{{ formatDateTime(s.started_at, locale.locale) }} ← {{ formatDateTime(s.ended_at, locale.locale) }}</small></span>
-          <button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-brand-50" :aria-label="`${tx('عدّل', 'Edit')} ${s.machine_id}`" @click="editStop = { ...s }; error = ''"><Pencil :size="16" /></button><button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-red-600 hover:bg-red-50" :aria-label="`${tx('امسح', 'Delete')} ${s.machine_id}`" @click="removeStop(s)"><Trash2 :size="16" /></button>
+          <span class="min-w-0 flex-1"><b class="font-mono text-xs text-brand" dir="ltr">{{ s.machine_id }}</b><span class="ms-2 text-sm font-semibold text-slate-800">{{ s.reason || catName(s.category) }}</span><small class="block text-xs text-slate-500">{{ stopWhen(s) }}</small></span>
+          <button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-slate-600 hover:bg-brand-50" :aria-label="`${tx('عدّل', 'Edit')} ${s.machine_id}`" @click="openStop(s)"><Pencil :size="16" /></button><button type="button" class="grid h-9 w-9 place-items-center rounded-lg text-red-600 hover:bg-red-50" :aria-label="`${tx('امسح', 'Delete')} ${s.machine_id}`" @click="removeStop(s)"><Trash2 :size="16" /></button>
         </li>
       </ul>
     </div>
@@ -139,7 +148,8 @@ const catName = (c: string) => { const x = CATEGORIES.find((k) => k[0] === c); r
     <div v-if="editStop" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" @click.self="editStop = null">
       <form role="dialog" aria-modal="true" :aria-label="tx('تعديل التوقف', 'Edit the stop')" class="w-full max-w-md space-y-3 rounded-2xl bg-white p-6" @submit.prevent="saveStop">
         <h2 class="text-lg font-extrabold text-brand-navy">{{ tx('توقف', 'Stop of') }} <span dir="ltr">{{ editStop.machine_id }}</span></h2>
-        <label class="block text-sm font-bold text-slate-700">{{ tx('من', 'From') }}<input :value="local(editStop.started_at)" type="datetime-local" required class="form-control mt-1" dir="ltr" @change="editStop.started_at = iso(($event.target as HTMLInputElement).value)!" /></label><label class="block text-sm font-bold text-slate-700">{{ tx('إلى', 'To') }}<input :value="local(editStop.ended_at)" type="datetime-local" required class="form-control mt-1" dir="ltr" @change="editStop.ended_at = iso(($event.target as HTMLInputElement).value)!" /></label>
+        <label v-if="editStop.shift && editStop.shift_day" class="block text-sm font-bold text-slate-700">{{ shiftAndDay(editStop.shift, editStop.shift_day, locale.locale) }}: {{ tx('المدة بالدقايق', 'length in minutes') }}<input v-model.number="stopMinutes" type="number" min="1" max="1440" required class="form-control mt-1" /></label>
+        <template v-else><label class="block text-sm font-bold text-slate-700">{{ tx('من', 'From') }}<input :value="local(editStop.started_at)" type="datetime-local" required class="form-control mt-1" dir="ltr" @change="editStop.started_at = iso(($event.target as HTMLInputElement).value)!" /></label><label class="block text-sm font-bold text-slate-700">{{ tx('إلى', 'To') }}<input :value="local(editStop.ended_at)" type="datetime-local" required class="form-control mt-1" dir="ltr" @change="editStop.ended_at = iso(($event.target as HTMLInputElement).value)!" /></label></template>
         <label class="block text-sm font-bold text-slate-700">{{ tx('النوع', 'Type') }}<select v-model="editStop.category" class="form-control mt-1"><option v-for="[v, ar, en] in CATEGORIES" :key="v" :value="v">{{ tx(ar, en) }}</option></select></label><label class="block text-sm font-bold text-slate-700">{{ tx('السبب', 'Reason') }}<input v-model="editStop.reason" maxlength="500" class="form-control mt-1" /></label>
         <Notices :error="error" /><div class="flex justify-end gap-2"><button type="button" class="btn-outline" @click="editStop = null">{{ tx('إلغاء', 'Cancel') }}</button><button class="btn-blue" :disabled="busy">{{ tx('حفظ', 'Save') }}</button></div>
       </form>

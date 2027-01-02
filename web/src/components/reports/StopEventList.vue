@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import { causeText, eventStatus, kindLabel, type StopEvent } from '../../lib/stopReport'
+import { causeText, eventStatus, kindLabel, shiftText, type StopEvent } from '../../lib/stopReport'
 import { fmtDuration } from '../../lib/machineReportStats'
 import { departmentLabel, statusClass } from '../../lib/workOrders'
 import { useLocaleStore } from '../../stores/locale'
@@ -19,7 +19,7 @@ const link = (e: StopEvent) => (e.work_order_id ? `/work-orders/${e.work_order_i
       <span>{{ tx('الوقت', 'Time') }}</span><span>{{ tx('الأمر / الماكينة', 'Order / machine') }}</span><span>{{ tx('النوع', 'Type') }}</span><span>{{ tx('العطل والسبب', 'Problem and cause') }}</span><span>{{ tx('اللي اتعمل', 'Work done') }}</span><span>{{ tx('المدة', 'Duration') }}</span><span>{{ tx('الحالة', 'Status') }}</span>
     </div>
     <RouterLink v-for="e in events" :key="e.event_id" :to="link(e)" class="event" :data-testid="`event-${e.event_id}`">
-      <span class="when">{{ when(e.started_at) }}</span>
+      <span class="when">{{ shiftText(e, locale.locale) ?? when(e.started_at) }}</span>
       <span class="machine"><b dir="ltr">{{ e.work_order_code ?? e.code }}</b><small>{{ departmentLabel(e.department, locale.locale) }}</small></span>
       <span class="kind"><i :class="`k-${e.kind}`" />{{ kindLabel(e.kind, locale.locale) }}</span>
       <span class="problem" dir="auto">{{ e.title || '—' }}<small v-if="causeText(e, locale.locale)">{{ tx('السبب', 'Cause') }}: {{ causeText(e, locale.locale) }}</small></span>
