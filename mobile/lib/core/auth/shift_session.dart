@@ -32,7 +32,7 @@ class ShiftSession {
   /// Signing in this close before a change counts for the shift that starts.
   static const Duration arrivalGrace = Duration(minutes: 30);
   static const Duration warning = Duration(seconds: 60);
-  static const List<int> defaultStarts = [7 * 60 + 30, 15 * 60 + 30, 23 * 60 + 30];
+  static const List<int> defaultStarts = [7 * 60 + 30, 15 * 60 + 30, 23 * 60];
 
   static const String _signedInKey = 'shift_signed_in_ms';
   static const String _startsKey = 'shift_starts';

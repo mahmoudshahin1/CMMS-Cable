@@ -20,8 +20,7 @@ const ROLE_CODE = /^[A-Z_]{3,40}$/
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const MIN_PASSWORD = 8
 const EMPLOYEE_CODE = /^\d{4}$/
-// An operator's shift is the one their internal stops start from.
-const SHIFT_ROLES = ['PRODUCTION_SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'OPERATOR']
+const SHIFT_ROLES = ['PRODUCTION_SUPERVISOR', 'MAINTENANCE_SUPERVISOR']
 
 const auth = useAuthStore()
 const locale = useLocaleStore()

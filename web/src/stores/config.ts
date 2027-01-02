@@ -28,7 +28,7 @@ export const ORDER_FLOW_DEFAULTS: OrderFlow = {
   reviewer_must_differ: true, allow_pending_parts: true, auto_close_hours: 0, names: {},
 }
 export const DUE_HOURS_DEFAULTS: Record<string, number> = { critical: 4, high: 24, medium: 72, low: 168 }
-export const SHIFT_DEFAULTS = { shift1: '07:30', shift2: '15:30', shift3: '23:30' }
+export const SHIFT_DEFAULTS = { shift1: '07:30', shift2: '15:30', shift3: '23:00' }
 
 function parse<T>(text: string | undefined, fallback: T): T {
   if (!text) return fallback

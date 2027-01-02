@@ -34,7 +34,8 @@ BEGIN
     (SELECT valid_until = private.next_shift_change(now() + interval '30 minutes') FROM private.phone_watch));
   PERFORM pg_temp.ok('the next change is by the shift times',
     private.next_shift_change('2027-01-01 03:00+02') = '2027-01-01 07:30+02'
-    AND private.next_shift_change('2027-01-01 23:30+02') = '2027-01-02 07:30+02');
+    AND private.next_shift_change('2027-01-01 16:00+02') = '2027-01-01 23:00+02'
+    AND private.next_shift_change('2027-01-01 23:00+02') = '2027-01-02 07:30+02');
   PERFORM pg_temp.ok('only its hash is kept', NOT EXISTS (SELECT 1 FROM private.phone_watch WHERE secret_hash = v_secret));
 
   PERFORM pg_temp.act_as(1);
@@ -67,7 +68,7 @@ BEGIN
   PERFORM pg_temp.ok('a shift change since it was given ends it', NOT (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
   v_next := public.rpc_watch_device(v_phone);
   UPDATE private.phone_watch SET created_at = now() - interval '2 days';
-  UPDATE public.app_settings SET value = '{"shift1":"07:45","shift2":"15:30","shift3":"23:30"}' WHERE key = 'shifts';
+  UPDATE public.app_settings SET value = '{"shift1":"07:45","shift2":"15:30","shift3":"23:00"}' WHERE key = 'shifts';
   PERFORM pg_temp.ok('changing the shift times now does not end it in the past',
     (public.rpc_poll_notifications(v_next) ->> 'ok')::boolean);
 

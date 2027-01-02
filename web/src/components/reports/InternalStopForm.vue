@@ -5,7 +5,6 @@ import { friendlyError } from '../../lib/adminUi'
 import { logInternalStop, logShiftStop } from '../../lib/machineReports'
 import { lastDayOf, minutesText, shiftAndDay, shiftHours, shiftName, shiftNow, SHIFTS, timesInShift, type Shift } from '../../lib/shifts'
 import { safeRandomUUID } from '../../lib/uuid'
-import { useAuthStore } from '../../stores/auth'
 import { useConfigStore } from '../../stores/config'
 import { useLocaleStore } from '../../stores/locale'
 
@@ -13,7 +12,6 @@ import { useLocaleStore } from '../../stores/locale'
 const props = defineProps<{ machineId: string }>()
 /** `saved` names the machine it was saved on; `busy` is for whoever offers another choice meanwhile. */
 const emit = defineEmits<{ saved: [machineId: string]; busy: [value: boolean] }>()
-const auth = useAuthStore()
 const config = useConfigStore()
 const locale = useLocaleStore()
 const lang = computed(() => locale.locale)
@@ -24,13 +22,10 @@ const QUICK = [15, 30, 60, 120]
 const ICONS = { shift1: Sun, shift2: SunMedium, shift3: Moon }
 const picked = ref('')
 const written = ref('')
-// The person's own shift, as the admin set it; the one that is running for whoever has none.
-// It is filled in, and changed only when it was another one.
-const ownShift = computed<Shift | undefined>(() => SHIFTS[(auth.shift ?? 0) - 1])
-const startShift = () => ownShift.value ?? shiftNow(config.shifts, now.value)
+// The shift is filled in from the time the page is opened, and changed only when it was another one.
 // The page stays open for hours: the shift and the day follow the clock while nothing is filled in.
 const now = ref(new Date())
-const shift = ref<Shift>(startShift())
+const shift = ref<Shift>(shiftNow(config.shifts))
 const day = ref(lastDayOf(shift.value, config.shifts))
 const changing = ref(false)
 const chosen = ref(false) // the shift or the day
@@ -55,13 +50,13 @@ function followClock() {
   now.value = new Date()
   const filled = picked.value || written.value || hours.value !== '' || mins.value !== '' || from.value || to.value
   if (chosen.value || filled || tried.value) return
-  shift.value = startShift()
+  shift.value = shiftNow(config.shifts, now.value)
   day.value = latestDay.value
 }
 let timer: number | undefined
 onMounted(() => { timer = window.setInterval(followClock, 30_000) })
 onUnmounted(() => window.clearInterval(timer))
-watch([() => config.shifts, ownShift], followClock)
+watch(() => config.shifts, followClock)
 watch(saving, (value) => emit('busy', value))
 
 const shiftBox = ref<HTMLElement | null>(null)
@@ -125,7 +120,7 @@ async function save() {
       <div v-if="!changing" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5" data-testid="internal-shift-line">
         <component :is="ICONS[shift]" :size="20" class="text-brand" />
         <span class="text-sm text-brand-navy">{{ day ? shiftAndDay(shift, day, lang) : shiftName(shift, lang) }}</span>
-        <span class="text-xs font-semibold text-slate-500"><template v-if="shift === ownShift">{{ tx('ورديتك', 'your shift') }} · </template><bdi dir="ltr">{{ shiftHours(shift, config.shifts) }}</bdi></span>
+        <span class="text-xs font-semibold text-slate-500"><bdi dir="ltr">{{ shiftHours(shift, config.shifts) }}</bdi></span>
         <button type="button" class="ms-auto text-xs font-bold text-brand hover:underline" data-testid="internal-change-shift" @click="changeShift">{{ tx('وردية أو يوم تاني', 'Another shift or day') }}</button>
       </div>
       <template v-else>

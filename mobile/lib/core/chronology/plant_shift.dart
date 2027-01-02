@@ -146,17 +146,6 @@ extension PlantShiftExtension on PlantShift {
     }
   }
 
-  String get timeRange {
-    switch (this) {
-      case PlantShift.shift1_Morning:
-        return '07:30 - 15:30';
-      case PlantShift.shift2_Evening:
-        return '15:30 - 23:00';
-      case PlantShift.shift3_Night:
-        return '23:00 - 07:30';
-    }
-  }
-
   Color get color {
     switch (this) {
       case PlantShift.shift1_Morning:

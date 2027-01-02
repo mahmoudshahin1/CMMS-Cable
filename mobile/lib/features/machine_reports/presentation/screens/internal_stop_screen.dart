@@ -55,8 +55,9 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
   final _mins = TextEditingController();
   late String? _machineId = widget.initialMachine?.id;
   String? _picked;
-  late PlantShift _shift;
-  late DateTime _day;
+  // Filled in from the time the page is opened.
+  late PlantShift _shift = shiftAt(widget.clock());
+  late DateTime _day = _shift.lastDay(widget.clock());
   bool _changing = false;
   bool _chosen = false; // the shift or the day
   bool _dayPicked = false;
@@ -74,8 +75,6 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
   @override
   void initState() {
     super.initState();
-    _shift = _startShift;
-    _day = _shift.lastDay(widget.clock());
     // Left open across a shift change, an empty page moves on with the clock.
     _minute = Timer.periodic(const Duration(seconds: 30), (_) => _followClock());
   }
@@ -89,18 +88,12 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
     super.dispose();
   }
 
-  /// The person's own shift, as the admin set it; also there with no connection.
-  PlantShift? get _ownShift => shiftFromKey('shift${context.read<AuthCubit>().currentUser?.shift}');
-
-  /// What the page starts from: for whoever has no shift of their own, the one that is running.
-  PlantShift get _startShift => _ownShift ?? shiftAt(widget.clock());
-
   void _followClock() {
     final filled = _picked != null || _from != null || _to != null ||
         [_reason, _hours, _mins].any((c) => c.text.isNotEmpty);
     if (_chosen || _tried || filled) return;
     setState(() {
-      _shift = _startShift;
+      _shift = shiftAt(widget.clock());
       _day = _shift.lastDay(widget.clock());
     });
   }
@@ -329,10 +322,7 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                   key: const Key('internal_stop_shift'),
                   leading: Icon(_shift.icon, color: colors.brand),
                   title: '${_shift.plainName(isAr)} · ${context.dayName(_day)}',
-                  subtitle: [
-                    if (_shift == _ownShift) isAr ? 'ورديتك' : 'Your shift',
-                    '\u2066${_shift.hours}\u2069',
-                  ].join(' · '),
+                  subtitle: '\u2066${_shift.hours}\u2069',
                   trailing: Text(isAr ? 'تغيير' : 'Change', style: AppText.label(context, color: colors.brand)),
                   onTap: () => setState(() => _changing = true),
                 )

@@ -25,8 +25,6 @@ export const useAuthStore = defineStore('auth', () => {
   const pick = (en: string, ar: string) => (useLocaleStore().locale === 'ar' ? ar : en)
   const department = ref<string | null>(null)
   const specialty = ref<string | null>(null)
-  /** The shift the admin gave this person: 1, 2, 3, or null for none. */
-  const shift = ref<number | null>(null)
   const extraDepartments = ref<string[]>([])
   const delegatedDepartments = ref<string[]>([])
   const mustChangePassword = ref(false)
@@ -59,7 +57,6 @@ export const useAuthStore = defineStore('auth', () => {
     roleNameEn.value = ''
     department.value = null
     specialty.value = null
-    shift.value = null
     extraDepartments.value = []
     delegatedDepartments.value = []
     mustChangePassword.value = false
@@ -79,7 +76,7 @@ export const useAuthStore = defineStore('auth', () => {
 
     const { data, error: profileError } = await supabase
       .from('user_profiles')
-      .select('full_name, role, department, specialty, extra_departments, must_change_password, shift')
+      .select('full_name, role, department, specialty, extra_departments, must_change_password')
       .eq('id', nextUser.id)
       .maybeSingle()
     if (request !== profileRequest) return
@@ -117,7 +114,6 @@ export const useAuthStore = defineStore('auth', () => {
     role.value = factoryRole?.acts_as ?? nextRole
     department.value = data?.department ?? null
     specialty.value = data?.specialty ?? null
-    shift.value = data?.shift ?? null
     extraDepartments.value = Array.isArray(data?.extra_departments) ? data.extra_departments : []
     delegatedDepartments.value = (delRows ?? []).map((r: { department: string }) => r.department)
     mustChangePassword.value = Boolean(data?.must_change_password)
@@ -214,7 +210,6 @@ export const useAuthStore = defineStore('auth', () => {
     roleLabel,
     department,
     specialty,
-    shift,
     extraDepartments,
     delegatedDepartments,
     allDepartments,

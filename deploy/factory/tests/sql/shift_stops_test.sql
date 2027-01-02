@@ -50,7 +50,14 @@ DECLARE
   v_n bigint;
   v_h numeric;
 BEGIN
+  PERFORM pg_temp.ok('the night starts at eleven, and two in the morning is still that night',
+    private.cairo_shift_at('2027-01-02 14:00+02') = 'shift1' AND private.cairo_shift_at('2027-01-02 22:59+02') = 'shift2'
+    AND private.cairo_shift_at('2027-01-02 23:00+02') = 'shift3' AND private.cairo_shift_at('2027-01-03 02:00+02') = 'shift3'
+    AND private.shift_day('2027-01-03 02:00+02') = '2027-01-02' AND private.shift_day('2027-01-02 23:10+02') = '2027-01-02');
   PERFORM pg_temp.act_as(1);
+  PERFORM pg_temp.ok('the afternoon holds seven and a half hours, the night eight and a half',
+    pg_temp.refusal(format(v_call, v_machine, v_day, 'shift2', 451, 'x')) = 'VALIDATION: shift_full 450'
+    AND pg_temp.refusal(format(v_call, v_machine, v_day, 'shift3', 511, 'x')) = 'VALIDATION: shift_full 510');
   v_id := public.rpc_log_shift_stop(v_cmd, v_machine, v_day, 'shift1', 120, ' تغيير مقاس ');
   SELECT * INTO v_s FROM public.machine_internal_stops WHERE id = v_id;
   PERFORM pg_temp.ok('two hours in the day shift are two hours inside it',

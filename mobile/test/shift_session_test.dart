@@ -8,23 +8,23 @@ import 'package:orning_and_evening_remembrances/core/database/hive_boxes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  const starts = ShiftSession.defaultStarts; // 07:30, 15:30, 23:30
+  const starts = ShiftSession.defaultStarts; // 07:30, 15:30, 23:00
   DateTime at(int day, int hour, [int minute = 0]) => DateTime(2027, 1, day, hour, minute);
 
   group('end of shift', () {
     test('is the next shift change after signing in', () {
       expect(ShiftSession.endOfShift(at(4, 8), starts), at(4, 15, 30));
-      expect(ShiftSession.endOfShift(at(4, 16), starts), at(4, 23, 30));
+      expect(ShiftSession.endOfShift(at(4, 16), starts), at(4, 23));
     });
 
     test('crosses midnight for the night shift', () {
-      expect(ShiftSession.endOfShift(at(4, 23, 45), starts), at(5, 7, 30));
+      expect(ShiftSession.endOfShift(at(4, 23, 5), starts), at(5, 7, 30));
       expect(ShiftSession.endOfShift(at(5, 2), starts), at(5, 7, 30));
     });
 
     test('arriving shortly before a change counts for the shift that starts', () {
       expect(ShiftSession.endOfShift(at(4, 7, 10), starts), at(4, 15, 30));
-      expect(ShiftSession.endOfShift(at(4, 23, 5), starts), at(5, 7, 30));
+      expect(ShiftSession.endOfShift(at(4, 22, 40), starts), at(5, 7, 30));
     });
 
     test('earlier than that still ends at the coming change', () {
