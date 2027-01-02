@@ -111,8 +111,8 @@ BEGIN
   FROM public.v_machine_stops s WHERE s.machine_id = p_machine_id AND s.span && v_span;
 
   IF public.span_hours(v_free) * 60 < p_minutes THEN
-    RAISE EXCEPTION 'VALIDATION: shift_full' USING errcode = '22023',
-      DETAIL = floor(public.span_hours(v_free) * 60)::text;
+    -- With the minutes that are left, for the pages to show.
+    RAISE EXCEPTION 'VALIDATION: shift_full %', floor(public.span_hours(v_free) * 60) USING errcode = '22023';
   END IF;
 
   -- The latest free stretch that is long enough; over a breakdown only when there is no other.

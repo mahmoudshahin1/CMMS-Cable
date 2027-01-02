@@ -71,8 +71,8 @@ BEGIN
     SELECT 1 FROM public.machine_internal_stops s, public.downtime_logs d
     WHERE s.id = v_id AND d.machine_id = v_machine AND tstzrange(s.started_at, s.ended_at) && tstzrange(d.started_at, d.ended_at)));
 
-  PERFORM pg_temp.ok('a shift cannot hold more than its own hours',
-    pg_temp.refusal(format(v_call, v_machine, v_day, 'shift1', 241, 'x')) = 'VALIDATION: shift_full');
+  PERFORM pg_temp.ok('a shift cannot hold more than its own hours, and says what is left',
+    pg_temp.refusal(format(v_call, v_machine, v_day, 'shift1', 241, 'x')) = 'VALIDATION: shift_full 240');
   PERFORM pg_temp.ok('but may be filled, in one piece or over a breakdown',
     pg_temp.refusal(format(v_call, v_machine, v_day, 'shift1', 240, 'x')) = 'accepted');
   PERFORM pg_temp.ok('the other machine is not touched by any of it',
