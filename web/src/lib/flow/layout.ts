@@ -1,7 +1,8 @@
 /** "Tidy": steps in rows from top to bottom, the first outcome on the side where reading starts, as few crossing lines as possible. */
 import type { FlowGraph } from './model'
 import { linksOf, nodeOf, outcomesOf, portKey, START, type Link } from './model';
-import { bounds, boxesOf, GAP_X, GAP_Y, GRID, overlap, sizeOf, START_SIZE, type Size } from './size';
+import { snap } from './edit';
+import { GAP_X, GAP_Y, sizeOf, START_SIZE, type Size } from './size';
 
 type Cell = Size & { id: string; rank: number; order: number; x: number; fixed: boolean };   // x = centre; fixed = a real card, otherwise a place kept free for a long line
 type Wire = { a: string; b: string; shift: number; weight: number };
@@ -87,20 +88,13 @@ export function tidy(graph: FlowGraph): FlowGraph {
   }
 
   const tops: number[] = []; let y = 0; for (const row of rows) { tops.push(y); y += Math.max(0, ...row.map(cell => cell.h)) + GAP_Y; }
-  const real = [...cells.values()].filter(cell => cell.fixed), left = Math.min(...real.map(cell => cell.x - cell.w / 2)), grid = (n: number) => Math.round(n / GRID) * GRID;
-  const at = (id: string) => { const cell = cells.get(id)!; return { x: grid(cell.x - cell.w / 2 - left), y: tops[cell.rank]! }; };
+  const real = [...cells.values()].filter(cell => cell.fixed), left = Math.min(...real.map(cell => cell.x - cell.w / 2));
+  const at = (id: string) => { const cell = cells.get(id)!; return { x: snap(cell.x - cell.w / 2 - left), y: tops[cell.rank]! }; };
   return { ...graph, start: { ...graph.start, ...at(START) }, nodes: graph.nodes.map(n => ({ ...n, ...at(n.id) })) };
 }
 
 const samePlaces = (a: FlowGraph, b: FlowGraph) => a.start.x === b.start.x && a.start.y === b.start.y && a.nodes.every((n, i) => n.x === b.nodes[i]!.x && n.y === b.nodes[i]!.y);
 /** Nobody has moved a card by hand: then the drawing may be laid out again after each change. */
 export const isTidy = (graph: FlowGraph) => samePlaces(graph, tidy(graph));
-/** Cards on top of each other, or steps above the one before them: drawn for other card sizes, so it is laid out once on opening. */
-export function needsTidy(graph: FlowGraph) {
-  const boxes = [...boxesOf(graph).values()], links = linksOf(graph), back = backLinks(graph), all = boxesOf(graph);
-  if (boxes.some((a, i) => boxes.some((b, j) => j > i && overlap(a, b)))) return true;
-  const upward = links.filter(link => !back.has(portKey(link)) && all.get(link.to)!.y < all.get(link.from)!.y + all.get(link.from)!.h + 40).length;
-  return upward > links.length / 3 || bounds(boxes).w > 12_000;
-}
-/** The drawing as it can be looked at: the built-in first versions were kept with no places. */
-export const placed = (graph: FlowGraph) => (needsTidy(graph) ? tidy(graph) : graph);
+/** The drawing as it can be looked at. The ones the database made have every card at the same point; one placed by hand is left as it is. */
+export const placed = (graph: FlowGraph) => (graph.nodes.length && graph.nodes.every(n => n.x === graph.start.x && n.y === graph.start.y) ? tidy(graph) : graph);

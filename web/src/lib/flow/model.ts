@@ -129,11 +129,10 @@ export function blankNode(choice: Choice, id: string, subject: Subject): FlowNod
 }
 export const testOf = (field: Field): Test => (field.kind === 'number' ? { field: field.key, op: '>=', value: field.key === 'repeats' ? 3 : 60 } : { field: field.key, op: 'in', value: [] })
 
-export function newId(graph: Pick<FlowGraph, 'nodes'>) {
-  const used = new Set(graph.nodes.map((n) => n.id))
-  let n = graph.nodes.length + 1
-  while (used.has(`n${n}`)) n++
-  return `n${n}`
+/** Never one that was used before: versions are compared step by step. */
+export function newId(graph: Pick<FlowGraph, 'nodes'>): string {
+  const id = `n${Math.random().toString(36).slice(2, 9)}`
+  return nodeOf(graph, id) ? newId(graph) : id
 }
 export const nodeOf = (graph: Pick<FlowGraph, 'nodes'>, id: string | null | undefined) => (id ? graph.nodes.find((n) => n.id === id) : undefined)
 export const stageOf = (graph: Pick<FlowGraph, 'nodes'>, stage: StageKey) => graph.nodes.find((n): n is NodeOf<'stage'> => n.kind === 'stage' && n.stage === stage)

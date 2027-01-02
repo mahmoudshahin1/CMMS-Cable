@@ -109,6 +109,8 @@ function down(e: PointerEvent) {
   gesture ??= { kind: 'pan', view: view.value, sx: e.clientX, sy: e.clientY, moved: false }
 }
 function move(e: PointerEvent) {
+  // The button was let go outside: nothing is held any more.
+  if (gesture && e.pointerType === 'mouse' && !e.buttons) drop()
   const at = spot(e)
   const g = gesture
   if (!g) {

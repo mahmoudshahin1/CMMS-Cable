@@ -61,6 +61,7 @@ CREATE TABLE public.flow_runs (
   node text,                                          -- the last step that is finished; NULL = the start
   out text NOT NULL DEFAULT 'done',                   -- and how it finished
   pass int NOT NULL DEFAULT 1,                        -- goes up when the report goes back; answers belong to a pass
+  refused boolean NOT NULL DEFAULT false,             -- the last answer on this way was no, and no stage came since
   wait_node text,
   wait_until timestamptz,
   started_at timestamptz NOT NULL DEFAULT now(),
@@ -155,8 +156,8 @@ $$;
 CREATE OR REPLACE FUNCTION private.flow_title(n jsonb, p_lang text DEFAULT 'ar')
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
   SELECT coalesce(nullif(btrim(n -> 'title' ->> p_lang), ''), nullif(btrim(n -> 'title' ->> 'ar'), ''),
-    CASE WHEN p_lang = 'en' THEN CASE n ->> 'kind' WHEN 'task' THEN 'Task' WHEN 'choice' THEN 'Choice' ELSE 'Approval' END
-         ELSE CASE n ->> 'kind' WHEN 'task' THEN 'مهمة' WHEN 'choice' THEN 'اختيار' ELSE 'موافقة' END END)
+    CASE WHEN p_lang = 'en' THEN CASE n ->> 'kind' WHEN 'task' THEN 'Task' ELSE 'Approval' END
+         ELSE CASE n ->> 'kind' WHEN 'task' THEN 'مهمة' ELSE 'موافقة' END END)
 $$;
 
 -- What a fault report's drawing insists on, in the words the apps already read (app_settings.order_flow).
@@ -380,7 +381,7 @@ DECLARE
   v_rank int;
   v_ahead boolean := false;
   v_through text;             -- the answered question that the run is going to, past the optional stages
-  v_no boolean := false;      -- somebody has just refused
+  v_no boolean;               -- somebody has just refused; carried over steps in between
   v_refused text;             -- the question whose refusal brought the run back: not news to those who refused
   v_people uuid[];
 BEGIN
@@ -390,6 +391,7 @@ BEGIN
   f := private.flow_facts(r.subject, r.subject_id);
   v_at := r.node;
   v_out := r.out;
+  v_no := r.refused;
   v_here := CASE WHEN r.main AND r.subject = 'order' THEN private.stage_rank(f ->> 'status') END;
 
   FOR i IN 1..300 LOOP
@@ -413,7 +415,7 @@ BEGIN
       v_at := n ->> 'id';
       v_out := 'done';
 
-    ELSIF v_kind IN ('approval', 'task', 'choice') THEN
+    ELSIF v_kind IN ('approval', 'task') THEN
       SELECT * INTO t FROM public.flow_tasks WHERE run_id = r.id AND node = n ->> 'id' AND pass = r.pass AND status <> 'void' AND NOT used;
       IF FOUND AND t.status = 'answered' THEN
         IF v_ahead THEN
@@ -428,7 +430,7 @@ BEGIN
         v_through := NULL;
         v_at := n ->> 'id';
         v_out := t.answer;
-        v_no := v_out = 'no';
+        IF v_kind = 'approval' THEN v_no := v_out = 'no'; END IF;
       ELSE
         -- An optional stage reached when its place is already behind.
         IF v_to IN ('assigned', 'verified') THEN v_to := NULL; END IF;
@@ -436,7 +438,7 @@ BEGIN
           -- The repair has gone past this without an answer: it was never asked, or the admin moved it.
           UPDATE public.flow_tasks SET status = 'void' WHERE id = t.id;
           v_at := n ->> 'id';
-          v_out := CASE v_kind WHEN 'approval' THEN 'yes' WHEN 'task' THEN 'done' ELSE 'inside' END;
+          v_out := CASE v_kind WHEN 'approval' THEN 'yes' ELSE 'done' END;
           PERFORM private.flow_note(r.id, 'skipped', v_at);
           UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id;
           CONTINUE;
@@ -475,6 +477,7 @@ BEGIN
         IF v_rank > private.stage_rank(v_to) THEN RETURN; END IF;
         PERFORM private.flow_note(r.id, CASE WHEN n ->> 'stage' = v_to THEN 'stage' ELSE 'skipped' END, n ->> 'id');
         IF n ->> 'stage' = v_to THEN v_to := NULL; END IF;
+        v_no := false;
       ELSIF v_rank <= v_here AND NOT v_no THEN
         -- The repair is there already.
         PERFORM private.flow_note(r.id, 'stage', n ->> 'id');
@@ -484,7 +487,7 @@ BEGIN
         v_out := 'done';
         PERFORM private.flow_note(r.id, 'back', v_at);
         IF v_rank < v_here THEN
-          UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id;
+          UPDATE public.flow_runs SET node = v_at, out = v_out, refused = false WHERE id = r.id;
           PERFORM private.flow_send_back(r, n ->> 'stage');
           RETURN;      -- the change of status brings the run on from here
         END IF;
@@ -495,7 +498,7 @@ BEGIN
         UPDATE public.flow_tasks SET status = 'void' WHERE run_id = r.id AND status = 'waiting';
         PERFORM private.flow_tell(r, f, CASE WHEN f ->> 'technician' IS NOT NULL AND NOT r.is_trial THEN ARRAY[(f ->> 'technician')::uuid] ELSE private.flow_people('[{"who":"trade_supervisors"}]', f, r.is_trial) END,
           'flow', 'اترفض: ' || t.title_ar || coalesce(': ' || nullif(t.note, ''), ''));
-        UPDATE public.flow_runs SET pass = pass + 1, node = v_at, out = v_out WHERE id = r.id RETURNING * INTO r;
+        UPDATE public.flow_runs SET pass = pass + 1, node = v_at, out = v_out, refused = false WHERE id = r.id RETURNING * INTO r;
         v_quiet := true;
         CONTINUE;
       ELSIF private.stage_optional(n) THEN
@@ -516,7 +519,7 @@ BEGIN
       RETURN;
     END IF;
 
-    IF NOT v_ahead THEN UPDATE public.flow_runs SET node = v_at, out = v_out WHERE id = r.id RETURNING * INTO r; END IF;
+    IF NOT v_ahead THEN UPDATE public.flow_runs SET node = v_at, out = v_out, refused = v_no WHERE id = r.id RETURNING * INTO r; END IF;
   END LOOP;
   PERFORM private.flow_note(r.id, 'error', v_at, '{"error": "too many steps"}');
 END $$;
@@ -718,7 +721,7 @@ BEGIN
   SELECT n ->> 'id' INTO v_node FROM jsonb_array_elements(g -> 'nodes') n
   WHERE n ->> 'kind' = 'stage' AND private.stage_rank(n ->> 'stage') <= private.stage_rank(p_status) ORDER BY private.stage_rank(n ->> 'stage') DESC LIMIT 1;
   UPDATE public.flow_tasks SET status = 'void' WHERE run_id = r.id AND status = 'waiting';
-  UPDATE public.flow_runs SET pass = pass + 1, node = v_node, out = 'done', wait_node = NULL, wait_until = NULL WHERE id = r.id;
+  UPDATE public.flow_runs SET pass = pass + 1, node = v_node, out = 'done', refused = false, wait_node = NULL, wait_until = NULL WHERE id = r.id;
   PERFORM private.flow_note(r.id, 'placed', v_node);
   PERFORM private.flow_settle(r.id, NULL, true);
 END $$;
@@ -1034,7 +1037,7 @@ RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT jsonb_build_object('id', t.id, 'node', t.node, 'kind', n ->> 'kind', 'title_ar', t.title_ar, 'title_en', t.title_en,
     'text_ar', private.flow_fill(n -> 'text' ->> 'ar', private.flow_facts(r.subject, r.subject_id)), 'text_en', private.flow_fill(n -> 'text' ->> 'en', private.flow_facts(r.subject, r.subject_id)),
     'status', t.status, 'answer', t.answer, 'note', t.note, 'note_required', coalesce((n ->> 'note_required')::boolean, false), 'who', n -> 'who',
-    'answers', (SELECT coalesce(jsonb_agg(k), '[]') FROM jsonb_each_text(n -> 'next') e(k, v) WHERE v IS NOT NULL), 'choices', n -> 'choices',
+    'answers', (SELECT coalesce(jsonb_agg(k), '[]') FROM jsonb_each_text(n -> 'next') e(k, v) WHERE v IS NOT NULL),
     'by', (SELECT full_name FROM public.user_profiles WHERE id = t.answered_by), 'at', t.answered_at, 'asked_at', t.created_at, 'due_at', t.due_at, 'late', t.late,
     'votes', (SELECT coalesce(jsonb_agg(jsonb_build_object('by', (SELECT full_name FROM public.user_profiles WHERE id = (v ->> 'by')::uuid), 'at', v -> 'at')), '[]') FROM jsonb_array_elements(t.votes) v),
     'mine', coalesce(p_mine, private.may_answer(auth.uid(), t)))

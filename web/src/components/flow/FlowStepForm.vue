@@ -11,7 +11,7 @@ import FlowWho from './FlowWho.vue'
 const props = defineProps<{ node: FlowNode; graph: FlowGraph; subject: Subject; main: boolean; words: Words; choices: Choices }>()
 const emit = defineEmits<{ change: [node: FlowNode] }>()
 const t = (ar: string, en: string) => props.words.t(ar, en)
-const l = props.words.l
+const l: Words['l'] = (text) => props.words.l(text)
 const set = (patch: Record<string, unknown>) => emit('change', { ...props.node, ...patch } as FlowNode)
 const asked = computed(() => (props.node.kind === 'approval' || props.node.kind === 'task' ? props.node : null))
 const stage = computed(() => (props.node.kind === 'stage' ? props.node : null))
@@ -56,7 +56,7 @@ const canRefuse = computed(() => props.node.kind === 'approval' && Boolean(nodeO
       <Toggle v-if="stage.stage === 'verified'" :model-value="Boolean(stage.rules.required)" :label="t('لازم تتعمل قبل القفل', 'Required before closing')" :hint="t('مقفولة: البلاغ ينفع يتقفل من غيرها', 'Off: a report can be closed without it')" @update:model-value="setRule({ required: $event })" />
       <template v-if="stage.stage === 'verifiedClosed'">
         <Toggle :model-value="stage.rules.reviewer_must_differ !== false" :label="t('اللي يقفل غير اللي صلّح', 'Closed by somebody else than whoever repaired')" @update:model-value="setRule({ reviewer_must_differ: $event })" />
-        <label class="block text-sm font-bold text-slate-700">{{ t('يتقفل لوحده بعد كام ساعة', 'Closes by itself after hours') }}<input type="number" min="0" max="720" step="1" class="form-control mt-1 !min-h-11 !bg-white !py-2" dir="ltr" :value="stage.rules.auto_close_hours || ''" :placeholder="t('مبيتقفلش لوحده', 'never')" @input="setRule({ auto_close_hours: Math.round(number($event) ?? 0) })" /></label>
+        <label class="block text-sm font-bold text-slate-700">{{ t('يتقفل لوحده بعد كام ساعة', 'Closes by itself after hours') }}<input type="number" min="0" max="8760" step="1" class="form-control mt-1 !min-h-11 !bg-white !py-2" dir="ltr" :value="stage.rules.auto_close_hours || ''" :placeholder="t('مبيتقفلش لوحده', 'never')" @input="setRule({ auto_close_hours: Math.round(number($event) ?? 0) })" /></label>
       </template>
     </template>
 

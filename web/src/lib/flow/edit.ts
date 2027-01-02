@@ -1,6 +1,6 @@
 /** Changes to the drawing. Each one takes a graph and gives back a new one; nothing is changed in place. */
 import type { FlowGraph, FlowNode } from './model'
-import { blankNode, newId, nextOf, nodeOf, openPorts, outcomesOf, portsOf, START, type Choice, type Port, type Subject } from './model'
+import { blankNode, LIMIT, newId, nextOf, nodeOf, openPorts, outcomesOf, portsOf, START, type Choice, type Port, type Subject } from './model'
 import { GAP_Y, GRID, sizeOf, START_SIZE } from './size';
 
 export const link = (graph: FlowGraph, port: Port, to: string | null): FlowGraph => (port.from === START ? { ...graph, first: to }
@@ -37,5 +37,5 @@ export function remove(graph: FlowGraph, id: string): FlowGraph {
 }
 /** Gives every open outcome an end of its own, so that no way is left hanging. */
 export function closeOpen(graph: FlowGraph, subject: Subject): FlowGraph {
-  return openPorts(graph).reduce((g, port) => insert(g, port, { kind: 'end', result: 'none' }, subject).graph, graph)
+  return openPorts(graph).reduce((g, port) => g.nodes.length >= LIMIT ? g : insert(g, port, { kind: 'end', result: 'none' }, subject).graph, graph)
 }

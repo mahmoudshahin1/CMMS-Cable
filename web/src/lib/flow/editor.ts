@@ -11,6 +11,10 @@ import { renamed, wordsFor, type Choices } from './words'
 type Doc = { name: L; graph: FlowGraph }
 const docOf = (f: FlowDetail): Doc => ({ name: { ar: f.name_ar, en: f.name_en }, graph: placed(f.draft) })
 const SAVE_AFTER = 900
+/** A flow keeps the name it had until the new one is long enough. */
+export const named = (name: L) => name.ar.trim().length >= 2
+/** Typing in one box is one step back; each press of a button is a step of its own. */
+const typed = (what: string, patch: object) => (Object.keys(patch).every((k) => ['title', 'text', 'hours', 'due', 'act', 'test'].includes(k)) ? `${what}:${Object.keys(patch).sort().join()}` : null)
 
 export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; en: Choices }>, arabic: Ref<boolean>) {
   const flow = shallowRef(initial)
@@ -26,18 +30,23 @@ export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; e
   let timer: ReturnType<typeof setTimeout> | undefined
   let going: Promise<void> | null = null
 
-  function take(next: FlowDetail) { flow.value = next; problems.value = next.problems }
+  /** What the database says now. A drawing that changed there without this page is not to be saved over. */
+  function take(next: FlowDetail, ours = false) {
+    if (!ours && next.draft_at !== flow.value.draft_at) { clearTimeout(timer); state.value = 'elsewhere'; error.value = friendlyError('flow_changed_elsewhere', arabic.value); return }
+    flow.value = next
+    problems.value = next.problems
+  }
   async function write(): Promise<void> {
     clearTimeout(timer)
-    if (going) await going
+    while (going) await going
     const sent = doc.value
     if (sent === saved.value || state.value === 'elsewhere') return
     state.value = 'saving'
     going = (async () => {
       try {
-        const next = await flowApi.save(flow.value.id, sent.name, sent.graph, flow.value.draft_at)
+        const next = await flowApi.save(flow.value.id, named(sent.name) ? sent.name : { ar: flow.value.name_ar, en: sent.name.en }, sent.graph, flow.value.draft_at)
         saved.value = sent
-        take(next)
+        take(next, true)
         error.value = ''
         state.value = doc.value === sent ? 'saved' : 'waiting'
       } catch (cause) {
@@ -57,7 +66,10 @@ export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; e
     if (doc.value !== saved.value && state.value !== 'elsewhere' && state.value !== 'failed') await write()
     return doc.value === saved.value
   }
-  onScopeDispose(() => { clearTimeout(timer); if (doc.value !== saved.value) void write() })
+  let given = false
+  /** The admin leaves without what could not be saved. */
+  const giveUp = () => { given = true }
+  onScopeDispose(() => { clearTimeout(timer); if (!given && doc.value !== saved.value) void write() })
 
   function put(next: Doc, tag: string | null = null) {
     const before = history.value
@@ -78,10 +90,10 @@ export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; e
   }
   const act = {
     name: (name: L) => put({ ...doc.value, name }, 'name'),
-    start: (patch: Partial<FlowGraph['start']>, tag: string | null = 'start') => put({ ...doc.value, graph: { ...graph.value, start: { ...graph.value.start, ...patch } } }, tag),
+    start: (patch: Partial<FlowGraph['start']>, tag = typed('start', patch)) => put({ ...doc.value, graph: { ...graph.value, start: { ...graph.value.start, ...patch } } }, tag),
     node(node: FlowNode) {
       const before = nodeOf(graph.value, node.id)
-      if (before) put({ ...doc.value, graph: change(graph.value, renamed(before, node, subject, wordsFor('ar', choices.value.ar), wordsFor('en', choices.value.en))) }, `node:${node.id}`)
+      if (before) put({ ...doc.value, graph: change(graph.value, renamed(before, node, subject, wordsFor('ar', choices.value.ar), wordsFor('en', choices.value.en))) }, typed(`node:${node.id}`, Object.fromEntries(Object.entries(node).filter(([k, v]) => v !== before[k as keyof FlowNode]))))
     },
     add(port: Port, choice: Choice): string {
       let id = ''
@@ -109,11 +121,11 @@ export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; e
     selected.value = null
     state.value = 'saved'
     error.value = ''
-    take(next)
+    take(next, true)
   }
   const chosen = computed(() => (selected.value === START || nodeOf(graph.value, selected.value) ? selected.value : null))
   return {
-    flow, doc, graph, subject, problems, selected: chosen, state, error, act, take, reopen, settled,
+    flow, doc, graph, subject, problems, selected: chosen, state, error, act, take, reopen, settled, giveUp,
     select: (id: string | null) => { selected.value = id },
     canUndo: computed(() => history.value.past.length > 0), canRedo: computed(() => history.value.future.length > 0),
   }

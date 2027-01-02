@@ -10,7 +10,7 @@ defineOptions({ name: 'FlowWay' })
 const props = defineProps<{ items: Item[]; graph: FlowGraph; subject: Subject; words: Words; order: Map<string, number>; problems: Problem[]; selected?: string | null; editable: boolean }>()
 const emit = defineEmits<{ open: [id: string]; ask: [port: Port]; remove: [id: string] }>()
 const t = (ar: string, en: string) => props.words.t(ar, en)
-const l = props.words.l
+const l: Words['l'] = (text) => props.words.l(text)
 const wrong = (id: string) => props.problems.filter((p) => p.node === id)
 const key = (i: Item) => (i.type === 'step' ? i.node.id : `${i.type}-${i.from.from}-${i.from.out}`)
 </script>

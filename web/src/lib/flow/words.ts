@@ -118,6 +118,7 @@ export function compare(old: FlowGraph, now: FlowGraph, subject: Subject, w: Wor
   const bare = (s: FlowStart) => JSON.stringify({ ...s, x: 0, y: 0, due: null, title: null })
   if (bare(old.start) !== bare(now.start)) list.push(t(`بيبدأ دلوقتي لما ${w.start(now.start)} (${w.scope(now.start)})`, `It now starts when ${w.start(now.start)} (${w.scope(now.start)})`))
   for (const p of Object.keys(PRIORITIES) as Priority[]) if (old.start.due?.[p] !== now.start.due?.[p]) list.push(t(`مهلة الأولوية "${l(PRIORITIES[p])}" بقت ${w.hours(now.start.due?.[p])} بدل ${w.hours(old.start.due?.[p])}`, `“${l(PRIORITIES[p])}” now has ${w.hours(now.start.due?.[p])} instead of ${w.hours(old.start.due?.[p])}`))
+  if (l(old.start.title) !== l(now.start.title)) list.push(t(`اسم المرحلة الأولى بقى «${l(now.start.title) || 'مفتوح'}»`, `The first stage is now called “${l(now.start.title) || 'Open'}”`))
   for (const node of now.nodes) {
     const before = nodeOf(old, node.id)
     if (!before || before.kind !== node.kind) { list.push(t(`خطوة جديدة: ${name(node)}`, `New step: ${name(node)}`)); continue }
@@ -132,6 +133,6 @@ export function compare(old: FlowGraph, now: FlowGraph, subject: Subject, w: Wor
     }
   }
   if (old.first !== now.first) list.push(t(`أول خطوة بقت ${name(nodeOf(now, now.first))}`, `The first step is now ${name(nodeOf(now, now.first))}`))
-  for (const node of old.nodes) if (!nodeOf(now, node.id)) list.push(t(`اتشالت ${name(node)}`, `Removed ${name(node)}`))
+  for (const node of old.nodes) if (nodeOf(now, node.id)?.kind !== node.kind) list.push(t(`اتشالت ${name(node)}`, `Removed ${name(node)}`))
   return list
 }

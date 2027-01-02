@@ -354,7 +354,6 @@ DECLARE
   v_out text := 'done';
   v_steps jsonb := '[]';
   v_used int := 0;
-  v_rank int := 0;
 BEGIN
   FOR i IN 1..200 LOOP
     n := private.flow_next(g, v_at, v_out);
@@ -458,12 +457,6 @@ BEGIN
   RETURN public.rpc_flow(p_id);
 END $$;
 
-CREATE OR REPLACE FUNCTION public.rpc_flow_check(p_id uuid, p_graph jsonb)
-RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-BEGIN
-  PERFORM private.assert_admin();
-  RETURN (SELECT private.flow_problems(l.subject, l.key IS NOT NULL, p_graph) FROM public.flows l WHERE l.id = p_id);
-END $$;
 CREATE OR REPLACE FUNCTION public.rpc_flow_rehearse(p_graph jsonb, p_facts jsonb, p_answers jsonb)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
 BEGIN
@@ -485,12 +478,14 @@ BEGIN
 END $$;
 
 -- Puts the saved drawing on the trial machine.
-CREATE OR REPLACE FUNCTION public.rpc_flow_trial(p_id uuid)
+-- p_seen: the drawing the admin has on the page, so that somebody else's later one is not tried unseen.
+CREATE OR REPLACE FUNCTION public.rpc_flow_trial(p_id uuid, p_seen timestamptz DEFAULT NULL)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   l public.flows := private.the_flow(p_id);
   v_number int;
 BEGIN
+  IF p_seen IS NOT NULL AND p_seen <> l.draft_at THEN RAISE EXCEPTION 'CONFLICT: flow_changed_elsewhere' USING ERRCODE = '40001'; END IF;
   IF EXISTS (SELECT 1 FROM jsonb_array_elements(private.flow_problems(l.subject, l.key IS NOT NULL, l.draft)) x WHERE (x ->> 'stops')::boolean) THEN RAISE EXCEPTION 'VALIDATION: flow_has_problems' USING ERRCODE = '22023'; END IF;
   IF NOT EXISTS (SELECT 1 FROM public.machines WHERE is_trial) THEN RAISE EXCEPTION 'VALIDATION: trial_machine' USING ERRCODE = '22023'; END IF;
   IF private.flow_plain(l.draft) = private.flow_plain((SELECT graph FROM public.flow_versions WHERE flow_id = p_id AND number = coalesce(l.trial_version, l.live_version))) THEN
@@ -606,7 +601,7 @@ END $$;
 DO $$
 DECLARE p regprocedure;
 BEGIN
-  FOR p IN SELECT f.oid::regprocedure FROM pg_proc f WHERE f.pronamespace = 'public'::regnamespace AND f.proname IN ('rpc_flows', 'rpc_flow', 'rpc_flow_create', 'rpc_flow_save', 'rpc_flow_check', 'rpc_flow_rehearse',
+  FOR p IN SELECT f.oid::regprocedure FROM pg_proc f WHERE f.pronamespace = 'public'::regnamespace AND f.proname IN ('rpc_flows', 'rpc_flow', 'rpc_flow_create', 'rpc_flow_save', 'rpc_flow_rehearse',
       'rpc_flow_trial_setup', 'rpc_flow_trial', 'rpc_flow_trial_stop', 'rpc_flow_confirm', 'rpc_flow_restore', 'rpc_flow_switch', 'rpc_flow_delete', 'rpc_flow_runs', 'rpc_flow_run', 'rpc_flow_trial_clear') LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC, anon', p);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO authenticated', p);

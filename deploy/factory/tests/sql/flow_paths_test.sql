@@ -22,7 +22,7 @@ CREATE FUNCTION pg_temp.live(g jsonb) RETURNS void LANGUAGE plpgsql AS $$
 DECLARE m uuid := (SELECT v::uuid FROM kept WHERE k = 'm');
 BEGIN
   PERFORM pg_temp.act_as(5);
-  PERFORM pg_temp.ok('the drawing is sound', pg_temp.stops(true, 'order', g) = 0);
+  PERFORM pg_temp.ok('the drawing is sound ' || (SELECT coalesce(string_agg(x ->> 'en', '; '), '') FROM jsonb_array_elements(private.flow_problems('order', true, g)) x WHERE (x ->> 'stops')::boolean), pg_temp.stops(true, 'order', g) = 0);
   PERFORM pg_temp.save(m, g);
   IF NOT EXISTS (SELECT 1 FROM public.machines WHERE is_trial) THEN PERFORM public.rpc_flow_trial_setup('drawing', '{}'); END IF;
   PERFORM public.rpc_flow_trial(m);
@@ -60,6 +60,27 @@ BEGIN
     PERFORM pg_temp.ok('a flow starts on ' || e, (SELECT count(*) FROM public.flow_runs r JOIN public.flows l ON l.id = r.flow_id WHERE r.subject_id = w AND l.name_ar = split_part(e, '=', 1)) = split_part(e, '=', 2)::int);
   END LOOP;
   DELETE FROM public.flows WHERE key IS NULL;
+END $$;
+
+-- ---------------------------------------------------------------- refused, then a task and a condition, and only then back to work
+DO $$
+DECLARE
+  w uuid;
+BEGIN
+  PERFORM pg_temp.live(jsonb_build_object('start', (SELECT v::jsonb -> 'start' FROM kept WHERE k = 'g'), 'first', 'say', 'nodes', jsonb_build_array(
+    pg_temp.tell('say', '{"who":"trade_supervisors"}', 'inProgress'), pg_temp.stage('inProgress', 'completed'), pg_temp.stage('completed', 'accept'),
+    pg_temp.question('accept', '{"yes":"verifiedClosed","no":"fix"}'), pg_temp.question('fix', '{"done":"again"}', '{"kind":"task","who":[{"who":"trade_supervisors"}]}'),
+    '{"id":"again","kind":"condition","title":{"ar":"","en":""},"test":{"field":"trade","op":"in","value":["mechanical"]},"next":{"yes":"inProgress","no":"inProgress"}}'::jsonb,
+    pg_temp.stage('verifiedClosed', 'end'), '{"id":"end","kind":"end","result":"ok","next":{}}'::jsonb)));
+  w := pg_temp.report(1, pg_temp.machine());
+  PERFORM pg_temp.go(2, 'start', w);
+  PERFORM pg_temp.go(2, 'complete', w);
+  PERFORM pg_temp.ok('refused', pg_temp.answer(6, w, 'no', 'it leaks') = 'accepted' AND pg_temp.status(w) = 'completed');
+  PERFORM pg_temp.ok('back to work once the task is done', pg_temp.answer(2, w, 'done') = 'accepted' AND pg_temp.status(w) = 'inProgress');
+  PERFORM pg_temp.go(2, 'complete', w);
+  PERFORM pg_temp.ok('asked once more', pg_temp.answer(6, w, 'yes') = 'accepted' AND pg_temp.status(w) = 'completed');
+  PERFORM pg_temp.ok('closed', pg_temp.go(4, 'close', w) = 'accepted');
+  PERFORM pg_temp.ok('its flow is over', (SELECT status || result FROM public.flow_runs WHERE subject_id = w) = 'doneok');
 END $$;
 
 -- ---------------------------------------------------------------- after "assigned", which a repair may skip

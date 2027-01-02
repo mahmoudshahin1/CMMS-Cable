@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, shallowRef, toRef, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { ArrowRight, CircleAlert, FlaskConical, History, LayoutList, ListTree, Map as MapIcon, Redo2, Trash2, Undo2, Wand2, X } from 'lucide-vue-next'
 import { flowApi, type FlowDetail } from '../../lib/flow/api'
-import { useFlowEditor } from '../../lib/flow/editor'
+import { named, useFlowEditor } from '../../lib/flow/editor'
 import { isMandatory, KINDS, nodeOf, openPorts, START, toneOf, type Choice, type Port, type Problem } from '../../lib/flow/model'
 import { wordsFor, type Choices } from '../../lib/flow/words'
 import { useSave } from '../../lib/adminUi'
@@ -65,13 +66,22 @@ function removeStep(id: string) { act.remove(id) }
 async function startTrial() { if (await editor.settled()) dialog.value = 'trial' }
 const stopTrial = () => run(async () => editor.take(await flowApi.stopTrial(flow.value.id)), tx('التجربة وقفت', 'The trial is over'))
 const turn = () => run(async () => { const on = !flow.value.is_on; await flowApi.turn(flow.value.id, on); editor.take({ ...flow.value, is_on: on }) }, flow.value.is_on ? tx('الفلو وقف', 'Switched off') : tx('الفلو اشتغل', 'Switched on'))
+let gone = false
 async function removeFlow() {
   if (!window.confirm(tx('تمسح الفلو ده؟', 'Delete this flow?'))) return
-  if (await run(() => flowApi.remove(flow.value.id))) emit('back')
+  if (await run(() => flowApi.remove(flow.value.id))) { gone = true; editor.giveUp(); emit('back') }
 }
 const fetchAgain = () => run(async () => editor.reopen(await flowApi.open(flow.value.id)))
-const refresh = () => run(async () => { const next = await flowApi.open(flow.value.id); if (next.draft_at === flow.value.draft_at) editor.take(next) })
-async function back() { await editor.settled(); emit('back') }
+const refresh = () => run(async () => { if (await editor.settled()) editor.take(await flowApi.open(flow.value.id)) })
+/** Nothing is left behind without asking. */
+async function mayLeave() {
+  if (gone || (await editor.settled())) return true
+  if (!window.confirm(tx('آخر تعديلات متحفظتش. تخرج من غيرها؟', 'The last changes are not saved. Leave without them?'))) return false
+  editor.giveUp()
+  return true
+}
+onBeforeRouteLeave(mayLeave)
+onBeforeRouteUpdate((to, from) => to.query.flow === from.query.flow && to.path === from.path ? true : mayLeave())
 function done(text: string) { dialog.value = null; notice.value = text }
 
 const SAVING = computed(() => ({ saved: tx('اتحفظ', 'Saved'), waiting: tx('بيتحفظ…', 'Saving…'), saving: tx('بيتحفظ…', 'Saving…'), failed: tx('متحفظش', 'Not saved'), elsewhere: tx('اتغيّر من مكان تاني', 'Changed elsewhere') })[state.value])
@@ -79,7 +89,8 @@ const SAVING = computed(() => ({ saved: tx('اتحفظ', 'Saved'), waiting: tx('
 function keys(e: KeyboardEvent) {
   const el = e.target as HTMLElement | null
   if (!(e.ctrlKey || e.metaKey) || tab.value !== 'draw' || dialog.value || el?.closest('input, textarea, select, [role=dialog]')) return
-  const k = e.key.toLowerCase()
+  // By the place of the key where the keyboard is an Arabic one.
+  const k = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.slice(3).toLowerCase()
   if (k === 'z' && !e.shiftKey) { e.preventDefault(); act.undo() }
   if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); act.redo() }
 }
@@ -93,7 +104,7 @@ onUnmounted(() => { screen?.removeEventListener('change', measure); removeEventL
 <template>
   <div class="flow-ui space-y-3" data-testid="flow-builder">
     <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <button type="button" class="btn-outline" @click="back"><ArrowRight :size="16" class="ltr:rotate-180" />{{ tx('كل الفلوهات', 'All flows') }}</button>
+      <button type="button" class="btn-outline" @click="emit('back')"><ArrowRight :size="16" class="ltr:rotate-180" />{{ tx('كل الفلوهات', 'All flows') }}</button>
       <h1 class="min-w-0 truncate text-lg font-extrabold text-brand-navy">{{ words.l(doc.name) }}</h1>
       <FlowState :flow="flow" />
       <span class="text-xs font-bold" :class="state === 'failed' || state === 'elsewhere' ? 'text-red-700' : 'text-slate-500'" role="status" data-testid="flow-saved">{{ SAVING }}</span>
@@ -108,7 +119,7 @@ onUnmounted(() => { screen?.removeEventListener('change', measure); removeEventL
 
     <Notices :error="error" :notice="notice" />
     <div v-if="state === 'elsewhere' || state === 'failed'" class="flex flex-wrap items-center gap-3 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert"><span class="flex-1">{{ editor.error.value }}</span><button v-if="state === 'elsewhere'" type="button" class="btn-outline" @click="fetchAgain">{{ tx('افتح آخر نسخة محفوظة', 'Open what was saved') }}</button><button v-else type="button" class="btn-outline" @click="editor.settled()">{{ tx('جرّب تاني', 'Try again') }}</button></div>
-    <p v-if="flow.trial_version" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900"><span>{{ tx(`النسخة ${flow.trial_version} في التجربة على ماكينة التجربة. بلاغات التجربة: ${flow.trial_runs}، خلص منها ${flow.trial_finished}.`, `Version ${flow.trial_version} is on trial on the trial machine. Trial reports: ${flow.trial_runs}, finished: ${flow.trial_finished}.`) }}</span><RouterLink v-if="flow.trial.machine" :to="{ path: '/work-orders/new', query: { machine: flow.trial.machine.id } }" class="underline">{{ tx('اعمل بلاغ تجربة', 'Make a trial report') }}</RouterLink><button type="button" class="underline" @click="refresh">{{ tx('حدّث', 'Refresh') }}</button></p>
+    <p v-if="flow.trial_version" class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900"><span>{{ tx(`النسخة ${flow.trial_version} في التجربة على ماكينة التجربة. بلاغات التجربة: ${flow.trial_runs}، خلص منها ${flow.trial_finished}.`, `Version ${flow.trial_version} is on trial on the trial machine. Trial reports: ${flow.trial_runs}, finished: ${flow.trial_finished}.`) }}</span><RouterLink v-if="flow.trial.machine" :to="{ path: '/work-orders/new', query: { machine: flow.trial.machine.id } }" class="underline">{{ tx('اعمل بلاغ تجربة', 'Make a trial report') }}</RouterLink><button type="button" class="underline" @click="refresh">{{ tx('حدّث', 'Refresh') }}</button><button v-if="!flow.changed" type="button" class="underline" @click="dialog = 'trial'">{{ tx('مين بيجرّب؟', 'Who tries it?') }}</button></p>
 
     <div class="flex flex-wrap items-center gap-2">
       <button type="button" class="chip" :class="{ 'is-on': tab === 'draw' }" :aria-pressed="tab === 'draw'" @click="tab = 'draw'">{{ tx('الرسمة', 'Drawing') }}</button>
@@ -139,7 +150,7 @@ onUnmounted(() => { screen?.removeEventListener('change', measure); removeEventL
             <button v-if="node && !isMandatory(node)" type="button" class="btn-danger" data-testid="delete-step" @click="removeStep(node.id)"><Trash2 :size="15" />{{ tx('امسح الخطوة', 'Delete the step') }}</button>
           </template>
           <template v-else>
-            <label class="block text-sm font-bold text-slate-700">{{ tx('اسم الفلو', 'Name of the flow') }}<input class="form-control mt-1 !min-h-11 !bg-white !py-2" dir="auto" maxlength="80" :value="doc.name.ar" @input="act.name({ ...doc.name, ar: ($event.target as HTMLInputElement).value })" /></label>
+            <label class="block text-sm font-bold text-slate-700">{{ tx('اسم الفلو', 'Name of the flow') }}<input class="form-control mt-1 !min-h-11 !bg-white !py-2" dir="auto" maxlength="80" :value="doc.name.ar" @input="act.name({ ...doc.name, ar: ($event.target as HTMLInputElement).value })" /><small v-if="!named(doc.name)" class="mt-1 block font-semibold text-red-700">{{ tx('اكتب حرفين على الأقل، وإلا الاسم القديم هيفضل', 'Two letters at least, otherwise the old name stays') }}</small></label>
             <label class="block text-sm font-bold text-slate-700">{{ tx('بالإنجليزي', 'In English') }}<input class="form-control mt-1 !min-h-11 !bg-white !py-2" dir="ltr" maxlength="80" :value="doc.name.en" @input="act.name({ ...doc.name, en: ($event.target as HTMLInputElement).value })" /></label>
             <section><h3 class="mb-2 text-sm font-extrabold text-brand-navy">{{ stops.length ? tx('كمّل دول قبل التجربة', 'Finish these before the trial') : problems.length ? tx('راجع دول', 'Have a look at these') : tx('الفلو كامل', 'The flow is complete') }}</h3>
               <ul v-if="problems.length" class="space-y-2" data-testid="flow-problems"><li v-for="(p, i) in problems" :key="i"><button type="button" class="flex w-full items-start gap-2 rounded-xl p-3 text-start text-sm" :class="p.stops ? 'bg-red-50 text-red-900' : 'bg-amber-50 text-amber-900'" @click="go(p)"><CircleAlert :size="17" class="mt-0.5 shrink-0" /><span><b v-if="nodeOf(graph, p.node)" class="block">{{ words.name(nodeOf(graph, p.node)!, subject) }}</b>{{ words.l(p) }}</span></button></li></ul>
@@ -150,8 +161,8 @@ onUnmounted(() => { screen?.removeEventListener('change', measure); removeEventL
       </aside>
     </div>
 
-    <FlowTrialDialog v-if="dialog === 'trial'" :editor="editor" :choices="choices" @close="dialog = null" @done="done(tx('التجربة بدأت على ماكينة التجربة', 'The trial has started on the trial machine'))" />
+    <FlowTrialDialog v-if="dialog === 'trial'" :editor="editor" :choices="choices" @close="dialog = null" @done="(only) => done(only ? tx('اتحفظ', 'Saved') : tx('التجربة بدأت على ماكينة التجربة', 'The trial has started on the trial machine'))" />
     <FlowConfirmDialog v-if="dialog === 'confirm'" :editor="editor" :words="words" @close="dialog = null" @done="done(tx('اتعتمد. كل بلاغ جديد هيمشي عليه', 'Confirmed. Every new report follows it'))" />
-    <FlowVersions v-if="dialog === 'versions'" :editor="editor" :words="words" @close="dialog = null" @done="done(tx('رجعنا للنسخة دي. كل بلاغ جديد هيمشي عليها', 'Back to that version. Every new report follows it'))" />
+    <FlowVersions v-if="dialog === 'versions'" :editor="editor" :words="words" @close="dialog = null" @done="done(flow.is_on ? tx('رجعنا للنسخة دي. كل بلاغ جديد هيمشي عليها', 'Back to that version. Every new report follows it') : tx('رجعنا للنسخة دي. الفلو لسه واقف، شغّله علشان يمشي', 'Back to that version. The flow is still switched off'))" />
   </div>
 </template>

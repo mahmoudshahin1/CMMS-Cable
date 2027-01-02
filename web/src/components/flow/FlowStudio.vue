@@ -27,7 +27,7 @@ const form = ref({ ar: '', en: '', event: 'order_waiting' })
 
 async function load() {
   await run(async () => {
-    if (!names.value) { const [ar, en] = await Promise.all([loadChoices(true), loadChoices(false)]); names.value = { ar, en } }
+    names.value ??= await loadChoices()
     const id = typeof route.query.flow === 'string' ? route.query.flow : ''
     if (id) open.value = await flowApi.open(id)
     else { open.value = null; flows.value = await flowApi.list() }

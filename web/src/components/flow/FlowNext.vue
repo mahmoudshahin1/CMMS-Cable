@@ -10,7 +10,7 @@ import FlowIcon from './FlowIcon.vue'
 const props = defineProps<{ graph: FlowGraph; port: Port; subject: Subject; main: boolean; words: Words; at?: { x: number; y: number }; room?: { w: number; h: number } }>()
 const emit = defineEmits<{ add: [choice: Choice]; link: [to: string | null]; close: [] }>()
 const t = (ar: string, en: string) => props.words.t(ar, en)
-const l = props.words.l
+const l: Words['l'] = (text) => props.words.l(text)
 const root = ref<HTMLElement | null>(null)
 const linking = ref(false)
 const spot = ref<Record<string, string>>({})

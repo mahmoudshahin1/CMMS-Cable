@@ -27,7 +27,7 @@ export const flowApi = {
   save: (id: string, name: { ar: string; en: string }, graph: FlowGraph, seen: string) => call<FlowDetail>('rpc_flow_save', { p_id: id, p_name_ar: name.ar, p_name_en: name.en, p_graph: graph, p_seen: seen }),
   rehearse: (graph: FlowGraph, facts: Record<string, unknown>, answers: { node: string; answer: string }[]) => call<Rehearsal>('rpc_flow_rehearse', { p_graph: graph, p_facts: facts, p_answers: answers }),
   setupTrial: (department: string, testers: string[]) => call<void>('rpc_flow_trial_setup', { p_department: department, p_testers: testers }),
-  trial: (id: string) => call<FlowDetail>('rpc_flow_trial', { p_id: id }),
+  trial: (id: string, seen: string) => call<FlowDetail>('rpc_flow_trial', { p_id: id, p_seen: seen }),
   stopTrial: (id: string) => call<FlowDetail>('rpc_flow_trial_stop', { p_id: id }),
   clearTrial: () => call<number>('rpc_flow_trial_clear'),
   confirm: (id: string, version: number) => call<FlowDetail>('rpc_flow_confirm', { p_id: id, p_version: version }),
@@ -38,22 +38,24 @@ export const flowApi = {
   run: (id: string) => call<RunDetail>('rpc_flow_run', { p_run: id }),
 }
 
-export async function loadChoices(ar: boolean): Promise<Choices> {
+export async function loadChoices(): Promise<{ ar: Choices; en: Choices }> {
   const db = supabase!
   const [departments, roles, machines, people, reasons] = await Promise.all([
     db.from('factory_departments').select('code, name_ar, name_en').order('name_ar'), db.from('factory_roles').select('code, name_ar, name_en').order('created_at'),
     db.from('machines').select('id, code, name').eq('is_trial', false).order('code'), db.from('user_profiles').select('id, full_name, role').eq('is_active', true).order('full_name'),
     db.from('app_settings').select('value').eq('key', 'internal_stop_reasons').maybeSingle(),
   ])
-  const failed = [departments, roles, machines, people].find((r) => r.error)
+  const failed = [departments, roles, machines, people, reasons].find((r) => r.error)
   if (failed?.error) throw failed.error
-  const named = (r: { code: string; name_ar: string; name_en: string }) => ({ value: r.code, label: (ar ? r.name_ar : r.name_en) || r.name_ar || r.code })
-  const roleNames = (roles.data ?? []).map(named)
   let list: string[] = []
   try { list = JSON.parse(reasons.data?.value ?? '[]') as string[] } catch { /* none yet */ }
-  return {
-    departments: (departments.data ?? []).map(named), roles: roleNames,
-    machines: (machines.data ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` })),
-    people: (people.data ?? []).map((p) => ({ value: p.id, label: p.full_name })), reasons: list,
+  const choices = (ar: boolean): Choices => {
+    const named = (r: { code: string; name_ar: string; name_en: string }) => ({ value: r.code, label: (ar ? r.name_ar : r.name_en) || r.name_ar || r.code })
+    return {
+      departments: (departments.data ?? []).map(named), roles: (roles.data ?? []).map(named),
+      machines: (machines.data ?? []).map((m) => ({ value: m.id, label: `${m.code} · ${m.name}` })),
+      people: (people.data ?? []).map((p) => ({ value: p.id, label: p.full_name })), reasons: list,
+    }
   }
+  return { ar: choices(true), en: choices(false) }
 }

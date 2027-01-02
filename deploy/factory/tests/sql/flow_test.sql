@@ -98,7 +98,8 @@ BEGIN
   PERFORM pg_temp.ok('an older window does not write over it', pg_temp.refusal(format('SELECT public.rpc_flow_save(%L, ''xx'', '''', %L, now() - interval ''1 hour'')', m, t)) LIKE 'CONFLICT%');
   PERFORM pg_temp.ok('no trial without a trial machine', pg_temp.refusal(format('SELECT public.rpc_flow_trial(%L)', m)) LIKE '%trial_machine%');
   PERFORM public.rpc_flow_trial_setup('drawing', ARRAY[pg_temp.u(1), pg_temp.u(2), pg_temp.u(6)]);
-  PERFORM public.rpc_flow_trial(m);
+  PERFORM pg_temp.ok('a drawing changed since the page was opened is not tried unseen', pg_temp.refusal(format('SELECT public.rpc_flow_trial(%L, now() - interval ''1 hour'')', m)) LIKE 'CONFLICT%');
+  PERFORM public.rpc_flow_trial(m, (SELECT draft_at FROM public.flows WHERE id = m));
   PERFORM pg_temp.ok('on trial, not confirmed', (SELECT trial_version = 2 AND live_version = 1 FROM public.flows WHERE id = m));
   PERFORM pg_temp.ok('the same drawing is not put on trial twice', pg_temp.refusal(format('SELECT public.rpc_flow_trial(%L)', m)) LIKE '%flow_same%');
 
