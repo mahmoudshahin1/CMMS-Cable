@@ -135,6 +135,9 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
                 SELECT min(b.at) FROM changes b WHERE b.at >= e.ended_at AND b.old_status IN ('completed', 'verified', 'verifiedClosed')
                   AND b.new_status NOT IN ('completed', 'verified', 'verifiedClosed')))
         UNION
+        -- Finished while the machine ran in part: the repair is on this stop, so is the name of who finished it.
+        SELECT e.person WHERE e.past AND e.repaired_at IS NOT NULL AND EXISTS (SELECT 1 FROM changes c WHERE c.repaired)
+        UNION
         SELECT c.actor_id FROM changes c WHERE c.event_type = 'TRACK_COMPLETED' AND c.at BETWEEN e.started_at AND coalesce(e.ended_at, now())
           AND NOT EXISTS (SELECT 1 FROM changes b WHERE b.event_type = 'TRACK_STARTED' AND b.at <= c.at AND b.payload ->> 'specialty' = c.payload ->> 'specialty')
       ) x

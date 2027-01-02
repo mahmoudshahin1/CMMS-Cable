@@ -26,6 +26,7 @@ describe('Arabic drawn letter by letter', () => {
     expect(seenOrder('Cause: سبب 3 (old)', false)).toBe('Cause: 3 ببس (old)')
     // Numbers typed with Arabic digits, and a pair of brackets around a word of the other language.
     expect(seenOrder('ضغط ٦.٥ بار', true)).toBe('راب ٦.٥ طغض')
+    expect(seenOrder('ضغط ٦،٥ بار', true)).toBe('راب ٦،٥ طغض')
     expect(seenOrder('١٥/١٢ الساعة ٣:٣٠', true)).toBe('٣:٣٠ ةعاسلا ١٥/١٢')
     expect(seenOrder('Motor (محرك) 5.5 kW', false)).toBe('Motor (كرحم) 5.5 kW')
     expect(seenOrder('Bearing (رولمان) 6205', false)).toBe('Bearing (ناملور) 6205')

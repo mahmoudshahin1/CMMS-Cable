@@ -75,8 +75,8 @@ export class PdfFont {
 }
 
 // Signs the font does not have, in letters that say the same.
-const SIGNS: Readonly<Record<string, string>> = { 'Ω': 'ohm', '\u2126': 'ohm', 'μ': 'µ', '→': '-', '←': '-', '↔': '-', '⇒': '-', '≈': '~', '≤': '<=', '≥': '>=', '≠': '<>', '√': '', '✓': '+', '✔': '+', '\u00a0': ' ', '\t': ' ' }
-const drawable = (text: string) => text.replace(/[Ω\u2126μ→←↔⇒≈≤≥≠√✓✔\u00a0\t]/g, (c) => SIGNS[c] ?? c)
+const SIGNS: Readonly<Record<string, string>> = { 'Ω': 'ohm', '\u2126': 'ohm', 'μ': 'µ', '→': '-', '←': '-', '↔': '-', '⇒': '-', '✓': '+', '✔': '+', '\u00a0': ' ', '\t': ' ' }
+const drawable = (text: string) => text.replace(/[Ω\u2126μ→←↔⇒✓✔\u00a0\t]/g, (c) => SIGNS[c] ?? c)
 
 /** The words of a text on lines no wider than `width`; a word that is too long by itself is cut. */
 export function wrapText(text: string, font: PdfFont, size: number, width: number): string[] {

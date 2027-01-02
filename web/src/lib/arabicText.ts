@@ -25,7 +25,7 @@ for (const [letter, at, count] of [['پ', 0xfb56, 4], ['ڤ', 0xfb6a, 4], ['چ', 
 }
 export const writtenAs = (drawn: string) => WRITTEN.get(drawn) ?? drawn
 
-const MARKS = /[\u064b-\u065f\u0670\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g
+const MARKS = /[\u064b-\u065f\u0670\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufe0e\ufe0f\ufeff]/g
 const TATWEEL = 'ـ'
 const joinsNext = (c: string | undefined) => c === TATWEEL || (c !== undefined && FORMS.get(c)?.[1] === 4)
 const joinsBefore = (c: string | undefined) => c === TATWEEL || (c !== undefined && (FORMS.get(c)?.[1] ?? 0) > 1)
@@ -55,11 +55,11 @@ type Kind = 'L' | 'R' | 'EN' | 'AN' | 'ES' | 'CS' | 'ET' | 'N'
 function kindOf(c: string): Kind {
   const n = c.codePointAt(0)!
   if ((n >= 0x660 && n <= 0x669) || n === 0x66b || n === 0x66c) return 'AN'
-  if ((n >= 0x590 && n <= 0x8ff) || (n >= 0xfb1d && n <= 0xfdff) || (n >= 0xfe70 && n <= 0xfefc)) return n === 0x60c || n === 0x61b ? 'N' : 'R'
+  if ((n >= 0x590 && n <= 0x8ff) || (n >= 0xfb1d && n <= 0xfdff) || (n >= 0xfe70 && n <= 0xfefc)) return n === 0x60c ? 'CS' : n === 0x61b ? 'N' : 'R'
   if (n >= 0x30 && n <= 0x39) return 'EN'
   if (c === '+' || c === '-') return 'ES'
   if (c === ':' || c === ',' || c === '.' || c === '/') return 'CS'
-  if (c === '%' || c === '#' || c === '$' || c === '°') return 'ET'
+  if (c === '%' || c === '#' || c === '$' || c === '°' || c === '±') return 'ET'
   return /\p{L}/u.test(c) ? 'L' : 'N'
 }
 const MIRROR: Readonly<Record<string, string>> = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<', '«': '»', '»': '«' }

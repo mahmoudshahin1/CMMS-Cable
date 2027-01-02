@@ -128,6 +128,9 @@ BEGIN
   PERFORM pg_temp.then(2, 'start', w, 1);
   SELECT * INTO e FROM pg_temp.stop(w);
   PERFORM pg_temp.ok('nor once somebody has started', e.people = '{}' AND e.repair_hours IS NULL AND e.repaired_at IS NULL);
+  PERFORM pg_temp.then(2, 'complete', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('until he finishes it: the repair is his, without hours of the stop', e.people = ARRAY[mech] AND e.people_hours = ARRAY[NULL]::numeric[] AND e.repaired_at IS NOT NULL);
 
   -- Given out and not started.
   w := pg_temp.report(1, m);

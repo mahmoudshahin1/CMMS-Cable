@@ -83,6 +83,8 @@ export function reportFile(input: ReportInput): ReportFile {
   const inPeriod: Column = { title: tx('الساعات في الفترة', 'Hours in period'), paper: 6, hours: true, figure: true }
   const status: Column = { title: tx('الحالة', 'Status'), paper: 6.5 }
   const [start, end]: Column[] = [{ title: tx('البداية', 'Start'), paper: 7.6 }, { title: tx('النهاية', 'End'), paper: 7.6 }]
+  // A fault that is here for its repair only: the machine stood before the period and ran in part since.
+  const state = (e: StopEvent) => [eventStatus(e, locale), e.ended_at && Date.parse(e.ended_at) < period.from.getTime() ? tx('وقفت قبل الفترة', 'stood before the period') : ''].filter(Boolean).join(' · ')
   const kinds = sections.map((s) => {
     const shared = { name: s[locale], kind: s.kind, count: s.events.length, hours: s.hours }
     if (s.kind === 'internal') {
@@ -94,7 +96,7 @@ export function reportFile(input: ReportInput): ReportFile {
           const old = causeText(e, locale)
           // Logged by shift and length: its clock times are not real, so they are left empty.
           return [...place(e), [e.title.trim(), old && `(${old})`].filter(Boolean).join(' '), shiftName(shift, locale), e.shift ? e.shift_day ?? '' : lastDayOf(shift, shifts, new Date(e.started_at)),
-            e.shift ? '' : when(e.started_at), e.shift ? '' : when(e.ended_at), name(e.reporter), e.hours, eventStatus(e, locale)]
+            e.shift ? '' : when(e.started_at), e.shift ? '' : when(e.ended_at), name(e.reporter), e.hours, state(e)]
         }),
       }
     }
@@ -109,7 +111,7 @@ export function reportFile(input: ReportInput): ReportFile {
       rows: s.events.map((e): (Cell | null)[] => {
         const fixed = fixedOn(e, context)
         return [e.work_order_code ?? '', when(e.started_at), when(e.ended_at), ...place(e), e.title, e.cause, e.action_taken, name(e.reporter), named(e.people) || e.technician, named(e.helpers), crewText(e, context) || e.technician,
-          when(e.repair_started_at), e.people?.length ? when(e.repaired_at) : '', e.repair_hours ?? null, shiftName(shiftOf(e, shifts), locale), fixed ? shiftName(fixed, locale) : '', e.hours, eventStatus(e, locale)]
+          when(e.repair_started_at), e.people?.length ? when(e.repaired_at) : '', e.repair_hours ?? null, shiftName(shiftOf(e, shifts), locale), fixed ? shiftName(fixed, locale) : '', e.hours, state(e)]
       }),
     }
   })
