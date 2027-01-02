@@ -27,6 +27,9 @@ import '../../features/downtime/data/repositories/hive_downtime_repository.dart'
 import '../../features/downtime/domain/repositories/downtime_repository.dart';
 import '../../features/downtime/presentation/cubit/downtime_cubit.dart';
 
+// Machine reports (internal stops)
+import '../../features/machine_reports/data/machine_report_repository.dart';
+
 // Work Orders Feature
 import '../../features/work_orders/data/datasources/hive_work_order_local_data_source.dart';
 import '../../features/work_orders/data/datasources/work_order_local_data_source.dart';
@@ -99,6 +102,7 @@ Future<void> setupServiceLocator() async {
       outboxLocal: getIt<OutboxLocalDataSource>(),
       workOrderRemote: getIt<WorkOrderRemoteDataSource>(),
       downtimeRemote: getIt<DowntimeRemoteDataSource>(),
+      sendStop: const MachineReportRepository().sendStop,
       networkChecker: getIt<NetworkConnectivityChecker>(),
     ),
   );

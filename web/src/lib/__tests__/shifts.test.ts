@@ -34,6 +34,11 @@ describe('exact times inside a shift', () => {
   it('knows summer time', () => {
     expect(timesInShift('2026-07-01', 'shift1', '08:00', '09:00', times)!.from.toISOString()).toBe('2026-07-01T05:00:00.000Z')
   })
+  it('refuses times out of order or past the end of the shift', () => {
+    for (const [from, to] of [['08:00', '08:00'], ['14:00', '13:30'], ['15:00', '15:31']]) expect(timesInShift('2027-01-01', 'shift1', from!, to!, times)).toBeNull()
+    expect(timesInShift('2027-01-01', 'shift1', '07:30', '15:30', times)).not.toBeNull()
+    expect(timesInShift('', 'shift1', '08:00', '09:00', times)).toBeNull()
+  })
   it('refuses a time of another shift', () => {
     expect(timesInShift('2027-01-01', 'shift1', '15:30', '16:00', times)).toBeNull()
     expect(timesInShift('2027-01-01', 'shift1', '07:29', '08:00', times)).toBeNull()
@@ -42,6 +47,7 @@ describe('exact times inside a shift', () => {
 
 describe('words', () => {
   it('writes a length the way people say it', () => {
+    expect(minutesText(119.8, 'en')).toBe('2 h')
     expect([15, 60, 90, 0].map((m) => minutesText(m, 'en'))).toEqual(['15 min', '1 h', '1 h 30 min', '0 min'])
   })
   it('says what is left of a full shift', () => {

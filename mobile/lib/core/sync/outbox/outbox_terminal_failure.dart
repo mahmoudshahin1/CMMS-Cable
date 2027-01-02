@@ -1,3 +1,4 @@
+import '../../../features/machine_reports/domain/models/stop_entry.dart';
 import 'command_error_classifier.dart';
 import 'outbox_command.dart';
 
@@ -17,5 +18,7 @@ class OutboxTerminalFailure {
   bool get canRetry =>
       classification.type == CommandFailureType.retryableTransport;
 
-  String message(bool isArabic) => classification.message(isArabic);
+  String message(bool isArabic) => command.commandType == StopEntry.commandType
+      ? StopEntry.refusal(command, rawError, isArabic)
+      : classification.message(isArabic);
 }

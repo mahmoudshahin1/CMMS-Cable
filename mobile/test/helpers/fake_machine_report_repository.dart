@@ -32,7 +32,7 @@ class FakeMachineReportRepository extends MachineReportRepository {
       ];
 
   @override
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to) async {
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async {
     if (fails) throw Exception('offline');
     StopEvent event(String id, String code, String department, StopKind kind, int startHour, double hours,
             {String? workOrderId}) =>

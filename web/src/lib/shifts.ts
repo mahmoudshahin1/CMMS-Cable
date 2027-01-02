@@ -45,13 +45,13 @@ function at(day: string, minutes: number): Date {
   return new Date(utc - 2 * 3_600_000)
 }
 
-/** Two clock times of one shift as moments; null when "from" is not inside the shift. */
+/** Two clock times as moments; null unless both are inside the shift and in order. */
 export function timesInShift(day: string, shift: Shift, from: string, to: string, times: ShiftTimes): { from: Date; to: Date } | null {
   const begin = minutesOf(times[shift])
   const length = (minutesOf(times[SHIFTS[(SHIFTS.indexOf(shift) + 1) % 3]!]) - begin + 1440) % 1440 || 1440
   const into = (minutesOf(from) - begin + 1440) % 1440
-  if (into >= length) return null
-  const lasts = (minutesOf(to) - minutesOf(from) + 1440) % 1440 || 1440
+  const lasts = (minutesOf(to) - minutesOf(from) + 1440) % 1440
+  if (!day || !lasts || into + lasts > length) return null
   const onDay = (minutes: number) => at(addDays(day, Math.floor(minutes / 1440)), minutes % 1440)
   return { from: onDay(begin + into), to: onDay(begin + into + lasts) }
 }
@@ -64,7 +64,8 @@ export function shiftAndDay(shift: Shift, day: string, locale: 'ar' | 'en'): str
 
 /** 90 → "1 س 30 د". */
 export function minutesText(minutes: number, locale: 'ar' | 'en'): string {
-  const [h, m] = [Math.floor(minutes / 60), Math.round(minutes % 60)]
+  const whole = Math.round(minutes)
+  const [h, m] = [Math.floor(whole / 60), whole % 60]
   const ar = locale === 'ar'
   return [h ? `${h} ${ar ? 'س' : 'h'}` : '', m || !h ? `${m} ${ar ? 'د' : 'min'}` : ''].filter(Boolean).join(' ')
 }

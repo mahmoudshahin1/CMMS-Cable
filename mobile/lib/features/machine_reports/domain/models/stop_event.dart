@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/chronology/plant_shift.dart';
+import '../../../../core/chronology/shift_clock.dart';
+
 /// Every kind of stop the engineer's report can show.
 enum StopKind {
   mechanical('mechanical', 'ميكانيكا', 'Mechanical'),
@@ -45,6 +48,11 @@ class StopEvent extends Equatable {
   final DateTime? endedAt;
   final double hours;
 
+  /// Set when only the shift and the length are known. The clock times are then
+  /// just a place inside that shift, so they are never shown.
+  final PlantShift? shift;
+  final DateTime? shiftDay;
+
   const StopEvent({
     required this.id,
     this.workOrderId,
@@ -62,6 +70,8 @@ class StopEvent extends Equatable {
     required this.startedAt,
     this.endedAt,
     required this.hours,
+    this.shift,
+    this.shiftDay,
   });
 
   factory StopEvent.fromJson(Map<String, dynamic> j) {
@@ -84,11 +94,19 @@ class StopEvent extends Equatable {
       startedAt: DateTime.parse(s('started_at')).toLocal(),
       endedAt: ended == null ? null : DateTime.parse(ended.toString()).toLocal(),
       hours: math.max(0, (j['hours'] as num?)?.toDouble() ?? 0),
+      shift: shiftFromKey(j['shift'] as String?),
+      shiftDay: DateTime.tryParse(s('shift_day')),
     );
   }
 
   @override
-  List<Object?> get props => [id, workOrderId, kind, status, startedAt, endedAt, hours];
+  List<Object?> get props => [id, workOrderId, kind, status, startedAt, endedAt, hours, title, shift, shiftDay];
+
+  /// "وردية الصبح" and its day, or null when the clock times are known.
+  (PlantShift, DateTime)? get byShift {
+    final shift = this.shift, day = shiftDay;
+    return shift == null || day == null ? null : (shift, day);
+  }
 }
 
 /// Hours a set of stops took between [from] and [to]. Two stops of one machine

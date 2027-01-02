@@ -13,9 +13,12 @@ import '../../../auth/presentation/cubit/auth_state.dart';
 import '../../../downtime/domain/models/downtime_log_model.dart';
 import '../../../downtime/presentation/cubit/downtime_cubit.dart';
 import '../../../downtime/presentation/cubit/downtime_state.dart';
+import '../../../machine_reports/data/machine_report_repository.dart';
+import '../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../work_orders/data/failure_codes_repository.dart';
 import '../../../work_orders/domain/enums/priority.dart';
 import '../../../work_orders/domain/enums/work_order_status.dart';
+import '../../../work_orders/domain/logic/order_rights.dart';
 import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
@@ -28,6 +31,7 @@ import '../../domain/logic/breakdown_history.dart';
 import '../../domain/models/machine_model.dart';
 import '../cubit/machine_cubit.dart';
 import '../cubit/machine_state.dart';
+import '../widgets/machine_stops_tab.dart';
 import '../widgets/scanner/scanned_machine_actions.dart';
 
 /// Machine detail page opened from Plant Overview or by scanning a machine QR.
@@ -37,20 +41,20 @@ import '../widgets/scanner/scanned_machine_actions.dart';
 class MachineDetailScreen extends StatefulWidget {
   final String machineCode;
   final MachineReliability? initialReliability;
+  final MachineReportRepository reports;
 
   const MachineDetailScreen({
     super.key,
     required this.machineCode,
     this.initialReliability,
+    this.reports = const MachineReportRepository(),
   });
 
   @override
   State<MachineDetailScreen> createState() => _MachineDetailScreenState();
 }
 
-class _MachineDetailScreenState extends State<MachineDetailScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _MachineDetailScreenState extends State<MachineDetailScreen> {
   final ReliabilityRepository _reliabilityRepo = ReliabilityRepository();
   MachineReliability? _reliability;
   String? _loadedReliabilityMachineId;
@@ -58,10 +62,12 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
   MachinePeriodReport? _periodReport;
   bool _periodLoading = false;
 
+  /// Raised when something may have been logged, so the list of stops is read again.
+  int _stopsVersion = 0;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
     _reliability = widget.initialReliability;
     final now = DateTime.now();
     _selectedMonth = DateTime(now.year, now.month);
@@ -96,12 +102,6 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         _periodLoading = false;
       });
     }
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   @override
@@ -177,6 +177,8 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         .firstOrNull;
 
     final canReport = canReportMachineBreakdown(user, machine);
+    final canLogStop = canLogInternalStop(user, machine);
+    final seesStops = seesInternalStops(user, machine);
 
     if (widget.initialReliability == null &&
         _loadedReliabilityMachineId != machine.id) {
@@ -190,22 +192,28 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
 
     return Scaffold(
       backgroundColor: colors.bg,
-      bottomNavigationBar: canReport
+      bottomNavigationBar: canReport || canLogStop
           ? StickyActionBar(
               primary: AppButton.primary(
                 key: const Key('machine_detail_report_btn'),
-                label: context.tr('machine_detail_report_btn'),
-                icon: Icons.warning_amber_rounded,
+                label: !canLogStop
+                    ? context.tr('machine_detail_report_btn')
+                    : canReport
+                        ? (context.isArabic ? 'بلّغ عن عطل أو توقف' : 'Report a fault or a stop')
+                        : (context.isArabic ? 'سجّل توقف داخلي' : 'Log an internal stop'),
+                icon: canReport ? Icons.warning_amber_rounded : Icons.timer_outlined,
                 large: true,
                 expanded: true,
                 fitLabel: true,
-                onPressed: () {
-                  Navigator.of(context).push(
+                onPressed: () async {
+                  await Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) =>
-                          CreateRepairRequestScreen(initialMachine: machine),
+                      builder: (_) => canReport
+                          ? CreateRepairRequestScreen(initialMachine: machine)
+                          : InternalStopScreen(initialMachine: machine),
                     ),
                   );
+                  if (mounted) setState(() => _stopsVersion++);
                 },
               ),
             )
@@ -218,7 +226,9 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                 '${machine.factoryLabel(context.isArabic)} · ${machine.departmentLabel(context.isArabic)}',
           ),
           Expanded(
-            child: NestedScrollView(
+            child: DefaultTabController(
+              length: seesStops ? 4 : 3,
+              child: NestedScrollView(
               headerSliverBuilder: (context, innerBoxIsScrolled) => [
                 SliverToBoxAdapter(
                   child: Padding(
@@ -354,7 +364,8 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
               color: colors.surface,
               borderColor: colors.border,
               tabBar: TabBar(
-                controller: _tabController,
+                isScrollable: seesStops,
+                tabAlignment: seesStops ? TabAlignment.start : null,
                 labelColor: colors.brand,
                 unselectedLabelColor: colors.inkMuted,
                 indicatorColor: colors.brand,
@@ -368,6 +379,11 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
                     text:
                         '${context.tr('machine_detail_tab_wos')} (${machineWos.length})',
                   ),
+                  if (seesStops)
+                    Tab(
+                      key: const Key('machine_detail_stops_tab'),
+                      text: context.isArabic ? 'توقفات داخلية' : 'Internal stops',
+                    ),
                   Tab(
                     text: context.isArabic ? 'التقرير الشهري' : 'Monthly',
                   ),
@@ -377,13 +393,21 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
           ),
         ],
         body: TabBarView(
-          controller: _tabController,
           children: [
             _buildHistoryTab(context, history),
             _buildWorkOrdersTab(context, machineWos, machine),
+            if (seesStops)
+              MachineStopsTab(
+                machineId: machine.id,
+                month: _selectedMonth,
+                version: _stopsVersion,
+                repository: widget.reports,
+                header: _monthSwitcher(context, machine),
+              ),
             _buildPeriodReportTab(context, machine),
           ],
         ),
+            ),
             ),
           ),
         ],
@@ -569,13 +593,36 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
     );
   }
 
+  /// The month of the internal stops and of the monthly report.
+  Widget _monthSwitcher(BuildContext context, MachineModel machine) {
+    final month = '${_selectedMonth.year}-${_selectedMonth.month.toString().padLeft(2, '0')}';
+    void go(int by) {
+      setState(() => _selectedMonth = DateTime(_selectedMonth.year, _selectedMonth.month + by));
+      _loadPeriodReport(machine.id);
+    }
+
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpace.sm),
+      child: Row(
+        children: [
+          IconButton(icon: const Icon(Icons.chevron_left_rounded), onPressed: () => go(-1)),
+          Expanded(
+            child: Text(
+              context.isArabic ? 'الفترة: $month' : 'Period: $month',
+              textAlign: TextAlign.center,
+              style: AppText.title(context).copyWith(fontSize: 15),
+            ),
+          ),
+          IconButton(icon: const Icon(Icons.chevron_right_rounded), onPressed: () => go(1)),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPeriodReportTab(BuildContext context, MachineModel machine) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
     final report = _periodReport;
-    final monthLabel =
-        '${_selectedMonth.year}-${_selectedMonth.month.toString().padLeft(2, '0')}';
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpace.md,
@@ -584,44 +631,7 @@ class _MachineDetailScreenState extends State<MachineDetailScreen>
         AppSpace.xl,
       ),
       children: [
-        AppCard(
-          padding: const EdgeInsets.all(AppSpace.sm),
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(Icons.chevron_left_rounded),
-                onPressed: () {
-                  setState(() {
-                    _selectedMonth = DateTime(
-                      _selectedMonth.year,
-                      _selectedMonth.month - 1,
-                    );
-                  });
-                  _loadPeriodReport(machine.id);
-                },
-              ),
-              Expanded(
-                child: Text(
-                  isAr ? 'الفترة: $monthLabel' : 'Period: $monthLabel',
-                  textAlign: TextAlign.center,
-                  style: AppText.title(context).copyWith(fontSize: 15),
-                ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.chevron_right_rounded),
-                onPressed: () {
-                  setState(() {
-                    _selectedMonth = DateTime(
-                      _selectedMonth.year,
-                      _selectedMonth.month + 1,
-                    );
-                  });
-                  _loadPeriodReport(machine.id);
-                },
-              ),
-            ],
-          ),
-        ),
+        _monthSwitcher(context, machine),
         const SizedBox(height: AppSpace.sm),
         if (_periodLoading)
           const Padding(

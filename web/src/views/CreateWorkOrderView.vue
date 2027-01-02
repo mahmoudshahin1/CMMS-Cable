@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   AlertTriangle,
@@ -28,6 +28,7 @@ import { useFactoryStore } from '../stores/factory'
 import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 import { friendlyError } from '../lib/adminUi'
+import { noteSavedStop } from '../lib/savedStop'
 import { safeRandomUUID } from '../lib/uuid'
 import {
   type BreakdownType,
@@ -112,7 +113,11 @@ const reportKinds = [
 ] as const
 /** The steps after the machine, one further on when there is a choice to make first. */
 const step = (n: number) => (mayLogStop.value ? n + 1 : n)
-const stopSaved = () => void router.push({ path: `/machines/${encodeURIComponent(selectedMachineId.value)}`, query: { stops: 'internal', saved: '1' } })
+const stopBusy = ref(false)
+function stopSaved(machineId: string) {
+  noteSavedStop()
+  void router.push({ path: `/machines/${encodeURIComponent(machineId)}`, query: { stops: 'internal' } })
+}
 
 const creatableMachines = computed(() =>
   machines.value.filter((m) => deptScope.canActOnDept(m.department) && factory.matchesDept(m.department)),
@@ -252,6 +257,8 @@ async function startRecording() {
   try {
     discardVoiceNote()
     mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    // The choice may have changed while the browser was asking for the microphone.
+    if (reportKind.value !== 'fault') { stopRecordingCleanup(); return }
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
       : MediaRecorder.isTypeSupported('audio/webm')
@@ -282,6 +289,9 @@ async function startRecording() {
     voiceError.value = cause instanceof Error ? cause.message : t('workOrders.voiceMicDenied')
   }
 }
+
+// The button that stops the recording goes away with the fault's own steps.
+watch(reportKind, (kind) => { if (kind !== 'fault' && isRecording.value) stopRecording() })
 
 function stopRecording() {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
@@ -388,7 +398,7 @@ async function handleSubmit() {
           />
           {{ t('workOrders.back') }}
         </RouterLink>
-        <h1 class="mt-2 text-2xl font-extrabold text-brand-navy">{{ t('nav.reportBreakdown') }}</h1>
+        <h1 class="mt-2 text-2xl font-extrabold text-brand-navy">{{ mayLogStop ? tx('بلّغ عن عطل أو توقف', 'Report a fault or a stop') : t('nav.reportBreakdown') }}</h1>
         <p class="text-sm text-slate-500">{{ mayLogStop ? tx('اختار الماكينة، وبعدين عطل للصيانة ولا توقف داخلي.', 'Choose the machine, then a fault for maintenance or an internal stop.') : tx('اختار الماكينة ونوع العطل وابعت. البلاغ بيوصل للصيانة على طول.', 'Choose the machine and the breakdown type, then send. Maintenance gets it right away.') }}</p>
       </div>
     </div>
@@ -405,7 +415,7 @@ async function handleSubmit() {
       <!-- 1. Machine -->
       <section ref="machinePickerRef" class="panel p-4 sm:p-5">
         <h2 class="step"><i>1</i>{{ t('workOrders.machine') }}</h2>
-        <button v-if="selectedMachine && !machineDropdownOpen" type="button" class="picked" data-testid="picked-machine" @click="machineDropdownOpen = true">
+        <button v-if="selectedMachine && !machineDropdownOpen" type="button" class="picked" :disabled="stopBusy || submitting" data-testid="picked-machine" @click="machineDropdownOpen = true">
           <Check :size="18" class="shrink-0 text-emerald-600" />
           <span class="min-w-0 flex-1 text-start"><b class="block truncate"><bdi>{{ selectedMachine.code }} — {{ selectedMachine.name }}</bdi></b><small class="text-slate-500">{{ departmentLabel(selectedMachine.department, locale.locale) }}{{ auth.isCoverDept(selectedMachine.department) ? ` · ${t('workOrders.coverBadge')}` : '' }}</small></span>
           <StatusBadge :status="selectedMachine.status" />
@@ -439,13 +449,13 @@ async function handleSubmit() {
       <section v-if="mayLogStop" class="panel p-4 sm:p-5">
         <h2 id="report-kind" class="step"><i>2</i>{{ tx('بتبلّغ عن إيه؟', 'What are you reporting?') }}</h2>
         <div class="grid grid-cols-2 gap-2 sm:gap-3" role="radiogroup" aria-labelledby="report-kind">
-          <button v-for="k in reportKinds" :key="k.key" type="button" role="radio" class="pick-tile" :class="{ on: reportKind === k.key }" :aria-checked="reportKind === k.key" :data-testid="`report-kind-${k.key}`" @click="chosen = k.key">
+          <button v-for="k in reportKinds" :key="k.key" type="button" role="radio" class="pick-tile" :disabled="stopBusy || submitting" :class="{ on: reportKind === k.key }" :aria-checked="reportKind === k.key" :data-testid="`report-kind-${k.key}`" @click="chosen = k.key">
             <component :is="k.icon" :size="26" /><span class="text-base">{{ tx(k.ar, k.en) }}</span><small>{{ tx(k.arNote, k.enNote) }}</small>
           </button>
         </div>
       </section>
 
-      <InternalStopForm v-if="reportKind === 'stop'" :machine-id="selectedMachineId" @saved="stopSaved" />
+      <InternalStopForm v-if="reportKind === 'stop'" :machine-id="selectedMachineId" @saved="stopSaved" @busy="stopBusy = $event" />
 
       <form v-else-if="reportKind === 'fault'" class="grid gap-4" @submit.prevent="handleSubmit">
       <!-- What failed -->

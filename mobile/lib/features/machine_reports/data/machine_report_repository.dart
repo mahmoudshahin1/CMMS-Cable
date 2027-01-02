@@ -1,18 +1,18 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
 
-import '../domain/models/internal_stop_category.dart';
+import '../../../core/di/service_locator.dart';
+import '../../../core/sync/outbox/command_error_classifier.dart';
+import '../../../core/sync/outbox/outbox_command.dart';
+import '../../../core/sync/outbox/outbox_sync_engine.dart';
 import '../domain/models/machine_report.dart';
+import '../domain/models/stop_entry.dart';
 import '../domain/models/stop_event.dart';
 
 /// Reads the machine reports and writes internal stops through RPCs.
 class MachineReportRepository {
   final SupabaseClient? _injected;
-  final Uuid _uuid;
 
-  const MachineReportRepository({SupabaseClient? client, Uuid uuid = const Uuid()})
-      : _injected = client,
-        _uuid = uuid;
+  const MachineReportRepository({SupabaseClient? client}) : _injected = client;
 
   SupabaseClient get _client => _injected ?? Supabase.instance.client;
 
@@ -32,11 +32,12 @@ class MachineReportRepository {
   /// The server returns at most this many stops; the page says so instead of hiding it.
   static const int eventLimit = 1000;
 
-  /// Every breakdown and internal stop between two moments, newest first.
-  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to) async {
+  /// Every breakdown and internal stop between two moments, newest first; of one machine when it is given.
+  Future<List<StopEvent>> stopEvents(DateTime from, DateTime to, {String? machineId}) async {
     final data = await _client.rpc('rpc_stop_events', params: {
       'p_from': from.toUtc().toIso8601String(),
       'p_to': to.toUtc().toIso8601String(),
+      'p_machine_id': ?machineId,
     });
     return [
       for (final row in data as List<dynamic>) StopEvent.fromJson(Map<String, dynamic>.from(row as Map)),
@@ -52,21 +53,24 @@ class MachineReportRepository {
     ];
   }
 
-  Future<void> logInternalStop({
-    required String machineId,
-    required DateTime startedAt,
-    required DateTime endedAt,
-    required InternalStopCategory category,
-    String reason = '',
-    String? commandId,
-  }) async {
-    await _client.rpc('rpc_log_internal_stop', params: {
-      'p_command_id': commandId ?? _uuid.v4(),
-      'p_machine_id': machineId,
-      'p_started_at': startedAt.toUtc().toIso8601String(),
-      'p_ended_at': endedAt.toUtc().toIso8601String(),
-      'p_category': category.code,
-      'p_reason': reason.trim(),
-    });
+  /// Logs an internal stop now, or keeps it on the phone until the server answers.
+  /// True when the server has it. A refusal is thrown, so the person can correct it.
+  Future<bool> logStop(StopEntry entry) async {
+    final command = entry.toCommand();
+    try {
+      await sendStop(command);
+      return true;
+    } catch (e) {
+      if (!CommandErrorClassifier.isRetryable(e)) rethrow;
+      await keepForLater(command);
+      return false;
+    }
   }
+
+  /// Sends one stop; also how the queue sends the ones that waited.
+  Future<void> sendStop(OutboxCommand command) => _client
+      .rpc(command.payload['rpc'] as String, params: Map<String, dynamic>.from(command.payload['params'] as Map))
+      .timeout(const Duration(seconds: 10));
+
+  Future<void> keepForLater(OutboxCommand command) => getIt<OutboxSyncEngine>().enqueueAndTrigger(command);
 }

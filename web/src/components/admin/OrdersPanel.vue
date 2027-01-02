@@ -83,8 +83,8 @@ const stopWhen = (s: Stop) => (s.shift && s.shift_day
 async function saveStop() {
   const { id, started_at, ended_at, category, reason: text, shift } = editStop.value!
   // Known by shift and length only: the length is corrected, and the shift stays.
-  const times = shift ? { ended_at: new Date(Date.parse(started_at) + stopMinutes.value * 60_000).toISOString() } : { started_at, ended_at }
-  if (await run(() => supabase!.from('machine_internal_stops').update({ ...times, category, reason: text }).eq('id', id), tx('اتحفظ', 'Saved'))) { editStop.value = null; await run(load) }
+  const times = shift ? { p_minutes: stopMinutes.value } : { p_started_at: started_at, p_ended_at: ended_at }
+  if (await run(() => supabase!.rpc('rpc_admin_update_stop', { p_id: id, p_category: category, p_reason: text, ...times }), tx('اتحفظ', 'Saved'))) { editStop.value = null; await run(load) }
 }
 async function removeStop(s: Stop) {
   if (window.confirm(tx(`تمسح توقف ${s.machine_id} نهائي؟`, `Delete this stop of ${s.machine_id} for good?`)) && await run(() => supabase!.from('machine_internal_stops').delete().eq('id', s.id), tx('اتمسح', 'Deleted'))) stops.value = stops.value.filter((x) => x.id !== s.id)

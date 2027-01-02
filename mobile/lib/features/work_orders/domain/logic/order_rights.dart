@@ -48,5 +48,25 @@ bool canCreateOrders(UserModel? user) =>
       orElse: user.role.isProductionSide || user.role.isMaintenanceLead || user.role == UserRole.plantManager,
     );
 
+/// Who may log an internal stop, on [machine] when it is known. It goes to nobody:
+/// it only stays on the machine.
+bool canLogInternalStop(UserModel? user, [MachineModel? machine]) =>
+    user != null &&
+    AppConfig.instance.internalStops != 'off' &&
+    AppConfig.instance.can('stop_log', orElse: user.role.isProductionSide) &&
+    (machine == null ||
+        user.canActOnMachine(machine) &&
+            // The server takes production's stops for their own departments only.
+            (!user.role.isProductionSide || user.ownsDepartmentCode(machine.effectiveDepartmentCode)));
+
+/// Whom the server shows a machine's internal stops: engineers and managers all of them,
+/// production its own departments'. Anybody else would read an untrue zero.
+bool seesInternalStops(UserModel? user, MachineModel machine) =>
+    user != null &&
+    (AppConfig.instance.isAdmin ||
+        user.role == UserRole.plantManager ||
+        user.role == UserRole.maintenanceEngineer ||
+        user.role.isProductionSide && user.ownsDepartmentCode(machine.effectiveDepartmentCode));
+
 bool canAssignOrders(UserModel user) =>
     AppConfig.instance.can('order_assign', orElse: user.role.isMaintenanceLead);

@@ -7,13 +7,15 @@ INSERT INTO auth.users (id, email) VALUES
   ('a0000000-0000-0000-0000-000000000002', 't-other@test.local'),
   ('a0000000-0000-0000-0000-000000000003', 't-tech@test.local'),
   ('a0000000-0000-0000-0000-000000000004', 't-eng@test.local'),
-  ('a0000000-0000-0000-0000-000000000005', 't-admin@test.local');
+  ('a0000000-0000-0000-0000-000000000005', 't-admin@test.local'),
+  ('a0000000-0000-0000-0000-000000000006', 't-meng@test.local');
 INSERT INTO public.user_profiles (id, full_name, role, department) VALUES
   ('a0000000-0000-0000-0000-000000000001', 'T production', 'PRODUCTION_SUPERVISOR', 'drawing'),
   ('a0000000-0000-0000-0000-000000000002', 'T other department', 'PRODUCTION_SUPERVISOR', 'stranding'),
   ('a0000000-0000-0000-0000-000000000003', 'T technician', 'TECHNICIAN', NULL),
   ('a0000000-0000-0000-0000-000000000004', 'T engineer', 'PRODUCTION_ENGINEER', 'drawing'),
-  ('a0000000-0000-0000-0000-000000000005', 'T admin', 'ADMIN', NULL)
+  ('a0000000-0000-0000-0000-000000000005', 'T admin', 'ADMIN', NULL),
+  ('a0000000-0000-0000-0000-000000000006', 'T maintenance engineer', 'MAINTENANCE_ENGINEER', NULL)
 ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, department = EXCLUDED.department;
 
 CREATE FUNCTION pg_temp.act_as(p_user int) RETURNS void LANGUAGE sql AS $$
@@ -94,6 +96,23 @@ BEGIN
   PERFORM pg_temp.ok('what is left is one stretch, not the sum of the pieces',
     pg_temp.refusal(format(v_call, v_machine, v_day - 1, 'shift1', 271, 'x')) = 'VALIDATION: shift_full 270');
 
+  -- A breakdown logged later does not make the stops hide each other, nor open up a full shift.
+  v_span := private.shift_span(v_day - 2, 'shift1');
+  PERFORM public.rpc_log_shift_stop(gen_random_uuid(), v_machine, v_day - 2, 'shift1', 240, 'f1');
+  PERFORM public.rpc_log_shift_stop(gen_random_uuid(), v_machine, v_day - 2, 'shift1', 240, 'f2');
+  INSERT INTO public.downtime_logs (id, machine_id, category, reason, is_maintenance_requested, started_at, ended_at)
+  VALUES (gen_random_uuid(), v_machine, 'mechanicalBreakdown', 't', true, lower(v_span) + interval '330 minutes', upper(v_span));
+  PERFORM pg_temp.ok('a full shift stays full when a breakdown is logged over it',
+    pg_temp.refusal(format(v_call, v_machine, v_day - 2, 'shift1', 150, 'x')) = 'VALIDATION: shift_full 0');
+  v_span := private.shift_span(v_day - 2, 'shift2');
+  INSERT INTO public.downtime_logs (id, machine_id, category, reason, is_maintenance_requested, started_at, ended_at)
+  VALUES (gen_random_uuid(), v_machine, 'mechanicalBreakdown', 't', true, lower(v_span) + interval '210 minutes', lower(v_span) + interval '240 minutes');
+  PERFORM pg_temp.ok('an hour and five hours fit in a shift with a short breakdown in the middle',
+    pg_temp.refusal(format(v_call, v_machine, v_day - 2, 'shift2', 60, 'm1')) = 'accepted'
+    AND pg_temp.refusal(format(v_call, v_machine, v_day - 2, 'shift2', 300, 'm2')) = 'accepted');
+  PERFORM pg_temp.ok('and are six hours together',
+    (SELECT public.span_hours(range_agg(tstzrange(started_at, ended_at))) FROM public.machine_internal_stops WHERE reason IN ('m1', 'm2')) = 6);
+
   v_id := public.rpc_log_shift_stop(gen_random_uuid(), v_machine, v_day, 'shift3', 480, 'تنظيف');
   PERFORM pg_temp.ok('the night shift runs past midnight and belongs to the day it began', EXISTS (
     SELECT 1 FROM public.machine_internal_stops WHERE id = v_id AND tstzrange(started_at, ended_at) <@ private.shift_span(v_day, 'shift3') AND shift_day = v_day));
@@ -105,6 +124,20 @@ BEGIN
     AND pg_temp.refusal(format(v_call, v_machine, v_day, 'shift2', 'NULL', 'x')) = 'VALIDATION: minutes');
   PERFORM pg_temp.ok('no such shift', pg_temp.refusal(format(v_call, v_machine, v_day, 'shift4', 30, 'x')) = 'VALIDATION: shift');
   PERFORM pg_temp.ok('a mistyped year is refused', pg_temp.refusal(format(v_call, v_machine, v_day - 400, 'shift2', 30, 'x')) = 'VALIDATION: shift_day');
+
+  -- Five hours by shift, then an exact half hour in the middle: the five hours have no place left.
+  -- What is still free in the shift can be used all the same.
+  v_span := private.shift_span(v_day - 3, 'shift1');
+  PERFORM public.rpc_log_shift_stop(gen_random_uuid(), v_machine, v_day - 3, 'shift1', 300, 'stuck');
+  PERFORM public.rpc_log_internal_stop(gen_random_uuid(), v_machine, lower(v_span) + interval '210 minutes', lower(v_span) + interval '240 minutes', 'internal', 'between');
+  PERFORM pg_temp.ok('a stop with no place left does not lock the rest of its shift',
+    pg_temp.refusal(format(v_call, v_machine, v_day - 3, 'shift1', 30, 'gap')) = 'accepted');
+  PERFORM pg_temp.ok('the new one overlaps nothing', NOT EXISTS (
+    SELECT 1 FROM public.machine_internal_stops a JOIN public.machine_internal_stops b ON b.machine_id = a.machine_id AND b.id <> a.id
+      AND tstzrange(a.started_at, a.ended_at) && tstzrange(b.started_at, b.ended_at) WHERE a.reason = 'gap'));
+  PERFORM pg_temp.ok('a longer one is told what is left',
+    pg_temp.refusal(format(v_call, v_machine, v_day - 3, 'shift1', 200, 'x')) = 'VALIDATION: shift_full 150');
+  PERFORM pg_temp.ok('and that much is accepted', pg_temp.refusal(format(v_call, v_machine, v_day - 3, 'shift1', 150, 'gap2')) = 'accepted');
 
   PERFORM pg_temp.act_as(2);
   PERFORM pg_temp.ok('another department cannot log on it', pg_temp.refusal(format(v_call, v_machine, v_day, 'shift2', 30, 'x')) LIKE 'FORBIDDEN%');
@@ -140,31 +173,46 @@ SET LOCAL ROLE authenticated;
 DO $$
 DECLARE
   v_machine text;
-  v_from timestamptz := now() - interval '5 days';
+  v_from timestamptz := now() - interval '6 days';
 BEGIN
   PERFORM pg_temp.act_as(4);
   SELECT min(id) INTO v_machine FROM public.machines WHERE department = 'drawing';
   PERFORM pg_temp.ok('the engineer pulls up this machine only', (
-    SELECT count(*) FILTER (WHERE shift = 'shift1') = 7 AND count(DISTINCT shift_day) FILTER (WHERE shift = 'shift3') = 1 AND bool_and(machine_id = v_machine)
+    SELECT count(*) FILTER (WHERE shift = 'shift1') = 12 AND count(DISTINCT shift_day) FILTER (WHERE shift = 'shift3') = 1 AND bool_and(machine_id = v_machine)
     FROM public.rpc_stop_events(v_from, now(), v_machine) WHERE kind = 'internal'));
   PERFORM pg_temp.ok('asked without a machine it answers for all, as older phones ask',
     (SELECT count(DISTINCT machine_id) FROM public.rpc_stop_events(v_from, now()) WHERE kind = 'internal') = 2);
+  PERFORM pg_temp.act_as(6);
+  PERFORM pg_temp.ok('the maintenance engineer sees them on any machine of the factory',
+    (SELECT count(*) FILTER (WHERE shift = 'shift1') > 0 FROM public.rpc_stop_events(v_from, now(), v_machine) WHERE kind = 'internal'));
+  PERFORM pg_temp.act_as(2);
+  PERFORM pg_temp.ok('production of another department does not',
+    NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(v_from, now(), v_machine) WHERE kind = 'internal' AND shift IS NOT NULL));
   PERFORM pg_temp.act_as(3);
   PERFORM pg_temp.ok('the technician sees no internal stop',
     NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(v_from, now()) WHERE kind = 'internal' AND shift IS NOT NULL));
 
+  PERFORM pg_temp.ok('nobody corrects a stop but the admin', pg_temp.refusal(
+    'SELECT public.rpc_admin_update_stop(gen_random_uuid(), ''internal'', ''x'')') LIKE 'FORBIDDEN%');
+
   PERFORM pg_temp.act_as(5);
-  UPDATE public.machine_internal_stops SET reason = 'راحة غدا' WHERE reason = 'راحة';
-  PERFORM pg_temp.ok('the admin corrects a cause and the shift stays',
-    (SELECT shift FROM public.machine_internal_stops WHERE reason = 'راحة غدا') = 'shift1');
-  UPDATE public.machine_internal_stops SET ended_at = ended_at - interval '5 minutes' WHERE reason = 'راحة غدا';
-  PERFORM pg_temp.ok('the admin corrects the length: the shift stays, the clock is still not known',
+  PERFORM pg_temp.ok('and not past the function either',
+    pg_temp.refusal('UPDATE public.machine_internal_stops SET reason = ''x'' WHERE true') LIKE 'permission denied%');
+  PERFORM public.rpc_admin_update_stop(id, 'internal', 'راحة غدا') FROM public.machine_internal_stops WHERE reason = 'راحة';
+  PERFORM pg_temp.ok('the admin corrects a cause: the shift and the length stay',
+    (SELECT shift = 'shift1' AND ended_at - started_at = interval '30 minutes' FROM public.machine_internal_stops WHERE reason = 'راحة غدا'));
+  PERFORM public.rpc_admin_update_stop(id, 'internal', reason, 25) FROM public.machine_internal_stops WHERE reason = 'راحة غدا';
+  PERFORM pg_temp.ok('the admin corrects the length',
     (SELECT shift = 'shift1' AND ended_at - started_at = interval '25 minutes' FROM public.machine_internal_stops WHERE reason = 'راحة غدا'));
-  UPDATE public.machine_internal_stops SET started_at = started_at - interval '3 days', ended_at = ended_at - interval '3 days' WHERE reason = 'راحة غدا';
-  PERFORM pg_temp.ok('the admin corrects when it began: that is the real time now',
-    (SELECT shift IS NULL AND shift_day IS NULL FROM public.machine_internal_stops WHERE reason = 'راحة غدا'));
-  UPDATE public.machine_internal_stops SET ended_at = ended_at + interval '60 minutes' WHERE reason = 'a';
+  PERFORM public.rpc_admin_update_stop(id, 'internal', reason, 180) FROM public.machine_internal_stops WHERE reason = 'a';
   PERFORM pg_temp.ok('a longer stop pushes the others aside',
     (SELECT public.span_hours(range_agg(tstzrange(started_at, ended_at))) FROM public.machine_internal_stops WHERE reason IN ('a', 'b', 'exact')) = 4.5);
+  PERFORM pg_temp.ok('but not past what the shift holds', pg_temp.refusal(
+    'SELECT public.rpc_admin_update_stop(id, ''internal'', reason, 241) FROM public.machine_internal_stops WHERE reason = ''f1''') = 'VALIDATION: shift_full 240');
+  PERFORM public.rpc_admin_update_stop(id, 'internal', reason, NULL, started_at - interval '3 hours', ended_at - interval '3 hours') FROM public.machine_internal_stops WHERE reason = 'exact';
+  PERFORM pg_temp.ok('an exact stop is corrected by its times, and the others make room again',
+    (SELECT public.span_hours(range_agg(tstzrange(started_at, ended_at))) FROM public.machine_internal_stops WHERE reason IN ('a', 'b', 'exact')) = 4.5);
+  PERFORM pg_temp.ok('the log has the corrections of the admin, not the stops that made room',
+    (SELECT count(*) FROM public.admin_audit_log WHERE action = 'machine_internal_stops.update' AND actor_id = auth.uid()) = 4);
 END $$;
 ROLLBACK;
