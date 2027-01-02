@@ -56,8 +56,9 @@ router.beforeEach(async (to) => {
   }
 
   if (!auth.isAuthenticated) return { path: '/login', query: { redirect: to.fullPath } }
-  if (auth.mustChangePassword && to.path !== '/change-password') return '/change-password'
-  if (!auth.mustChangePassword && to.path === '/change-password') return auth.webAccess ? config.home : '/no-access'
+  // First, for everybody: somebody without web access was sent from here to there for ever, and the page froze.
+  if (auth.mustChangePassword) return to.path === '/change-password' ? true : '/change-password'
+  if (to.path === '/change-password') return auth.webAccess ? config.home : '/no-access'
   if (!auth.webAccess && to.path !== '/no-access') return '/no-access'
   if (auth.webAccess && (to.path === '/no-access' || to.path === '/login')) return config.home
   if (to.matched.some((record) => record.meta.adminOnly) && !auth.isAdmin) return config.home

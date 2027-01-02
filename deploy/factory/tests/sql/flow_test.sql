@@ -141,6 +141,9 @@ BEGIN
   PERFORM public.rpc_approve_order_step(w, (SELECT step_id FROM public.rpc_order_approvals(w) WHERE can_approve), '');
   PERFORM pg_temp.ok('approved the way the older phone app does it, and closed', pg_temp.go(6, 'close', w) = 'accepted');
   PERFORM pg_temp.ok('and its flow ended', (SELECT result FROM public.flow_runs WHERE subject_id = w AND main) = 'none');
+  PERFORM public.rpc_reopen_work_order(gen_random_uuid(), w, (SELECT version FROM public.work_orders WHERE id = w), 'leaks again');
+  PERFORM pg_temp.ok('opened again: a new way through the flow, and what was agreed to before does not count', (SELECT count(*) FROM public.flow_runs WHERE subject_id = w AND main) = 2
+    AND NOT EXISTS (SELECT 1 FROM public.rpc_order_approvals(w) WHERE approved_at IS NOT NULL));
 
   w := pg_temp.report(1, 'TRIAL-01');
   PERFORM pg_temp.act_as(6);

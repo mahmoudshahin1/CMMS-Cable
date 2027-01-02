@@ -154,6 +154,7 @@ try:
     s, b = finish(tech, wid)
     check("O3: no photo, no completion, when the admin asks for one", s >= 400 and "photo_required" in str(b) and status(wid) == "inProgress", (s, b))
     flow(test_run="required", require_root_cause=False, require_failure_code=False)
+    wid = repaired(sup, lead, tech)  # the one before keeps the path it began on
     s, b = finish(tech, wid, p_root_cause="", p_failure_code=None)
     check("O4: cause and code can be made optional", s == 200, (s, b))
     s, b = act("rpc_close_work_order", lead, wid)
@@ -278,7 +279,7 @@ try:
     s3, b3 = rpc("mail_take", admin, p_key="x")
     check("M1: mail settings and messages are the admin's only", s >= 400 and b2 == [] and s3 >= 400, (s, b, s2, b2, s3, b3))
     s, d = rpc("rpc_admin_report_preview", admin, p_user_id=eng["id"])
-    check("M2: an engineer's report covers their department's machines", s == 200 and len(d["machines"]) == int(sql("SELECT count(*) FROM public.machines WHERE department='drawing'")) and d["internal"], (s, str(d)[:200]))
+    check("M2: an engineer's report covers their department's machines", s == 200 and len(d["machines"]) == int(sql("SELECT count(*) FROM public.machines WHERE department='drawing' AND NOT is_trial")) and d["internal"], (s, str(d)[:200]))
     s, d2 = rpc("rpc_admin_report_preview", admin, p_user_id=lead["id"])
     check("M3: a maintenance supervisor's leaves internal stops out", s == 200 and not d2["internal"] and len(d2["machines"]) > len(d["machines"]), (s, str(d2)[:200]))
     if os.environ.get("MAIL_SINK"):

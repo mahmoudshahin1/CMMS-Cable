@@ -3,12 +3,12 @@ import { useRouter } from 'vue-router'
 import { LogOut, ShieldAlert, Smartphone } from 'lucide-vue-next'
 import { useAuthStore } from '../stores/auth'
 import { useLocaleStore } from '../stores/locale'
+import { apkUrl } from '../lib/phoneApp'
 
 const auth = useAuthStore()
 const locale = useLocaleStore()
 const t = locale.t
 const router = useRouter()
-const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=5`
 const logoUrl = `${import.meta.env.BASE_URL}energya-logo.png`
 
 async function logout() {

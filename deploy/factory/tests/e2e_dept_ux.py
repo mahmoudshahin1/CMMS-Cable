@@ -86,7 +86,7 @@ def main():
 
         # Breakdown work orders count as stopped hours, and their overlap with an
         # internal stop (3h ago..1h ago) is subtracted only once.
-        idle_m = sql(f"SELECT m.id FROM public.machines m WHERE m.department='drawing' AND m.id <> '{draw_m}'"
+        idle_m = sql(f"SELECT m.id FROM public.machines m WHERE m.department='drawing' AND NOT m.is_trial AND m.id <> '{draw_m}'"
                      " AND NOT EXISTS (SELECT 1 FROM public.work_orders w WHERE w.machine_id = m.id AND w.type = 'breakdown')"
                      " AND NOT EXISTS (SELECT 1 FROM public.machine_internal_stops i WHERE i.machine_id = m.id) ORDER BY m.code LIMIT 1;").strip()
         old_status = sql(f"SELECT status FROM public.machines WHERE id='{idle_m}';").strip()

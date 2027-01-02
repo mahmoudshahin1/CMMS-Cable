@@ -2,10 +2,10 @@
 import { computed } from 'vue'
 import { Smartphone, Download, ShieldCheck } from 'lucide-vue-next'
 import { useLocaleStore } from '../stores/locale'
+import { apkUrl } from '../lib/phoneApp'
 
 const locale = useLocaleStore()
 const isAr = computed(() => locale.locale === 'ar')
-const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=6`
 </script>
 
 <template>
@@ -17,8 +17,8 @@ const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=6`
       </h1>
       <p class="sub">
         {{ isAr
-          ? 'نسخة تجريبية من تطبيق أندرويد لمشغّلي خطوط الإنتاج وفنّيي ومهندسي الصيانة، متصلة بنفس خادم المصنع.'
-          : 'A test build of the Android app for line operators, maintenance technicians and engineers, connected to the same factory server.' }}
+          ? 'تطبيق أندرويد لمشغّلي خطوط الإنتاج وفنّيي ومهندسي الصيانة، متصلة بنفس خادم المصنع.'
+          : 'The Android app for line operators, maintenance technicians and engineers, connected to the same factory server.' }}
       </p>
     </header>
 
@@ -46,8 +46,8 @@ const apkUrl = `${import.meta.env.BASE_URL}downloads/cmms-mobile.apk?v=6`
         <li v-else>If prompted "Install from unknown sources", allow it once.</li>
         <li v-if="isAr">افتح الملف بعد التحميل واضغط "تثبيت".</li>
         <li v-else>Open the downloaded file and tap "Install".</li>
-        <li v-if="isAr">هذه نسخة اختبار داخلية (ليست من متجر Google Play).</li>
-        <li v-else>This is an internal test build (not from the Google Play Store).</li>
+        <li v-if="isAr">التطبيق خاص بالمصنع وليس من متجر Google Play.</li>
+        <li v-else>The app belongs to the factory and is not in the Google Play Store.</li>
       </ol>
     </section>
   </div>

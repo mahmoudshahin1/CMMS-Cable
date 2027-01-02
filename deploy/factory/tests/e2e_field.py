@@ -12,7 +12,7 @@ h.throwaway_only()
 admin = h.login(h.ADMIN_EMAIL, h.ADMIN_PASSWORD)
 assert admin, "admin login failed"
 ACTIVE = "('open','assigned','inProgress','pendingParts')"
-machine = sql(f"SELECT id FROM public.machines m WHERE department='drawing' AND status='running' AND NOT EXISTS (SELECT 1 FROM public.work_orders w WHERE w.machine_id=m.id AND w.status IN {ACTIVE}) ORDER BY id DESC LIMIT 1")
+machine = sql(f"SELECT id FROM public.machines m WHERE department='drawing' AND status='running' AND NOT is_trial AND NOT EXISTS (SELECT 1 FROM public.work_orders w WHERE w.machine_id=m.id AND w.status IN {ACTIVE}) ORDER BY id DESC LIMIT 1")
 
 
 def user(role, dept=None, spec=None):

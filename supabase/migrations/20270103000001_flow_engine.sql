@@ -1162,7 +1162,8 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
          t.answered_at, CASE WHEN t.answer = 'no' THEN '✕ ' ELSE '' END || p.full_name, t.note,
          private.may_answer(auth.uid(), t) AND (n -> 'next') ?| ARRAY['yes', 'done']
   FROM public.work_orders w
-  JOIN public.flow_runs r ON r.subject_id = w.id AND r.subject = 'order'
+  -- A report opened again after it was closed has a new run: what was agreed to before does not count for it.
+  JOIN public.flow_runs r ON r.subject_id = w.id AND r.subject = 'order' AND (NOT r.main OR r.id = (private.order_run(w.id)).id)
   JOIN public.flow_versions v ON v.flow_id = r.flow_id AND v.number = r.version
   JOIN public.flow_tasks t ON t.run_id = r.id AND t.status <> 'void' AND t.pass = r.pass
   LEFT JOIN public.user_profiles p ON p.id = t.answered_by,
