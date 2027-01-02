@@ -7,6 +7,7 @@ import { named, useFlowEditor } from '../../lib/flow/editor'
 import { isMandatory, KINDS, nodeOf, openPorts, START, toneOf, type Choice, type Port, type Problem } from '../../lib/flow/model'
 import { wordsFor, type Choices } from '../../lib/flow/words'
 import { useSave } from '../../lib/adminUi'
+import { useAuthStore } from '../../stores/auth'
 import { useLocaleStore } from '../../stores/locale'
 import Notices from '../admin/Notices.vue'
 import type { Mark } from './FlowCard.vue'
@@ -25,6 +26,7 @@ import FlowVersions from './FlowVersions.vue'
 // One flow, open: the drawing, what is chosen beside it, and the way from a drawing to a running flow.
 const props = defineProps<{ flow: FlowDetail; choices: { ar: Choices; en: Choices } }>()
 const emit = defineEmits<{ back: [] }>()
+const auth = useAuthStore()
 const locale = useLocaleStore()
 const arabic = computed(() => locale.locale === 'ar')
 const { busy, error, notice, run, tx } = useSave()
@@ -75,7 +77,9 @@ const fetchAgain = () => run(async () => editor.reopen(await flowApi.open(flow.v
 const refresh = () => run(async () => { if (await editor.settled()) editor.take(await flowApi.open(flow.value.id)) })
 /** Nothing is left behind without asking. */
 async function mayLeave() {
-  if (gone || (await editor.settled())) return true
+  // Signed out: there is nobody to ask, and nothing can be saved.
+  if (gone || !auth.isAuthenticated) { editor.giveUp(); return true }
+  if (await editor.settled()) return true
   if (!window.confirm(tx('آخر تعديلات متحفظتش. تخرج من غيرها؟', 'The last changes are not saved. Leave without them?'))) return false
   editor.giveUp()
   return true

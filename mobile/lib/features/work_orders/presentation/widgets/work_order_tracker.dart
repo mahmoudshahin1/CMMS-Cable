@@ -47,7 +47,9 @@ class WorkOrderTracker extends StatelessWidget {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
     final wo = workOrder;
-    final refused = wo.startedAt == null && wo.activityLogs.any((log) => log.stepName == 'FLOW_REFUSED');
+    final refused = wo.status == WorkOrderStatus.verifiedClosed &&
+        wo.startedAt == null &&
+        wo.activityLogs.any((log) => log.stepName == 'FLOW_REFUSED');
     final done = refused ? 2 : stepsDone(wo);
     // The admin's own names win over the built-in ones.
     String name(String status, String ar, String en) => AppConfig.instance.stepName(status, isAr) ?? (isAr ? ar : en);

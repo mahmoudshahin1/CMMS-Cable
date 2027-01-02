@@ -83,12 +83,14 @@ void main() {
   testWidgets('what the server refuses is said in plain words', (tester) async {
     phone(tester);
     final repo = _Repo([row()])..refusal = Exception('ILLEGAL_STATE: already_answered');
-    await tester.pumpWidget(app(FlowQuestionTile(question: FlowQuestion(row()), repository: repo, onAnswered: () {})));
+    var stale = 0;
+    await tester.pumpWidget(app(FlowQuestionTile(question: FlowQuestion(row()), repository: repo, onAnswered: () {}, onStale: () => stale++)));
     await tester.tap(find.byKey(const Key('flow_yes_q1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('flow_send')));
     await tester.pumpAndSettle();
     expect(find.text('حد رد قبلك على دي'), findsOneWidget);
+    expect(stale, 1);
   });
 
   testWidgets('a report shows who refused and why, with no buttons for the others', (tester) async {
@@ -115,6 +117,14 @@ void main() {
     expect(find.text('تم'), findsOneWidget);
     expect(find.byKey(const Key('flow_no_q1')), findsNothing);
     expect(find.byKey(const Key('flow_no_q2')), findsNothing);
+  });
+
+  test('an admin is told only what is put to them', () async {
+    final answers = MyAnswers(repository: _Repo([row(), {...row(id: 'q2'), 'asked': false}]));
+    await answers.refresh();
+    expect((answers.items.length, answers.count), (2, 1));
+    answers.clear();
+    expect(answers.count, 0);
   });
 
   test('a notice about no order is understood', () {

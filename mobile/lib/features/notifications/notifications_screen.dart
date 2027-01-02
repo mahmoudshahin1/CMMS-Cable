@@ -74,8 +74,7 @@ class NotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = CmmsColors.of(context);
     final isAr = context.isArabic;
-    final at = item.createdAt;
-    final time = '${at.day}/${at.month}  ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}';
+    final time = shortTime(item.createdAt);
     return Material(
       color: item.readAt == null ? colors.brand.withValues(alpha: 0.08) : Colors.transparent,
       child: ListTile(

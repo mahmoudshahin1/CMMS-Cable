@@ -86,4 +86,18 @@ describe('saving by itself', () => {
     editor.act.undo()
     expect(node().who).toHaveLength(0)
   })
+  it('so it is inside a notice: each recipient is a step, its text one', () => {
+    const id = editor.act.add(first, { kind: 'action', do: 'notify' })
+    type Notice = { do: 'notify'; to: { who: 'requester' | 'department_engineer' }[]; text: { ar: string; en: string } }
+    const act = () => (editor.graph.value.nodes.find((n) => n.id === id) as unknown as { act: Notice }).act
+    const set = (patch: Partial<Notice>) => editor.act.node({ ...editor.graph.value.nodes.find((n) => n.id === id)!, act: { ...act(), ...patch } } as never)
+    set({ to: [{ who: 'requester' }] })
+    set({ to: [{ who: 'requester' }, { who: 'department_engineer' }] })
+    set({ text: { ar: 'ا', en: '' } })
+    set({ text: { ar: 'اب', en: '' } })
+    editor.act.undo()
+    expect([act().text.ar, act().to.length]).toEqual(['', 2])
+    editor.act.undo()
+    expect(act().to).toHaveLength(1)
+  })
 })

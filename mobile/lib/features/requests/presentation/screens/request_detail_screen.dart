@@ -36,6 +36,9 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
   List<String> _files = const [];
   bool _mine = false;
   bool _busy = false;
+
+  /// A flow's answer changes nothing in the request itself.
+  int _loads = 0;
   Object? _loadError;
   String? _error;
   String? _route;
@@ -62,6 +65,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
       if (!mounted) return;
       if (detail == null) return Navigator.of(context).pop();
       setState(() {
+        _loads++;
         _item = detail.item;
         _events = detail.events;
         _files = detail.files;
@@ -228,7 +232,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                 ]),
               ),
               const SizedBox(height: AppSpace.sm),
-              FlowTrailCard(subject: 'request', subjectId: item.id, revision: (item.status, item.stepId), onAnswered: _load),
+              FlowTrailCard(subject: 'request', subjectId: item.id, revision: _loads, onAnswered: _load),
               if (_mine && step != null) ...[
                 const SizedBox(height: AppSpace.sm),
                 SectionHeader(title: isAr ? 'الخطوة دي عليك' : 'Your turn'),

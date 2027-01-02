@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+/// "2/1 09:05"
+String shortTime(DateTime t) => '${t.day}/${t.month} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
 /// One line of the bell.
 class AppNotification {
   final String id;
@@ -111,6 +114,9 @@ class NotificationCenter extends ChangeNotifier {
 
   bool get active => _userId != null;
   int get unread => items.where((n) => n.readAt == null).length;
+
+  /// Changes when a question arrives, or is answered by somebody.
+  String get openQuestions => [for (final n in items) if (n.asksForAnswer && n.readAt == null) n.id].join(',');
 
   void start(String userId) {
     if (_userId == userId) return;

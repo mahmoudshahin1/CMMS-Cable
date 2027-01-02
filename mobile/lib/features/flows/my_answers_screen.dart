@@ -36,7 +36,12 @@ class _MyAnswersScreenState extends State<MyAnswersScreen> {
       await _answers.refresh();
       if (mounted) setState(() => (_loaded = true, _error = null));
     } catch (e) {
-      if (mounted) setState(() => (_loaded = true, _error = e));
+      if (!mounted) return;
+      setState(() => (_loaded = true, _error = e));
+      // The list on the page may be old: said, not hidden.
+      if (_answers.items.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyError(e, context.isArabic))));
+      }
     }
   }
 
@@ -55,8 +60,10 @@ class _MyAnswersScreenState extends State<MyAnswersScreen> {
     return Scaffold(
       body: ListenableBuilder(
         listenable: _answers,
-        builder: (context, _) => Column(children: [
-          ScreenHeader.compact(title: isAr ? 'مستني ردي' : 'Waiting for me'),
+        builder: (context, _) {
+          final sorted = [..._answers.items.where((q) => q.asked), ..._answers.items.where((q) => !q.asked)];
+          return Column(children: [
+            ScreenHeader.compact(title: isAr ? 'مستني ردي' : 'Waiting for me'),
           Expanded(
             child: !_loaded && _answers.items.isEmpty
                 ? const LoadingView(itemCount: 3)
@@ -77,7 +84,9 @@ class _MyAnswersScreenState extends State<MyAnswersScreen> {
                                   style: AppText.body(context, color: colors.inkMuted),
                                 ),
                               ),
-                            for (final q in _answers.items)
+                            for (final (i, q) in sorted.indexed) ...[
+                              if (!q.asked && (i == 0 || sorted[i - 1].asked))
+                                SectionHeader(title: isAr ? 'مستنية ناس تانية، وتقدر ترد مكانهم' : 'Waiting for others; you may answer in their place'),
                               Padding(
                                 key: ValueKey(q.id),
                                 padding: const EdgeInsets.only(bottom: AppSpace.sm),
@@ -91,18 +100,21 @@ class _MyAnswersScreenState extends State<MyAnswersScreen> {
                                           [if (q.onTrial) (isAr ? 'تجربة' : 'Trial'), q.flow(isAr)].join(' · '),
                                           style: AppText.caption(context, color: colors.inkMuted),
                                         ),
+                                        if (q.details.isNotEmpty) Text(q.details, style: AppText.body(context)),
                                       ]),
                                     ),
                                     const SizedBox(height: AppSpace.sm),
-                                    FlowQuestionTile(question: q, repository: _answers.repository, onAnswered: _load),
+                                    FlowQuestionTile(question: q, repository: _answers.repository, onAnswered: _load, onStale: _load),
                                   ]),
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),
           ),
-        ]),
+          ]);
+        },
       ),
     );
   }

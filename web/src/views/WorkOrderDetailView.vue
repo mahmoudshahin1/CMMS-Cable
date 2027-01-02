@@ -252,7 +252,7 @@ const trackerSteps = computed(() => {
   // The admin's own names win over the built-in ones.
   const tx = (status: string, ar: string, en: string) => config.orderFlow.names[status]?.[locale.locale]?.trim() || (locale.locale === 'ar' ? ar : en)
   // Refused by its flow before the repair: the steps in between never happened.
-  if (events.value.some((e) => e.event_type === 'FLOW_REFUSED') && !o.started_at) return [{ label: tx('open', 'اتبلّغ', 'Reported'), at: o.created_at }, { label: tx('refused', 'اترفض', 'Refused'), at: o.closed_at }].map((step) => ({ ...step, done: true, next: false }))
+  if (o.status === 'verifiedClosed' && !o.started_at && events.value.some((e) => e.event_type === 'FLOW_REFUSED')) return [{ label: tx('open', 'اتبلّغ', 'Reported'), at: o.created_at }, { label: tx('refused', 'اترفض', 'Refused'), at: o.closed_at }].map((step) => ({ ...step, done: true, next: false }))
   return [
     { label: tx('open', 'اتبلّغ', 'Reported'), at: o.created_at },
     { label: tx('assigned', 'الصيانة شافته', 'Seen'), at: o.acknowledged_at },

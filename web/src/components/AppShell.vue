@@ -94,6 +94,7 @@ onUnmounted(() => {
   if (supabase && supportBadgeChannel) void supabase.removeChannel(supportBadgeChannel)
 })
 
+const waiting = computed(() => mine.value.filter((t) => t.asked).length)
 let preloadTimer: ReturnType<typeof setTimeout> | undefined
 type NavLink = { to: string; label: string; icon: LucideIcon; count?: number; tag?: string }
 const links = computed((): NavLink[] => {
@@ -104,7 +105,7 @@ const links = computed((): NavLink[] => {
     ...(config.seesOrders ? [{ to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard }] : []),
     ...(show('order_create') ? [{ to: '/work-orders/new', label: t('nav.reportBreakdown'), icon: TriangleAlert }] : []),
     ...(config.seesOrders ? [{ to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList }] : []),
-    ...(mine.value.length || route.path === '/my-answers' ? [{ to: '/my-answers', label: tx('مستني ردي', 'Waiting for me'), icon: BadgeCheck, count: mine.value.length }] : []),
+    ...(waiting.value || route.path === '/my-answers' ? [{ to: '/my-answers', label: tx('مستني ردي', 'Waiting for me'), icon: BadgeCheck, count: waiting.value }] : []),
     ...(config.followsShift ? [{ to: '/shift', label: tx('الوردية', 'The shift'), icon: UsersRound }] : []),
     ...(show('page_pm') ? [{ to: '/pm', label: tx('الصيانة الوقائية', 'Preventive'), icon: CalendarClock }] : []),
     ...(show('page_parts') ? [{ to: '/spare-parts', label: tx('المخزن وقطع الغيار', 'Store and parts'), icon: Boxes, count: lowParts.value }] : []),

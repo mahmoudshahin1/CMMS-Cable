@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/design/app_typography.dart';
+import '../../core/design/components/components.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/localization/app_strings.dart';
 import '../auth/presentation/cubit/auth_cubit.dart';
@@ -21,8 +23,15 @@ Future<void> openNotification(BuildContext context, AppNotification item, {bool 
     await navigator.push(MaterialPageRoute<void>(builder: (_) => const MyAnswersScreen()));
   } else if (item.subject == 'request') {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => RequestDetailScreen(requestId: item.subjectId)));
+  } else {
+    // A notice about an internal stop says all there is to say: here in full.
+    await showAppSheet<void>(
+      context,
+      title: item.title,
+      subtitle: shortTime(item.createdAt),
+      body: (sheet) => Text(item.body, style: AppText.body(sheet)),
+    );
   }
-  // A notice about an internal stop says all there is to say.
 }
 
 /// Opens the report a notification is about, starting the repair first when asked.

@@ -278,6 +278,44 @@ BEGIN
   PERFORM pg_temp.ok('and its reports are not counted', hashtext((SELECT to_jsonb(k)::text FROM public.v_dashboard_kpis k)) = (SELECT h FROM before));
 END $$;
 
+-- ---------------------------------------------------------------- somebody outside the report who is asked about it; an answer sent twice
+DO $$
+DECLARE
+  w uuid;
+  t uuid;
+  n int;
+BEGIN
+  INSERT INTO auth.users (id, email) VALUES (pg_temp.u(9), 't9@test.local');
+  INSERT INTO public.user_profiles (id, full_name, role, specialty) VALUES (pg_temp.u(9), 'T asked', 'TECHNICIAN', 'mechanical')
+  ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, full_name = EXCLUDED.full_name, is_active = true;
+  UPDATE public.user_profiles SET must_change_password = false WHERE id = pg_temp.u(9);
+  PERFORM pg_temp.live(jsonb_build_object('start', (SELECT v::jsonb -> 'start' FROM kept WHERE k = 'g'), 'first', 'ask', 'nodes', jsonb_build_array(
+    pg_temp.question('ask', '{"yes":"inProgress","no":"bad"}', jsonb_build_object('who', jsonb_build_array(jsonb_build_object('who', 'people', 'people', jsonb_build_array(pg_temp.u(9))), jsonb_build_object('who', 'people', 'people', jsonb_build_array(pg_temp.u(6)))), 'need', 'all')),
+    '{"id":"bad","kind":"end","result":"refused","next":{}}'::jsonb, pg_temp.stage('inProgress', 'completed'), pg_temp.stage('completed', 'verifiedClosed'), pg_temp.stage('verifiedClosed', 'end'), '{"id":"end","kind":"end","result":"ok","next":{}}'::jsonb)));
+  w := pg_temp.report(1, pg_temp.machine());
+  t := pg_temp.task(w);
+  PERFORM pg_temp.act_as(9);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM public.work_orders WHERE id = w;
+  RESET ROLE;
+  PERFORM pg_temp.ok('whoever is asked can open the report', n = 1 AND private.can_view_work_order(w));
+  PERFORM pg_temp.ok('and has it in the list, as asked', (SELECT bool_and((x ->> 'asked')::boolean) AND count(*) = 1 FROM jsonb_array_elements(public.rpc_my_flow_tasks()) x));
+  PERFORM public.rpc_flow_answer(t, 'yes');
+  PERFORM public.rpc_flow_answer(t, 'yes');
+  PERFORM pg_temp.ok('the same yes twice is one yes', (SELECT status = 'waiting' AND jsonb_array_length(votes) = 1 FROM public.flow_tasks WHERE id = t));
+  PERFORM pg_temp.ok('they can still open it', private.can_view_work_order(w));
+  PERFORM pg_temp.act_as(5);
+  PERFORM pg_temp.ok('the admin sees it as a question to others', (SELECT NOT (x ->> 'asked')::boolean FROM jsonb_array_elements(public.rpc_my_flow_tasks()) x WHERE x ->> 'id' = t::text));
+  PERFORM pg_temp.act_as(6);
+  PERFORM public.rpc_flow_answer(t, 'yes');
+  PERFORM public.rpc_flow_answer(t, 'yes');
+  PERFORM pg_temp.ok('the last yes twice is no mistake', (SELECT status = 'answered' FROM public.flow_tasks WHERE id = t));
+  PERFORM pg_temp.ok('a no after the yes is refused', pg_temp.refusal(format('SELECT public.rpc_flow_answer(%L, ''no'', ''x'')', t)) LIKE '%already_answered%');
+  w := pg_temp.report(2, (SELECT max(id) FROM public.machines WHERE department = 'drawing' AND NOT is_trial));
+  PERFORM pg_temp.act_as(8);
+  PERFORM pg_temp.ok('somebody who is not asked cannot', NOT EXISTS (SELECT 1 FROM private.my_asked_ids() x WHERE x = w));
+END $$;
+
 -- ---------------------------------------------------------------- a flow beside a request
 DO $$
 DECLARE
@@ -297,9 +335,9 @@ BEGIN
   PERFORM public.rpc_request_create(q, k, 'before', '', 'drawing', NULL, NULL, NULL, true);
   PERFORM pg_temp.ok('a flow that is not confirmed does not start', NOT EXISTS (SELECT 1 FROM public.flow_runs WHERE subject_id = q));
   PERFORM public.rpc_flow_trial(f);
+  DELETE FROM public.flow_testers;
   PERFORM public.rpc_request_create(q2, k, 'on trial', '', 'drawing', 'TRIAL-01', NULL, NULL, true);
   PERFORM pg_temp.ok('on trial it starts on the trial machine only', (SELECT is_trial FROM public.flow_runs WHERE subject_id = q2));
-  DELETE FROM public.flow_testers;
   PERFORM pg_temp.act_as(6);
   PERFORM pg_temp.ok('and nobody else sees that request', (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q2) IS NOT TRUE AND (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q));
   PERFORM pg_temp.act_as(5);
@@ -310,6 +348,10 @@ BEGIN
   PERFORM pg_temp.ok('answered', pg_temp.answer(6, q3, 'yes') = 'accepted');
   PERFORM pg_temp.ok('and over', (SELECT status = 'done' FROM public.flow_runs WHERE subject_id = q3));
   PERFORM pg_temp.act_as(5);
+  q := gen_random_uuid();
+  PERFORM public.rpc_request_create(q, k, 'called off', '', 'drawing', NULL, NULL, NULL, true);
+  PERFORM public.rpc_request_act(q, 'cancel');
+  PERFORM pg_temp.ok('a request that is called off asks nothing more', (SELECT r.status = 'done' FROM public.flow_runs r WHERE subject_id = q) AND NOT EXISTS (SELECT 1 FROM public.flow_tasks t JOIN public.flow_runs r ON r.id = t.run_id WHERE r.subject_id = q AND t.status = 'waiting'));
   PERFORM public.rpc_flow_trial_clear();
   PERFORM pg_temp.ok('the trial request goes with the trial reports, real ones stay', NOT EXISTS (SELECT 1 FROM public.requests WHERE id = q2) AND EXISTS (SELECT 1 FROM public.requests WHERE id = q3));
   PERFORM public.rpc_flow_switch(f, false);

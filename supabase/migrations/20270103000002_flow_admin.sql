@@ -27,13 +27,13 @@ BEGIN
     ['private.my_machine_ids', 'WHERE m.factory_code IN (SELECT private.my_factory_codes())', 'WHERE m.factory_code IN (SELECT private.my_factory_codes()) AND (NOT m.is_trial OR private.sees_trial())'],
     ['private.can_access_machine', 'SELECT coalesce(private.can_access_factory(private.machine_factory(p_machine_id)), false)',
        'SELECT coalesce(private.can_access_factory(private.machine_factory(p_machine_id)), false) AND (NOT private.on_trial_machine(p_machine_id) OR private.sees_trial())'],
-    ['private.can_see_request', 'SELECT private.is_admin() OR (', 'SELECT private.is_admin() OR ((NOT coalesce(private.on_trial_machine(p_request.machine_id), false) OR private.sees_trial()) AND '],
+    ['private.can_see_request', 'my_asked_ids()) OR (', 'my_asked_ids()) OR ((NOT coalesce(private.on_trial_machine(p_request.machine_id), false) OR private.sees_trial()) AND '],
     -- It is in no report.
     ['private.report_machines', E'FROM public.machines m\n  WHERE CASE', E'FROM public.machines m\n  WHERE NOT m.is_trial AND CASE'],
     ['public.rpc_breakdown_report', 'JOIN public.machines m ON m.id = w.machine_id', 'JOIN public.machines m ON m.id = w.machine_id AND NOT m.is_trial'],
     ['public.rpc_shift_summary', 'JOIN public.machines m ON m.id = w.machine_id', 'JOIN public.machines m ON m.id = w.machine_id AND NOT m.is_trial'],
     ['public.rpc_machine_report', 'WHERE p_department IS NULL OR m.department = p_department', 'WHERE NOT m.is_trial AND (p_department IS NULL OR m.department = p_department)'],
-    ['public.rpc_stop_events', 'JOIN public.machines m ON m.id = e.machine_id', 'JOIN public.machines m ON m.id = e.machine_id AND NOT m.is_trial'],
+    ['public.rpc_stop_events', 'JOIN public.machines m ON m.id = e.machine_id', 'JOIN public.machines m ON m.id = e.machine_id AND (NOT m.is_trial OR m.id = p_machine_id)'],
     ['private.people_on_orders', ') x GROUP BY x.user_id, x.id', ') x JOIN public.work_orders o ON o.id = x.id JOIN public.machines m ON m.id = o.machine_id AND NOT m.is_trial GROUP BY x.user_id, x.id'],
     ['private.pm_machines', 'SELECT m.id FROM public.machines m'||chr(10)||'  WHERE CASE', 'SELECT m.id FROM public.machines m'||chr(10)||'  WHERE NOT m.is_trial AND CASE'],
     ['public.rpc_stop_hours_daily', 'JOIN public.machines m ON m.id = h.machine_id', 'JOIN public.machines m ON m.id = h.machine_id AND NOT m.is_trial']]

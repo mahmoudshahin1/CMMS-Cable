@@ -6,6 +6,7 @@ import '../../core/design/components/components.dart';
 import '../../core/design/tokens.dart';
 import '../../core/errors/friendly_error.dart';
 import '../../core/localization/app_strings.dart';
+import '../notifications/notification_center.dart' show shortTime;
 import 'flow_repository.dart';
 
 /// One question: the answer buttons for whoever is asked, what came out of it for the others.
@@ -13,7 +14,10 @@ class FlowQuestionTile extends StatefulWidget {
   final FlowQuestion question;
   final FlowRepository repository;
   final VoidCallback onAnswered;
-  const FlowQuestionTile({super.key, required this.question, required this.onAnswered, this.repository = const FlowRepository()});
+
+  /// The server said no, or its reply was lost: time to read again.
+  final VoidCallback? onStale;
+  const FlowQuestionTile({super.key, required this.question, required this.onAnswered, this.onStale, this.repository = const FlowRepository()});
 
   @override
   State<FlowQuestionTile> createState() => _FlowQuestionTileState();
@@ -42,12 +46,11 @@ class _FlowQuestionTileState extends State<FlowQuestionTile> {
       widget.onAnswered();
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e, isAr));
+      widget.onStale?.call();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
-
-  String _when(DateTime t) => '${t.day}/${t.month} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
@@ -58,13 +61,13 @@ class _FlowQuestionTileState extends State<FlowQuestionTile> {
     final state = q.waiting
         ? [
             q.late ? (isAr ? 'عدّت المهلة' : 'Past its time') : (isAr ? 'مستني الرد' : 'Waiting for an answer'),
-            if (q.dueAt != null) '${isAr ? 'المهلة' : 'due'} ${_when(q.dueAt!)}',
+            if (q.dueAt != null) '${isAr ? 'المهلة' : 'due'} ${shortTime(q.dueAt!)}',
             if (q.agreed.isNotEmpty) '${isAr ? 'وافق لحد دلوقتي' : 'agreed so far'}: ${q.agreed.join(isAr ? '، ' : ', ')}',
           ].join(' · ')
         : [
             q.refused ? (isAr ? 'رفض' : 'Refused') : q.isTask ? (isAr ? 'تم' : 'Done') : (isAr ? 'وافق' : 'Approved'),
             q.by ?? (isAr ? 'لوحدها بعد المهلة' : 'by itself when the time ran out'),
-            if (q.answeredAt != null) _when(q.answeredAt!),
+            if (q.answeredAt != null) shortTime(q.answeredAt!),
             if (q.note.isNotEmpty) q.note,
           ].join(' · ');
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

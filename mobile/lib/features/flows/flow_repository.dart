@@ -30,6 +30,9 @@ class FlowQuestion {
   /// What it is about; only in [FlowRepository.mine].
   String get subject => '${_row['subject'] ?? ''}';
   String get subjectId => '${_row['subject_id'] ?? ''}';
+  /// Put to this person. An admin also sees the questions of others, and may answer them.
+  bool get asked => _row['asked'] != false;
+  String get details => '${(_row['about'] as Map?)?['details'] ?? ''}';
   bool get onTrial => _row['trial'] == true;
   String flow(bool isArabic) => _text('flow', isArabic);
   String get about {
@@ -75,6 +78,9 @@ class MyAnswers extends ChangeNotifier {
 
   final FlowRepository repository;
   List<FlowQuestion> items = const [];
+
+  /// How many are really this person's.
+  int get count => items.where((q) => q.asked).length;
   int _asked = 0;
 
   Future<void> refresh() async {

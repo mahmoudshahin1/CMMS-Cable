@@ -14,7 +14,14 @@ const SAVE_AFTER = 900
 /** A flow keeps the name it had until the new one is long enough. */
 export const named = (name: L) => name.ar.trim().length >= 2
 /** Typing in one box is one step back; each press of a button is a step of its own. */
-const typed = (what: string, patch: object) => (Object.keys(patch).every((k) => ['title', 'text', 'hours', 'due', 'act', 'test'].includes(k)) ? `${what}:${Object.keys(patch).sort().join()}` : null)
+const typed = (what: string, patch: object) => (Object.keys(patch).every((k) => ['title', 'text', 'hours', 'due'].includes(k)) ? `${what}:${Object.keys(patch).sort().join()}` : null)
+/** What changed in a step, one level deeper for what the system does and for a question's number. */
+function changedIn(before: FlowNode, node: FlowNode): object {
+  const top = Object.fromEntries(Object.entries(node).filter(([k, v]) => v !== before[k as keyof FlowNode]))
+  if (before.kind === 'action' && node.kind === 'action' && before.act.do === 'notify' && node.act.do === 'notify' && JSON.stringify({ ...before.act, text: 0 }) === JSON.stringify({ ...node.act, text: 0 })) { delete top.act; top.text = 1 }
+  if (before.kind === 'condition' && node.kind === 'condition' && typeof node.test.value === 'number' && JSON.stringify({ ...before.test, value: 0 }) === JSON.stringify({ ...node.test, value: 0 })) { delete top.test; top.hours = 1 }
+  return top
+}
 
 export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; en: Choices }>, arabic: Ref<boolean>) {
   const flow = shallowRef(initial)
@@ -93,7 +100,7 @@ export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; e
     start: (patch: Partial<FlowGraph['start']>, tag = typed('start', patch)) => put({ ...doc.value, graph: { ...graph.value, start: { ...graph.value.start, ...patch } } }, tag),
     node(node: FlowNode) {
       const before = nodeOf(graph.value, node.id)
-      if (before) put({ ...doc.value, graph: change(graph.value, renamed(before, node, subject, wordsFor('ar', choices.value.ar), wordsFor('en', choices.value.en))) }, typed(`node:${node.id}`, Object.fromEntries(Object.entries(node).filter(([k, v]) => v !== before[k as keyof FlowNode]))))
+      if (before) put({ ...doc.value, graph: change(graph.value, renamed(before, node, subject, wordsFor('ar', choices.value.ar), wordsFor('en', choices.value.en))) }, typed(`node:${node.id}`, changedIn(before, node)))
     },
     add(port: Port, choice: Choice): string {
       let id = ''

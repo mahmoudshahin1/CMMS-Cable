@@ -7,15 +7,21 @@ export type Asked = {
   id: string; kind: 'approval' | 'task'; title_ar: string; title_en: string; text_ar: string; text_en: string; status: 'waiting' | 'answered'; answer: Outcome | null; answers: Outcome[]
   note: string | null; note_required: boolean; by: string | null; at: string | null; asked_at: string; due_at: string | null; late: boolean; votes: { by: string | null; at: string }[]; mine: boolean
 }
-export type Mine = Asked & { subject: Subject; subject_id: string; trial: boolean; flow_ar: string; flow_en: string; about: Record<string, string | number | null> }
+/** asked = put to this person; an admin also sees the questions of others, and may answer them. */
+export type Mine = Asked & { asked: boolean; subject: Subject; subject_id: string; trial: boolean; flow_ar: string; flow_en: string; about: Record<string, string | number | null> }
 export type Trail = { run_id: string; flow_ar: string; flow_en: string; version: number; main: boolean; trial: boolean; tasks: Asked[] }
 
 /** Shared by the menu, the bell and the page. */
 export const mine = shallowRef<Mine[]>([])
+let wanted = 0
+/** Another person, or nobody: nothing of the last one stays. */
+export function forgetMine() { wanted++; mine.value = [] }
 export async function loadMine(): Promise<void> {
   if (!supabase) return
+  const ticket = ++wanted
   const { data, error } = await supabase.rpc('rpc_my_flow_tasks')
   if (error) throw error
+  if (ticket !== wanted) return
   mine.value = (data ?? []) as Mine[]
 }
 export async function fetchTrail(subject: Subject, id: string): Promise<Trail[]> {

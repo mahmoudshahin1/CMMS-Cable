@@ -191,7 +191,7 @@ DECLARE
 BEGIN
   IF p_subject = 'order' THEN
     SELECT jsonb_build_object('subject', 'order', 'status', w.status, 'trade', w.breakdown_type, 'priority', w.priority, 'type', w.type,
-      'department', m.department, 'factory', m.factory_code, 'machine', w.machine_id, 'machine_name', m.code || ' · ' || m.name, 'code', w.code, 'title', w.title,
+      'department', m.department, 'factory', m.factory_code, 'machine', w.machine_id, 'machine_name', m.code || ' · ' || m.name, 'code', w.code, 'title', w.title, 'details', w.description,
       'requester', w.reported_by, 'technician', w.assigned_to_technician_id, 'shift', private.cairo_shift_at(w.created_at),
       'minutes', round(extract(epoch FROM coalesce(w.completed_at, now()) - coalesce(w.down_since, w.created_at)) / 60)::int,
       'repeats', (SELECT count(*) FROM public.work_orders o WHERE o.machine_id = w.machine_id AND o.type = 'breakdown' AND o.created_at > w.created_at - interval '30 days' AND o.created_at <= w.created_at),
@@ -208,7 +208,7 @@ BEGIN
   ELSIF p_subject = 'request' THEN
     SELECT jsonb_build_object('subject', 'request', 'kind', k.code, 'urgent', CASE WHEN q.urgent THEN 'yes' ELSE 'no' END, 'status', q.status,
       'department', q.department, 'factory', coalesce(m.factory_code, (SELECT d.factory_code FROM public.factory_departments d WHERE d.code = q.department)), 'machine', q.machine_id,
-      'machine_name', coalesce(m.code || ' · ' || m.name, k.name_ar), 'code', q.code, 'title', q.title, 'requester', q.created_by, 'workshop', q.workshop_id,
+      'machine_name', coalesce(m.code || ' · ' || m.name, k.name_ar), 'code', q.code, 'title', q.title, 'details', q.description, 'requester', q.created_by, 'workshop', q.workshop_id,
       'minutes', round(extract(epoch FROM coalesce(q.closed_at, now()) - q.created_at) / 60)::int,
       'by', (SELECT full_name FROM public.user_profiles WHERE id = q.created_by))
     INTO f FROM public.requests q JOIN public.request_flows k ON k.id = q.flow_id LEFT JOIN public.machines m ON m.id = q.machine_id WHERE q.id = p_id;
@@ -938,7 +938,12 @@ CREATE OR REPLACE FUNCTION private.on_request_flow()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   v_event text := CASE WHEN TG_OP = 'INSERT' THEN 'request_new' WHEN NEW.status = 'done' THEN 'request_done' WHEN NEW.status = 'rejected' THEN 'request_refused' END;
+  r public.flow_runs;
 BEGIN
+  -- Called off or refused: nothing more is asked about it.
+  IF NEW.status IN ('cancelled', 'rejected') THEN
+    FOR r IN SELECT * FROM public.flow_runs WHERE subject_id = NEW.id AND subject = 'request' AND status = 'open' FOR UPDATE LOOP PERFORM private.flow_end(r, 'none', r.node); END LOOP;
+  END IF;
   IF v_event IS NOT NULL THEN
     PERFORM private.flow_fire(v_event, 'request', NEW.id, coalesce(private.on_trial_machine(NEW.machine_id), false) OR EXISTS (SELECT 1 FROM public.request_flows k WHERE k.id = NEW.flow_id AND k.status = 'trial'));
   END IF;
@@ -961,8 +966,8 @@ CREATE TRIGGER trg_forget_flow_runs AFTER DELETE ON public.requests FOR EACH ROW
 -- ---------------------------------------------------------------------------
 -- 7. Answers
 -- ---------------------------------------------------------------------------
--- May this person answer now? The admin always may; once the time ran out, so may those it was passed to.
-CREATE OR REPLACE FUNCTION private.may_answer(p_user uuid, t public.flow_tasks)
+-- Is this question put to this person? Once the time ran out, also to those it was passed to.
+CREATE OR REPLACE FUNCTION private.flow_asks(p_user uuid, t public.flow_tasks)
 RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO '' AS $$
 DECLARE
   r public.flow_runs;
@@ -970,13 +975,22 @@ DECLARE
   v_who jsonb;
 BEGIN
   IF t.status <> 'waiting' THEN RETURN false; END IF;
-  IF EXISTS (SELECT 1 FROM public.user_profiles WHERE id = p_user AND is_active AND upper(role) = 'ADMIN') THEN RETURN true; END IF;
   SELECT * INTO r FROM public.flow_runs WHERE id = t.run_id;
   SELECT private.flow_node(graph, t.node) INTO n FROM public.flow_versions WHERE flow_id = r.flow_id AND number = r.version;
   v_who := coalesce(n -> 'who', '[]') || CASE WHEN t.late AND n ->> 'late' = 'escalate' THEN coalesce(n -> 'late_to', '[]') ELSE '[]' END;
   RETURN private.flow_includes(p_user, v_who, private.flow_facts(r.subject, r.subject_id), r.is_trial)
     AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = p_user::text);
 END $$;
+-- The admin may answer in anybody's place.
+CREATE OR REPLACE FUNCTION private.may_answer(p_user uuid, t public.flow_tasks)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT t.status = 'waiting' AND (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = p_user AND is_active AND upper(role) = 'ADMIN') OR private.flow_asks(p_user, t))
+$$;
+-- The reports the signed-in person was asked about: they may open them, also after answering.
+CREATE OR REPLACE FUNCTION private.my_asked_ids()
+RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT r.subject_id FROM public.notifications n JOIN public.flow_runs r ON r.id = n.flow_run_id WHERE n.user_id = auth.uid() AND n.flow_task_id IS NOT NULL
+$$;
 
 -- p_by NULL = the time ran out and the drawing says what that means.
 CREATE OR REPLACE FUNCTION private.flow_answer(p_task uuid, p_answer text, p_note text, p_by uuid)
@@ -1039,9 +1053,25 @@ BEGIN
   PERFORM private.assert_password_changed();
   SELECT * INTO t FROM public.flow_tasks WHERE id = p_task_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND: task' USING ERRCODE = 'P0002'; END IF;
+  -- Sent twice by a weak connection.
+  IF (t.status = 'answered' AND t.answer = p_answer AND t.answered_by = auth.uid())
+     OR (t.status = 'waiting' AND p_answer = 'yes' AND EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = auth.uid()::text)) THEN RETURN; END IF;
   IF t.status <> 'waiting' THEN RAISE EXCEPTION 'ILLEGAL_STATE: already_answered' USING ERRCODE = 'P0001'; END IF;
   IF NOT private.may_answer(auth.uid(), t) THEN RAISE EXCEPTION 'FORBIDDEN: this step is not yours' USING ERRCODE = '42501'; END IF;
   PERFORM private.flow_answer(p_task_id, p_answer, p_note, auth.uid());
+END $$;
+
+-- Whoever is asked about a report opens it, in the same factories and nowhere else.
+CREATE POLICY wo_select_asked ON public.work_orders FOR SELECT TO authenticated USING (id IN (SELECT private.my_asked_ids()));
+DO $$
+DECLARE d text;
+BEGIN
+  d := pg_get_functiondef('private.can_view_work_order(uuid)'::regprocedure);
+  IF position(E'        OR private.is_maintenance_lead()\n' IN d) = 0 THEN RAISE EXCEPTION 'can_view_work_order is not the expected version'; END IF;
+  EXECUTE replace(d, E'        OR private.is_maintenance_lead()\n', E'        OR private.is_maintenance_lead()\n        OR w.id IN (SELECT private.my_asked_ids())\n');
+  d := pg_get_functiondef('private.can_see_request(public.requests)'::regprocedure);
+  IF position('SELECT private.is_admin() OR (' IN d) = 0 THEN RAISE EXCEPTION 'can_see_request is not the expected version'; END IF;
+  EXECUTE replace(d, 'SELECT private.is_admin() OR (', 'SELECT private.is_admin() OR p_request.id IN (SELECT private.my_asked_ids()) OR (');
 END $$;
 
 -- May the signed-in person read about this report at all?
@@ -1053,8 +1083,8 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
            AND (s.created_by = auth.uid() OR upper(coalesce(private.current_app_role(), '')) IN ('PLANT_MANAGER', 'MAINTENANCE_ENGINEER') OR private.user_owns_department(auth.uid(), private.machine_department(s.machine_id))))
     WHEN 'request' THEN EXISTS (SELECT 1 FROM public.requests q WHERE q.id = p_id AND private.can_see_request(q))
     ELSE false END
-    -- Somebody who is asked sees what they are asked about.
-    OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND t.status = 'waiting' AND private.may_answer(auth.uid(), t)))
+    -- Somebody who is or was asked sees what they are asked about.
+    OR p_id IN (SELECT private.my_asked_ids()) OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND t.status = 'waiting' AND private.may_answer(auth.uid(), t)))
 $$;
 
 CREATE OR REPLACE FUNCTION private.flow_task_json(t public.flow_tasks, p_mine boolean DEFAULT NULL)
@@ -1083,7 +1113,7 @@ $$;
 -- What waits for the signed-in person's answer.
 CREATE OR REPLACE FUNCTION public.rpc_my_flow_tasks()
 RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT coalesce(jsonb_agg(private.flow_task_json(t, true) || jsonb_build_object('subject', r.subject, 'subject_id', r.subject_id, 'trial', r.is_trial, 'flow_ar', l.name_ar, 'flow_en', coalesce(nullif(l.name_en, ''), l.name_ar),
+  SELECT coalesce(jsonb_agg(private.flow_task_json(t, true) || jsonb_build_object('asked', EXISTS (SELECT 1 FROM public.notifications x WHERE x.flow_task_id = t.id AND x.user_id = auth.uid()) OR private.flow_asks(auth.uid(), t), 'subject', r.subject, 'subject_id', r.subject_id, 'trial', r.is_trial, 'flow_ar', l.name_ar, 'flow_en', coalesce(nullif(l.name_en, ''), l.name_ar),
       'about', private.flow_facts(r.subject, r.subject_id) - 'requester' - 'technician') ORDER BY t.due_at NULLS LAST, t.created_at), '[]')
   FROM public.flow_tasks t JOIN public.flow_runs r ON r.id = t.run_id AND r.status = 'open' JOIN public.flows l ON l.id = r.flow_id
   WHERE t.status = 'waiting' AND auth.uid() IS NOT NULL AND NOT private.must_change_password() AND private.may_answer(auth.uid(), t)
@@ -1116,9 +1146,6 @@ DECLARE
 BEGIN
   SELECT k.* INTO t FROM public.flow_tasks k JOIN public.flow_runs r ON r.id = k.run_id AND r.subject_id = p_wo_id WHERE k.id = p_step_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND: step' USING ERRCODE = 'P0002'; END IF;
-  -- Sent twice by a weak connection.
-  IF (t.status = 'answered' AND t.answer IN ('yes', 'done') AND t.answered_by = auth.uid())
-     OR (t.status = 'waiting' AND EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = auth.uid()::text)) THEN RETURN; END IF;
   PERFORM public.rpc_flow_answer(p_step_id, (SELECT CASE WHEN private.flow_node(v.graph, t.node) ->> 'kind' = 'task' THEN 'done' ELSE 'yes' END
     FROM public.flow_runs r JOIN public.flow_versions v ON v.flow_id = r.flow_id AND v.number = r.version WHERE r.id = t.run_id), p_note);
 END $$;

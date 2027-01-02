@@ -10,7 +10,7 @@ import Notices from '../admin/Notices.vue'
 
 // One question of a flow: agree, refuse or done for whoever is asked; what came out of it for the others.
 const props = defineProps<{ task: Asked }>()
-const emit = defineEmits<{ answered: [] }>()
+const emit = defineEmits<{ answered: []; stale: [] }>()
 const locale = useLocaleStore()
 const { busy, error, run, tx } = useSave()
 const note = ref('')
@@ -25,6 +25,8 @@ async function answer(out: Outcome) {
   if (out === 'no' && !refusing.value && !note.value.trim()) { refusing.value = true; return }
   if ((out === 'no' || props.task.note_required) && !note.value.trim()) { error.value = tx('اكتب السبب الأول', 'Write the reason first'); return }
   if (await run(() => answerTask(props.task.id, out, note.value))) emit('answered')
+  // Refused, or the reply was lost: what the database says now.
+  else emit('stale')
 }
 </script>
 

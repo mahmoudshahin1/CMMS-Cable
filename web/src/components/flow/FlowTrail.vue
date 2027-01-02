@@ -24,7 +24,7 @@ watch(() => [props.id, props.version], load, { immediate: true })
   <section v-if="asked.length" class="surface-card divide-y divide-slate-100" data-testid="flow-trail">
     <template v-for="t in asked" :key="t.run_id">
       <h2 class="px-4 py-3 text-sm font-extrabold text-brand-navy">{{ t.main ? (locale.locale === 'ar' ? 'الموافقات والمهام' : 'Approvals and tasks') : locale.locale === 'ar' ? t.flow_ar : t.flow_en }}</h2>
-      <FlowQuestion v-for="task in t.tasks" :key="task.id" :task="task" @answered="answered" />
+      <FlowQuestion v-for="task in t.tasks" :key="task.id" :task="task" @answered="answered" @stale="load" />
     </template>
   </section>
 </template>

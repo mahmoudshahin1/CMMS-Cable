@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Bell, CheckCheck } from 'lucide-vue-next'
 import { liveChannel, supabase } from '../api/supabase'
 import { createLiveRefresh } from '../lib/liveRefresh'
-import { loadMine } from '../lib/flow/mine'
+import { forgetMine, loadMine } from '../lib/flow/mine'
 import { kindLabel, type NotificationRow, pageOf, unreadCount } from '../lib/notifications'
 import { formatDateTime } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
@@ -25,7 +25,7 @@ const live = createLiveRefresh(async () => {
     .select('id,kind,work_order_id,subject,subject_id,title,body,created_at,read_at')
     .eq('user_id', auth.user.id).order('created_at', { ascending: false }).limit(100)
   if (!error) rows.value = (data ?? []) as NotificationRow[]
-  void loadMine()
+  void loadMine().catch(() => undefined)
 }, 300)
 let channel: ReturnType<typeof liveChannel> | null = null
 let poll: ReturnType<typeof setInterval> | undefined
@@ -37,6 +37,7 @@ function stop() {
 function start() {
   stop()
   rows.value = []
+  forgetMine()
   if (!supabase || !auth.user?.id) return
   live.request()
   channel = liveChannel('web-notifications')

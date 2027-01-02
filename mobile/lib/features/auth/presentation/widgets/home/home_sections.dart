@@ -316,7 +316,7 @@ class HomeUpcomingRow extends StatelessWidget {
       listenable: Listenable.merge([config, MyAnswers.instance]),
       builder: (context, _) {
         final stops = config.internalStops;
-        final answers = MyAnswers.instance.items.length;
+        final answers = MyAnswers.instance.count;
         final items = [
           if (answers > 0)
             HomeShortcut(
