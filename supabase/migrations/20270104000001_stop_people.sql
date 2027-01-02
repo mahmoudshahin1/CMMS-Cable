@@ -58,7 +58,7 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
          e.reporter, coalesce(r.people, '{}'::uuid[]), coalesce(r.people_hours, '{}'::numeric[]),
          -- The helpers that are on the order now; one who came after the stop was over had no part in it.
          ARRAY(SELECT x.user_id FROM public.work_order_helpers x
-               WHERE x.work_order_id = e.work_order_id AND x.added_at <= coalesce(e.ended_at, now()) AND x.user_id <> ALL (coalesce(r.people, '{}'::uuid[]))
+               WHERE r.people IS NOT NULL AND x.work_order_id = e.work_order_id AND x.added_at <= coalesce(e.ended_at, now()) AND x.user_id <> ALL (coalesce(r.people, '{}'::uuid[]))
                ORDER BY x.added_at, x.user_id),
          r.repair_started_at, r.repair_hours
   FROM page e
@@ -68,7 +68,8 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
       SELECT v.received_at AS at, v.old_status, v.new_status, v.event_type, v.actor_id, v.payload,
              v.event_type = 'ADMIN_EDITED' AND (v.payload -> 'changes') ? 'assigned_to_technician_id' AS given,
              v.new_status = 'open' AND v.old_status IS DISTINCT FROM 'open' AS freed,
-             v.new_status IN ('completed', 'verified', 'verifiedClosed') AND v.event_type IN ('REPAIR_COMPLETED', 'TRACK_COMPLETED', 'ADMIN_EDITED') AS repaired
+             v.new_status IN ('completed', 'verified', 'verifiedClosed') AND (v.event_type IN ('REPAIR_COMPLETED', 'TRACK_COMPLETED')
+               OR (v.event_type = 'ADMIN_EDITED' AND v.old_status NOT IN ('completed', 'verified', 'verifiedClosed'))) AS repaired
       FROM public.work_order_events v WHERE v.work_order_id = e.work_order_id AND v.new_status IS NOT NULL
     ), legacy AS (
       -- An order from before these events were kept has only the time it was started, and who has it.
@@ -106,7 +107,11 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
       FROM marks m WHERE m.lane IS NOT NULL
       WINDOW w AS (PARTITION BY m.lane ORDER BY m.at, coalesce(m.who = '00000000-0000-0000-0000-000000000000', false) DESC ROWS UNBOUNDED PRECEDING)
     ), worked AS (
-      SELECT c.who, range_agg(c.at) * w.at AS at FROM carried c, work w WHERE c.running AND c.who IS NOT NULL GROUP BY c.who, w.at
+      SELECT c.who, range_agg(c.at) * w.at AS at FROM carried c, work w
+      WHERE c.running AND c.who IS NOT NULL
+        -- Whoever took one half of a two-trade order counts by that half.
+        AND NOT (c.lane = '' AND EXISTS (SELECT 1 FROM carried k WHERE k.lane <> '' AND k.running AND k.who = c.who AND k.at && tstzrange(e.started_at, e.ended_at)))
+      GROUP BY c.who, w.at
     ), named AS (
       SELECT w.who, w.at FROM worked w WHERE NOT isempty(w.at)
       UNION ALL
@@ -116,7 +121,10 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
       FROM legacy l, work w, LATERAL (
         SELECT e.person AS who WHERE NOT e.past AND (e.ended_at IS NULL OR l.yes OR EXISTS (SELECT 1 FROM changes c WHERE c.repaired))
         UNION
-        SELECT c.who FROM carried c WHERE e.past AND c.lane = '' AND c.at @> e.ended_at AND EXISTS (SELECT 1 FROM changes f WHERE f.repaired AND f.at = e.ended_at)
+        SELECT c.who FROM carried c WHERE e.past AND c.lane = '' AND NOT EXISTS (SELECT 1 FROM changes f WHERE f.event_type = 'PARTIAL_RUN' AND f.at = e.ended_at)
+          AND c.at @> (SELECT max(f.at) FROM changes f WHERE f.repaired AND f.at <= (
+                SELECT min(b.at) FROM changes b WHERE b.at >= e.ended_at AND b.old_status IN ('completed', 'verified', 'verifiedClosed')
+                  AND b.new_status NOT IN ('completed', 'verified', 'verifiedClosed')))
         UNION
         SELECT c.actor_id FROM changes c WHERE c.event_type = 'TRACK_COMPLETED' AND c.at BETWEEN e.started_at AND coalesce(e.ended_at, now())
           AND NOT EXISTS (SELECT 1 FROM changes b WHERE b.event_type = 'TRACK_STARTED' AND b.at <= c.at AND b.payload ->> 'specialty' = c.payload ->> 'specialty')

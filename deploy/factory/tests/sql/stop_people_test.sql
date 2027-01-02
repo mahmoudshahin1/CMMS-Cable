@@ -37,6 +37,8 @@ BEGIN
     WHEN 'admin inProgress' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"inProgress"}'', ''x'')', p_wo)
     WHEN 'admin pendingParts' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"pendingParts"}'', ''x'')', p_wo)
     WHEN 'admin completed' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"completed"}'', ''x'')', p_wo)
+    WHEN 'admin completed before' THEN format('SELECT public.rpc_admin_update_order(%L, jsonb_build_object(''status'', ''completed'', ''completed_at'', now() - interval ''1 hour''), ''x'')', p_wo)
+    WHEN 'admin title' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"title":"T other"}'', ''x'')', p_wo)
     WHEN 'admin closed' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"verifiedClosed"}'', ''x'')', p_wo)
     WHEN 'admin times' THEN format('SELECT public.rpc_admin_update_order(%L, jsonb_build_object(''created_at'', now() - interval ''9 hours'', ''completed_at'', now() - interval ''6 hours''), ''x'')', p_wo)
     WHEN 'admin give2' THEN format('SELECT public.rpc_admin_update_order(%L, jsonb_build_object(''status'', ''assigned'', ''assigned_to_technician_id'', pg_temp.u(2)), ''x'')', p_wo)
@@ -144,7 +146,7 @@ BEGIN
   PERFORM pg_temp.then(1, 'close', w, 5);
   PERFORM pg_temp.then(1, 'reopen', w, 1);
   SELECT * INTO e FROM pg_temp.stop(w, 2);
-  PERFORM pg_temp.ok('opened again: nobody has it until it is taken', e.people = '{}' AND e.repair_hours IS NULL AND e.ended_at IS NULL);
+  PERFORM pg_temp.ok('opened again: nobody has it until it is taken', e.people = '{}' AND e.repair_hours IS NULL AND e.ended_at IS NULL AND e.helpers = '{}');
   PERFORM pg_temp.then(7, 'start', w, 2);
   SELECT * INTO e FROM pg_temp.stop(w, 2);
   PERFORM pg_temp.ok('then it is the one who started it, from when he did', e.people = ARRAY[mech2] AND e.people_hours = ARRAY[2.0]::numeric[] AND e.repair_started_at = e.started_at + interval '1 hour');
@@ -233,6 +235,13 @@ BEGIN
   PERFORM pg_temp.ok('the admin corrected the times: he is still named, with no hours that could not be', e.hours = 3 AND e.people = ARRAY[mech] AND e.people_hours = ARRAY[NULL]::numeric[] AND e.repair_hours IS NULL);
 
   w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'take', w, 3);
+  PERFORM pg_temp.then(5, 'admin completed before', w, 1);
+  PERFORM pg_temp.then(1, 'reject', w, 1);
+  SELECT * INTO e FROM pg_temp.stop(w, 1);
+  PERFORM pg_temp.ok('nor is he lost when it is then sent back', e.hours = 2 AND e.people = ARRAY[mech] AND e.people_hours = ARRAY[NULL]::numeric[]);
+
+  w := pg_temp.report(1, m);
   PERFORM pg_temp.then(2, 'start', w, 1);
   PERFORM pg_temp.then(2, 'complete', w, 0);
   PERFORM pg_temp.then(5, 'give7', w, 1);
@@ -260,6 +269,18 @@ BEGIN
   PERFORM pg_temp.ok('and opening it again changes nothing in what was', e.people = ARRAY[mech, elec] AND e.people_hours = ARRAY[5, 1]::numeric[]);
   SELECT * INTO e FROM pg_temp.stop(w, 2);
   PERFORM pg_temp.ok('the new stop is the new man''s', e.people = ARRAY[mech2] AND e.people_hours = ARRAY[1]::numeric[]);
+
+  w := pg_temp.report(1, m);
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE public.work_orders SET breakdown_type = 'mechanical_electrical', failure_categories = '{mechanical,electrical}' WHERE id = w;
+  INSERT INTO public.work_order_specialty_tracks (work_order_id, specialty) VALUES (w, 'electrical');
+  PERFORM set_config('session_replication_role', 'origin', true);
+  PERFORM pg_temp.then(2, 'track', w, 1);
+  PERFORM pg_temp.then(3, 'track', w, 1);
+  PERFORM pg_temp.then(2, 'half', w, 3);
+  PERFORM pg_temp.then(3, 'half', w, 1);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('two halves, each started on its own: each man his own half', e.people = ARRAY[mech, elec] AND e.people_hours = ARRAY[2, 4]::numeric[] AND e.repair_hours = 5);
 END $$;
 
 -- Who is shown what stays as it was.
@@ -319,5 +340,8 @@ BEGIN
   PERFORM public.rpc_flow_answer(pg_temp.task(w), 'no', 'not a fault');
   SELECT * INTO e FROM pg_temp.stop(w);
   PERFORM pg_temp.ok('a refused report is nobody''s repair', e.ended_at IS NOT NULL AND e.people = '{}' AND e.repair_hours IS NULL);
+  PERFORM pg_temp.then(5, 'admin title', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('nor after the admin corrects its title', e.people = '{}');
 END $$;
 ROLLBACK;
