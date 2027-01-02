@@ -136,6 +136,7 @@ void main() {
     testWidgets('sends the cause, the shift and the length, with no clock time', (t) async {
       final stops = await open(t);
       await _cause(t, 'راحة');
+      await _tap(t, _key('internal_stop_shift'));
       await _tap(t, _key('internal_shift3'));
       await _tap(t, _key('internal_quick_120'));
       await _tap(t, _key('internal_stop_save'));
@@ -146,6 +147,28 @@ void main() {
         'p_command_id': sent.commandId, 'p_machine_id': dr01.id, 'p_day': '2027-01-01', 'p_shift': 'shift3',
         'p_minutes': 120, 'p_reason': 'راحة',
       });
+    });
+
+    testWidgets("starts from the person's own shift and its last day, which they can change", (t) async {
+      useConfig(['stop_log']);
+      final stops = FakeStops();
+      await pumpFor(t, _operator.copyWith(shift: 2), const Scaffold());
+      Navigator.of(t.element(find.byType(Scaffold))).push(MaterialPageRoute<bool>(
+        builder: (_) => InternalStopScreen(initialMachine: dr01, repository: stops, clock: _ten),
+      ));
+      await t.pumpAndSettle();
+      expect(find.text('وردية بعد الضهر · 1 يناير'), findsOneWidget);
+      expect(find.textContaining('ورديتك'), findsOneWidget);
+      expect(_key('internal_stop_not_running'), findsOneWidget);
+      expect(_key('internal_shift1'), findsNothing);
+      await _tap(t, _key('internal_stop_shift'));
+      await _tap(t, _key('internal_shift1'));
+      expect(_key('internal_stop_not_running'), findsNothing);
+      await _tap(t, _key('internal_shift2'));
+      await _cause(t, 'راحة');
+      await _tap(t, _key('internal_quick_30'));
+      await _tap(t, _key('internal_stop_save'));
+      expect(params(stops.sent.single), allOf(containsPair('p_shift', 'shift2'), containsPair('p_day', '2027-01-01')));
     });
 
     testWidgets('takes a cause and a length people write', (t) async {

@@ -54,6 +54,10 @@ class UserModel extends Equatable {
   @HiveField(14)
   final List<String> assignedMachineIds;
 
+  /// The shift the admin gave this person: 1, 2, 3, or null for none.
+  @HiveField(15)
+  final int? shift;
+
   const UserModel({
     required this.id,
     required this.name,
@@ -70,6 +74,7 @@ class UserModel extends Equatable {
     this.factoryAccess = const [],
     this.scopeLevel = 'department',
     this.assignedMachineIds = const [],
+    this.shift,
   })  : _department = department,
         _departmentCode = departmentCode,
         extraDepartmentCodes = extraDepartmentCodes ?? const [];
@@ -255,6 +260,7 @@ class UserModel extends Equatable {
     List<String>? factoryAccess,
     String? scopeLevel,
     List<String>? assignedMachineIds,
+    int? shift,
   }) {
     return UserModel(
       id: id ?? this.id,
@@ -272,6 +278,7 @@ class UserModel extends Equatable {
       factoryAccess: factoryAccess ?? this.factoryAccess,
       scopeLevel: scopeLevel ?? this.scopeLevel,
       assignedMachineIds: assignedMachineIds ?? this.assignedMachineIds,
+      shift: shift ?? this.shift,
     );
   }
 
@@ -286,6 +293,7 @@ class UserModel extends Equatable {
       'employee_code': employeeCode,
       'extra_departments': extraDepartments.map((d) => d.name).toList(),
       'must_change_password': mustChangePassword,
+      'shift': shift,
     };
   }
 
@@ -318,6 +326,7 @@ class UserModel extends Equatable {
               .toList() ??
           const [],
       mustChangePassword: json['must_change_password'] == true,
+      shift: (json['shift'] as num?)?.toInt(),
     );
   }
 
@@ -392,6 +401,7 @@ class UserModel extends Equatable {
               .where((e) => e.isNotEmpty)
               .toList() ??
           const <String>[],
+      shift: (profile['shift'] as num?)?.toInt(),
     );
   }
 
@@ -440,6 +450,7 @@ class UserModel extends Equatable {
     factoryAccess,
     scopeLevel,
     assignedMachineIds,
+    shift,
   ];
 }
 

@@ -55,8 +55,9 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
   final _mins = TextEditingController();
   late String? _machineId = widget.initialMachine?.id;
   String? _picked;
-  late PlantShift _shift = shiftAt(widget.clock());
-  late DateTime _day = _shift.lastDay(widget.clock());
+  late PlantShift _shift;
+  late DateTime _day;
+  bool _changing = false;
   bool _chosen = false; // the shift or the day
   bool _dayPicked = false;
   bool _tried = false;
@@ -73,6 +74,8 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
   @override
   void initState() {
     super.initState();
+    _shift = _startShift;
+    _day = _shift.lastDay(widget.clock());
     // Left open across a shift change, an empty page moves on with the clock.
     _minute = Timer.periodic(const Duration(seconds: 30), (_) => _followClock());
   }
@@ -86,12 +89,18 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
     super.dispose();
   }
 
+  /// The person's own shift, as the admin set it; also there with no connection.
+  PlantShift? get _ownShift => shiftFromKey('shift${context.read<AuthCubit>().currentUser?.shift}');
+
+  /// What the page starts from: for whoever has no shift of their own, the one that is running.
+  PlantShift get _startShift => _ownShift ?? shiftAt(widget.clock());
+
   void _followClock() {
     final filled = _picked != null || _from != null || _to != null ||
         [_reason, _hours, _mins].any((c) => c.text.isNotEmpty);
     if (_chosen || _tried || filled) return;
     setState(() {
-      _shift = shiftAt(widget.clock());
+      _shift = _startShift;
       _day = _shift.lastDay(widget.clock());
     });
   }
@@ -235,6 +244,8 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
           ..sort((a, b) => a.code.compareTo(b.code)))
         : [?widget.initialMachine];
     final code = machines.where((m) => m.id == _machineId).firstOrNull?.code ?? widget.initialMachine?.code ?? '';
+    final now = widget.clock();
+    final isRunning = _shift == shiftAt(now) && _day == _shift.lastDay(now);
     const gap = SizedBox(height: AppSpace.sm);
     const small = SizedBox(height: AppSpace.xs);
 
@@ -312,39 +323,63 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
               gap,
               SectionHeader(title: isAr ? 'الوردية' : 'Shift'),
               small,
-              IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  for (final s in PlantShift.values) ...[
-                    if (s != PlantShift.values.first) const SizedBox(width: AppSpace.xs),
-                    Expanded(
-                      child: ChoiceTile(
-                        key: Key('internal_${s.key}'),
-                        icon: s.icon,
-                        label: s.plainName(isAr),
-                        selected: _shift == s,
-                        onTap: () => _chooseShift(s),
+              // Filled in already; changed only when it was another one.
+              if (!_changing)
+                RecordRow(
+                  key: const Key('internal_stop_shift'),
+                  leading: Icon(_shift.icon, color: colors.brand),
+                  title: '${_shift.plainName(isAr)} · ${context.dayName(_day)}',
+                  subtitle: [
+                    if (_shift == _ownShift) isAr ? 'ورديتك' : 'Your shift',
+                    '\u2066${_shift.hours}\u2069',
+                  ].join(' · '),
+                  trailing: Text(isAr ? 'تغيير' : 'Change', style: AppText.label(context, color: colors.brand)),
+                  onTap: () => setState(() => _changing = true),
+                )
+              else ...[
+                IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final s in PlantShift.values) ...[
+                      if (s != PlantShift.values.first) const SizedBox(width: AppSpace.xs),
+                      Expanded(
+                        child: ChoiceTile(
+                          key: Key('internal_${s.key}'),
+                          icon: s.icon,
+                          label: s.plainName(isAr),
+                          selected: _shift == s,
+                          onTap: () => _chooseShift(s),
+                        ),
                       ),
+                    ],
+                  ]),
+                ),
+                Row(children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: isAr ? 'يوم ${context.dayName(_day)}   ' : '${context.dayName(_day)}   '),
+                        TextSpan(text: '\u2066${_shift.hours}\u2069'),
+                      ]),
+                      key: const Key('internal_stop_day'),
+                      style: AppText.caption(context, color: colors.inkMuted),
                     ),
-                  ],
-                ]),
-              ),
-              Row(children: [
-                Expanded(
-                  child: Text.rich(
-                    TextSpan(children: [
-                      TextSpan(text: isAr ? 'يوم ${context.dayName(_day)}   ' : '${context.dayName(_day)}   '),
-                      TextSpan(text: '\u2066${_shift.hours}\u2069'),
-                    ]),
-                    key: const Key('internal_stop_day'),
-                    style: AppText.caption(context, color: colors.inkMuted),
                   ),
+                  TextButton(
+                    key: const Key('internal_stop_change_day'),
+                    onPressed: _pickDay,
+                    child: Text(isAr ? 'يوم تاني' : 'Another day'),
+                  ),
+                ]),
+              ],
+              if (!isRunning) ...[
+                const SizedBox(height: AppSpace.xxs),
+                Text(
+                  isAr ? 'دي مش الوردية الشغالة دلوقتي.' : 'This is not the shift running now.',
+                  key: const Key('internal_stop_not_running'),
+                  style: AppText.caption(context, color: colors.warning),
                 ),
-                TextButton(
-                  key: const Key('internal_stop_change_day'),
-                  onPressed: _pickDay,
-                  child: Text(isAr ? 'يوم تاني' : 'Another day'),
-                ),
-              ]),
+              ],
+              gap,
               SectionHeader(
                 title: isAr ? 'وقفت قد إيه؟' : 'How long?',
                 trailing: _minutes <= 0

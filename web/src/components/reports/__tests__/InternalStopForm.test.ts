@@ -1,6 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAuthStore } from '../../../stores/auth'
 import { useConfigStore } from '../../../stores/config'
 import { useLocaleStore } from '../../../stores/locale'
 
@@ -11,6 +12,8 @@ import InternalStopForm from '../InternalStopForm.vue'
 
 const form = () => mount(InternalStopForm, { props: { machineId: 'DR01' } })
 const at = (id: string) => `[data-testid="${id}"]`
+const open = async (w: ReturnType<typeof form>) => { const b = w.find(at('internal-change-shift')); if (b.exists()) await b.trigger('click') }
+const choose = async (w: ReturnType<typeof form>, shift: string) => { await open(w); await w.get(at(`internal-${shift}`)).trigger('click') }
 
 describe('the internal stop form', () => {
   beforeEach(() => {
@@ -28,7 +31,7 @@ describe('the internal stop form', () => {
   it('logs the cause, the shift and the length without asking for a clock time', async () => {
     const w = form()
     await w.get(at('internal-reason')).setValue('Size change')
-    await w.get(at('internal-shift3')).trigger('click')
+    await choose(w, 'shift3')
     await w.get(at('internal-quick-120')).trigger('click')
     await w.trigger('submit')
     await flushPromises()
@@ -38,19 +41,49 @@ describe('the internal stop form', () => {
   })
   it('follows the clock on a page left open, until somebody chooses', async () => {
     const w = form()
+    await open(w)
     const day = () => (w.get(at('internal-day')).element as HTMLInputElement).value
     vi.setSystemTime(new Date('2027-01-03T16:00:00+02:00')); vi.advanceTimersByTime(30_000); await flushPromises()
     expect([day(), w.get(at('internal-shift2')).attributes('aria-checked')]).toEqual(['2027-01-03', 'true'])
-    await w.get(at('internal-shift1')).trigger('click')
+    await choose(w, 'shift1')
     vi.setSystemTime(new Date('2027-01-04T01:00:00+02:00')); vi.advanceTimersByTime(30_000); await flushPromises()
     expect([day(), w.get(at('internal-shift1')).attributes('aria-checked')]).toEqual(['2027-01-03', 'true'])
   })
   const later = async (time: string) => { vi.setSystemTime(new Date(time)); vi.advanceTimersByTime(30_000); await flushPromises() }
   const fill = async (w: ReturnType<typeof form>, length = 30) => { await w.get(at('internal-reason')).setValue('Break'); await w.get(at(`internal-quick-${length}`)).trigger('click') }
 
+  it("fills in the person's own shift and its last day, and leaves the change to them", async () => {
+    useAuthStore().shift = 3
+    const w = form()
+    expect(w.find(at('internal-shift3')).exists()).toBe(false)
+    expect(w.get(at('internal-shift-line')).text()).toContain('Night shift · 1 Jan')
+    expect(w.get(at('internal-shift-line')).text()).toContain('your shift')
+    expect(w.find(at('internal-not-running')).exists()).toBe(true)
+    await fill(w); await w.trigger('submit'); await flushPromises()
+    await choose(w, 'shift1')
+    expect(w.find(at('internal-not-running')).exists()).toBe(false)
+    await fill(w); await w.trigger('submit'); await flushPromises()
+    expect(logShiftStop.mock.calls.map(([x]) => [x.shift, x.day])).toEqual([['shift3', '2027-01-01'], ['shift1', '2027-01-02']])
+  })
+  it('keeps to their own shift when the running one changes, on its new day', async () => {
+    useAuthStore().shift = 1
+    const w = form()
+    await later('2027-01-02T16:00:00+02:00')
+    expect(w.get(at('internal-shift-line')).text()).toContain('Morning shift · 2 Jan')
+    await later('2027-01-03T08:00:00+02:00')
+    expect(w.get(at('internal-shift-line')).text()).toContain('Morning shift · 3 Jan')
+  })
+  it('takes a shift that arrives after the page, and the running one for whoever has none', async () => {
+    const w = form()
+    expect(w.get(at('internal-shift-line')).text()).toContain('Morning shift')
+    expect(w.get(at('internal-shift-line')).text()).not.toContain('your shift')
+    useAuthStore().shift = 2
+    await flushPromises()
+    expect(w.get(at('internal-shift-line')).text()).toContain('Afternoon shift · 1 Jan')
+  })
   it('keeps the chosen shift for the next stop, whatever the clock says', async () => {
     const w = form()
-    await w.get(at('internal-shift3')).trigger('click')
+    await choose(w, 'shift3')
     await fill(w); await w.trigger('submit'); await flushPromises()
     await later('2027-01-02T16:00:00+02:00')
     await fill(w, 60); await w.trigger('submit'); await flushPromises()
@@ -68,8 +101,9 @@ describe('the internal stop form', () => {
   })
   it('keeps a day picked before the shift', async () => {
     const w = form()
+    await open(w)
     await w.get(at('internal-day')).setValue('2026-12-30')
-    await w.get(at('internal-shift2')).trigger('click')
+    await choose(w, 'shift2')
     expect((w.get(at('internal-day')).element as HTMLInputElement).value).toBe('2026-12-30')
   })
   it('cannot be changed while it is being saved', async () => {

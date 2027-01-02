@@ -46,13 +46,14 @@ class UserModelAdapter extends TypeAdapter<UserModel> {
               .where((e) => e.isNotEmpty)
               .toList() ??
           const [],
+      shift: fields[15] as int?,
     );
   }
 
   @override
   void write(BinaryWriter writer, UserModel obj) {
     writer
-      ..writeByte(15)
+      ..writeByte(16)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -82,6 +83,8 @@ class UserModelAdapter extends TypeAdapter<UserModel> {
       ..writeByte(13)
       ..write(obj.scopeLevel)
       ..writeByte(14)
-      ..write(obj.assignedMachineIds);
+      ..write(obj.assignedMachineIds)
+      ..writeByte(15)
+      ..write(obj.shift);
   }
 }

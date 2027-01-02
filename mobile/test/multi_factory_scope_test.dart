@@ -35,6 +35,16 @@ void main() {
     await Hive.openBox(HiveBoxes.userMachineAssignmentsBox);
   });
 
+  test('the shift of a person comes from the server and stays on the phone', () async {
+    final user = UserModel.fromSupabaseProfile(
+        const {'id': 'u-shift', 'full_name': 'A', 'role': 'OPERATOR', 'shift': 2}, email: 'a@test.local');
+    final box = Hive.box<UserModel>(HiveBoxes.usersBox);
+    await box.put(user.id, user);
+    await box.close();
+    final kept = (await Hive.openBox<UserModel>(HiveBoxes.usersBox)).get('u-shift');
+    expect(kept?.shift, 2);
+  });
+
   tearDownAll(() async {
     await Hive.close();
     if (tempDir.existsSync()) {
