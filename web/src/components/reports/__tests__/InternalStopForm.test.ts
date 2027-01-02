@@ -66,13 +66,15 @@ describe('the internal stop form', () => {
     await fill(w); await w.trigger('submit'); await flushPromises()
     expect(logShiftStop.mock.calls.map(([x]) => [x.shift, x.day])).toEqual([['shift3', '2027-01-02'], ['shift1', '2027-01-02']])
   })
-  it('keeps the chosen shift for the next stop, whatever the clock says', async () => {
+  it('keeps the chosen shift for the next stop, until the running shift changes', async () => {
     const w = form()
     await choose(w, 'shift3')
     await fill(w); await w.trigger('submit'); await flushPromises()
-    await later('2027-01-02T16:00:00+02:00')
+    await later('2027-01-02T12:00:00+02:00')
     await fill(w, 60); await w.trigger('submit'); await flushPromises()
-    expect(logShiftStop.mock.calls.map(([x]) => [x.shift, x.day, x.minutes])).toEqual([['shift3', '2027-01-01', 30], ['shift3', '2027-01-01', 60]])
+    await later('2027-01-02T16:00:00+02:00')
+    await fill(w); await w.trigger('submit'); await flushPromises()
+    expect(logShiftStop.mock.calls.map(([x]) => [x.shift, x.day, x.minutes])).toEqual([['shift3', '2027-01-01', 30], ['shift3', '2027-01-01', 60], ['shift2', '2027-01-02', 30]])
   })
   it('sends a lost stop again as it was, even in the next shift', async () => {
     logShiftStop.mockRejectedValueOnce(new Error('Failed to fetch'))

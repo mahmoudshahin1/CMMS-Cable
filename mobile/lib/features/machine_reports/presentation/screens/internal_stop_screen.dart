@@ -91,8 +91,9 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
   void _followClock() {
     final filled = _picked != null || _from != null || _to != null ||
         [_reason, _hours, _mins].any((c) => c.text.isNotEmpty);
-    if (_chosen || _tried || filled) return;
     setState(() {
+      // Filled in: only the note about the running shift can change.
+      if (_chosen || _tried || filled) return;
       _shift = shiftAt(widget.clock());
       _day = _shift.lastDay(widget.clock());
     });

@@ -30,6 +30,7 @@ const day = ref(lastDayOf(shift.value, config.shifts))
 const changing = ref(false)
 const chosen = ref(false) // the shift or the day
 const dayPicked = ref(false)
+let carried = '' // the shift that was running when a stop was saved with a chosen shift
 const tried = ref(false)
 const hours = ref<number | ''>('')
 const mins = ref<number | ''>('')
@@ -44,12 +45,16 @@ const reason = computed(() => (picked.value === OTHER || !config.stopReasons.len
 const times = computed(() => (exact.value && from.value && to.value ? timesInShift(day.value, shift.value, from.value, to.value, config.shifts) : null))
 const minutes = computed(() => (exact.value ? (times.value ? (times.value.to.getTime() - times.value.from.getTime()) / 60_000 : 0) : (Number(hours.value) || 0) * 60 + (Number(mins.value) || 0)))
 const latestDay = computed(() => lastDayOf(shift.value, config.shifts, now.value))
-const isRunning = computed(() => shift.value === shiftNow(config.shifts, now.value) && day.value === latestDay.value)
+const running = computed(() => { const s = shiftNow(config.shifts, now.value); return `${s} ${lastDayOf(s, config.shifts, now.value)}` })
+const isRunning = computed(() => `${shift.value} ${day.value}` === running.value)
 
 function followClock() {
   now.value = new Date()
   const filled = picked.value || written.value || hours.value !== '' || mins.value !== '' || from.value || to.value
-  if (chosen.value || filled || tried.value) return
+  if (filled || tried.value) return
+  // A choice carried over from a saved stop ends with the shift it was made in.
+  if (carried && carried !== running.value) { chosen.value = false; carried = '' }
+  if (chosen.value) return
   shift.value = shiftNow(config.shifts, now.value)
   day.value = latestDay.value
 }
@@ -65,8 +70,10 @@ async function changeShift() {
   await nextTick()
   shiftBox.value?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus()
 }
+function choose() { chosen.value = true; carried = '' }
+function pickDay() { choose(); dayPicked.value = true }
 function chooseShift(s: Shift) {
-  chosen.value = true
+  choose()
   now.value = new Date()
   shift.value = s
   // A day somebody picked stays, unless this shift has not begun on it yet.
@@ -95,6 +102,7 @@ async function save() {
     exact.value = false
     command = safeRandomUUID()
     tried.value = dayPicked.value = changing.value = false // the shift and the day stay, for the next stop of the same shift
+    if (chosen.value) carried = running.value
     emit('saved', savedOn)
   } catch (e) { error.value = friendlyError(e, lang.value === 'ar') } finally { saving.value = false }
 }
@@ -130,7 +138,7 @@ async function save() {
           </button>
         </div>
         <label class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('يوم', 'Of') }}
-          <input v-model="day" type="date" @input="chosen = dayPicked = true" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
+          <input v-model="day" type="date" @input="pickDay" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
           <span v-if="day" class="text-xs text-slate-500">{{ shiftAndDay(shift, day, lang) }}</span>
         </label>
       </template>

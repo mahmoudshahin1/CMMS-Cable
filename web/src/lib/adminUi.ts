@@ -52,7 +52,7 @@ const MESSAGES: [RegExp, string, string][] = [
   [/VALIDATION: stock_rows/, 'في صفوف فيها غلط في الملف', 'Some rows in the file have mistakes'],
   [/VALIDATION: part_name/, 'اكتب الكود والاسم', 'Type the code and the name'],
   [/VALIDATION: login_lock/, 'المحاولات من 3 لـ 20، والدقايق من 1 لـ 1440', 'Tries 3 to 20, minutes 1 to 1440'],
-  [/VALIDATION: shift_full 0\b/, 'ساعات الوردية دي كلها متسجلة قبل كده', 'All the hours of this shift are already logged'],
+  [/VALIDATION: shift_full 0\b/, 'مفيش وقت فاضي في الوردية دي. لو التوقف كان في الوردية اللي قبلها، اختارها', 'No time is left in this shift. If the stop was in the shift before, choose that one'],
   [/VALIDATION: shift_not_started/, 'الوردية دي لسه مبدأتش', 'This shift has not started yet'],
   [/VALIDATION: shift_day/, 'راجع اليوم', 'Check the day'],
   [/VALIDATION: minutes/, 'اكتب المدة', 'Type how long it took'],
@@ -82,7 +82,7 @@ export function friendlyError(cause: unknown, ar: boolean): string {
   const left = text.match(/STOCK_NOT_ENOUGH: ([\d.]+)/)
   if (left) return ar ? `الموجود في المخزن ${left[1]} بس` : `Only ${left[1]} in the store`
   const free = Number(text.match(/shift_full (\d+)/)?.[1] ?? 0)
-  if (free) return ar ? `الوردية دي فاضل فيها ${minutesText(free, 'ar')} ورا بعض بس. راجع المدة، أو قسمها على توقفين` : `This shift has only ${minutesText(free, 'en')} in a row left. Check the length, or log it as two stops`
+  if (free) return ar ? `الوردية دي فاضل فيها ${minutesText(free, 'ar')} ورا بعض بس. راجع المدة، أو اختار الوردية اللي قبلها لو كان فيها، أو قسمها على توقفين` : `This shift has only ${minutesText(free, 'en')} in a row left. Check the length, choose the shift before if it was then, or log it as two stops`
   const hit = MESSAGES.find(([pattern]) => pattern.test(text))
   return hit ? hit[ar ? 1 : 2] : (e?.message ?? String(cause))
 }

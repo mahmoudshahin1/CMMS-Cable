@@ -15,11 +15,11 @@ String friendlyError(Object error, bool isArabic) {
   if (rule != null) return rule;
   final room = int.tryParse(RegExp(r'shift_full (\d+)').firstMatch(text)?.group(1) ?? '') ?? 0;
   if (room > 0) {
-    return tx('الوردية دي فاضل فيها ${lengthText(room, true)} ورا بعض بس. راجع المدة، أو قسمها على توقفين',
-        'This shift has only ${lengthText(room, false)} in a row left. Check the length, or log it as two stops');
+    return tx('الوردية دي فاضل فيها ${lengthText(room, true)} ورا بعض بس. راجع المدة، أو اختار الوردية اللي قبلها لو كان فيها، أو قسمها على توقفين',
+        'This shift has only ${lengthText(room, false)} in a row left. Check the length, choose the shift before if it was then, or log it as two stops');
   }
   for (final (pattern, ar, en) in [
-    ('shift_full', 'ساعات الوردية دي كلها متسجلة قبل كده', 'All the hours of this shift are already logged'),
+    ('shift_full', 'مفيش وقت فاضي في الوردية دي. لو التوقف كان في الوردية اللي قبلها، اختارها', 'No time is left in this shift. If the stop was in the shift before, choose that one'),
     ('shift_not_started', 'الوردية دي لسه مبدأتش', 'This shift has not started yet'),
     ('VALIDATION: shift_day', 'راجع اليوم', 'Check the day'),
     ('VALIDATION: minutes', 'اكتب المدة', 'Type how long it took'),

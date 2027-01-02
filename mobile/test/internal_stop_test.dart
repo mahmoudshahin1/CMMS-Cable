@@ -79,7 +79,7 @@ void main() {
       expect(friendlyError(const PostgrestException(message: 'VALIDATION: shift_full 90', code: '22023'), true),
           contains('1 س 30 د'));
       expect(friendlyError(const PostgrestException(message: 'VALIDATION: shift_full 0', code: '22023'), false),
-          'All the hours of this shift are already logged');
+          'No time is left in this shift. If the stop was in the shift before, choose that one');
     });
   });
 
@@ -245,6 +245,8 @@ void main() {
     useConfig(['stop_log']);
     await pumpFor(t, _operator, InternalStopScreen(initialMachine: dr01, repository: FakeStops(), clock: _ten),
         size: const Size(320, 568));
+    await _tap(t, _key('internal_stop_shift'));
+    expect(_key('internal_stop_change_day'), findsOneWidget);
     await t.tap(_key('internal_stop_save'));
     await t.pumpAndSettle();
     expect(_key('internal_stop_error').hitTestable(), findsOneWidget);

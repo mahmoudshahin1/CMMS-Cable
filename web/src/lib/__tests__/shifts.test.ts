@@ -56,6 +56,6 @@ describe('words', () => {
   })
   it('says what is left of a full shift', () => {
     expect(friendlyError(new Error('VALIDATION: shift_full 90'), false)).toContain('1 h 30 min')
-    expect(friendlyError(new Error('VALIDATION: shift_full 0'), false)).toBe('All the hours of this shift are already logged')
+    expect(friendlyError(new Error('VALIDATION: shift_full 0'), false)).toBe('No time is left in this shift. If the stop was in the shift before, choose that one')
   })
 })
