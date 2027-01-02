@@ -31,7 +31,7 @@ dragging steps and joining them with arrows, tries the drawing on a trial machin
 - [x] F1 Every block reviewed; web and mobile CI green
 - [x] F2 Package for the server: built on it, tried before it goes in, flow check that leaves nothing
 - [x] F3 The two other changes taken in (shift of an internal stop, divided report), everything checked again, the zip
-- [ ] F4 After the go-ahead: merge, and the package again from what was merged
+- [x] F4 After the go-ahead: merge, and the package again from what was merged
 
 ## Final version 1.8.0 (build 15): the phone's update button
 
@@ -51,4 +51,4 @@ a made-up version number in the settings. Both are changed, nothing is added bes
       update, work that was not sent is shown and sent again, sign-out says what is left, photo and comment of a page that
       was left, no sending while a voice note is recorded, changes asked for in the server's time
 - [ ] H4 For the owner to decide: stop hours of work done without a connection count from when it was sent
-- [ ] G7 Reviewed; everything together checked again; CI green on main
+- [x] G7 Reviewed until approved; everything together checked again; main moves only after CI is green on the same commit

@@ -573,7 +573,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         },
       ).timeout(const Duration(seconds: 15));
       if (!mounted) return;
-      final signed = await service.getSignedUrl(storagePath);
+      final signed = await service.getSignedUrl(storagePath).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       final doneIdx = _items.indexWhere((e) => e.id == itemId);
       if (doneIdx != -1) {

@@ -257,6 +257,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
   }
 
   void _appendLocalComment(String id, String body, {required bool pendingOffline}) {
+    if (_comments.any((c) => c.id == id)) return; // Already read back from the server.
     String authorId = 'me';
     String authorName = context.isArabic ? 'أنت' : 'You';
     String authorRole = '';
