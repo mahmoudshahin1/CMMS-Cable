@@ -29,6 +29,7 @@ import {
   workOrderPriorities,
   workOrderStatuses,
   workOrderTypes,
+  TRIAL_MACHINE,
 } from '../lib/workOrders'
 import { holdLabel, partialLabel } from '../lib/field'
 import { friendlyError } from '../lib/adminUi'
@@ -328,7 +329,7 @@ function csvCell(value: string) {
 }
 function exportCsv() {
   const head = [t('workOrders.id'), t('workOrders.heading'), t('workOrders.machine'), t('workOrders.department'), t('workOrders.assignee'), t('workOrders.type'), t('workOrders.status'), t('workOrders.priority'), t('workOrders.created')]
-  const body = filteredRows.value.map((row) => {
+  const body = filteredRows.value.filter((row) => row.machine_id !== TRIAL_MACHINE).map((row) => {
     const machine = machineOf(row)
     return [row.code, row.title, machine?.code ?? shortId(row.machine_id), departmentLabel(machine?.department, locale.locale), technicianName(row.assigned_to_technician_id), typeLabel(row.type, locale.locale), statusLabel(row.status, locale.locale), priorityInfo(row.priority, locale.locale).label, formatDateTime(row.created_at, locale.locale)]
   })

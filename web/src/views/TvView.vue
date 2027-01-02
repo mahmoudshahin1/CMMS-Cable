@@ -4,7 +4,7 @@ import { Maximize2, Minimize2 } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveChannel, supabase } from '../api/supabase'
 import { useLocaleStore } from '../stores/locale'
-import { departmentLabel, shortId } from '../lib/workOrders'
+import { departmentLabel, shortId, TRIAL_MACHINE } from '../lib/workOrders'
 import { startDepartmentSync, stopDepartmentSync } from '../lib/departmentSync'
 import { markActivity } from '../lib/idle'
 import { createLiveRefresh } from '../lib/liveRefresh'
@@ -69,6 +69,7 @@ async function load() {
     const { data, error: qErr } = await supabase
       .from('work_orders')
       .select('id, title, type, status, created_at, completed_at, due_at, machine:machines!work_orders_machine_id_fkey(code, department)')
+      .neq('machine_id', TRIAL_MACHINE)
       .or(`status.in.(open,assigned,inProgress,pendingParts),completed_at.gte.${since}`)
       .order('created_at', { ascending: false })
       .limit(1000)

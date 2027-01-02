@@ -1,5 +1,5 @@
 ﻿# Updates the CMMS on the factory server (Windows + Docker Desktop) in one go.
-# Started by Install.cmd in the package. Can be run again at any time: what is done is skipped.
+# Started in the package folder, as its CLAUDE.md says. Can be run again at any time: what is done is skipped.
 #
 #   update.ps1              does everything
 #   update.ps1 -CheckOnly   only looks: changes nothing

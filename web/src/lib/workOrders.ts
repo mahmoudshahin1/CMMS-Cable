@@ -706,3 +706,6 @@ export async function completeSpecialtyTrack(payload: {
   })
   if (error) throw error
 }
+
+/** The machine flows are tried on. Testers see its reports in the list; they count nowhere. */
+export const TRIAL_MACHINE = 'TRIAL-01'

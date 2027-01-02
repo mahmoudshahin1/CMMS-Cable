@@ -565,7 +565,9 @@ BEGIN
   PERFORM private.flow_order_event(w, 'FLOW_REFUSED', 'verifiedClosed', t.answered_by, jsonb_build_object('summary', coalesce(t.title_ar, ''), 'reason', t.note));
   PERFORM set_config('cmms.flow_override', 'refused', true);
   UPDATE public.work_orders SET status = 'verifiedClosed', completed_at = now(), closed_at = now(), closed_by = t.answered_by,
-    review_note = coalesce(nullif(t.note, ''), t.title_ar), version = version + 1, updated_at = now() WHERE id = w.id;
+    review_note = coalesce(nullif(t.note, ''), t.title_ar),
+    -- So that the reports say why nothing was repaired.
+    actions_taken = coalesce(nullif(actions_taken, ''), 'البلاغ اترفض: ' || coalesce(nullif(t.note, ''), t.title_ar, '')), version = version + 1, updated_at = now() WHERE id = w.id;
   PERFORM set_config('cmms.flow_override', '', true);
   PERFORM private.flow_tell(r, private.flow_facts('order', w.id), ARRAY[w.reported_by], 'flow', 'البلاغ اترفض: ' || coalesce(nullif(t.note, ''), t.title_ar, ''));
 END $$;

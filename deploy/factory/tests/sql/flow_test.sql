@@ -145,6 +145,7 @@ BEGIN
   w := pg_temp.report(1, 'TRIAL-01');
   PERFORM pg_temp.act_as(6);
   PERFORM public.rpc_flow_answer(pg_temp.task(w), 'no', 'not a fault');
+  PERFORM pg_temp.ok('the reports say that it was refused', (SELECT actions_taken LIKE 'البلاغ اترفض: %' FROM public.work_orders WHERE id = w));
   PERFORM pg_temp.ok('refused before the repair: closed', pg_temp.status(w) = 'verifiedClosed' AND (SELECT result FROM public.flow_runs WHERE subject_id = w AND main) = 'refused');
 
   -- Late.

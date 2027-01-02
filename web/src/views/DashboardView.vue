@@ -10,7 +10,7 @@ import StatTile from '../components/StatTile.vue'
 import { liveChannel, supabase } from '../api/supabase'
 import { countPmThisWeek, isOrderOverdue, workStage, type OpenWorkOrderRow, type RepeatFailureRow, type WorkStage } from '../lib/dashboard'
 import { createLiveRefresh } from '../lib/liveRefresh'
-import { departmentLabel, formatDateTime } from '../lib/workOrders'
+import { departmentLabel, formatDateTime, TRIAL_MACHINE } from '../lib/workOrders'
 import { useDeptScopeStore } from '../stores/deptScope'
 import type { Machine } from '../stores/liveMonitoring'
 import { useConfigStore } from '../stores/config'
@@ -68,8 +68,8 @@ async function refresh() {
   refreshing.value = true
   const [machineRows, breakdownRows, preventiveRows, repeatRows] = await Promise.all([
     supabase.from('v_machine_status_live').select('*').order('code'),
-    supabase.from('work_orders').select(ORDER_FIELDS).eq('type', 'breakdown').in('status', NOT_CLOSED).order('created_at', { ascending: false }).limit(500),
-    supabase.from('work_orders').select(ORDER_FIELDS).eq('type', 'preventive').not('status', 'in', '(completed,verified,verifiedClosed)').order('due_at', { ascending: true, nullsFirst: false }).limit(200),
+    supabase.from('work_orders').select(ORDER_FIELDS).eq('type', 'breakdown').neq('machine_id', TRIAL_MACHINE).in('status', NOT_CLOSED).order('created_at', { ascending: false }).limit(500),
+    supabase.from('work_orders').select(ORDER_FIELDS).eq('type', 'preventive').neq('machine_id', TRIAL_MACHINE).not('status', 'in', '(completed,verified,verifiedClosed)').order('due_at', { ascending: true, nullsFirst: false }).limit(200),
     supabase.from('v_repeat_failures').select('*'),
   ])
   if (!machineRows.error) machines.value = (machineRows.data ?? []) as Machine[]
