@@ -1,7 +1,9 @@
 -- Stops logged by shift stay, with the clock times they were given.
 DROP FUNCTION IF EXISTS public.rpc_log_shift_stop(uuid, text, date, text, integer, text);
-DROP TRIGGER IF EXISTS trg_stop_times_known ON public.machine_internal_stops;
-DROP FUNCTION IF EXISTS private.stop_times_known();
+DROP TRIGGER IF EXISTS trg_stop_begin_known ON public.machine_internal_stops;
+DROP TRIGGER IF EXISTS trg_stop_times_corrected ON public.machine_internal_stops;
+DROP FUNCTION IF EXISTS private.stop_begin_known();
+DROP FUNCTION IF EXISTS private.stop_times_corrected();
 
 -- As 20261223000001 wrote it.
 CREATE OR REPLACE FUNCTION public.rpc_log_internal_stop(p_command_id uuid, p_machine_id text, p_started_at timestamp with time zone, p_ended_at timestamp with time zone, p_category text, p_reason text DEFAULT ''::text)
@@ -50,6 +52,8 @@ BEGIN
 END;
 $function$;
 DROP FUNCTION IF EXISTS private.assert_may_log_stop(text);
+DROP FUNCTION IF EXISTS private.arrange_shifts_around(text, timestamptz, timestamptz);
+DROP FUNCTION IF EXISTS private.arrange_shift_stops(text, date, text);
 
 -- As 20261226000002 wrote it.
 DROP FUNCTION IF EXISTS public.rpc_stop_events(timestamptz, timestamptz, text);
@@ -101,9 +105,10 @@ $function$;
 REVOKE ALL ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz) TO authenticated;
 
-ALTER TABLE public.machine_internal_stops DROP COLUMN IF EXISTS shift;
+ALTER TABLE public.machine_internal_stops DROP CONSTRAINT IF EXISTS internal_stop_shift_and_day, DROP COLUMN IF EXISTS shift, DROP COLUMN IF EXISTS shift_day;
 
--- The list of causes stays as it is: the admin may have changed it since.
+-- The list of causes stays as it is: the admin may have changed it since. "On" goes back to
+-- "trial" even if the admin had chosen it: the older version knows no more than the label.
 UPDATE public.app_settings SET value = jsonb_set(value::jsonb, '{internal_stops}', '"trial"')::text
 WHERE key = 'features' AND value::jsonb ->> 'internal_stops' = 'on';
 
