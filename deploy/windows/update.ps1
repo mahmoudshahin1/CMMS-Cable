@@ -189,7 +189,7 @@ foreach ($f in $todo) {
   # It waits for a busy table for a while only: the people behind it would wait too.
   $text = "SET LOCAL lock_timeout = '20s';`n" + [IO.File]::ReadAllText($f.FullName).Replace("`r", '') + "`nINSERT INTO factory_meta.schema_migrations(version,name) VALUES ('$version','$($f.Name)');`n"
   Sql $text -OneTransaction | Out-Null
-  if (-not $script:sqlOk) { Stop-Here "This database update did not go in: $($f.Name). The ones before it are in, and the old site and app keep working." }
+  if (-not $script:sqlOk) { Stop-Here "This database update did not go in: $($f.Name). The ones before it are in, and the old site and app keep working. If the reason above speaks of a lock, start update.ps1 again at a quieter moment: it goes on from here." }
   Good $f.Name
 }
 if (-not $todo.Count) { Good 'nothing to add' }

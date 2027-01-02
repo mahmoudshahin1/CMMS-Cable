@@ -108,7 +108,10 @@ if (-not $AppUrl) {
 }
 $given = $PSBoundParameters.ContainsKey('AppUrl')
 $AppUrl = $AppUrl.Trim().TrimEnd('/')
-if ($AppUrl -and $AppUrl -notmatch '^https?://[^/\s]+$') { Stop-Here "The address must look like http://192.168.1.10:3400 and not like $AppUrl" }
+if ($AppUrl -and $AppUrl -cnotmatch '^https?://[A-Za-z0-9.-]+(:\d+)?$') {
+  $wrong = "The address must look like http://192.168.1.10:3400 and not like $AppUrl; give it with -AppUrl."
+  if ($CheckOnly -or $NoApp) { Note $wrong; $AppUrl = '' } else { Stop-Here $wrong }
+}
 if ($AppUrl) {
   # The phones must find this computer at that address.
   $at = @(); try { $at = @([Net.Dns]::GetHostAddresses(([Uri]$AppUrl).Host) | ForEach-Object { "$_" }) } catch { }

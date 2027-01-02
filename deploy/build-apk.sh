@@ -32,7 +32,8 @@ signers() { { "$apksigner" verify --print-certs "$1" 2>/dev/null || true; } | se
 echo "KEY: this key belongs to: $(sed -n 's/^Owner: //p' <<<"$listing" | head -n1), made $(sed -n 's/^Valid from: \(.*\) until.*/\1/p' <<<"$listing" | head -n1)"
 [ "$mine" != "$company" ] || echo "KEY: this is the company key of 30 December 2026."
 # In this kind of file the key has the file's own password, whatever else was written down.
-if grep -qi '^Keystore type: *PKCS12' <<<"$listing"; then export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"; fi
+whole="$(keytool -list -keystore "$ANDROID_KEYSTORE_FILE" -storepass:env ANDROID_KEYSTORE_PASSWORD 2>&1 || true)"   # says the type only without an alias
+if grep -qi '^Keystore type: *PKCS12' <<<"$whole"; then export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"; fi
 # The key's own password may be another one than the file's: found out now, not after the long build.
 keytool -certreq -keystore "$ANDROID_KEYSTORE_FILE" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1 \
   || { echo "KEY: the file opens, but the key in it has another password." >&2; exit 2; }
