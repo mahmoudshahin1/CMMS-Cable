@@ -1,3 +1,4 @@
+-- Run it in one transaction: psql -1. First this one, then 20270103000001.
 -- Takes the flow builder away: the drawings stay in the tables of 20270103000001 until that one goes too.
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM public.work_orders w JOIN public.machines m ON m.id = w.machine_id AND m.is_trial) OR EXISTS (SELECT 1 FROM public.requests r JOIN public.machines m ON m.id = r.machine_id AND m.is_trial) THEN
@@ -8,7 +9,7 @@ DROP TRIGGER IF EXISTS trg_guard_flow_role ON public.factory_roles;
 DROP POLICY IF EXISTS trial_machine ON public.machines;
 DELETE FROM public.machine_internal_stops s USING public.machines m WHERE m.id = s.machine_id AND m.is_trial;
 DELETE FROM public.machines WHERE is_trial;
-SET LOCAL check_function_bodies = off;
+SET check_function_bodies = off;
 -- As they were before.
 CREATE OR REPLACE FUNCTION private.can_access_machine(p_machine_id text)
  RETURNS boolean
@@ -24,14 +25,14 @@ CREATE OR REPLACE FUNCTION private.can_see_request(p_request requests)
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  SELECT private.is_admin() OR p_request.id IN (SELECT private.my_asked_ids()) OR (
+  SELECT private.is_admin() OR (
     EXISTS (SELECT 1 FROM public.request_flows f WHERE f.id = p_request.flow_id AND f.status IN ('active', 'hidden'))
     AND (
       (p_request.created_by = auth.uid() AND EXISTS (SELECT 1 FROM public.user_profiles u WHERE u.id = auth.uid() AND u.is_active))
       OR upper(coalesce(private.current_app_role(), '')) = 'PLANT_MANAGER'
       OR EXISTS (SELECT 1 FROM public.request_flow_steps s
                  WHERE s.flow_id = p_request.flow_id AND s.actor <> 'requester'
-                   AND private.may_do_step(auth.uid(), s, p_request.department, p_request.workshop_id, p_request.created_by))))
+                   AND private.may_do_step(auth.uid(), s, p_request.department, p_request.workshop_id, p_request.created_by)))) OR private.was_asked('request', p_request.id)
 $function$;
 CREATE OR REPLACE FUNCTION private.check_setting()
  RETURNS trigger
@@ -950,4 +951,5 @@ DROP FUNCTION IF EXISTS public.rpc_flow_trial_setup(text,uuid[]) CASCADE;
 DROP FUNCTION IF EXISTS public.rpc_flow_trial_stop(uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.rpc_flows() CASCADE;
 
+RESET check_function_bodies;
 NOTIFY pgrst, 'reload schema';

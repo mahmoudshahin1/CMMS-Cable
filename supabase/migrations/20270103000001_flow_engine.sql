@@ -986,10 +986,41 @@ CREATE OR REPLACE FUNCTION private.may_answer(p_user uuid, t public.flow_tasks)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT t.status = 'waiting' AND (EXISTS (SELECT 1 FROM public.user_profiles WHERE id = p_user AND is_active AND upper(role) = 'ADMIN') OR private.flow_asks(p_user, t))
 $$;
--- The reports the signed-in person was asked about: they may open them, also after answering.
-CREATE OR REPLACE FUNCTION private.my_asked_ids()
+-- Was the signed-in person asked about this report? Then they may open it, also after
+-- answering: as long as the account works, in their own factories, and a trial only as a tester.
+CREATE OR REPLACE FUNCTION private.was_asked(p_subject text, p_id uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
+  SELECT EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.notifications n ON n.flow_run_id = r.id AND n.user_id = auth.uid() AND n.flow_task_id IS NOT NULL
+                 JOIN public.user_profiles u ON u.id = n.user_id AND u.is_active
+                 WHERE r.subject_id = p_id AND r.subject = p_subject AND (NOT r.is_trial OR private.is_tester(u.id)) AND private.reaches_factory(u, private.flow_facts(r.subject, r.subject_id) ->> 'factory'))
+$$;
+-- The same for the list of fault reports, read once for a whole list. The rules on factories and on the trial machine stand beside it.
+CREATE OR REPLACE FUNCTION private.my_asked_orders()
 RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
-  SELECT r.subject_id FROM public.notifications n JOIN public.flow_runs r ON r.id = n.flow_run_id WHERE n.user_id = auth.uid() AND n.flow_task_id IS NOT NULL
+  SELECT r.subject_id FROM public.notifications n JOIN public.flow_runs r ON r.id = n.flow_run_id AND r.subject = 'order' JOIN public.user_profiles u ON u.id = n.user_id AND u.is_active
+  WHERE n.user_id = auth.uid() AND n.flow_task_id IS NOT NULL
+$$;
+-- A question that is answered or not asked any more leaves nobody's bell ringing.
+CREATE OR REPLACE FUNCTION private.on_task_over()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path TO '' AS $$
+BEGIN
+  UPDATE public.notifications SET read_at = now() WHERE flow_task_id = NEW.id AND read_at IS NULL;
+  RETURN NULL;
+END $$;
+CREATE TRIGGER trg_task_over AFTER UPDATE OF status ON public.flow_tasks FOR EACH ROW WHEN (OLD.status = 'waiting' AND NEW.status <> 'waiting') EXECUTE FUNCTION private.on_task_over();
+-- Old notices are cleaned every night, but not that of a question still waiting.
+DO $$ BEGIN
+  PERFORM cron.schedule('cmms-clean-notifications', '40 2 * * *',
+    $job$DELETE FROM public.notifications n WHERE n.created_at < now() - interval '30 days' AND NOT EXISTS (SELECT 1 FROM public.flow_tasks t WHERE t.id = n.flow_task_id AND t.status = 'waiting')$job$);
+EXCEPTION WHEN others THEN
+  RAISE WARNING 'pg_cron is not available (%). Old notices are not cleaned.', SQLERRM;
+END $$;
+
+-- The same answer again, from a weak connection: not a mistake, and not a second vote.
+CREATE OR REPLACE FUNCTION private.flow_sent_twice(t public.flow_tasks, p_answer text, p_by uuid)
+RETURNS boolean LANGUAGE sql IMMUTABLE SET search_path TO '' AS $$
+  SELECT p_by IS NOT NULL AND coalesce((t.status = 'answered' AND t.answer = p_answer AND t.answered_by = p_by)
+    OR (t.status = 'waiting' AND p_answer = 'yes' AND EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = p_by::text)), false)
 $$;
 
 -- p_by NULL = the time ran out and the drawing says what that means.
@@ -1011,6 +1042,7 @@ BEGIN
   SELECT * INTO r FROM public.flow_runs WHERE id = r.id FOR UPDATE;
   SELECT * INTO t FROM public.flow_tasks WHERE id = p_task FOR UPDATE;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND: task' USING ERRCODE = 'P0002'; END IF;
+  IF private.flow_sent_twice(t, p_answer, p_by) THEN RETURN; END IF;
   IF t.status <> 'waiting' OR r.status <> 'open' THEN RAISE EXCEPTION 'ILLEGAL_STATE: already_answered' USING ERRCODE = 'P0001'; END IF;
   SELECT private.flow_node(graph, t.node) INTO n FROM public.flow_versions WHERE flow_id = r.flow_id AND number = r.version;
   IF p_answer IS NULL OR n -> 'next' ->> p_answer IS NULL THEN RAISE EXCEPTION 'INVALID_ARGUMENT: answer' USING ERRCODE = 'P0001'; END IF;
@@ -1034,7 +1066,6 @@ BEGIN
   END IF;
 
   UPDATE public.flow_tasks SET status = 'answered', answer = p_answer, votes = t.votes, note = v_note, answered_by = p_by, answered_at = clock_timestamp() WHERE id = t.id;
-  UPDATE public.notifications SET read_at = now() WHERE flow_task_id = t.id AND read_at IS NULL;
   PERFORM private.flow_note(r.id, 'answered', t.node, jsonb_build_object('answer', p_answer, 'note', v_note), p_by);
   IF r.subject = 'order' THEN
     PERFORM private.flow_order_event(w, CASE WHEN p_answer = 'no' THEN 'STEP_REFUSED' ELSE 'STEP_APPROVED' END, w.status, p_by,
@@ -1053,25 +1084,23 @@ BEGIN
   PERFORM private.assert_password_changed();
   SELECT * INTO t FROM public.flow_tasks WHERE id = p_task_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'NOT_FOUND: task' USING ERRCODE = 'P0002'; END IF;
-  -- Sent twice by a weak connection.
-  IF (t.status = 'answered' AND t.answer = p_answer AND t.answered_by = auth.uid())
-     OR (t.status = 'waiting' AND p_answer = 'yes' AND EXISTS (SELECT 1 FROM jsonb_array_elements(t.votes) v WHERE v ->> 'by' = auth.uid()::text)) THEN RETURN; END IF;
+  IF private.flow_sent_twice(t, p_answer, auth.uid()) THEN RETURN; END IF;
   IF t.status <> 'waiting' THEN RAISE EXCEPTION 'ILLEGAL_STATE: already_answered' USING ERRCODE = 'P0001'; END IF;
   IF NOT private.may_answer(auth.uid(), t) THEN RAISE EXCEPTION 'FORBIDDEN: this step is not yours' USING ERRCODE = '42501'; END IF;
   PERFORM private.flow_answer(p_task_id, p_answer, p_note, auth.uid());
 END $$;
 
 -- Whoever is asked about a report opens it, in the same factories and nowhere else.
-CREATE POLICY wo_select_asked ON public.work_orders FOR SELECT TO authenticated USING (id IN (SELECT private.my_asked_ids()));
+CREATE POLICY wo_select_asked ON public.work_orders FOR SELECT TO authenticated USING (id IN (SELECT private.my_asked_orders()));
 DO $$
 DECLARE d text;
 BEGIN
   d := pg_get_functiondef('private.can_view_work_order(uuid)'::regprocedure);
   IF position(E'        OR private.is_maintenance_lead()\n' IN d) = 0 THEN RAISE EXCEPTION 'can_view_work_order is not the expected version'; END IF;
-  EXECUTE replace(d, E'        OR private.is_maintenance_lead()\n', E'        OR private.is_maintenance_lead()\n        OR w.id IN (SELECT private.my_asked_ids())\n');
+  EXECUTE replace(d, E'        OR private.is_maintenance_lead()\n', E'        OR private.is_maintenance_lead()\n        OR private.was_asked(\'order\', w.id)\n');
   d := pg_get_functiondef('private.can_see_request(public.requests)'::regprocedure);
-  IF position('SELECT private.is_admin() OR (' IN d) = 0 THEN RAISE EXCEPTION 'can_see_request is not the expected version'; END IF;
-  EXECUTE replace(d, 'SELECT private.is_admin() OR (', 'SELECT private.is_admin() OR p_request.id IN (SELECT private.my_asked_ids()) OR (');
+  IF position('p_request.created_by))))' IN d) = 0 THEN RAISE EXCEPTION 'can_see_request is not the expected version'; END IF;
+  EXECUTE replace(d, 'p_request.created_by))))', 'p_request.created_by)))) OR private.was_asked(''request'', p_request.id)');
 END $$;
 
 -- May the signed-in person read about this report at all?
@@ -1084,7 +1113,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
     WHEN 'request' THEN EXISTS (SELECT 1 FROM public.requests q WHERE q.id = p_id AND private.can_see_request(q))
     ELSE false END
     -- Somebody who is or was asked sees what they are asked about.
-    OR p_id IN (SELECT private.my_asked_ids()) OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND t.status = 'waiting' AND private.may_answer(auth.uid(), t)))
+    OR private.was_asked(p_subject, p_id) OR EXISTS (SELECT 1 FROM public.flow_runs r JOIN public.flow_tasks t ON t.run_id = r.id WHERE r.subject_id = p_id AND r.subject = p_subject AND t.status = 'waiting' AND private.may_answer(auth.uid(), t)))
 $$;
 
 CREATE OR REPLACE FUNCTION private.flow_task_json(t public.flow_tasks, p_mine boolean DEFAULT NULL)

@@ -16,7 +16,8 @@ class FlowQuestionTile extends StatefulWidget {
   final VoidCallback onAnswered;
 
   /// The server said no, or its reply was lost: time to read again.
-  final VoidCallback? onStale;
+  /// Not taken, and why: somebody else may have been faster.
+  final ValueChanged<String>? onStale;
   const FlowQuestionTile({super.key, required this.question, required this.onAnswered, this.onStale, this.repository = const FlowRepository()});
 
   @override
@@ -45,8 +46,9 @@ class _FlowQuestionTileState extends State<FlowQuestionTile> {
       await widget.repository.answer(widget.question.id, answer, note);
       widget.onAnswered();
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e, isAr));
-      widget.onStale?.call();
+      final why = friendlyError(e, isAr);
+      if (mounted) setState(() => _error = why);
+      widget.onStale?.call(why);
     } finally {
       if (mounted) setState(() => _busy = false);
     }

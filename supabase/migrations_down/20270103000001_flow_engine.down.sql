@@ -1,3 +1,4 @@
+-- Run it in one transaction: psql -1. After 20270103000002's down file.
 -- Goes back to the fixed path with its list of approval steps.
 -- The steps themselves and what was approved are not brought back from the drawings: take them from the backup made before the update.
 DROP TRIGGER IF EXISTS trg_forget_flow_runs ON public.machine_internal_stops;
@@ -6,12 +7,18 @@ DROP TRIGGER IF EXISTS trg_forget_flow_runs ON public.work_orders;
 DROP TRIGGER IF EXISTS trg_request_flow ON public.requests;
 DROP TRIGGER IF EXISTS trg_request_flow_done ON public.requests;
 DROP TRIGGER IF EXISTS trg_stop_flow ON public.machine_internal_stops;
+DROP TRIGGER IF EXISTS trg_task_over ON public.flow_tasks;
 DROP TRIGGER IF EXISTS trg_order_notify ON public.work_orders;
 DROP POLICY IF EXISTS wo_select_asked ON public.work_orders;
 DO $$ BEGIN
   PERFORM cron.unschedule('cmms-flow-tick');
 EXCEPTION WHEN others THEN
   NULL;
+END $$;
+DO $$ BEGIN
+  PERFORM cron.schedule('cmms-clean-notifications', '40 2 * * *', $c$DELETE FROM public.notifications WHERE created_at < now() - interval '30 days'$c$);
+EXCEPTION WHEN others THEN
+  RAISE WARNING 'pg_cron is not available (%).', SQLERRM;
 END $$;
 DELETE FROM public.notifications WHERE work_order_id IS NULL OR kind IN ('flow', 'flow_task');
 ALTER TABLE public.notifications DROP COLUMN flow_run_id, DROP COLUMN flow_task_id, DROP COLUMN subject, DROP COLUMN subject_id, DROP COLUMN whatsapp;
@@ -67,7 +74,7 @@ GRANT ALL ON TABLE public.order_approval_steps TO service_role;
 GRANT SELECT,INSERT,DELETE,UPDATE ON TABLE public.order_approval_steps TO authenticated;
 GRANT ALL ON TABLE public.work_order_approvals TO service_role;
 GRANT SELECT ON TABLE public.work_order_approvals TO authenticated;
-SET LOCAL check_function_bodies = off;
+SET check_function_bodies = off;
 -- As they were before.
 CREATE OR REPLACE FUNCTION private.approval_steps_for(p_type text, p_breakdown_type text, p_priority text, p_machine_id text)
  RETURNS SETOF order_approval_steps
@@ -1260,6 +1267,7 @@ DROP FUNCTION IF EXISTS private.flow_place(uuid,text,boolean) CASCADE;
 DROP FUNCTION IF EXISTS private.flow_refuse_order(public.flow_runs) CASCADE;
 DROP FUNCTION IF EXISTS private.flow_rules(jsonb) CASCADE;
 DROP FUNCTION IF EXISTS private.flow_send_back(public.flow_runs,text) CASCADE;
+DROP FUNCTION IF EXISTS private.flow_sent_twice(public.flow_tasks,text,uuid) CASCADE;
 DROP FUNCTION IF EXISTS private.flow_settle(uuid,text,boolean) CASCADE;
 DROP FUNCTION IF EXISTS private.flow_stage(jsonb,text) CASCADE;
 DROP FUNCTION IF EXISTS private.flow_task_json(public.flow_tasks,boolean) CASCADE;
@@ -1271,9 +1279,10 @@ DROP FUNCTION IF EXISTS private.forget_flow_runs() CASCADE;
 DROP FUNCTION IF EXISTS private.is_tester(uuid) CASCADE;
 DROP FUNCTION IF EXISTS private.live_rules() CASCADE;
 DROP FUNCTION IF EXISTS private.may_answer(uuid,public.flow_tasks) CASCADE;
-DROP FUNCTION IF EXISTS private.my_asked_ids() CASCADE;
+DROP FUNCTION IF EXISTS private.my_asked_orders() CASCADE;
 DROP FUNCTION IF EXISTS private.on_request_flow() CASCADE;
 DROP FUNCTION IF EXISTS private.on_stop_flow() CASCADE;
+DROP FUNCTION IF EXISTS private.on_task_over() CASCADE;
 DROP FUNCTION IF EXISTS private.on_trial_machine(text) CASCADE;
 DROP FUNCTION IF EXISTS private.order_rule(uuid,text) CASCADE;
 DROP FUNCTION IF EXISTS private.order_rules(uuid) CASCADE;
@@ -1281,10 +1290,12 @@ DROP FUNCTION IF EXISTS private.order_run(uuid) CASCADE;
 DROP FUNCTION IF EXISTS private.reaches_factory(public.user_profiles,text) CASCADE;
 DROP FUNCTION IF EXISTS private.stage_optional(jsonb) CASCADE;
 DROP FUNCTION IF EXISTS private.stage_rank(text) CASCADE;
+DROP FUNCTION IF EXISTS private.was_asked(text,uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.rpc_flow_answer(uuid,text,text) CASCADE;
 DROP FUNCTION IF EXISTS public.rpc_flow_of(text,uuid) CASCADE;
 DROP FUNCTION IF EXISTS public.rpc_my_flow_tasks() CASCADE;
 DROP TABLE IF EXISTS public.flow_log, public.flow_tasks, public.flow_runs, public.flow_testers, public.flow_versions, public.flows CASCADE;
 ALTER TABLE public.machines DROP COLUMN IF EXISTS is_trial;
 
+RESET check_function_bodies;
 NOTIFY pgrst, 'reload schema';

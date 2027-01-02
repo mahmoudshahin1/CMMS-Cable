@@ -105,7 +105,8 @@ const links = computed((): NavLink[] => {
     ...(config.seesOrders ? [{ to: '/dashboard', label: t('nav.dashboard'), icon: LayoutDashboard }] : []),
     ...(show('order_create') ? [{ to: '/work-orders/new', label: t('nav.reportBreakdown'), icon: TriangleAlert }] : []),
     ...(config.seesOrders ? [{ to: '/work-orders', label: t('nav.workOrders'), icon: ClipboardList }] : []),
-    ...(waiting.value || route.path === '/my-answers' ? [{ to: '/my-answers', label: tx('مستني ردي', 'Waiting for me'), icon: BadgeCheck, count: waiting.value }] : []),
+    // An admin may answer for others, so the link is there for theirs too; the number is only the person's own.
+    ...(mine.value.length || route.path === '/my-answers' ? [{ to: '/my-answers', label: tx('مستني ردي', 'Waiting for me'), icon: BadgeCheck, count: waiting.value || undefined }] : []),
     ...(config.followsShift ? [{ to: '/shift', label: tx('الوردية', 'The shift'), icon: UsersRound }] : []),
     ...(show('page_pm') ? [{ to: '/pm', label: tx('الصيانة الوقائية', 'Preventive'), icon: CalendarClock }] : []),
     ...(show('page_parts') ? [{ to: '/spare-parts', label: tx('المخزن وقطع الغيار', 'Store and parts'), icon: Boxes, count: lowParts.value }] : []),

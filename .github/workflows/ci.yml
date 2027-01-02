@@ -53,6 +53,18 @@ jobs:
         working-directory: mobile
         run: flutter build apk --debug --dart-define=SUPABASE_URL=http://supabase.invalid --dart-define=SUPABASE_ANON_KEY=ci-placeholder
 
+  server-package:
+    name: Server package (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # The server runs these with the PowerShell that comes with Windows.
+      - name: Try the install scripts on a made-up server
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy/windows/tests/package.test.ps1
+
   web-ci:
     name: Web (Typecheck & Build)
     runs-on: ubuntu-latest

@@ -311,9 +311,16 @@ BEGIN
   PERFORM public.rpc_flow_answer(t, 'yes');
   PERFORM pg_temp.ok('the last yes twice is no mistake', (SELECT status = 'answered' FROM public.flow_tasks WHERE id = t));
   PERFORM pg_temp.ok('a no after the yes is refused', pg_temp.refusal(format('SELECT public.rpc_flow_answer(%L, ''no'', ''x'')', t)) LIKE '%already_answered%');
+  PERFORM pg_temp.ok('an answered question is read', NOT EXISTS (SELECT 1 FROM public.notifications WHERE flow_task_id = t AND read_at IS NULL));
+  UPDATE public.user_profiles SET is_active = false WHERE id = pg_temp.u(9);
+  PERFORM pg_temp.act_as(9);
+  SET LOCAL ROLE authenticated;
+  SELECT count(*) INTO n FROM public.work_orders WHERE id = w;
+  RESET ROLE;
+  PERFORM pg_temp.ok('an account that is switched off opens nothing it was asked about', n = 0 AND NOT private.was_asked('order', w));
   w := pg_temp.report(2, (SELECT max(id) FROM public.machines WHERE department = 'drawing' AND NOT is_trial));
   PERFORM pg_temp.act_as(8);
-  PERFORM pg_temp.ok('somebody who is not asked cannot', NOT EXISTS (SELECT 1 FROM private.my_asked_ids() x WHERE x = w));
+  PERFORM pg_temp.ok('somebody who is not asked cannot', NOT private.was_asked('order', w));
 END $$;
 
 -- ---------------------------------------------------------------- a flow beside a request
@@ -335,10 +342,12 @@ BEGIN
   PERFORM public.rpc_request_create(q, k, 'before', '', 'drawing', NULL, NULL, NULL, true);
   PERFORM pg_temp.ok('a flow that is not confirmed does not start', NOT EXISTS (SELECT 1 FROM public.flow_runs WHERE subject_id = q));
   PERFORM public.rpc_flow_trial(f);
-  DELETE FROM public.flow_testers;
+  INSERT INTO public.flow_testers VALUES (pg_temp.u(6)) ON CONFLICT DO NOTHING;
   PERFORM public.rpc_request_create(q2, k, 'on trial', '', 'drawing', 'TRIAL-01', NULL, NULL, true);
   PERFORM pg_temp.ok('on trial it starts on the trial machine only', (SELECT is_trial FROM public.flow_runs WHERE subject_id = q2));
   PERFORM pg_temp.act_as(6);
+  PERFORM pg_temp.ok('a tester sees it', (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q2));
+  DELETE FROM public.flow_testers;
   PERFORM pg_temp.ok('and nobody else sees that request', (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q2) IS NOT TRUE AND (SELECT private.can_see_request(r) FROM public.requests r WHERE id = q));
   PERFORM pg_temp.act_as(5);
   PERFORM pg_temp.confirm(f);
@@ -352,6 +361,12 @@ BEGIN
   PERFORM public.rpc_request_create(q, k, 'called off', '', 'drawing', NULL, NULL, NULL, true);
   PERFORM public.rpc_request_act(q, 'cancel');
   PERFORM pg_temp.ok('a request that is called off asks nothing more', (SELECT r.status = 'done' FROM public.flow_runs r WHERE subject_id = q) AND NOT EXISTS (SELECT 1 FROM public.flow_tasks t JOIN public.flow_runs r ON r.id = t.run_id WHERE r.subject_id = q AND t.status = 'waiting'));
+  PERFORM pg_temp.ok('and its notice is read', EXISTS (SELECT 1 FROM public.notifications WHERE subject_id = q AND flow_task_id IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM public.notifications WHERE subject_id = q AND flow_task_id IS NOT NULL AND read_at IS NULL));
+  PERFORM pg_temp.act_as(6);
+  UPDATE public.user_profiles SET is_active = false WHERE id = pg_temp.u(6);
+  PERFORM pg_temp.ok('a switched-off account does not see the request it was asked about', NOT coalesce((SELECT private.can_see_request(r) FROM public.requests r WHERE id = q3), false) AND jsonb_array_length(public.rpc_flow_of('request', q3)) = 0);
+  UPDATE public.user_profiles SET is_active = true WHERE id = pg_temp.u(6);
+  PERFORM pg_temp.act_as(5);
   PERFORM public.rpc_flow_trial_clear();
   PERFORM pg_temp.ok('the trial request goes with the trial reports, real ones stay', NOT EXISTS (SELECT 1 FROM public.requests WHERE id = q2) AND EXISTS (SELECT 1 FROM public.requests WHERE id = q3));
   PERFORM public.rpc_flow_switch(f, false);

@@ -71,7 +71,7 @@ class _FlowTrailCardState extends State<FlowTrailCard> {
                 key: ValueKey(q.id),
                 question: q,
                 repository: widget.repository,
-                onStale: _load,
+                onStale: (_) => _load(),
                 onAnswered: () {
                   _load();
                   MyAnswers.instance.tryRefresh();

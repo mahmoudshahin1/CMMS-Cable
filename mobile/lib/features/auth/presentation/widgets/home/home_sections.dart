@@ -318,7 +318,8 @@ class HomeUpcomingRow extends StatelessWidget {
         final stops = config.internalStops;
         final answers = MyAnswers.instance.count;
         final items = [
-          if (answers > 0)
+          // An admin may answer for others too; the number is only their own.
+          if (MyAnswers.instance.items.isNotEmpty)
             HomeShortcut(
               key: const Key('home_my_answers_btn'),
               icon: Icons.verified_rounded,

@@ -3,12 +3,15 @@
 #
 #   update.ps1              does everything
 #   update.ps1 -CheckOnly   only looks: changes nothing
+#   update.ps1 -NoApp       everything but the phone app: the phones keep the one they have
 #
-# Order: checks, full backup, database, sign-in lock, mail function, missing accounts, project files, site and app.
+# The package (site, phone app, server-key.sha256) is made ready on this server by prepare.ps1.
+# Order: checks, full backup, a trial of the database updates that is taken back, database, sign-in lock, mail function, missing accounts, project files, site and app.
 # It stops at the first problem and says what to send. The backup folder is printed at the end.
 param(
   [switch]$CheckOnly,
   [switch]$SkipAccounts,
+  [switch]$NoApp,
   # Other names are only for trying it next to a running system.
   [string]$Site = 'http://localhost:3400',
   [string]$Db = 'supabase-db',
@@ -64,6 +67,17 @@ function Wait-Healthy([string]$name, [int]$seconds) {
   return $false
 }
 
+# The updates and a check that reports really follow the flow somebody confirmed, in one transaction that is taken back.
+function Try-Flows([object[]]$updates) {
+  $text = "BEGIN;`nSET LOCAL lock_timeout = '20s';`n"
+  foreach ($f in $updates) { $text += [IO.File]::ReadAllText($f.FullName).Replace("`r", '') + "`n" }
+  $text += [IO.File]::ReadAllText((Join-Path $Pkg 'project\deploy\factory\flow-check.sql')).Replace("`r", '')
+  $said = Sql $text
+  $lines = @($said -split "`n" | Where-Object { $_ -like 'ok  *' })
+  $script:flowsOk = $script:sqlOk -and ($said -like '*FLOW CHECK OK*')
+  return $lines
+}
+
 # The build number (versionCode) written inside an app file; 0 when it cannot be read.
 function Get-ApkBuild([string]$path) {
   try {
@@ -116,6 +130,8 @@ $PgPassword = EnvGet 'POSTGRES_PASSWORD'; $PgDb = EnvGet 'POSTGRES_DB'; if (-not
 $Anon = EnvGet 'ANON_KEY'; $Service = EnvGet 'SERVICE_ROLE_KEY'
 
 $sha = [Security.Cryptography.SHA256]::Create()
+foreach ($need in 'server-key.sha256', 'web-dist\index.html') { if (-not (Test-Path (Join-Path $Pkg $need))) { Stop-Here "The package is not ready: $need is missing. Run prepare.ps1 first." } }
+if (-not $NoApp -and -not (Test-Path (Join-Path $Pkg 'cmms-mobile.apk'))) { Stop-Here 'cmms-mobile.apk is missing. Run prepare.ps1 with the key, or use -NoApp to leave the phones on the app they have.' }
 $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Anon)) | ForEach-Object { $_.ToString('x2') })
 if ($hash -ne (Get-Content (Join-Path $Pkg 'server-key.sha256') -Raw).Trim()) { Stop-Here 'This app and site were built for a server with another key. They would not be able to sign in here.' }
 Good 'the phone app and the site carry the key of this server'
@@ -155,6 +171,12 @@ foreach ($d in 'deploy\web-dist', 'deploy\factory', 'supabase', 'web\src') {
   if (Test-Path (Join-Path $Project $d)) { robocopy (Join-Path $Project $d) (Join-Path $script:backup $d) /E /NFL /NDL /NJH /NJS /NP | Out-Null }
 }
 Good ("saved, {0:N1} MB: {1}" -f ($size / 1MB), $script:backup)
+
+# ---------------------------------------------------------------- trial of the updates
+Step 'Trying the database updates, and taking them back'
+$lines = Try-Flows $todo
+if (-not $script:flowsOk) { Stop-Here 'The trial did not pass (the reason is above), and was taken back. Nothing was changed. If it speaks of a lock, try at a quieter moment.' }
+Good "all $($todo.Count) go in, and a confirmed flow decides what the next report does ($($lines.Count) checks)"
 
 # ---------------------------------------------------------------- database
 Step "Database updates ($($todo.Count))"
@@ -284,22 +306,24 @@ $dist = Join-Path $Deploy 'web-dist'
 New-Item -ItemType Directory -Force (Join-Path $dist 'downloads') | Out-Null
 robocopy (Join-Path $Pkg 'web-dist') $dist /E /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { Stop-Here 'The site files could not be copied.' }
-Copy-Item (Join-Path $Pkg 'cmms-mobile.apk') (Join-Path $dist 'downloads\cmms-mobile.apk') -Force
-# What the phones ask for: when this build is newer than theirs they offer the download.
-# The number is read from the app file that is really there, so no phone is offered what it cannot get.
-$served = Join-Path $dist 'downloads\cmms-mobile.apk'
-$told = Join-Path $dist 'downloads\app-version.json'
-if ((Get-FileHash $served).Hash -ne (Get-FileHash (Join-Path $Pkg 'cmms-mobile.apk')).Hash) {
-  Note 'NOT OK: the new app file did not replace the old one, so phones were not told. Run the update again.'
-} else {
-  $build = Get-ApkBuild $served
-  # 1000 and up is a per-processor build; phones would refuse the next normal one.
-  if ($build -gt 0 -and $build -lt 1000) {
-    [IO.File]::WriteAllText($told, ('{"version":"' + $Release + '","build":' + $build + '}'), $Utf8)
-    Good "phones are told about version $Release (build $build)"
+if ($NoApp) { Note 'the phone app was left as it is (-NoApp), and the phones are told nothing' } else {
+  Copy-Item (Join-Path $Pkg 'cmms-mobile.apk') (Join-Path $dist 'downloads\cmms-mobile.apk') -Force
+  # What the phones ask for: when this build is newer than theirs they offer the download.
+  # The number is read from the app file that is really there, so no phone is offered what it cannot get.
+  $served = Join-Path $dist 'downloads\cmms-mobile.apk'
+  $told = Join-Path $dist 'downloads\app-version.json'
+  if ((Get-FileHash $served).Hash -ne (Get-FileHash (Join-Path $Pkg 'cmms-mobile.apk')).Hash) {
+    Note 'NOT OK: the new app file did not replace the old one, so phones were not told. Run the update again.'
   } else {
-    Remove-Item $told -ErrorAction SilentlyContinue
-    Note "the app file has build number '$build', so phones will not be told about this update"
+    $build = Get-ApkBuild $served
+    # 1000 and up is a per-processor build; phones would refuse the next normal one.
+    if ($build -gt 0 -and $build -lt 1000) {
+      [IO.File]::WriteAllText($told, ('{"version":"' + $Release + '","build":' + $build + '}'), $Utf8)
+      Good "phones are told about version $Release (build $build)"
+    } else {
+      Remove-Item $told -ErrorAction SilentlyContinue
+      Note "the app file has build number '$build', so phones will not be told about this update"
+    }
   }
 }
 Good 'in place'
@@ -311,9 +335,11 @@ function Check([bool]$ok, [string]$text) { if ($ok) { Good $text } else { $scrip
 $entry = [regex]::Match([IO.File]::ReadAllText((Join-Path $Pkg 'web-dist\index.html')), 'assets/index-[^"]+\.js').Value
 Check ((Http 'GET' '/' @{} '').Body -like "*$entry*") 'the new site opens'
 Check ((Http 'GET' "/$entry" @{} '').Code -eq 200) 'its files arrive'
-$apk = (Get-Item (Join-Path $Pkg 'cmms-mobile.apk')).Length
-try { $len = [long](Invoke-WebRequest "$Site/downloads/cmms-mobile.apk" -Method Head -UseBasicParsing -TimeoutSec 40).Headers.'Content-Length' } catch { $len = 0 }
-Check ($len -eq $apk) 'the new app can be downloaded from the site'
+if (-not $NoApp) {
+  $apk = (Get-Item (Join-Path $Pkg 'cmms-mobile.apk')).Length
+  try { $len = [long](Invoke-WebRequest "$Site/downloads/cmms-mobile.apk" -Method Head -UseBasicParsing -TimeoutSec 40).Headers.'Content-Length' } catch { $len = 0 }
+  Check ($len -eq $apk) 'the new app can be downloaded from the site'
+}
 Check ((Http 'GET' '/auth/v1/health' @{ apikey = $Anon } '').Code -eq 200) 'sign-in answers'
 $s = Http 'GET' '/rest/v1/app_settings?select=key&key=eq.admin_contact_email' @{ apikey = $Anon } ''
 Check ($s.Code -eq 200 -and $s.Body -like '*admin_contact_email*') 'the sign-in page can show how to reach the admin'
@@ -321,6 +347,9 @@ $s = Http 'GET' '/rest/v1/user_profiles?select=id&limit=1' @{ apikey = $Anon } '
 Check ($s.Code -ge 400 -or $s.Body -eq '[]') 'a stranger cannot read the accounts'
 Check ((docker inspect $Auth | ConvertFrom-Json)[0].Config.Env -contains $on) 'accounts lock after wrong passwords'
 Check ((Sql 'SELECT count(*) FROM factory_meta.schema_migrations') -ge $files.Count) 'the database is up to date'
+$lines = Try-Flows @()
+foreach ($l in $lines) { Good $l.Substring(4) }
+Check $script:flowsOk 'reports, internal stops and new flows follow the flow that is confirmed (tried and taken back, nothing of it stays)'
 Good (Sql "SELECT (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT count(*) FROM public.work_orders) || ' reports, ' || (SELECT count(*) FROM public.machines) || ' machines'")
 
 Write-Host ''

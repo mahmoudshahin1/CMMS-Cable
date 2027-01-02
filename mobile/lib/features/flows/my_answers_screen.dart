@@ -45,6 +45,13 @@ class _MyAnswersScreenState extends State<MyAnswersScreen> {
     }
   }
 
+  /// The question may be gone from the list with its message: said here then.
+  Future<void> _gone(String id, String why) async {
+    await _load();
+    if (!mounted || _answers.items.any((q) => q.id == id)) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
+  }
+
   void _open(FlowQuestion q) {
     if (q.subject == 'order') {
       openNotifiedOrder(context, q.subjectId);
@@ -104,7 +111,7 @@ class _MyAnswersScreenState extends State<MyAnswersScreen> {
                                       ]),
                                     ),
                                     const SizedBox(height: AppSpace.sm),
-                                    FlowQuestionTile(question: q, repository: _answers.repository, onAnswered: _load, onStale: _load),
+                                    FlowQuestionTile(question: q, repository: _answers.repository, onAnswered: _load, onStale: (why) => _gone(q.id, why)),
                                   ]),
                                 ),
                               ),

@@ -84,7 +84,7 @@ void main() {
     phone(tester);
     final repo = _Repo([row()])..refusal = Exception('ILLEGAL_STATE: already_answered');
     var stale = 0;
-    await tester.pumpWidget(app(FlowQuestionTile(question: FlowQuestion(row()), repository: repo, onAnswered: () {}, onStale: () => stale++)));
+    await tester.pumpWidget(app(FlowQuestionTile(question: FlowQuestion(row()), repository: repo, onAnswered: () {}, onStale: (_) => stale++)));
     await tester.tap(find.byKey(const Key('flow_yes_q1')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('flow_send')));
