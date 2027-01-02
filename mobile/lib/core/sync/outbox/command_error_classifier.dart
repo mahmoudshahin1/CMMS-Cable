@@ -241,8 +241,10 @@ class CommandErrorClassifier {
   }
 
   /// A password reset by the admin: the work goes once the person has chosen the new one.
-  static bool _passwordFirst(Object error) =>
-      error.toString().toLowerCase().contains('password_change_required');
+  static bool _passwordFirst(Object error) => RegExp(
+        'password_change_required|block_until_password_changed',
+        caseSensitive: false,
+      ).hasMatch(error.toString());
 
   /// Nobody answered, or only the machine in front of a stopped server: nothing is wrong with the command.
   static bool serverAway(Object error) {

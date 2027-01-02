@@ -553,7 +553,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         File(item.localPath!),
         storagePath: item.storagePath,
         upsert: true,
-      );
+      ).timeout(const Duration(minutes: 2));
       // Linked also when the page was left meanwhile, or the photo would belong to nothing.
       final midIdx = _items.indexWhere((e) => e.id == itemId);
       if (midIdx != -1) {
@@ -571,7 +571,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
           'p_storage_path': storagePath,
           'p_kind': 'photo',
         },
-      );
+      ).timeout(const Duration(seconds: 15));
       if (!mounted) return;
       final signed = await service.getSignedUrl(storagePath);
       if (!mounted) return;

@@ -160,8 +160,13 @@ void main() {
   test('work waits while its person still has to choose a new password', () async {
     final engine = make();
     await outbox.enqueue(_command('1'));
-    server.answer = (_) async => throw const PostgrestException(message: 'PASSWORD_CHANGE_REQUIRED', code: '42501');
-    await tries(engine, 12);
+    for (final refusal in [
+      'PASSWORD_CHANGE_REQUIRED',
+      'new row violates row-level security policy "block_until_password_changed" for table "work_order_comments"',
+    ]) {
+      server.answer = (_) async => throw PostgrestException(message: refusal, code: '42501');
+      await tries(engine, 12);
+    }
     expect(outbox.getCommand('1')!.status, OutboxCommandStatus.pending);
     server.answer = (_) async => throw const PostgrestException(message: 'FORBIDDEN', code: '42501');
     await engine.syncNow();

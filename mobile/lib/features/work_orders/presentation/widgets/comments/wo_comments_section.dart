@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../../core/auth/people_names.dart';
 import '../../../../../core/di/service_locator.dart';
@@ -95,7 +94,6 @@ class WoCommentsSection extends StatefulWidget {
 }
 
 class _WoCommentsSectionState extends State<WoCommentsSection> {
-  static const _uuid = Uuid();
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<WoCommentItem> _comments = [];
@@ -190,7 +188,8 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
         );
       }).toList();
 
-      final pending = _comments.where((c) => c.pendingOffline).toList();
+      final known = {for (final c in loaded) c.id};
+      final pending = _comments.where((c) => c.pendingOffline && !known.contains(c.id)).toList();
       setState(() {
         _comments
           ..clear()
@@ -245,10 +244,10 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       if (widget.initialComments == null) {
         await _loadComments();
       } else {
-        _appendLocalComment(body, pendingOffline: false);
+        _appendLocalComment(command.commandId, body, pendingOffline: false);
       }
     } else {
-      _appendLocalComment(body, pendingOffline: true);
+      _appendLocalComment(command.commandId, body, pendingOffline: true);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(context.tr('wo_comments_queued'))),
       );
@@ -257,7 +256,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
     if (mounted) setState(() => _sending = false);
   }
 
-  void _appendLocalComment(String body, {required bool pendingOffline}) {
+  void _appendLocalComment(String id, String body, {required bool pendingOffline}) {
     String authorId = 'me';
     String authorName = context.isArabic ? 'أنت' : 'You';
     String authorRole = '';
@@ -273,7 +272,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
     setState(() {
       _comments.add(
         WoCommentItem(
-          id: _uuid.v4(),
+          id: id,
           authorId: authorId,
           authorName: authorName,
           authorRole: authorRole,

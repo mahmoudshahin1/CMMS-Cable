@@ -258,12 +258,10 @@ class SupabaseWorkOrderRemoteDataSource
     final body = (command.payload['body'] as String? ?? '').trim();
     if (body.isEmpty) return {'skipped': true, 'reason': 'empty_comment'};
     try {
-      final inserted = await _client
+      await _client
           .from('work_order_comments')
-          .insert({'id': command.commandId, 'work_order_id': command.aggregateId, 'body': body})
-          .select()
-          .maybeSingle();
-      return inserted ?? {'ok': true};
+          .insert({'id': command.commandId, 'work_order_id': command.aggregateId, 'body': body});
+      return {'ok': true};
     } on PostgrestException catch (e) {
       // It was written the time before and only the answer was lost.
       if (e.code == '23505') return {'ok': true};
