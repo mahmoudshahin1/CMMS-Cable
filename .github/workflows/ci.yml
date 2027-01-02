@@ -62,6 +62,7 @@ jobs:
 
       # The server runs these with the PowerShell that comes with Windows.
       - name: Try the install scripts on a made-up server
+        timeout-minutes: 8
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File deploy/windows/tests/package.test.ps1
 

@@ -8,6 +8,8 @@ if [ -f /etc/cmms-ca.pem ]; then
 fi
 mkdir -p /build && cp -r /src/. /build/ && cd /build
 rm -rf node_modules dist .env .env.local .env.production
+# The phone app goes on the site by itself: an old one must not come along and replace it.
+rm -rf public/downloads
 npm ci --no-audit --no-fund
 npm run build
 test -f dist/index.html

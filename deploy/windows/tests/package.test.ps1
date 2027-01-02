@@ -70,12 +70,13 @@ $web = Start-Job -ArgumentList $port {
   $l = New-Object Net.HttpListener; $l.Prefixes.Add("http://localhost:$port/"); $l.Start()
   while ($true) {
     $c = $l.GetContext(); $p = $c.Request.Url.AbsolutePath; $body = '[]'
+    if ($p -eq '/stop') { $c.Response.Close(); break }
     if ($p -eq '/functions/v1/daily-report') { $c.Response.StatusCode = 403 } elseif ($p -eq '/functions/v1/code-login') { $c.Response.StatusCode = 400 }
     if ($p -eq '/') { $body = '<script src="/assets/index-abc.js">' } elseif ($p -eq '/rest/v1/app_settings') { $body = '[{"key":"admin_contact_email"}]' }
     $b = [Text.Encoding]::UTF8.GetBytes($body); if ($c.Request.HttpMethod -ne 'HEAD') { $c.Response.OutputStream.Write($b, 0, $b.Length) }; $c.Response.Close()
   }
 }
-function Run([string]$script, [hashtable]$with) { $global:fake.calls.Clear(); $script:said = & (Join-Path $pkg $script) @with *>&1 | ForEach-Object { "$_" }; $script:code = $LASTEXITCODE }
+function Run([string]$script, [hashtable]$with) { Write-Host "     $(Get-Date -Format 'HH:mm:ss') $script $($with.Keys -join ' ')"; $global:fake.calls.Clear(); $script:said = & (Join-Path $pkg $script) @with *>&1 | ForEach-Object { "$_" }; $script:code = $LASTEXITCODE }
 function Said([string]$text) { [bool]($script:said | Where-Object { $_ -like "*$text*" }) }
 function Called([string]$text) { [bool]($global:fake.calls | Where-Object { $_ -like "*$text*" }) }
 
@@ -108,7 +109,9 @@ try {
   Ok 'with the app: the new one is on the site' ((Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash -eq (Get-FileHash (Join-Path $pkg 'cmms-mobile.apk')).Hash)
   Ok '.env stays as it is' ([IO.File]::ReadAllText((Join-Path $deploy '.env')) -like '*anon.key.here*')
 } finally {
-  Stop-Job $web; Remove-Job $web -Force
+  # It waits inside .NET, where Stop-Job does not reach it: asked to end instead.
+  try { Invoke-WebRequest "http://localhost:$port/stop" -UseBasicParsing -TimeoutSec 10 | Out-Null } catch { }
+  Wait-Job $web -Timeout 20 | Out-Null; Receive-Job $web
   Remove-Item Function:\docker, Function:\New-App
 }
 if ($failed) { Write-Host "$failed failed" -ForegroundColor Red; exit 1 }
