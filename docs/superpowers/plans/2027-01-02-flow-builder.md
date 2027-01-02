@@ -19,14 +19,16 @@ dragging steps and joining them with arrows, tries the drawing on a trial machin
 - [x] A3 Checks on a drawing, dry run on paper, trial, confirm, restore, switch, delete, log
 - [x] A4 Trial machine: seen by testers only, in no report, no WhatsApp
 - [x] A5 SQL tests; e2e and clean-up scripts updated
-- [ ] A6 Down files
-- [ ] B1 Web: canvas, cards, arrows, layout, minimap, zoom, undo
-- [ ] B2 Web: side panel for every kind of step; list view on a phone
-- [ ] B3 Web: flows list, new flow, problems, try on paper
-- [ ] B4 Web: trial, confirm, versions, restore, follow-up of reports
-- [ ] B5 Web: old "order path" and "flows" panels replaced; settings and log wording
-- [ ] C1 Web: answer (agree / refuse) on a report and a stop; "waiting for me"; the bell
-- [ ] D1 Phone: answer on a report; "waiting for me"; notices
-- [ ] E1 Requests (workshop, and later leave and overtime) on the same engine and builder
+- [x] A6 Down files
+- [x] B1 Web: canvas, cards, arrows, layout, minimap, zoom, undo
+- [x] B2 Web: side panel for every kind of step; list view on a phone
+- [x] B3 Web: flows list, new flow, problems, try on paper
+- [x] B4 Web: trial, confirm, versions, restore, follow-up of reports
+- [x] B5 Web: old "order path" and "flows" panels replaced; settings and log wording
+- [x] C1 Web: answer (agree / refuse) on a report and a stop; "waiting for me"; the bell
+- [x] D1 Phone: answer on a report; "waiting for me"; notices
+- [x] E1 Requests (workshop, and later leave and overtime) on the same engine and builder
 - [ ] F1 Every block reviewed; web and mobile CI green
-- [ ] F2 After the go-ahead: merge, install package and instructions for the server
+- [x] F2 Package for the server: built on it, tried before it goes in, flow check that leaves nothing
+- [ ] F3 The two other changes taken in (shift of an internal stop, divided report), everything checked again, the zip
+- [ ] F4 After the go-ahead: merge
