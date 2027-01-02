@@ -11,7 +11,11 @@ export type Choices = Record<ChoiceKey, string[]> & { search: string }
 export const noChoices = (): Choices => ({ dept: [], machine: [], kind: [], shift: [], reporter: [], person: [], fixed: [], cause: [], state: [], search: '' })
 
 /** What a value is called, and what the clock says: everything the choices need to know about the page. */
-export type ChoiceContext = { locale: 'ar' | 'en'; shifts: ShiftTimes; names: Readonly<Record<string, string>> }
+export type ChoiceContext = {
+  locale: 'ar' | 'en'; shifts: ShiftTimes; names: Readonly<Record<string, string>>
+  /** The end of the period: a repair that ended after it is not yet one of its finished repairs. */
+  until?: Date
+}
 
 /** Nobody is on record for it. */
 export const NOBODY = '-'
@@ -29,16 +33,28 @@ const TITLES: Record<ChoiceKey, [string, string]> = {
 }
 export const choiceTitle = (key: ChoiceKey, locale: 'ar' | 'en') => TITLES[key][locale === 'ar' ? 0 : 1]
 
-/** A stop that maintenance ended. One that is still on, was refused, or that nobody took is not. */
-export const wasRepaired = (e: StopEvent) => Boolean(e.work_order_id && e.ended_at && e.people?.length)
+/** A stop that maintenance ended inside the period. One that is still on, was refused, or has nobody's name on it is not. */
+export const wasRepaired = (e: StopEvent, ctx: Pick<ChoiceContext, 'until'>) => Boolean(e.work_order_id && e.ended_at && e.people?.length && (!ctx.until || Date.parse(e.ended_at) < ctx.until.getTime()))
 /** The shift in which maintenance finished. */
-export const fixedOn = (e: StopEvent, times: ShiftTimes): Shift | null => (wasRepaired(e) ? shiftNow(times, new Date(e.ended_at!)) : null)
+export const fixedOn = (e: StopEvent, ctx: Pick<ChoiceContext, 'shifts' | 'until'>): Shift | null => (wasRepaired(e, ctx) ? shiftNow(ctx.shifts, new Date(e.ended_at!)) : null)
 
 /** Everyone from maintenance who was on a stop: who repaired it, then who helped. */
 export const crewOf = (e: StopEvent): string[] => [...(e.people ?? []), ...(e.helpers ?? [])]
 
+// A list of thousands is gone through again for every list on the page, so what a stop says is worked out once for each context.
+type Facts = { values: Partial<Record<ChoiceKey, string[]>>; text?: string }
+const worked = new WeakMap<ChoiceContext, WeakMap<StopEvent, Facts>>()
+function factsOf(e: StopEvent, ctx: ChoiceContext): Facts {
+  let all = worked.get(ctx)
+  if (!all) worked.set(ctx, all = new WeakMap())
+  let facts = all.get(e)
+  if (!facts) all.set(e, facts = { values: {} })
+  return facts
+}
+
 /** The values one stop has for a choice. A stop with two repairers is under both of them. */
-export function valuesOf(e: StopEvent, key: ChoiceKey, ctx: ChoiceContext): string[] {
+export const valuesOf = (e: StopEvent, key: ChoiceKey, ctx: ChoiceContext): string[] => (factsOf(e, ctx).values[key] ??= readValues(e, key, ctx))
+function readValues(e: StopEvent, key: ChoiceKey, ctx: ChoiceContext): string[] {
   switch (key) {
     case 'dept': return [e.department]
     case 'machine': return [e.machine_id]
@@ -46,7 +62,7 @@ export function valuesOf(e: StopEvent, key: ChoiceKey, ctx: ChoiceContext): stri
     case 'shift': return [shiftOf(e, ctx.shifts)]
     case 'reporter': return [e.reporter ?? NOBODY]
     case 'person': { const crew = crewOf(e); return crew.length ? crew : e.work_order_id ? [NOBODY] : [] }
-    case 'fixed': { const shift = fixedOn(e, ctx.shifts); return shift ? [shift] : [] }
+    case 'fixed': { const shift = fixedOn(e, ctx); return shift ? [shift] : [] }
     case 'cause': return e.kind === 'internal' ? [causeOf(e, ctx.locale)] : []
     case 'state': return [e.ended_at ? 'over' : 'on']
   }
@@ -64,7 +80,7 @@ export function valueLabel(key: ChoiceKey, value: string, ctx: ChoiceContext, ma
     case 'kind': return kindLabel(value as StopKind, locale)
     case 'shift': case 'fixed': return shiftName(value as Shift, locale)
     case 'reporter': return personName(value, ctx, tx(locale, 'مش متسجّل', 'Not recorded'))
-    case 'person': return personName(value, ctx, tx(locale, 'محدش استلمه', 'Nobody took it'))
+    case 'person': return personName(value, ctx, tx(locale, 'من غير اسم من الصيانة', 'No maintenance name on it'))
     case 'cause': return value
     case 'state': return value === 'on' ? tx(locale, 'لسه واقفة', 'Still stopped') : tx(locale, 'انتهى', 'Over')
   }
@@ -78,11 +94,11 @@ export const searchable = (text: string) => text.toLowerCase().normalize('NFKD')
 /** Every word of the search is somewhere in the stop: its order, machine, department, what happened, what was done, or who was on it. */
 function found(e: StopEvent, words: readonly string[], ctx: ChoiceContext): boolean {
   if (!words.length) return true
-  const names = [e.reporter ?? '', ...crewOf(e)].map((id) => ctx.names[id] ?? '')
-  const text = searchable([e.work_order_code ?? '', e.code, e.name, departmentLabel(e.department, 'ar'), departmentLabel(e.department, 'en'), e.title, e.cause, e.action_taken, e.technician, ...names].join('\n'))
+  const text = factsOf(e, ctx).text ??= searchable([e.work_order_code ?? '', e.code, e.name, departmentLabel(e.department, 'ar'), departmentLabel(e.department, 'en'), e.title, e.cause, e.action_taken, e.technician,
+    ...[e.reporter ?? '', ...crewOf(e)].map((id) => ctx.names[id] ?? '')].join('\n'))
   return words.every((w) => text.includes(w))
 }
-const wordsOf = (search: string) => searchable(search).split(/\s+/).filter(Boolean)
+export const wordsOf = (search: string) => searchable(search).split(/\s+/).filter(Boolean)
 
 /** The stops that fit every choice; `except` leaves one choice out, to count what else it could be. */
 export function pickStops(events: readonly StopEvent[], choices: Choices, ctx: ChoiceContext, except?: ChoiceKey): StopEvent[] {
@@ -124,46 +140,46 @@ export type StopGroupRow = {
   count: number
   hours: number
   kinds: Partial<Record<StopKind, number>>
-  /** Repairs that are over: of a person those he was on, of a shift those that ended on it. */
+  /** Repairs that were over by the end of the period: of a person those he was on, of a shift those that ended on it. */
   finished: number
-  /** Hours of repair: of a person his own, of a shift those of the repairs it finished. */
-  repair: number
+  /** Hours of repair: of a person his own, of a shift those of the repairs it finished. Null when nobody recorded any. */
+  repair: number | null
   /** Repairs whose hours nobody recorded, left out of `repair`. */
   unknown: number
   /** Of a person: how many of them he was a helper on. */
   helped: number
 }
 
-/** The stops added up by machine, shift, operator or maintenance person; the one with most hours first, the shifts in the order of the day. */
-export function stopTotals(events: readonly StopEvent[], by: GroupKey, period: Pick<Period, 'from' | 'to'>, ctx: ChoiceContext, machines: Readonly<Record<string, string>>): StopGroupRow[] {
-  const groups = new Map<string, StopEvent[]>()
-  const add = (value: string, e: StopEvent) => { const own = groups.get(value); if (own) own.push(e); else groups.set(value, [e]) }
-  for (const e of events) for (const v of valuesOf(e, by, ctx)) add(v, e)
-  const ended = new Map<string, StopEvent[]>()
-  if (by === 'shift') {
-    for (const e of events) {
-      const shift = fixedOn(e, ctx.shifts)
-      if (!shift) continue
-      ended.set(shift, [...(ended.get(shift) ?? []), e])
-      if (!groups.has(shift)) groups.set(shift, [])
-    }
+/** The stops that fit every choice, added up by machine, shift, operator or maintenance person; the one with most hours first, the shifts in the order of the day.
+ *  A shift or a person that was picked is the only one in its table, with everything it began and everything it finished. */
+export function stopTotals(all: readonly StopEvent[], choices: Choices, by: GroupKey, period: Pick<Period, 'from' | 'to'>, ctx: ChoiceContext, machines: Readonly<Record<string, string>>): StopGroupRow[] {
+  const gather = (events: readonly StopEvent[], key: ChoiceKey) => {
+    const groups = new Map<string, StopEvent[]>()
+    for (const e of events) for (const v of valuesOf(e, key, ctx)) { const own = groups.get(v); if (own) own.push(e); else groups.set(v, [e]) }
+    return groups
   }
-  const rows = [...groups].map(([value, own]): StopGroupRow => {
+  const groups = gather(pickStops(all, choices, ctx, by === 'shift' ? 'fixed' : undefined), by)
+  const ended = by === 'shift' ? gather(pickStops(all, choices, ctx, 'shift'), 'fixed') : null
+  const only = new Set(by === 'person' ? choices.person : by === 'shift' ? [...choices.shift, ...choices.fixed] : [])
+  const values = [...new Set([...groups.keys(), ...(ended?.keys() ?? [])])].filter((v) => !only.size || only.has(v))
+  const rows = values.map((value): StopGroupRow => {
+    const own = groups.get(value) ?? []
     const kinds: Partial<Record<StopKind, number>> = {}
     for (const e of own) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1
     // A helper's hours are not written anywhere, so only the repairer's count.
-    const repairs = by === 'shift' ? ended.get(value) ?? [] : own.filter((e) => e.people?.length && (by !== 'person' || e.people.includes(value)))
-    const hoursOf = (e: StopEvent) => (by === 'person' ? e.people_hours?.[e.people!.indexOf(value)] ?? null : e.repair_hours ?? null)
+    const repairs = ended ? ended.get(value) ?? [] : own.filter((e) => e.people?.length && (by !== 'person' || e.people.includes(value)))
+    const hours = repairs.map((e) => (by === 'person' ? e.people_hours?.[e.people!.indexOf(value)] ?? null : e.repair_hours ?? null))
+    const known = hours.filter((h) => h !== null)
     return {
       value, label: valueLabel(by, value, ctx, machines), count: own.length, hours: mergedHours(own, period.from, period.to), kinds,
-      finished: repairs.filter(wasRepaired).length,
-      repair: repairs.reduce((sum, e) => sum + (hoursOf(e) ?? 0), 0),
-      unknown: repairs.filter((e) => wasRepaired(e) && hoursOf(e) === null).length,
+      finished: (ended ? repairs : own).filter((e) => wasRepaired(e, ctx)).length,
+      repair: known.length || (ended && !repairs.length) ? known.reduce((sum, h) => sum + h, 0) : null,
+      unknown: repairs.filter((e, i) => hours[i] === null && wasRepaired(e, ctx)).length,
       helped: by === 'person' ? own.filter((e) => (e.helpers ?? []).includes(value)).length : 0,
     }
   })
   return by === 'shift' ? rows.sort((a, b) => SHIFTS.indexOf(a.value as Shift) - SHIFTS.indexOf(b.value as Shift))
-    : rows.sort((a, b) => Number(a.value === NOBODY) - Number(b.value === NOBODY) || (by === 'person' ? b.repair - a.repair : 0) || b.hours - a.hours || b.count - a.count)
+    : rows.sort((a, b) => Number(a.value === NOBODY) - Number(b.value === NOBODY) || (by === 'person' ? (b.repair ?? 0) - (a.repair ?? 0) : 0) || b.hours - a.hours || b.count - a.count)
 }
 
 /** The repairers and then the helpers, by name. */
@@ -177,31 +193,37 @@ export type TotalsColumn = {
   title: string
   /** Hours are shown as a duration on the page, and as a number in Excel. */
   hours?: boolean
-  value: (row: StopGroupRow) => number
-  /** The one column that says it on a narrow screen. */
+  /** Null: nobody recorded it, which is not the same as none. */
+  value: (row: StopGroupRow) => number | null
+  /** The columns that stay on a narrow screen. */
   main?: boolean
+  /** Its stops can be opened by this choice. */
+  opens?: ChoiceKey
 }
 
-/** What each of the tables says about its rows. `kinds`: the types that are in the report. */
-export function totalsColumns(by: GroupKey, kinds: readonly StopKind[], locale: 'ar' | 'en'): TotalsColumn[] {
+/** What each of the tables says about its rows. `kinds`: the types that are in the report. `unknown`: some repairs have no recorded hours. */
+export function totalsColumns(by: GroupKey, kinds: readonly StopKind[], locale: 'ar' | 'en', unknown = false): TotalsColumn[] {
   const t = (ar: string, en: string) => tx(locale, ar, en)
   const perKind = (list: readonly StopKind[]): TotalsColumn[] => (list.length > 1 ? list.map((k) => ({ title: kindLabel(k, locale), value: (row) => row.kinds[k] ?? 0 })) : [])
+  const noHours: TotalsColumn[] = unknown ? [{ title: t('منها من غير وقت شغل مسجّل', 'Of them with no recorded hours'), value: (row) => row.unknown }] : []
   if (by === 'person') {
     return [
       { title: t('أعطال كان عليها', 'Faults they were on'), value: (row) => row.count },
       { title: t('منها خلصت', 'Of them finished'), value: (row) => row.finished },
       { title: t('ساعات شغله في الإصلاح', 'Their hours of repair'), hours: true, main: true, value: (row) => row.repair },
+      ...noHours,
       ...perKind(kinds.filter((k) => k !== 'internal')),
       { title: t('كان مساعد في', 'Helper on'), value: (row) => row.helped },
     ]
   }
   if (by === 'shift') {
     return [
-      { title: t('توقفات بدأت فيها', 'Stops that began'), value: (row) => row.count },
-      { title: t('ساعات وقوفها', 'Their stopped hours'), hours: true, main: true, value: (row) => row.hours },
-      { title: t('أعطال خلّصتها', 'Repairs it finished'), value: (row) => row.finished },
-      { title: t('ساعات إصلاحها', 'Their hours of repair'), hours: true, value: (row) => row.repair },
+      { title: t('توقفات بدأت فيها', 'Stops that began'), main: true, opens: 'shift', value: (row) => row.count },
+      { title: t('ساعات وقوفها', 'Their stopped hours'), hours: true, value: (row) => row.hours },
       ...perKind(kinds),
+      { title: t('أعطال خلّصتها', 'Repairs it finished'), main: true, opens: 'fixed', value: (row) => row.finished },
+      { title: t('ساعات إصلاحها', 'Their hours of repair'), hours: true, value: (row) => row.repair },
+      ...noHours,
     ]
   }
   return [
@@ -212,12 +234,11 @@ export function totalsColumns(by: GroupKey, kinds: readonly StopKind[], locale: 
 }
 
 /** What the numbers of a table mean, where they can be read in two ways. */
-export function totalsNote(by: GroupKey, rows: readonly StopGroupRow[], locale: 'ar' | 'en'): string {
-  const unknown = rows.reduce((n, r) => n + r.unknown, 0)
+export function totalsNote(by: GroupKey, locale: 'ar' | 'en'): string {
   const t = (ar: string, en: string) => tx(locale, ar, en)
-  const missing = unknown ? t(` في ${unknown} من الأعطال محدش سجّل وقت الشغل، فساعاتها مش محسوبة.`, ` For ${unknown} of the repairs nobody recorded the working time, so their hours are left out.`) : ''
-  if (by === 'person') return t('ساعات الشغل هي الوقت اللي العطل كان معاه وتحت الإصلاح، من غير انتظار قطع الغيار. المساعد بيتعدّ في العطل من غير ساعات، لأن وقته مش بيتسجّل.', 'Hours are the time the fault was theirs and being repaired, without the wait for parts. A helper is counted on the fault without hours, as theirs are not recorded.') + missing
-  if (by === 'shift') return t('العطل بيتعدّ على الوردية اللي بدأ فيها، وإصلاحه على الوردية اللي خلّصته. الأعطال محسوبة بمواعيد الورديات الحالية.', 'A stop is counted on the shift it began on, its repair on the shift that finished it. Faults go by today\'s shift times.') + missing
+  if (by === 'person') return t('ساعات الشغل هي الوقت اللي العطل كان معاه وتحت الإصلاح، من غير انتظار قطع الغيار، ولو كان على عطلين في نفس الوقت بيتجمعوا. المساعد بيتعدّ في العطل من غير ساعات، لأن وقته مش بيتسجّل. علامة «—» يعني محدش سجّل وقته.',
+    'Hours are the time the fault was theirs and being repaired, without the wait for parts; two faults at the same time are added up. A helper is counted on the fault without hours, as theirs are not recorded. "—" means nobody recorded the time.')
+  if (by === 'shift') return t('العطل بيتعدّ على الوردية اللي بدأ فيها، وإصلاحه على الوردية اللي خلّصته حتى لو بدأ قبلها. الأعطال محسوبة بمواعيد الورديات الحالية.', 'A stop is counted on the shift it began on, its repair on the shift that finished it, even one that began before. Faults go by today\'s shift times.')
   if (by === 'reporter') return t('المشغّل هنا هو اللي سجّل البلاغ أو التوقف بحسابه.', 'The operator here is whoever reported or logged the stop with their account.')
   return ''
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choicesInWords, crewText, noChoices, NOBODY, optionsOf, pickStops, searchable, splitsTime, stopTotals, totalsColumns, totalsNote, type ChoiceContext, type Choices } from '../stopChoices'
+import { CHOICE_KEYS, choicesInWords, crewText, noChoices, NOBODY, optionsOf, pickStops, searchable, splitsTime, stopTotals, totalsColumns, totalsNote, type ChoiceContext, type Choices, type GroupKey } from '../stopChoices'
 import type { StopEvent } from '../stopReport'
 
 const ctx: ChoiceContext = { locale: 'ar', shifts: { shift1: '07:30', shift2: '15:30', shift3: '23:00' }, names: { op1: 'محمد على', op2: 'هدى', ahmed: 'أحمد سمير', sayed: 'سيد', ali: 'علي' } }
@@ -49,8 +49,8 @@ describe('the choices of the report', () => {
   it('counts what every list still holds next to the other choices, and keeps what is picked', () => {
     const list = (key: Parameters<typeof optionsOf>[1], c: Partial<Choices>, always?: string[]) => optionsOf(events, key, choose(c), ctx, machines, always).map((o) => `${o.label}=${o.count}`)
     expect(list('kind', { kind: ['mechanical'] })).toEqual(['ميكانيكا=3', 'كهرباء=1', 'توقفات داخلية=1'])
-    expect(list('person', {})).toEqual(['أحمد سمير=3', 'سيد=1', 'علي=1', 'محدش استلمه=1'])
-    expect(list('person', { machine: ['DR02'], person: ['sayed'] })).toEqual(['أحمد سمير=1', 'سيد=0', 'محدش استلمه=1'])
+    expect(list('person', {})).toEqual(['أحمد سمير=3', 'سيد=1', 'علي=1', 'من غير اسم من الصيانة=1'])
+    expect(list('person', { machine: ['DR02'], person: ['sayed'] })).toEqual(['أحمد سمير=1', 'سيد=0', 'من غير اسم من الصيانة=1'])
     expect(list('machine', { kind: ['internal'] }, ['ST10', 'ST9', 'DR01'])).toEqual(['DR01 · السحب 1=1', 'ST9=0', 'ST10=0'])
     expect(list('shift', {})).toEqual(['وردية الصبح=3', 'وردية الليل=2'])
   })
@@ -67,22 +67,46 @@ describe('the choices of the report', () => {
 })
 
 describe('how much each of them did', () => {
-  const totals = (by: Parameters<typeof stopTotals>[1]) => Object.fromEntries(stopTotals(events, by, period, ctx, machines).map((r) => [r.value, r]))
+  const rows = (by: GroupKey, c: Partial<Choices> = {}, context = ctx) => stopTotals(events, choose(c), by, period, context, machines)
+  const totals = (by: GroupKey, c: Partial<Choices> = {}) => Object.fromEntries(rows(by, c).map((r) => [r.value, r]))
   it('of a person: his faults, those that are over, his own hours, and those he only helped with', () => {
     const t = totals('person')
     expect(t.ahmed).toMatchObject({ count: 3, finished: 3, repair: 2.5, unknown: 1, helped: 0, kinds: { mechanical: 2, electrical: 1 } })
     expect(t.sayed).toMatchObject({ count: 1, finished: 1, repair: 2.5, helped: 0 })
-    expect(t.ali).toMatchObject({ count: 1, finished: 0, repair: 0, helped: 1, unknown: 0 })
-    expect(t[NOBODY]).toMatchObject({ count: 1, finished: 0, repair: 0 })
-    expect(stopTotals(events, 'person', period, ctx, machines).at(-1)!.value).toBe(NOBODY)
-    expect(totalsNote('person', Object.values(t), 'en')).toContain('For 1 of the repairs')
+    expect(t.ali).toMatchObject({ count: 1, finished: 1, repair: null, helped: 1, unknown: 0 }) // Over, and his hours are not recorded.
+    expect(t[NOBODY]).toMatchObject({ count: 1, finished: 0, repair: null })
+    expect(rows('person').at(-1)!.value).toBe(NOBODY)
+    expect(totalsNote('person', 'en')).toContain('nobody recorded the time')
+    expect(stopTotals([events[3]!], noChoices(), 'person', period, ctx, machines)).toMatchObject([{ count: 1, repair: null, unknown: 1 }])
   })
   it('of a shift: what began on it, and apart from that what it finished', () => {
     const t = totals('shift')
     expect(t.shift1).toMatchObject({ count: 3, finished: 2, repair: 1.5, unknown: 1 })
     expect(t.shift2).toMatchObject({ count: 0, hours: 0, finished: 1, repair: 3.5 })
     expect(t.shift3).toMatchObject({ count: 2, finished: 0 })
-    expect(stopTotals(events, 'shift', period, ctx, machines).map((r) => r.value)).toEqual(['shift1', 'shift2', 'shift3'])
+    expect(rows('shift').map((r) => r.value)).toEqual(['shift1', 'shift2', 'shift3'])
+  })
+  it('of one that was picked: that one alone, with all it did', () => {
+    // The afternoon began nothing, and finished what began in the morning.
+    expect(rows('shift', { shift: ['shift2'] })).toMatchObject([{ value: 'shift2', count: 0, finished: 1, repair: 3.5 }])
+    expect(rows('shift', { fixed: ['shift1'] })).toMatchObject([{ value: 'shift1', count: 3, finished: 2 }])
+    expect(rows('person', { person: ['ahmed'] }).map((r) => r.value)).toEqual(['ahmed'])
+    expect(rows('shift', { shift: ['shift1'], person: ['sayed'] })).toMatchObject([{ value: 'shift1', count: 1, finished: 0 }])
+  })
+  it('counts a repair that ended after the period as not finished in it', () => {
+    const until = new Date('2027-01-01T12:00:00+02:00')
+    expect(rows('shift', {}, { ...ctx, until }).find((r) => r.value === 'shift2')).toBeUndefined()
+    expect(rows('person', {}, { ...ctx, until }).find((r) => r.value === 'sayed')).toMatchObject({ count: 1, finished: 0 })
+    expect(pickStops(events, choose({ fixed: ['shift2'] }), { ...ctx, until })).toEqual([])
+  })
+  it('of a period with five thousand stops is quick', () => {
+    const many = Array.from({ length: 5000 }, (_, i) => ({ ...events[i % 5]!, event_id: `n${i}` }))
+    const c = choose({ shift: ['shift1'], fixed: ['shift1'], search: 'dr0' })
+    const began = performance.now()
+    for (const key of CHOICE_KEYS) optionsOf(many, key, c, ctx, machines)
+    stopTotals(many, c, 'person', period, ctx, machines)
+    for (const key of CHOICE_KEYS) optionsOf(many, key, { ...c, search: 'dr01' }, ctx, machines)
+    expect(performance.now() - began).toBeLessThan(3000)
   })
   it('of a machine and an operator: stops and hours, an hour with two stops counted once', () => {
     expect(totals('machine').DR01).toMatchObject({ count: 3, hours: 10, kinds: { mechanical: 1, electrical: 1, internal: 1 } })

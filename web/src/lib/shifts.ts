@@ -14,9 +14,11 @@ export const shiftHours = (shift: Shift, times: ShiftTimes) => `${times[shift]} 
 const minutesOf = (clock: string) => { const [h, m] = clock.split(':').map(Number); return (h ?? 0) * 60 + (m ?? 0) }
 const addDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
 
+// One formatter for all: making one for every stop of a long report takes seconds.
+const CAIRO = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'medium' })
 /** Today's date and the minutes since midnight, on the factory's clock. */
 function cairo(now: Date): { day: string; minutes: number } {
-  const text = now.toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' })
+  const text = CAIRO.format(now)
   return { day: text.slice(0, 10), minutes: minutesOf(text.slice(11, 16)) }
 }
 

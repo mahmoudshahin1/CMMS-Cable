@@ -11,7 +11,7 @@ import StopEventList from './StopEventList.vue'
 // One type of stop: how many, how long, and its own stops. Internal stops also say what they were for and on which shift.
 const PREVIEW = 10
 const CAUSES = 8
-const props = defineProps<{ section: StopSection; period: Period; note?: string; /** The period has more stops than the page got, so none here does not mean there were none. */ limited?: boolean; /** Every stop; otherwise the first ten. */ full?: boolean; /** With the names, each stop says who reported it and who was on it. */ context?: ChoiceContext }>()
+const props = defineProps<{ section: StopSection; period: Period; note?: string; /** The period has more stops than the page got, so none here does not mean there were none. */ limited?: boolean; /** Something was picked, so none here means none that fits it. */ narrowed?: boolean; /** Every stop; otherwise the first ten. */ full?: boolean; /** With the names, each stop says who reported it and who was on it. */ context?: ChoiceContext }>()
 defineEmits<{ all: [] }>()
 const config = useConfigStore()
 const locale = useLocaleStore()
@@ -37,7 +37,7 @@ const folded = computed(() => !props.full && props.section.events.length > PREVI
       <component :is="KIND_STYLE[section.kind].icon" :size="20" class="shrink-0 text-[color:var(--kind)]" aria-hidden="true" />
       <h2 :id="`type-${section.kind}`">{{ section[locale.locale] }}</h2>
       <p v-if="section.events.length"><b>{{ stopCount(section.events.length, locale.locale) }}</b> · <b>{{ hoursText(section.hours, locale.locale) }}</b></p>
-      <p v-else>{{ limited ? tx('مفيش في الجزء المعروض', 'None in the part shown') : tx('مفيش في الفترة دي', 'None in this period') }}</p>
+      <p v-else>{{ limited ? tx('مفيش في الجزء المعروض', 'None in the part shown') : narrowed ? tx('مفيش بالاختيارات دي', 'None with these choices') : tx('مفيش في الفترة دي', 'None in this period') }}</p>
     </header>
     <p v-if="note" class="px-4 pb-3 text-xs text-amber-800">{{ note }}</p>
     <div v-if="groups.length" class="groups">

@@ -10,7 +10,7 @@ import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
 import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
 import { fetchNames } from '../lib/people'
-import { CHOICE_KEYS, choicesInWords, choiceTitle, crewOf, noChoices, optionsOf, pickStops, splitsTime, stopTotals, valueLabel, valuesOf, type ChoiceContext, type ChoiceKey, type Choices, type GroupKey } from '../lib/stopChoices'
+import { CHOICE_KEYS, choicesInWords, choiceTitle, crewOf, noChoices, NOBODY, optionsOf, pickStops, splitsTime, stopTotals, valueLabel, valuesOf, type ChoiceContext, type ChoiceKey, type Choices, type GroupKey } from '../lib/stopChoices'
 import { customRange, downloadExcel, fetchReportStops, hoursText, kindLabel, mergedHours, periodRange, seesInternalStops, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
 import { internalNote, limitNote, overlapNote, reportSheets } from '../lib/stopReportFile'
 import { internalView, stopSections } from '../lib/stopSections'
@@ -34,8 +34,10 @@ const label = (code: string) => departmentLabel(code, locale.locale)
 const linked = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '')
 
 // What was picked stays with the page in the browser's history: back from one of the stops, it is as it was left.
-type Kept = { choices: Choices; period: PeriodKey; from: string; to: string }
-const kept = (window.history.state as { report?: Kept } | null)?.report
+type Kept = { user: string; tab: 'events' | GroupKey; choices: Choices; period: PeriodKey; from: string; to: string }
+const left = (window.history.state as { report?: Kept } | null)?.report
+// Not for the next one who signs in at the same computer.
+const kept = left?.user === (auth.user?.id ?? '') ? left : undefined
 const linkedRange = customRange(linked('from'), linked('to'))
 const periodKey = ref<PeriodKey>(kept?.period ?? (linkedRange ? 'custom' : 'monthly'))
 const period = ref<Period>(periodKey.value !== 'custom' ? periodRange(periodKey.value) : (kept && customRange(kept.from, kept.to)) || linkedRange || periodRange('monthly'))
@@ -48,7 +50,7 @@ const choices = reactive<Choices>({
   }),
 })
 type Tab = 'events' | GroupKey
-const tab = ref<Tab>('events')
+const tab = ref<Tab>(kept?.tab ?? 'events')
 const rows = ref<MachineReportRow[]>([])
 const events = ref<StopEvent[]>([])
 const more = ref(false)
@@ -77,7 +79,7 @@ const inScope = computed(() => {
   return events.value.filter((e) => ids.has(e.machine_id))
 })
 const machineNames = computed(() => Object.fromEntries(rows.value.map((r) => [r.machine_id, r.name && r.name !== r.code ? `${r.code} · ${r.name}` : r.code])))
-const context = computed<ChoiceContext>(() => ({ locale: locale.locale, shifts: config.shifts, names: names.value }))
+const context = computed<ChoiceContext>(() => ({ locale: locale.locale, shifts: config.shifts, names: names.value, until: period.value.to }))
 const hoursOf = (list: StopEvent[]) => hoursText(mergedHours(list, period.value.from, period.value.to), locale.locale)
 
 const internal = computed(() => internalView(auth.role, [...new Set(visible.value.map((r) => r.department))], auth.allDepartments))
@@ -115,19 +117,22 @@ const inWords = computed(() => choicesInWords(used.value, context.value, machine
 const drop = (key: ChoiceKey, value: string) => { choices[key] = choices[key].filter((v) => v !== value) }
 const clear = () => { Object.assign(choices, noChoices()) }
 /** From a line of one of the tables: its stops alone. */
-function open(key: GroupKey, value: string) {
+function open(key: ChoiceKey, value: string) {
+  if (key === 'fixed') choices.shift = []
+  if (key === 'shift') choices.fixed = []
   choices[key] = [value]
   tab.value = 'events'
 }
 
-const GROUPS: readonly GroupKey[] = ['machine', 'shift', 'reporter', 'person']
-const totals = computed(() => Object.fromEntries(GROUPS.map((by) => [by, stopTotals(picked.value, by, period.value, context.value, machineNames.value)])) as Record<GroupKey, ReturnType<typeof stopTotals>>)
+// Only the table that is open is added up: a long period has thousands of stops.
+const totals = computed(() => (tab.value === 'events' ? [] : stopTotals(inScope.value, used.value, tab.value, period.value, context.value, machineNames.value)))
+const ownTable = computed(() => tab.value !== 'machine' || narrowed.value || kinds.value.length > 0)
 const tabs = computed(() => ([
-  { key: 'events', label: kinds.value.length === 1 ? kindLabel(kinds.value[0]!, locale.locale) : tx('مقسّم حسب النوع', 'By type'), count: picked.value.length },
-  { key: 'machine', label: tx('حسب الماكينة', 'By machine'), count: narrowed.value || kinds.value.length ? totals.value.machine.length : stopped.value.length },
-  { key: 'shift', label: tx('حسب الوردية', 'By shift'), count: totals.value.shift.length },
-  { key: 'reporter', label: tx('حسب المشغّل', 'By operator'), count: totals.value.reporter.length },
-  { key: 'person', label: tx('حسب شخص الصيانة', 'By maintenance person'), count: totals.value.person.length },
+  { key: 'events', label: kinds.value.length === 1 ? kindLabel(kinds.value[0]!, locale.locale) : tx('مقسّم حسب النوع', 'By type') },
+  { key: 'machine', label: tx('حسب الماكينة', 'By machine') },
+  { key: 'shift', label: tx('حسب الوردية', 'By shift') },
+  { key: 'reporter', label: tx('حسب المشغّل', 'By operator') },
+  { key: 'person', label: tx('حسب شخص الصيانة', 'By maintenance person') },
 ] as const))
 
 const summary = computed(() => summarize(visible.value))
@@ -158,9 +163,9 @@ async function load() {
     const [report, list, perDay] = await Promise.all([
       fetchMachineReport(period.value.from, period.value.to), fetchReportStops(period.value.from, period.value.to), fetchStopDays(period.value.fromDate, last).catch(() => []),
     ])
-    const people = await fetchNames(list.events.flatMap((e) => [e.reporter, ...crewOf(e)])).catch(() => ({}))
+    const people = await fetchNames([...choices.reporter, ...choices.person, ...list.events.flatMap((e) => [e.reporter, ...crewOf(e)])].filter((id) => id !== NOBODY)).catch(() => ({}))
     if (mine !== request) return
-    names.value = people
+    names.value = { ...names.value, ...people }
     rows.value = report
     events.value = list.events
     more.value = list.more
@@ -221,8 +226,8 @@ watch(period, load)
 watch(() => choices.dept, () => {
   if (rows.value.length) choices.machine = choices.machine.filter((id) => machineChoices.value.some((m) => m.machine_id === id))
 })
-watch([choices, period], () => {
-  const report: Kept = { choices: JSON.parse(JSON.stringify(choices)) as Choices, period: periodKey.value, from: period.value.fromDate, to: period.value.toDate }
+watch([choices, period, tab], () => {
+  const report: Kept = { user: (auth.user?.id ?? ''), tab: tab.value, choices: JSON.parse(JSON.stringify(choices)) as Choices, period: periodKey.value, from: period.value.fromDate, to: period.value.toDate }
   window.history.replaceState({ ...window.history.state, report }, '')
 }, { deep: true })
 </script>
@@ -256,7 +261,7 @@ watch([choices, period], () => {
         </label>
       </div>
       <div class="pickers" role="group" :aria-label="tx('اختيارات التقرير', 'Report choices')">
-        <ChoicePicker v-for="p in pickers" :key="p.key" v-model="choices[p.key]" :name="p.key" :title="p.title" :options="p.options" />
+        <ChoicePicker v-for="p in pickers" :key="p.key" :model-value="used[p.key]" :name="p.key" :title="p.title" :options="p.options" @update:model-value="choices[p.key] = $event" />
       </div>
       <div v-if="chips.length || choices.search" class="flex flex-wrap items-center gap-2" data-testid="picked">
         <button v-for="c in chips" :key="`${c.key}-${c.value}`" type="button" class="chip is-on" :aria-label="tx(`شيل ${c.label}`, `Remove ${c.label}`)" @click="drop(c.key, c.value)"><span class="opacity-75">{{ c.title }}:</span> <span dir="auto">{{ c.label }}</span><X :size="13" aria-hidden="true" /></button>
@@ -280,13 +285,13 @@ watch([choices, period], () => {
 
       <article class="surface-card overflow-hidden">
         <div class="scroll-row border-b border-slate-200 px-3 pt-2 print:hidden" role="tablist">
-          <button v-for="t in tabs" :key="t.key" type="button" role="tab" class="tab" :class="{ on: tab === t.key }" :aria-selected="tab === t.key" :data-testid="`tab-${t.key}`" @click="tab = t.key">{{ t.label }} ({{ t.count }})</button>
+          <button v-for="t in tabs" :key="t.key" type="button" role="tab" class="tab" :class="{ on: tab === t.key }" :aria-selected="tab === t.key" :data-testid="`tab-${t.key}`" @click="tab = t.key">{{ t.label }}<template v-if="t.key === 'events'"> ({{ picked.length }})</template></button>
         </div>
 
         <template v-if="tab === 'events'">
-          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :context="context" :full="kinds.length === 1 || printing" :limited="more" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
+          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :context="context" :narrowed="narrowed" :full="kinds.length === 1 || printing" :limited="more" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
         </template>
-        <StopTotals v-else-if="tab !== 'machine' || narrowed || kinds.length" :by="tab" :rows="totals[tab]" :kinds="sections.map((s) => s.kind)" @pick="open(tab as GroupKey, $event)" />
+        <StopTotals v-else-if="ownTable" :by="tab" :rows="totals" :kinds="sections.map((s) => s.kind)" :narrowed="chips.length > 0 || Boolean(choices.search.trim())" :limited="more" @pick="open" />
         <template v-else>
           <MachineStopList v-if="stopped.length" :rows="stopped" :show-department="choices.dept.length !== 1 && departments.length > 1" :show-status="stillRunning" />
           <p v-else class="px-5 py-12 text-center text-sm text-slate-500">{{ tx('مفيش ماكينة وقفت في الفترة دي.', 'No machine stopped in this period.') }}</p>
