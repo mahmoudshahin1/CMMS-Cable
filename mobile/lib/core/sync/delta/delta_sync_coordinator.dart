@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../network/server_clock.dart';
 import '../../database/hive_boxes.dart';
 import '../../departments/department_catalog.dart';
 import '../../factories/factory_catalog.dart';
@@ -18,6 +19,10 @@ import '../../../features/assets/data/datasources/machine_remote_data_source.dar
 /// Coordinates incremental and full pull synchronization using server timestamps,
 /// with defense-in-depth auth checking and optimistic local state protection.
 class DeltaSyncCoordinator {
+  /// In the server's time. The mark of older versions was in the phone's own, so it is not taken over.
+  static const _cursorKey = 'last_pull_server_time';
+  static const _overlap = Duration(minutes: 2);
+
   final WorkOrderRemoteDataSource _workOrderRemote;
   final DowntimeRemoteDataSource _downtimeRemote;
   final MachineRemoteDataSource _machineRemote;
@@ -70,10 +75,12 @@ class DeltaSyncCoordinator {
       message: 'جاري مزامنة بيانات المصنع...',
     ));
 
-    final rawCursor = _settingsBox.get('last_pull_timestamp') as String?;
+    final rawCursor = _settingsBox.get(_cursorKey) as String?;
     // Orders kept on the phone from before orders had codes are read again once.
     final missingCodes = Hive.box<WorkOrderModel>(HiveBoxes.workOrdersBox).values.any((wo) => wo.code == null);
     final isFirstRun = rawCursor == null || forceFull || missingCodes;
+    // Taken before asking: what changes meanwhile is asked for next time.
+    final nowUtc = ServerClock.now();
 
     try {
       if (isFirstRun) {
@@ -87,7 +94,7 @@ class DeltaSyncCoordinator {
           _syncDowntimeDelta(DateTime.now().toUtc().subtract(const Duration(days: 60))),
         ]).timeout(const Duration(seconds: 8));
       } else {
-        final cursor = DateTime.parse(rawCursor);
+        final cursor = DateTime.parse(rawCursor).subtract(_overlap);
         await Future.wait([
           _syncFactories(),
           _syncWorkOrdersDelta(cursor),
@@ -98,8 +105,7 @@ class DeltaSyncCoordinator {
         ]).timeout(const Duration(seconds: 8));
       }
 
-      final nowUtc = DateTime.now().toUtc();
-      await _settingsBox.put('last_pull_timestamp', nowUtc.toIso8601String());
+      await _settingsBox.put(_cursorKey, nowUtc.toIso8601String());
 
       _emitStatus(_currentStatus.copyWith(
         state: SyncState.success,
@@ -125,14 +131,14 @@ class DeltaSyncCoordinator {
       return;
     }
 
-    final nowUtc = DateTime.now().toUtc();
-    final rawCursor = _settingsBox.get('last_pull_timestamp') as String?;
+    final nowUtc = ServerClock.now();
+    final rawCursor = _settingsBox.get(_cursorKey) as String?;
 
     if (rawCursor == null) {
       return initialSync(forceFull: true);
     }
 
-    final cursor = DateTime.parse(rawCursor);
+    final cursor = DateTime.parse(rawCursor).subtract(_overlap);
     final pendingCount = await _outboxLocal.getPendingCount();
 
     _emitStatus(_currentStatus.copyWith(
@@ -153,7 +159,7 @@ class DeltaSyncCoordinator {
         _syncMyMachineAssignments(),
       ]).timeout(const Duration(seconds: 8));
 
-      await _settingsBox.put('last_pull_timestamp', nowUtc.toIso8601String());
+      await _settingsBox.put(_cursorKey, nowUtc.toIso8601String());
 
       _emitStatus(_currentStatus.copyWith(
         state: SyncState.success,

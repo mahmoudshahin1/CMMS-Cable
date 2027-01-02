@@ -59,6 +59,8 @@ def main():
 
         s_clr, d_clr = rpc("rpc_clear_must_change_password", user_token)
         check("rpc_clear_must_change_password succeeds after GoTrue update", s_clr == 200 and d_clr is True, (s_clr, d_clr))
+        s_two, d_two = rpc("rpc_clear_must_change_password", user_token)
+        check("asked again because the answer was lost, it still says yes", s_two == 200 and d_two is True, (s_two, d_two))
 
         s_m2, d_m2 = req("GET", "/rest/v1/machines?select=id&limit=1", user_token)
         check("business table access restored after password change", s_m2 == 200 and len(d_m2) == 1, (s_m2, d_m2))

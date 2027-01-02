@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/design/app_typography.dart';
 import '../../../../core/design/cmms_colors.dart';
 import '../../../../core/design/tokens.dart';
+import '../../../../core/sync/presentation/unsent_strip.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../../core/localization/locale_cubit.dart';
 import '../../../../core/theme/theme_cubit.dart';
@@ -81,6 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
+              const UnsentStrip(everybody: true),
               if (!compact) ...[
                 Text(
                   context.tr('c_login_eyebrow'),

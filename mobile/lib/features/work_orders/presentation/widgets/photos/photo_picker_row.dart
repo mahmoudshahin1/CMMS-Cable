@@ -553,9 +553,9 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         storagePath: item.storagePath,
         upsert: true,
       );
-      if (!mounted) return;
+      // Linked also when the page was left meanwhile, or the photo would belong to nothing.
       final midIdx = _items.indexWhere((e) => e.id == itemId);
-      if (midIdx != -1) {
+      if (mounted && midIdx != -1) {
         setState(() {
           _items[midIdx] = _items[midIdx].copyWith(
             storagePath: storagePath,

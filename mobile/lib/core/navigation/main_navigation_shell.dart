@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../sync/presentation/unsent_strip.dart';
 import '../../features/auth/presentation/cubit/auth_cubit.dart';
 import '../../features/auth/presentation/cubit/auth_state.dart';
 import '../../features/auth/domain/enums/user_role.dart';
@@ -143,9 +144,16 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
 
   Widget _buildMobileLayout(RoleNavConfig config, int safeIndex) {
     return Scaffold(
-      body: IndexedStack(
-        index: safeIndex,
-        children: config.screens,
+      body: Column(
+        children: [
+          Expanded(
+            child: IndexedStack(
+              index: safeIndex,
+              children: config.screens,
+            ),
+          ),
+          const UnsentStrip(),
+        ],
       ),
       bottomNavigationBar: AnimatedBottomNavBar(
         tabs: config.tabs,

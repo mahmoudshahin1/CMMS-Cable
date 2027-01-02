@@ -30,6 +30,7 @@ class OutboxSyncEngine {
   final Future<void> Function(OutboxCommand)? _sendStop;
   final NetworkConnectivityChecker? _networkChecker;
   final String? Function() _signedInUserId;
+  final Duration _sendLimit;
 
   final _stateController = StreamController<SyncEngineState>.broadcast();
   final _countController = StreamController<int>.broadcast();
@@ -53,7 +54,10 @@ class OutboxSyncEngine {
     Duration periodicInterval = const Duration(seconds: 15),
     bool autoStartSync = true,
     String? Function()? signedInUserId,
-  }) : _signedInUserId = signedInUserId ?? currentSessionUserId,
+    // Long enough for a photo on weak Wi-Fi. A call without an end would hold up everything behind it.
+    Duration sendLimit = const Duration(minutes: 2),
+  }) : _sendLimit = sendLimit,
+       _signedInUserId = signedInUserId ?? currentSessionUserId,
        _outboxLocal = outboxLocal,
        _workOrderRemote = workOrderRemote,
        _downtimeRemote = downtimeRemote,
@@ -155,13 +159,14 @@ class OutboxSyncEngine {
       final cmd = _versions.apply(queued);
       await _outboxLocal.markInFlight(cmd.commandId);
       try {
-        final result = await _dispatchCommand(cmd);
+        final result = await _dispatchCommand(cmd).timeout(_sendLimit);
         await _versions.handOver(cmd, result);
         await _outboxLocal.markCompleted(cmd.commandId);
         orderChanged |= WorkOrderOutboxFactory.changesOrder(cmd.commandType);
       } catch (e) {
         final known = CommandErrorClassifier.classify(e);
-        final gaveUp = known.isRetryable && cmd.attempts >= 10;
+        // A server that is away, as during an update, is waited for however long it takes.
+        final gaveUp = known.isRetryable && cmd.attempts >= 10 && !CommandErrorClassifier.serverAway(e);
         debugPrint('⚠️ ${cmd.commandType} ${cmd.commandId} [${known.type.name}]: $e');
         if (known.isRetryable) {
           await _outboxLocal.markFailed(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -225,6 +227,15 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       sentOnline = false;
     }
 
+    // Kept first, also when the page was left meanwhile.
+    if (!sentOnline && getIt.isRegistered<OutboxLocalDataSource>()) {
+      await getIt<OutboxLocalDataSource>().enqueue(
+        WorkOrderOutboxFactory.addComment(widget.workOrderId, body: body),
+      );
+      if (getIt.isRegistered<OutboxSyncEngine>()) {
+        unawaited(getIt<OutboxSyncEngine>().syncNow());
+      }
+    }
     if (!mounted) return;
     _controller.clear();
 
@@ -236,21 +247,9 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
       }
     } else {
       _appendLocalComment(body, pendingOffline: true);
-      if (getIt.isRegistered<OutboxLocalDataSource>()) {
-        final cmd = WorkOrderOutboxFactory.addComment(
-          widget.workOrderId,
-          body: body,
-        );
-        await getIt<OutboxLocalDataSource>().enqueue(cmd);
-        if (getIt.isRegistered<OutboxSyncEngine>()) {
-          getIt<OutboxSyncEngine>().syncNow();
-        }
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.tr('wo_comments_queued'))),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.tr('wo_comments_queued'))),
+      );
     }
 
     if (mounted) setState(() => _sending = false);

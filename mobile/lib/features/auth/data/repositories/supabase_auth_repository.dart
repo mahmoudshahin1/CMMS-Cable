@@ -86,6 +86,8 @@ class SupabaseAuthRepository implements AuthRepository {
       return profile;
     } on AuthException catch (e) {
       debugPrint('❌ SupabaseAuthRepository AuthException: [${e.statusCode}] ${e.message}');
+      // No answer, or a page that is not our server's.
+      if (e is AuthRetryableFetchException) throw const NetworkException();
       final locked = AccountLockedException.parse(e.message);
       if (locked != null) throw locked;
       // Only a wrong password counts: one locked account must not stop a shared phone.
@@ -132,126 +134,106 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<UserModel> getUserProfile(String userId) async {
-    // 1. Attempt to fetch remote profile from Supabase with 4s timeout
-    try {
-      final response = await _client
-          .from('user_profiles')
-          .select()
-          .eq('id', userId)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 4));
-
-      if (response != null) {
-        final enriched = Map<String, dynamic>.from(response);
-        try {
-          final factoryRows = await _client
-              .from('user_factory_access')
-              .select('factory_code')
-              .eq('user_id', userId)
-              .timeout(const Duration(seconds: 3));
-          if (factoryRows.isNotEmpty) {
-            enriched['factory_access'] = factoryRows
-                .map((r) => (r as Map)['factory_code']?.toString() ?? '')
-                .where((c) => c.isNotEmpty)
-                .toList();
-          }
-        } catch (_) {}
-        try {
-          final assignRows = await _client
-              .from('user_machine_assignments')
-              .select('machine_id, kind')
-              .eq('user_id', userId)
-              .timeout(const Duration(seconds: 3));
-          if (assignRows.isNotEmpty) {
-            enriched['assigned_machine_ids'] = assignRows
-                .map((r) => (r as Map)['machine_id']?.toString() ?? '')
-                .where((c) => c.isNotEmpty)
-                .toList();
-            final hasShift = assignRows.any(
-              (r) => (r as Map)['kind']?.toString() == 'shift',
-            );
-            if (hasShift &&
-                (enriched['scope_level'] == null ||
-                    enriched['scope_level'].toString().isEmpty ||
-                    enriched['scope_level'] == 'department')) {
-              enriched['scope_level'] = 'machine';
-            }
-          }
-        } catch (_) {}
-        await AppConfig.instance.refresh(userId);
-        // A role the admin added works like one of the built-in roles.
-        enriched['role'] = AppConfig.instance.actsAs ?? enriched['role'];
-        final authUser = _client.auth.currentUser;
-        final email = authUser?.email ?? '';
-        final profile = UserModel.fromSupabaseProfile(
-          enriched,
-          email: email,
-        );
-        _cachedUser = profile;
-        UserDirectoryHelper.registerUser(profile);
-        _persistUserLocally(profile);
-        return profile;
+    final localProfile = _getLocalUserProfile(userId);
+    Object? problem;
+    // With a copy on the phone one short try is enough. Without one it is worth waiting: who somebody
+    // is, is never guessed, or a technician would get the operator's screens.
+    for (final seconds in localProfile != null ? const [4] : const [5, 10, 15]) {
+      try {
+        final profile = await _remoteProfile(userId, Duration(seconds: seconds));
+        if (profile != null) return profile;
+        problem = null;
+        break;
+      } catch (e) {
+        debugPrint('⚠️ SupabaseAuthRepository: remote profile fetch failed: $e');
+        problem = e;
       }
-    } catch (e) {
-      debugPrint('⚠️ SupabaseAuthRepository: remote profile fetch failed: $e');
     }
 
-    // 2. Fallback: Restore from local Hive cache if available
     if (!AppConfig.instance.isLoaded) await AppConfig.instance.refresh(userId);
-    final localProfile = _getLocalUserProfile(userId);
     if (localProfile != null) {
       debugPrint('📦 SupabaseAuthRepository: restored profile from Hive for $userId');
       _cachedUser = localProfile;
       UserDirectoryHelper.registerUser(localProfile);
       return localProfile;
     }
-
-    // 3. Fallback: Synthesize from authenticated Supabase user metadata
-    final authUser = _client.auth.currentUser;
-    if (authUser != null && authUser.id == userId) {
-      final synthesized = _synthesizeUserFromAuth(authUser);
-      debugPrint('🛡️ SupabaseAuthRepository: synthesized profile from userMetadata for ${synthesized.name}');
-      _cachedUser = synthesized;
-      UserDirectoryHelper.registerUser(synthesized);
-      _persistUserLocally(synthesized);
-      return synthesized;
-    }
-
-    // 4. Fallback: Resolve friendly name if known
-    final resolvedName = UserDirectoryHelper.resolveName(userId);
-    if (resolvedName != null) {
-      final fallback = UserModel.fromSupabaseProfile(
-        {
-          'id': userId,
-          'full_name': resolvedName,
-          'role': 'OPERATOR',
-        },
-        email: authUser?.email ?? '',
-      );
-      _cachedUser = fallback;
-      _persistUserLocally(fallback);
-      return fallback;
-    }
-
+    if (problem != null) throw const NetworkException();
     throw ProfileNotFoundException(
       userId: userId,
       message: 'لم يتم العثور على الملف الشخصي للمستخدم $userId',
     );
   }
 
+  /// Null when the server has no such person.
+  Future<UserModel?> _remoteProfile(String userId, Duration limit) async {
+    final response = await _client
+        .from('user_profiles')
+        .select()
+        .eq('id', userId)
+        .maybeSingle()
+        .timeout(limit);
+    if (response == null) return null;
+    final enriched = Map<String, dynamic>.from(response);
+    try {
+      final factoryRows = await _client
+          .from('user_factory_access')
+          .select('factory_code')
+          .eq('user_id', userId)
+          .timeout(const Duration(seconds: 3));
+      if (factoryRows.isNotEmpty) {
+        enriched['factory_access'] = factoryRows
+            .map((r) => (r as Map)['factory_code']?.toString() ?? '')
+            .where((c) => c.isNotEmpty)
+            .toList();
+      }
+    } catch (_) {}
+    try {
+      final assignRows = await _client
+          .from('user_machine_assignments')
+          .select('machine_id, kind')
+          .eq('user_id', userId)
+          .timeout(const Duration(seconds: 3));
+      if (assignRows.isNotEmpty) {
+        enriched['assigned_machine_ids'] = assignRows
+            .map((r) => (r as Map)['machine_id']?.toString() ?? '')
+            .where((c) => c.isNotEmpty)
+            .toList();
+        final hasShift = assignRows.any(
+          (r) => (r as Map)['kind']?.toString() == 'shift',
+        );
+        if (hasShift &&
+            (enriched['scope_level'] == null ||
+                enriched['scope_level'].toString().isEmpty ||
+                enriched['scope_level'] == 'department')) {
+          enriched['scope_level'] = 'machine';
+        }
+      }
+    } catch (_) {}
+    await AppConfig.instance.refresh(userId);
+    // A role the admin added works like one of the built-in roles.
+    enriched['role'] = AppConfig.instance.actsAs ?? enriched['role'];
+    final authUser = _client.auth.currentUser;
+    final email = authUser?.email ?? '';
+    final profile = UserModel.fromSupabaseProfile(
+      enriched,
+      email: email,
+    );
+    _cachedUser = profile;
+    UserDirectoryHelper.registerUser(profile);
+    _persistUserLocally(profile);
+    return profile;
+  }
+
   @override
   Future<void> signOut() async {
     try {
-      await _client.auth.signOut();
-      await AppConfig.instance.clear();
-      _cachedUser = null;
-    } on SocketException {
-      throw const NetworkException();
+      // The phone forgets the session first; telling the server must not keep the person waiting.
+      await _client.auth.signOut().timeout(const Duration(seconds: 5));
     } catch (e) {
-      // Allow sign-out to succeed even if network fails
-      // (local session is cleared regardless)
-      _cachedUser = null;
+      debugPrint('⚠️ SupabaseAuthRepository: the server was not told of the sign-out: $e');
     }
+    await AppConfig.instance.clear();
+    _cachedUser = null;
   }
 
   @override
@@ -320,26 +302,6 @@ class SupabaseAuthRepository implements AuthRepository {
     } catch (e) {
       debugPrint('⚠️ SupabaseAuthRepository: Hive write error: $e');
     }
-  }
-
-  UserModel _synthesizeUserFromAuth(User authUser) {
-    final meta = authUser.userMetadata ?? {};
-    final email = authUser.email ?? '';
-    final name = (meta['full_name'] as String?) ??
-        (meta['name'] as String?) ??
-        UserDirectoryHelper.resolveName(authUser.id) ??
-        (email.contains('@') ? email.split('@').first : 'مستخدم');
-
-    final profileMap = <String, dynamic>{
-      'id': authUser.id,
-      'full_name': name,
-      'role': (meta['role'] as String?) ?? 'OPERATOR',
-      'specialty': (meta['specialty'] as String?) ?? (meta['speciality'] as String?),
-      'department': meta['department'] as String?,
-      'employee_code': meta['employee_code'] as String?,
-    };
-
-    return UserModel.fromSupabaseProfile(profileMap, email: email);
   }
 
   @override

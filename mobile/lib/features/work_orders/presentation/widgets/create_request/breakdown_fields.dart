@@ -155,6 +155,9 @@ class EvidenceFields extends StatelessWidget {
   final bool enabled;
   final ValueChanged<List<PendingPhotoItem>> onPhotosChanged;
   final ValueChanged<String?> onVoiceChanged;
+
+  /// A recording is going on: sent now, the report would go without it.
+  final ValueChanged<bool> onRecording;
   const EvidenceFields({
     super.key,
     required this.workOrderId,
@@ -162,6 +165,7 @@ class EvidenceFields extends StatelessWidget {
     this.enabled = true,
     required this.onPhotosChanged,
     required this.onVoiceChanged,
+    required this.onRecording,
   });
 
   @override
@@ -186,6 +190,7 @@ class EvidenceFields extends StatelessWidget {
             workOrderId: workOrderId,
             isEditable: enabled,
             bare: true,
+            onBusyChanged: onRecording,
             onAudioUrlChanged: onVoiceChanged,
           ),
         ]),

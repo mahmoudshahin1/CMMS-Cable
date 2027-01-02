@@ -40,6 +40,7 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
   String? _type; // the trade being sent: mechanical | electrical
   String? _voiceLocalPath;
   bool _submitting = false;
+  bool _recording = false;
   bool _faultChosen = false;
 
   @override
@@ -97,13 +98,13 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
                 Expanded(
                   child: AppButton.primary(
                     key: Key('report_$trade'),
-                    label: label,
+                    label: _recording ? (isAr ? 'وقّف التسجيل الأول' : 'Stop the recording first') : label,
                     icon: icon,
                     loading: _submitting && _type == trade,
                     large: true,
                     expanded: true,
                     fitLabel: true,
-                    onPressed: _submitting ? null : () => _submit(trade),
+                    onPressed: _submitting || _recording ? null : () => _submit(trade),
                   ),
                 ),
               ],
@@ -138,6 +139,9 @@ class _SimpleBreakdownScreenState extends State<SimpleBreakdownScreen> {
                 enabled: !_submitting,
                 onPhotosChanged: (photos) => setState(() => _photos = photos),
                 onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
+                onRecording: (busy) {
+                  if (mounted) setState(() => _recording = busy);
+                },
               ),
             ],
           ]),

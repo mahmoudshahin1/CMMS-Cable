@@ -2,6 +2,7 @@ import 'dart:async';
 import '../../design/cmms_colors.dart';
 import 'package:flutter/material.dart';
 import '../../di/service_locator.dart';
+import '../../localization/app_strings.dart';
 import '../outbox/outbox_local_data_source.dart';
 import '../outbox/outbox_sync_engine.dart';
 import 'dead_letter_inspector_dialog.dart';
@@ -99,9 +100,9 @@ class _SyncStatusBadgeState extends State<SyncStatusBadge>
     } else {
       _syncEngine.syncNow();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Triggered background synchronization'),
-          duration: Duration(seconds: 2),
+        SnackBar(
+          content: Text(context.isArabic ? 'بنبعت اللي مستني...' : 'Sending what is waiting...'),
+          duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -110,13 +111,14 @@ class _SyncStatusBadgeState extends State<SyncStatusBadge>
 
   @override
   Widget build(BuildContext context) {
+    final ar = context.isArabic;
     if (_deadLetterCount > 0) {
       return _buildPill(
         icon: const Icon(Icons.warning_amber_rounded, size: 14, color: Colors.white),
-        label: '$_deadLetterCount issue(s)',
+        label: ar ? '$_deadLetterCount متبعتش' : '$_deadLetterCount not sent',
         backgroundColor: Colors.red.shade700,
         textColor: Colors.white,
-        tooltip: 'Outbox errors detected. Tap to inspect and resolve.',
+        tooltip: ar ? 'فيه شغل متبعتش. دوس تشوفه.' : 'Some work was not sent. Tap to see it.',
       );
     }
 
@@ -126,39 +128,39 @@ class _SyncStatusBadgeState extends State<SyncStatusBadge>
           turns: _animController,
           child: const Icon(Icons.sync, size: 14, color: Colors.white),
         ),
-        label: _pendingCount > 0 ? 'Syncing ($_pendingCount)' : 'Syncing...',
+        label: '${ar ? 'بيبعت' : 'Sending'}${_pendingCount > 0 ? ' ($_pendingCount)' : '...'}',
         backgroundColor: CmmsColors.of(context).brand,
         textColor: Colors.white,
-        tooltip: 'Synchronizing mutations with Supabase Cloud...',
+        tooltip: ar ? 'بيبعت للسيرفر' : 'Sending to the server',
       );
     }
 
     if (_engineState == SyncEngineState.offline) {
       return _buildPill(
         icon: const Icon(Icons.cloud_off_rounded, size: 14, color: Colors.white),
-        label: _pendingCount > 0 ? 'Offline ($_pendingCount)' : 'Offline',
+        label: '${ar ? 'مفيش اتصال' : 'No connection'}${_pendingCount > 0 ? ' ($_pendingCount)' : ''}',
         backgroundColor: Colors.orange.shade800,
         textColor: Colors.white,
-        tooltip: 'Working offline. Changes queued in local Hive outbox.',
+        tooltip: ar ? 'شغلك محفوظ وهيتبعت لما الاتصال يرجع' : 'Your work is kept and goes when the connection is back',
       );
     }
 
     if (_pendingCount > 0) {
       return _buildPill(
         icon: const Icon(Icons.upload_rounded, size: 14, color: Colors.white),
-        label: 'Queued ($_pendingCount)',
+        label: ar ? 'مستني ($_pendingCount)' : 'Waiting ($_pendingCount)',
         backgroundColor: Colors.blueGrey.shade700,
         textColor: Colors.white,
-        tooltip: 'Pending upload to Supabase. Tap to sync now.',
+        tooltip: ar ? 'لسه متبعتش. دوس يتبعت دلوقتي.' : 'Not sent yet. Tap to send now.',
       );
     }
 
     return _buildPill(
       icon: const Icon(Icons.check_circle_outline, size: 14, color: Colors.greenAccent),
-      label: 'Synced',
+      label: ar ? 'كله اتبعت' : 'All sent',
       backgroundColor: Colors.green.withValues(alpha: 0.15),
       textColor: Colors.green,
-      tooltip: 'All local changes synchronized with cloud.',
+      tooltip: ar ? 'كل الشغل وصل السيرفر' : 'All work reached the server',
     );
   }
 

@@ -4,6 +4,7 @@ String loginErrorText(String message, bool isArabic) {
   for (final (part, ar, en) in const [
     ('لو اتكررت كذا مرة', null, 'Wrong code or password. After several tries the account locks.'),
     ('بيانات الدخول غير صحيحة', 'كود الموظف أو كلمة السر غلط', 'Wrong code or password'),
+    ('banned', 'الحساب ده موقوف. كلّم مدير النظام', 'This account is stopped. Contact the admin'),
     ('SQL', 'الحساب مش شغال دلوقتي. كلّم مدير النظام', 'This account is not working. Contact the admin'),
     ('لم يتم تأكيده', 'الحساب لسه متفعلش. كلّم مدير النظام', 'This account is not active yet. Contact the admin'),
     ('عدد المحاولات', 'جربت كتير. استنى دقيقة وجرّب تاني', 'Too many tries. Wait a minute and try again'),

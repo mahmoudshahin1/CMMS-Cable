@@ -50,6 +50,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
   List<PendingPhotoItem> _photos = const [];
   String? _voiceLocalPath;
   bool _submitting = false;
+  bool _recording = false;
   bool _checked = false;
   bool _faultChosen = false;
 
@@ -125,13 +126,15 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
       bottomNavigationBar: !isFault ? null : StickyActionBar(
         primary: AppButton.primary(
           key: const Key('create_request_submit_btn'),
-          label: isAr ? 'إرسال البلاغ' : context.tr('submit_request_btn'),
+          label: _recording
+              ? (isAr ? 'وقّف التسجيل الأول' : 'Stop the recording first')
+              : (isAr ? 'إرسال البلاغ' : context.tr('submit_request_btn')),
           icon: Icons.send_rounded,
           loading: _submitting,
           large: true,
           expanded: true,
           fitLabel: true,
-          onPressed: _submitting ? null : () => _submit(machine),
+          onPressed: _submitting || _recording ? null : () => _submit(machine),
         ),
       ),
       body: Form(
@@ -189,6 +192,9 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
                     enabled: !_submitting,
                     onPhotosChanged: (photos) => setState(() => _photos = photos),
                     onVoiceChanged: (path) => setState(() => _voiceLocalPath = path),
+                    onRecording: (busy) {
+                      if (mounted) setState(() => _recording = busy);
+                    },
                   ),
                   gap,
                   _moreDetails(context, isAr),

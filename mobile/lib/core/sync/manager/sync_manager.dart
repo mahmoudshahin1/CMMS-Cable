@@ -76,6 +76,13 @@ class SyncManager {
     // 2. Start shared periodic heartbeat (every 15s)
     _startSharedHeartbeat();
 
+    // What was given up on the last days is tried again: the server may have been away for long.
+    try {
+      await _outboxEngine.requeueGivenUp(since: DateTime.now().subtract(const Duration(days: 3)));
+    } catch (e) {
+      debugPrint('⚠️ SyncManager: given-up work was not queued again: $e');
+    }
+
     // 3. Run complete initial Push-then-Pull cycle
     await syncAll(isInitial: true, forceFullPull: forceInitialSync);
   }

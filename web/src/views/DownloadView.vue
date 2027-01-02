@@ -17,7 +17,7 @@ const isAr = computed(() => locale.locale === 'ar')
       </h1>
       <p class="sub">
         {{ isAr
-          ? 'تطبيق أندرويد لمشغّلي خطوط الإنتاج وفنّيي ومهندسي الصيانة، متصلة بنفس خادم المصنع.'
+          ? 'تطبيق أندرويد لمشغّلي خطوط الإنتاج وفنّيي ومهندسي الصيانة، متصل بنفس خادم المصنع.'
           : 'The Android app for line operators, maintenance technicians and engineers, connected to the same factory server.' }}
       </p>
     </header>

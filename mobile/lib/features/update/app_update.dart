@@ -166,6 +166,7 @@ class AppUpdate extends ChangeNotifier {
       _file = file;
       await install();
     } on DownloadStopped {
+      downloaded = false;
       _to(UpdateStep.offered);
     } on UpdateFailure catch (e) {
       failure = e;

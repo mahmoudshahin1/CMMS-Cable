@@ -98,6 +98,11 @@ class _VoiceNoteRecorderWidgetState extends State<VoiceNoteRecorderWidget> {
 
   @override
   void dispose() {
+    final busy = widget.onBusyChanged;
+    if ((_isRecording || _isUploading) && busy != null) {
+      // The recording ends with this widget; the button that waits for it must not wait for ever.
+      WidgetsBinding.instance.addPostFrameCallback((_) => busy(false));
+    }
     _recordTimer?.cancel();
     _positionSub?.cancel();
     _durationSub?.cancel();

@@ -44,4 +44,11 @@ a made-up version number in the settings. Both are changed, nothing is added bes
 - [x] G4 Settings show the real version and look for an update; one card for every step, browser as the way out
 - [x] G5 What waits on the phone is read by the new version (test with what the old one wrote)
 - [x] G6 An app one build older, to try the button with on one phone; steps in the package's CLAUDE.md
+- [x] H1 The whole app gone over on the final version: the 17 end-to-end suites on the real API layer, every role through
+      every page of the built site, a shift played through the screens, an upgrade of an older database with open reports
+- [x] H2 Web: a first password without web access froze the page; the app link could hand out an older kept file
+- [x] H3 Phone on weak Wi-Fi: first password, role never guessed, a call without an end, a server that is away during an
+      update, work that was not sent is shown and sent again, sign-out says what is left, photo and comment of a page that
+      was left, no sending while a voice note is recorded, changes asked for in the server's time
+- [ ] H4 For the owner to decide: stop hours of work done without a connection count from when it was sent
 - [ ] G7 Reviewed; everything together checked again; CI green on main

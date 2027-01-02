@@ -11,6 +11,9 @@ class RepairActionBar extends StatelessWidget {
   final bool readyToComplete;
   final bool loading;
 
+  /// Finished now, the repair would go without the voice note.
+  final bool recording;
+
   /// Null when each trade finishes its own half instead.
   final VoidCallback? onCompletePressed;
   final VoidCallback? onPendingPartsPressed;
@@ -20,6 +23,7 @@ class RepairActionBar extends StatelessWidget {
     super.key,
     required this.readyToComplete,
     this.loading = false,
+    this.recording = false,
     required this.onCompletePressed,
     this.onPendingPartsPressed,
     this.secondaryLabel,
@@ -52,13 +56,15 @@ class RepairActionBar extends StatelessWidget {
         opacity: readyToComplete ? 1.0 : 0.72,
         child: AppButton.primary(
           key: const Key('cwo_hs_complete_btn'),
-          label: context.tr('repair_finish_btn'),
+          label: recording
+              ? (context.isArabic ? 'وقّف التسجيل الأول' : 'Stop the recording first')
+              : context.tr('repair_finish_btn'),
           icon: Icons.check_circle_outline_rounded,
           loading: loading,
           large: true,
           expanded: true,
           fitLabel: true,
-          onPressed: loading ? null : onCompletePressed,
+          onPressed: loading || recording ? null : onCompletePressed,
         ),
       ),
     );

@@ -20,6 +20,25 @@ extension OutboxOwnership on OutboxSyncEngine {
   Future<int> ownPendingCount() async =>
       (await _outboxLocal.getUnsentCommands()).where(_maySend).length;
 
+  /// This person's commands that were given up on after many tries.
+  Future<List<OutboxCommand>> givenUp() async =>
+      (await _outboxLocal.getDeadLetterCommands()).where(_maySend).toList();
+
+  /// Puts them back in the queue; [since] leaves out what is older.
+  Future<void> requeueGivenUp({DateTime? since}) async {
+    for (final command in await givenUp()) {
+      if (since != null && command.occurredAt.isBefore(since)) continue;
+      await _outboxLocal.enqueue(command.copyWith(status: OutboxCommandStatus.pending, attempts: 0));
+    }
+    await _updateCount();
+  }
+
+  /// What is not on the server yet, of this person or, signed out, of anybody who used this phone.
+  Future<int> unsentCount({bool everybody = false}) async => [
+        ...await _outboxLocal.getUnsentCommands(),
+        ...await _outboxLocal.getDeadLetterCommands(),
+      ].where((c) => everybody || _maySend(c)).length;
+
   /// Resolves when the run that is going now has finished.
   Future<void> waitForRun() async {
     await _running;

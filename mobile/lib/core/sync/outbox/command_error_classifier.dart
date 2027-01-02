@@ -239,6 +239,22 @@ class CommandErrorClassifier {
     return _noAnswer;
   }
 
+  /// Nobody answered, or only the machine in front of a stopped server: nothing is wrong with the command.
+  static bool serverAway(Object error) {
+    if (error is PostgrestException) {
+      return RegExp(r'^(PGRST00|08|57P0|50[234])').hasMatch(error.code ?? '');
+    }
+    final str = error.toString().toLowerCase();
+    return error is SocketException ||
+        str.contains('socketexception') ||
+        str.contains('connection refused') ||
+        str.contains('connection closed') ||
+        str.contains('connection reset') ||
+        str.contains('network is unreachable') ||
+        str.contains('failed host lookup') ||
+        RegExp(r'\b50[234]\b').hasMatch(str);
+  }
+
   static String? extractErrorCode(Object error) {
     if (error is PostgrestException) {
       return error.code;

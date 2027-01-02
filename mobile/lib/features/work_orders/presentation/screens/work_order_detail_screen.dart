@@ -75,6 +75,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
   bool _showTestRunValidationError = false;
   List<RepairStepModel> _repairSteps = const [];
   String? _repairVoiceUrl;
+  bool _recording = false;
   String? _failureCode;
 
   /// The category of [_failureCode], when it was chosen here.
@@ -741,6 +742,7 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           bottomBar = RepairActionBar(
             readyToComplete: progress.missingKeys.isEmpty,
             loading: _isSubmitting,
+            recording: _recording,
             onCompletePressed: byTrades
                 ? null
                 : () => _onFinishRepairPressed(wo, progress.missingKeys),
@@ -981,6 +983,9 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           repairVoiceUrl: _repairVoiceUrl,
           onRepairVoiceUrlChanged: (url) =>
               setState(() => _repairVoiceUrl = url),
+          onRecording: (busy) {
+            if (mounted) setState(() => _recording = busy);
+          },
           failureCategories: _categoriesFor(wo) ?? wo.failureCategories,
           diagnosisHeaderSlot: FailureCodeDropdown(
             selectedCode: _failureCode ?? wo.failureCode,

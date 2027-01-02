@@ -43,6 +43,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
   final ValueChanged<List<RepairStepModel>> onStepsChanged;
   final String? repairVoiceUrl;
   final ValueChanged<String?> onRepairVoiceUrlChanged;
+  final ValueChanged<bool>? onRecording;
   final Widget? diagnosisHeaderSlot;
   final Widget? downtimeSlot;
   final Widget? checklistSlot;
@@ -65,6 +66,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
     required this.onStepsChanged,
     required this.repairVoiceUrl,
     required this.onRepairVoiceUrlChanged,
+    this.onRecording,
     this.diagnosisHeaderSlot,
     this.downtimeSlot,
     this.checklistSlot,
@@ -390,6 +392,7 @@ class WorkOrderRepairFormSection extends StatelessWidget {
                   isEditable: asksAnswers,
                   bare: true,
                   allowFile: true,
+                  onBusyChanged: onRecording,
                   onAudioUrlChanged: onRepairVoiceUrlChanged,
                 ),
                 if (photosSlot != null) const SizedBox(height: AppSpace.sm + 4),

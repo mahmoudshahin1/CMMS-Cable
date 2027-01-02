@@ -344,6 +344,10 @@ class AuthCubit extends Cubit<AuthState> {
     await client.rpc('rpc_clear_must_change_password');
     _saved = null;
     final updated = user.copyWith(mustChangePassword: false);
+    // Also for a start without the server, or this screen would come back.
+    if (Hive.isBoxOpen(HiveBoxes.usersBox)) {
+      await Hive.box<UserModel>(HiveBoxes.usersBox).put(updated.id, updated);
+    }
     emit(Authenticated(updated));
     unawaited(_syncManager?.onUserAuthenticated(updated, forceInitialSync: true));
   }
