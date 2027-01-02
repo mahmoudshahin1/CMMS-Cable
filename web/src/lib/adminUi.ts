@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { useLocaleStore } from '../stores/locale'
+import { minutesText } from './shifts'
 
 // The database answers with short codes; people read these instead.
 const MESSAGES: [RegExp, string, string][] = [
@@ -51,6 +52,12 @@ const MESSAGES: [RegExp, string, string][] = [
   [/VALIDATION: stock_rows/, 'في صفوف فيها غلط في الملف', 'Some rows in the file have mistakes'],
   [/VALIDATION: part_name/, 'اكتب الكود والاسم', 'Type the code and the name'],
   [/VALIDATION: login_lock/, 'المحاولات من 3 لـ 20، والدقايق من 1 لـ 1440', 'Tries 3 to 20, minutes 1 to 1440'],
+  [/VALIDATION: shift_full 0\b/, 'ساعات الوردية دي كلها متسجلة قبل كده', 'All the hours of this shift are already logged'],
+  [/VALIDATION: shift_not_started/, 'الوردية دي لسه مبدأتش', 'This shift has not started yet'],
+  [/VALIDATION: shift_day/, 'راجع اليوم', 'Check the day'],
+  [/VALIDATION: minutes/, 'اكتب المدة', 'Type how long it took'],
+  [/VALIDATION: reason/, 'اختار السبب أو اكتبه', 'Choose the cause or write it'],
+  [/VALIDATION: (invalid time range|end time is in the future)/, 'راجع الأوقات: النهاية لازم بعد البداية ومش في المستقبل', 'Check the times: the end must be after the start and not in the future'],
   [/VALIDATION: shifts/, 'اكتب مواعيد الورديات صح', 'Check the shift times'],
   [/first_step/, 'دي أول خطوة، مفيش خطوة قبلها', 'This is the first step'],
   [/the request has moved on|40001|CONFLICT/, 'حد غيّر الطلب قبلك. اتحدّث، جرّب تاني', 'Someone changed it before you. It was refreshed, try again'],
@@ -74,6 +81,8 @@ export function friendlyError(cause: unknown, ar: boolean): string {
   }
   const left = text.match(/STOCK_NOT_ENOUGH: ([\d.]+)/)
   if (left) return ar ? `الموجود في المخزن ${left[1]} بس` : `Only ${left[1]} in the store`
+  const free = Number(text.match(/shift_full (\d+)/)?.[1] ?? 0)
+  if (free) return ar ? `الوردية دي فاضل فيها ${minutesText(free, 'ar')} ورا بعض بس. راجع المدة، أو قسمها على توقفين` : `This shift has only ${minutesText(free, 'en')} in a row left. Check the length, or log it as two stops`
   const hit = MESSAGES.find(([pattern]) => pattern.test(text))
   return hit ? hit[ar ? 1 : 2] : (e?.message ?? String(cause))
 }

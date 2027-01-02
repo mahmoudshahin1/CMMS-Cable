@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { Bolt, ChevronDown, CircleCheck, FileSpreadsheet, HelpCircle, Layers, Printer, Settings2, TimerReset, TriangleAlert, Zap } from 'lucide-vue-next'
 import { friendlyError } from '../lib/adminUi'
 import { useAuthStore } from '../stores/auth'
+import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
@@ -17,6 +18,7 @@ import StopDaysChart from '../components/reports/StopDaysChart.vue'
 import StatTile from '../components/StatTile.vue'
 
 const locale = useLocaleStore()
+const config = useConfigStore()
 const deptScope = useDeptScopeStore()
 const route = useRoute()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
@@ -210,7 +212,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
         </details>
       </template>
 
-      <p class="px-1 text-xs text-slate-500">{{ tx('المدة محسوبة جوه الفترة بس، على مدار 24 ساعة. العطل بيتحسب من وقت البلاغ لحد ما الإصلاح يخلص. التوقفات الداخلية لسه تجريبية.', 'Durations cover only the chosen period, around the clock. A breakdown counts from its report until the repair ends. Internal stops are still on trial.') }}</p>
+      <p class="px-1 text-xs text-slate-500">{{ tx('المدة محسوبة جوه الفترة بس، على مدار 24 ساعة. العطل بيتحسب من وقت البلاغ لحد ما الإصلاح يخلص.', 'Durations cover only the chosen period, around the clock. A breakdown counts from its report until the repair ends.') }}<template v-if="config.internalStops === 'trial'"> {{ tx('التوقفات الداخلية لسه تجريبية.', 'Internal stops are still on trial.') }}</template></p>
     </template>
   </section>
 </template>

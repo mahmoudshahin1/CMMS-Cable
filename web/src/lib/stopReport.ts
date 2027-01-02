@@ -2,6 +2,7 @@ import { supabase } from '../api/supabase'
 import { fmtDuration, fmtNumber, hadStop, runningPercent, splitOf, stoppedHours } from './machineReportStats'
 import type { MachineReportRow } from './machineReports'
 import { cairoMidnightUtc, computePresetRange, dateInputsToRange } from './breakdownReport'
+import { shiftAndDay, type Shift } from './shifts'
 import { statusLabel } from './workOrders'
 
 export type StopKind = 'mechanical' | 'electrical' | 'mechanical_electrical' | 'internal' | 'unspecified'
@@ -25,6 +26,9 @@ export type StopEvent = {
   started_at: string
   ended_at: string | null
   hours: number
+  /** Set on internal stops known by shift and length only: their clock times are not real. */
+  shift?: Shift | null
+  shift_day?: string | null
 }
 
 export const STOP_KINDS: readonly { key: StopKind; ar: string; en: string }[] = [
@@ -39,9 +43,10 @@ export const kindLabel = (kind: StopKind, locale: 'ar' | 'en') => STOP_KINDS.fin
 /** The server stops at this many rows; the page says so instead of hiding it. */
 export const EVENT_LIMIT = 1000
 
-export async function fetchStopEvents(from: Date, to: Date): Promise<StopEvent[]> {
+/** Every stop of the period; of one machine when it is given. */
+export async function fetchStopEvents(from: Date, to: Date, machineId?: string): Promise<StopEvent[]> {
   if (!supabase) throw new Error('Supabase is not configured')
-  const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: to.toISOString() })
+  const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: to.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}) })
   if (error) throw new Error(error.message)
   return ((data ?? []) as StopEvent[]).map((row) => ({ ...row, hours: Math.max(0, Number(row.hours) || 0) }))
 }
@@ -89,6 +94,10 @@ export function customRange(fromDate: string, toDate: string): Period | null {
 export const eventStatus = (event: StopEvent, locale: 'ar' | 'en') =>
   (event.work_order_id ? statusLabel(event.status, locale) : event.ended_at ? (locale === 'ar' ? 'انتهى' : 'Ended') : (locale === 'ar' ? 'لسه واقفة' : 'Still stopped'))
 
+/** The shift of a stop that was logged without clock times, or null. */
+export const shiftText = (event: Pick<StopEvent, 'shift' | 'shift_day'>, locale: 'ar' | 'en') =>
+  (event.shift && event.shift_day ? shiftAndDay(event.shift, event.shift_day, locale) : null)
+
 type Cell = string | number
 export type ReportSheet = { name: string; rows: Cell[][] }
 
@@ -127,7 +136,7 @@ export function reportSheets(input: {
       name: tx('التفاصيل', 'Details'),
       rows: [
         [tx('كود الأمر', 'Order'), tx('البداية', 'Start'), tx('النهاية', 'End'), tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department'), tx('النوع', 'Type'), tx('العطل', 'Problem'), tx('السبب', 'Cause'), tx('اللي اتعمل', 'Work done'), tx('الفني', 'Technician'), tx('الساعات في الفترة', 'Hours in period'), tx('الحالة', 'Status')],
-        ...events.map((e) => [e.work_order_code ?? '', when(e.started_at), when(e.ended_at), e.code, e.name, input.departmentName(e.department), kindLabel(e.kind, locale), e.title, causeText(e, locale), e.action_taken, e.technician, e.hours, eventStatus(e, locale)]),
+        ...events.map((e) => [e.work_order_code ?? '', shiftText(e, locale) ?? when(e.started_at), shiftText(e, locale) ? '' : when(e.ended_at), e.code, e.name, input.departmentName(e.department), kindLabel(e.kind, locale), e.title, causeText(e, locale), e.action_taken, e.technician, e.hours, eventStatus(e, locale)]),
       ],
     },
     {

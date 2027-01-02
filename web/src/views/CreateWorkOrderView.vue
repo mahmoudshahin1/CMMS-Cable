@@ -13,11 +13,14 @@ import {
   Send,
   Settings2,
   Square,
+  TimerReset,
   Trash2,
   Upload,
+  Wrench,
   Zap,
 } from 'lucide-vue-next'
 import { supabase } from '../api/supabase'
+import InternalStopForm from '../components/reports/InternalStopForm.vue'
 import StatusBadge from '../components/StatusBadge.vue'
 import { useAuthStore } from '../stores/auth'
 import { useDeptScopeStore } from '../stores/deptScope'
@@ -98,6 +101,18 @@ const submitStep = ref('')
 const submitError = ref('')
 
 const canCreate = computed(() => config.can('order_create'))
+
+// A fault goes to maintenance; a stop of the work itself stays on the machine.
+const mayLogStop = computed(() => config.internalStops !== 'off' && config.can('stop_log'))
+const chosen = ref<'fault' | 'stop' | ''>('')
+const reportKind = computed(() => (mayLogStop.value ? chosen.value : 'fault'))
+const reportKinds = [
+  { key: 'fault', icon: Wrench, ar: 'عطل صيانة', en: 'Maintenance fault', arNote: 'ميكانيكا أو كهرباء، ويوصل للصيانة', enNote: 'Mechanical or electrical; maintenance gets it' },
+  { key: 'stop', icon: TimerReset, ar: 'توقف داخلي', en: 'Internal stop', arNote: 'تغيير مقاس أو راحة أو غيره، ويتسجل على الماكينة بس', enNote: 'Size change, break or other; kept on the machine only' },
+] as const
+/** The steps after the machine, one further on when there is a choice to make first. */
+const step = (n: number) => (mayLogStop.value ? n + 1 : n)
+const stopSaved = () => void router.push({ path: `/machines/${encodeURIComponent(selectedMachineId.value)}`, query: { stops: 'internal', saved: '1' } })
 
 const creatableMachines = computed(() =>
   machines.value.filter((m) => deptScope.canActOnDept(m.department) && factory.matchesDept(m.department)),
@@ -374,7 +389,7 @@ async function handleSubmit() {
           {{ t('workOrders.back') }}
         </RouterLink>
         <h1 class="mt-2 text-2xl font-extrabold text-brand-navy">{{ t('nav.reportBreakdown') }}</h1>
-        <p class="text-sm text-slate-500">{{ tx('اختار الماكينة ونوع العطل وابعت. البلاغ بيوصل للصيانة على طول.', 'Choose the machine and the breakdown type, then send. Maintenance gets it right away.') }}</p>
+        <p class="text-sm text-slate-500">{{ mayLogStop ? tx('اختار الماكينة، وبعدين عطل للصيانة ولا توقف داخلي.', 'Choose the machine, then a fault for maintenance or an internal stop.') : tx('اختار الماكينة ونوع العطل وابعت. البلاغ بيوصل للصيانة على طول.', 'Choose the machine and the breakdown type, then send. Maintenance gets it right away.') }}</p>
       </div>
     </div>
 
@@ -386,7 +401,7 @@ async function handleSubmit() {
       {{ loadError }}
     </p>
 
-    <form v-else class="mx-auto grid max-w-3xl gap-4" @submit.prevent="handleSubmit">
+    <div v-else class="mx-auto grid max-w-3xl gap-4">
       <!-- 1. Machine -->
       <section ref="machinePickerRef" class="panel p-4 sm:p-5">
         <h2 class="step"><i>1</i>{{ t('workOrders.machine') }}</h2>
@@ -420,11 +435,24 @@ async function handleSubmit() {
         </div>
       </section>
 
-      <!-- 2. What failed -->
+      <!-- 2. A fault for maintenance, or a stop of the work itself -->
+      <section v-if="mayLogStop" class="panel p-4 sm:p-5">
+        <h2 id="report-kind" class="step"><i>2</i>{{ tx('بتبلّغ عن إيه؟', 'What are you reporting?') }}</h2>
+        <div class="grid grid-cols-2 gap-2 sm:gap-3" role="radiogroup" aria-labelledby="report-kind">
+          <button v-for="k in reportKinds" :key="k.key" type="button" role="radio" class="pick-tile" :class="{ on: reportKind === k.key }" :aria-checked="reportKind === k.key" :data-testid="`report-kind-${k.key}`" @click="chosen = k.key">
+            <component :is="k.icon" :size="26" /><span class="text-base">{{ tx(k.ar, k.en) }}</span><small>{{ tx(k.arNote, k.enNote) }}</small>
+          </button>
+        </div>
+      </section>
+
+      <InternalStopForm v-if="reportKind === 'stop'" :machine-id="selectedMachineId" @saved="stopSaved" />
+
+      <form v-else-if="reportKind === 'fault'" class="grid gap-4" @submit.prevent="handleSubmit">
+      <!-- What failed -->
       <section class="panel p-4 sm:p-5">
-        <h2 class="step"><i>2</i>{{ tx('العطل إيه؟', 'What failed?') }}</h2>
+        <h2 class="step"><i>{{ step(2) }}</i>{{ tx('العطل إيه؟', 'What failed?') }}</h2>
         <div v-if="type === 'breakdown'" class="mb-4 grid grid-cols-2 gap-2" role="radiogroup" :aria-label="t('workOrders.breakdownTypeLabel')">
-          <button v-for="bt in breakdownTypes" :key="bt.key" type="button" role="radio" class="kind" :class="{ on: breakdownType === bt.key }" :aria-checked="breakdownType === bt.key" :data-testid="`breakdown-type-${bt.key}`" @click="breakdownType = bt.key">
+          <button v-for="bt in breakdownTypes" :key="bt.key" type="button" role="radio" class="pick-tile" :class="{ on: breakdownType === bt.key }" :aria-checked="breakdownType === bt.key" :data-testid="`breakdown-type-${bt.key}`" @click="breakdownType = bt.key">
             <component :is="bt.icon" :size="22" /><span>{{ t(`workOrders.breakdownTypes.${bt.key}`) }}</span>
           </button>
         </div>
@@ -441,9 +469,9 @@ async function handleSubmit() {
         </div>
       </section>
 
-      <!-- 3. Everything optional -->
+      <!-- Everything optional -->
       <section class="panel p-4 sm:p-5">
-        <h2 class="step"><i>3</i>{{ tx('صورة أو تسجيل صوت', 'Photo or voice note') }} <small class="font-semibold text-slate-500">({{ tx('اختياري', 'optional') }})</small></h2>
+        <h2 class="step"><i>{{ step(3) }}</i>{{ tx('صورة أو تسجيل صوت', 'Photo or voice note') }} <small class="font-semibold text-slate-500">({{ tx('اختياري', 'optional') }})</small></h2>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" class="btn-outline" :disabled="photos.length >= 6" @click="fileInputRef?.click()"><Camera :size="15" />{{ t('workOrders.evidencePhotos') }}<b v-if="photos.length">{{ photos.length }}/6</b></button>
           <input ref="fileInputRef" type="file" accept="image/*" multiple class="hidden" @change="onPhotoInput" />
@@ -486,7 +514,8 @@ async function handleSubmit() {
       <button type="submit" data-testid="create-wo-submit" :disabled="submitting" class="btn-primary w-full justify-center !py-3.5 !text-base">
         <Send :size="17" />{{ submitting ? (submitStep || t('workOrders.creating')) : tx('إرسال البلاغ للصيانة', 'Send to maintenance') }}
       </button>
-    </form>
+      </form>
+    </div>
   </section>
 </template>
 
@@ -498,7 +527,4 @@ async function handleSubmit() {
 .picked:hover { border-color: #0C4595; }
 .option { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .5rem; border-bottom: 1px solid #f1f5f9; padding: .65rem .85rem; text-align: start; font-size: .875rem; color: #334155; }
 .option:hover, .option.on { background: #eef4fc; }
-.kind { display: grid; justify-items: center; gap: .35rem; border: 1.5px solid #cbd5e1; border-radius: .8rem; padding: .85rem .4rem; text-align: center; font-size: .82rem; font-weight: 800; color: #475569; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
-.kind:hover { border-color: #0C4595; }
-.kind.on { border-color: #0C4595; background: #eef4fc; color: #0C4595; }
 </style>

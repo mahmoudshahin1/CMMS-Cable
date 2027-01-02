@@ -44,6 +44,13 @@ describe('reportSheets', () => {
     expect(sheets[1]!.rows).toHaveLength(3)
     expect(new Set(sheets[1]!.rows.map((row) => row.length)).size).toBe(1)
   })
+  it('writes the shift, not a made-up clock time, for a stop logged without one', () => {
+    const [, details] = reportSheets({
+      events: [event({ work_order_id: null, work_order_code: null, kind: 'internal', cause: 'internal', shift: 'shift3', shift_day: '2026-11-30' })],
+      machines: [], period: { from, to, fromDate: '2026-12-01', toDate: '2026-12-01' }, scope: 'All', locale: 'en', departmentName: (code) => code,
+    })
+    expect(details!.rows[1]!.slice(1, 3)).toEqual(['Night shift · 30 Nov', ''])
+  })
   it('does not repeat "internal" as the cause of an internal stop', () => {
     expect(causeText(event({ kind: 'internal', cause: 'internal' }), 'en')).toBe('')
     expect(causeText(event({ kind: 'internal', cause: 'electrical' }), 'en')).toBe('Electrical')

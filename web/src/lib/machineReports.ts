@@ -1,5 +1,5 @@
 import { supabase } from '../api/supabase'
-import { safeRandomUUID } from './uuid'
+import type { Shift } from './shifts'
 
 export type MachineReportRow = {
   machine_id: string
@@ -29,10 +29,12 @@ export type InternalStop = {
   ended_at: string
   category: InternalStopCategory
   reason: string
+  /** Set when only the shift and the length are known: the clock times are then not real. */
+  shift: Shift | null
+  shift_day: string | null
 }
 
 export type InternalStopCategory = 'mechanical' | 'electrical' | 'mechanical_electrical' | 'internal'
-export const INTERNAL_STOP_CATEGORIES: readonly InternalStopCategory[] = ['internal', 'mechanical', 'electrical', 'mechanical_electrical']
 
 const numericFields = [
   'calendar_hours', 'running_hours', 'downtime_hours', 'breakdown_count', 'mechanical_count', 'electrical_count',
@@ -63,17 +65,28 @@ export async function fetchStopDays(fromDay: string, toDay: string): Promise<Sto
 
 export async function fetchInternalStops(sinceIso: string): Promise<InternalStop[]> {
   if (!supabase) throw new Error('Supabase is not configured')
-  const { data, error } = await supabase.from('machine_internal_stops').select('id, machine_id, started_at, ended_at, category, reason')
+  const { data, error } = await supabase.from('machine_internal_stops').select('id, machine_id, started_at, ended_at, category, reason, shift, shift_day')
     .gte('started_at', sinceIso).order('started_at', { ascending: false }).limit(200)
   if (error) throw new Error(error.message)
   return (data ?? []) as InternalStop[]
 }
 
-export async function logInternalStop(input: { machineId: string; startedAt: Date; endedAt: Date; category: InternalStopCategory; reason: string }): Promise<string> {
+/** `command` names one press, so sending it again never makes a second stop. */
+export async function logInternalStop(input: { command: string; machineId: string; startedAt: Date; endedAt: Date; reason: string }): Promise<string> {
   if (!supabase) throw new Error('Supabase is not configured')
   const { data, error } = await supabase.rpc('rpc_log_internal_stop', {
-    p_command_id: safeRandomUUID(), p_machine_id: input.machineId, p_started_at: input.startedAt.toISOString(),
-    p_ended_at: input.endedAt.toISOString(), p_category: input.category, p_reason: input.reason.trim(),
+    p_command_id: input.command, p_machine_id: input.machineId, p_started_at: input.startedAt.toISOString(),
+    p_ended_at: input.endedAt.toISOString(), p_category: 'internal', p_reason: input.reason.trim(),
+  })
+  if (error) throw new Error(error.message)
+  return data as string
+}
+
+/** A stop known by its shift and length; the server finds it a place inside the shift. */
+export async function logShiftStop(input: { command: string; machineId: string; day: string; shift: Shift; minutes: number; reason: string }): Promise<string> {
+  if (!supabase) throw new Error('Supabase is not configured')
+  const { data, error } = await supabase.rpc('rpc_log_shift_stop', {
+    p_command_id: input.command, p_machine_id: input.machineId, p_day: input.day, p_shift: input.shift, p_minutes: input.minutes, p_reason: input.reason.trim(),
   })
   if (error) throw new Error(error.message)
   return data as string
