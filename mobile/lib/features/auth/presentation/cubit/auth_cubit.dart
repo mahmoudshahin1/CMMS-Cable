@@ -337,11 +337,23 @@ class AuthCubit extends Cubit<AuthState> {
     final client = Supabase.instance.client;
     // The first call may go through and the second fail. Trying again with the
     // same password then only repeats the second.
+    AuthException? same;
     if (_saved != (user.id, newPassword)) {
-      await client.auth.updateUser(UserAttributes(password: newPassword));
-      _saved = (user.id, newPassword);
+      try {
+        await client.auth.updateUser(UserAttributes(password: newPassword));
+      } on AuthException catch (e) {
+        if (e.code != 'same_password') rethrow;
+        // The old password typed again, or the new one whose answer was lost: the server knows which.
+        same = e;
+      }
+      if (same == null) _saved = (user.id, newPassword);
     }
-    await client.rpc('rpc_clear_must_change_password');
+    try {
+      await client.rpc('rpc_clear_must_change_password');
+    } on PostgrestException catch (e) {
+      if (same != null && e.code == '42501') throw same;
+      rethrow;
+    }
     _saved = null;
     final updated = user.copyWith(mustChangePassword: false);
     // Also for a start without the server, or this screen would come back.

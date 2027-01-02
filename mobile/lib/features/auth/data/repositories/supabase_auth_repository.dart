@@ -78,7 +78,14 @@ class SupabaseAuthRepository implements AuthRepository {
       if (kDebugMode) {
         debugPrint('📡 SupabaseAuthRepository: auth successful (UID: ${user.id}), fetching profile...');
       }
-      final profile = await getUserProfile(user.id);
+      final UserModel profile;
+      try {
+        profile = await getUserProfile(user.id);
+      } catch (_) {
+        // Or the next one to open this shared phone would be inside as this person.
+        await signOut();
+        rethrow;
+      }
       _cachedUser = profile;
       if (kDebugMode) {
         debugPrint('📡 SupabaseAuthRepository: profile retrieved: ${profile.name}');

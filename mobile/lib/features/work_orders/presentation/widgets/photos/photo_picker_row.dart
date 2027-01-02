@@ -538,9 +538,10 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
       );
     });
 
+    final author = queueAuthorId();
     final client = _trySupabase();
     if (client == null) {
-      _markFailedAndQueue(itemId);
+      _markFailedAndQueue(itemId, author);
       return;
     }
 
@@ -555,14 +556,13 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
       );
       // Linked also when the page was left meanwhile, or the photo would belong to nothing.
       final midIdx = _items.indexWhere((e) => e.id == itemId);
-      if (mounted && midIdx != -1) {
-        setState(() {
-          _items[midIdx] = _items[midIdx].copyWith(
-            storagePath: storagePath,
-            progress: 0.8,
-          );
-        });
+      if (midIdx != -1) {
+        // Kept also then: a second try goes to the same place, not beside it.
+        _items[midIdx] = _items[midIdx].copyWith(storagePath: storagePath, progress: 0.8);
+        if (mounted) setState(() {});
       }
+      // Another person signed in meanwhile: it waits for its own one.
+      if (queueAuthorId() != author) return _markFailedAndQueue(itemId, author);
       await client.rpc(
         'rpc_add_work_order_attachment',
         params: {
@@ -572,6 +572,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
           'p_kind': 'photo',
         },
       );
+      if (!mounted) return;
       final signed = await service.getSignedUrl(storagePath);
       if (!mounted) return;
       final doneIdx = _items.indexWhere((e) => e.id == itemId);
@@ -586,11 +587,11 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         });
       }
     } catch (_) {
-      _markFailedAndQueue(itemId);
+      _markFailedAndQueue(itemId, author);
     }
   }
 
-  Future<void> _markFailedAndQueue(String itemId) async {
+  Future<void> _markFailedAndQueue(String itemId, String? author) async {
     final idx = _items.indexWhere((e) => e.id == itemId);
     if (idx == -1) return;
     final item = _items[idx];
@@ -607,7 +608,7 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         widget.workOrderId,
         localPath: item.localPath!,
         storagePath: item.storagePath,
-      );
+      ).copyWith(ownerId: author);
       await getIt<OutboxLocalDataSource>().enqueue(cmd);
       if (getIt.isRegistered<OutboxSyncEngine>()) {
         getIt<OutboxSyncEngine>().syncNow();

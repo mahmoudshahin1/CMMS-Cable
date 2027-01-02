@@ -28,7 +28,7 @@ Future<bool> checkPlatformNetwork({String? baseUrl}) async {
     if (apiKey.isNotEmpty) request.headers.set('apikey', apiKey);
     final response =
         await request.close().timeout(const Duration(seconds: 4));
-    await response.drain<void>();
+    await response.drain<void>().timeout(const Duration(seconds: 4));
     final date = response.headers.value(HttpHeaders.dateHeader);
     if (date != null) {
       try {

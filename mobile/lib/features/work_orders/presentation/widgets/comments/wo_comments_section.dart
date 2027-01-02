@@ -209,6 +209,9 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
     if (body.isEmpty || _sending) return;
     setState(() => _sending = true);
 
+    // The same id both ways, so a lost answer does not write it twice, and the name of who wrote it.
+    final command = WorkOrderOutboxFactory.addComment(widget.workOrderId, body: body)
+        .copyWith(ownerId: queueAuthorId());
     bool sentOnline = false;
     try {
       if (widget.onSendOverride != null) {
@@ -217,9 +220,10 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
         final client = _trySupabase();
         if (client != null) {
           await client.from('work_order_comments').insert({
+            'id': command.commandId,
             'work_order_id': widget.workOrderId,
             'body': body,
-          });
+          }).timeout(const Duration(seconds: 15));
           sentOnline = true;
         }
       }
@@ -229,9 +233,7 @@ class _WoCommentsSectionState extends State<WoCommentsSection> {
 
     // Kept first, also when the page was left meanwhile.
     if (!sentOnline && getIt.isRegistered<OutboxLocalDataSource>()) {
-      await getIt<OutboxLocalDataSource>().enqueue(
-        WorkOrderOutboxFactory.addComment(widget.workOrderId, body: body),
-      );
+      await getIt<OutboxLocalDataSource>().enqueue(command);
       if (getIt.isRegistered<OutboxSyncEngine>()) {
         unawaited(getIt<OutboxSyncEngine>().syncNow());
       }

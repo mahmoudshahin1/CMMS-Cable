@@ -1,18 +1,24 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:orning_and_evening_remembrances/core/errors/login_error_text.dart';
 import 'package:orning_and_evening_remembrances/core/sync/network/server_clock.dart';
 import 'package:orning_and_evening_remembrances/core/sync/outbox/outbox_command.dart';
 import 'package:orning_and_evening_remembrances/core/sync/outbox/outbox_sync_engine.dart';
 import 'package:orning_and_evening_remembrances/core/sync/presentation/unsent_strip.dart';
 import 'package:orning_and_evening_remembrances/features/downtime/data/datasources/downtime_remote_data_source.dart';
+import 'package:orning_and_evening_remembrances/features/downtime/data/datasources/supabase_downtime_remote_data_source.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/data/datasources/supabase_work_order_remote_data_source.dart';
+import 'package:orning_and_evening_remembrances/features/work_orders/data/datasources/work_order_outbox_factory.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/data/datasources/work_order_remote_data_source.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/domain/models/work_order_model.dart';
 import 'package:orning_and_evening_remembrances/features/work_orders/presentation/widgets/repair/repair_action_bar.dart';
-import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException, StorageException;
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthClientOptions, PostgrestException, StorageException, SupabaseClient;
 
 import 'helpers/fake_outbox_local_data_source.dart';
 
@@ -46,6 +52,18 @@ OutboxCommand _command(String id, {String? owner, DateTime? at}) => OutboxComman
       occurredAt: at ?? DateTime.now(),
       ownerId: owner,
     );
+
+/// The real client against answers of a made-up server.
+SupabaseClient _client(http.Response Function(http.Request) answer) {
+  final client = SupabaseClient('http://server.test', 'key',
+      httpClient: MockClient((r) async => answer(r)),
+      authOptions: const AuthClientOptions(autoRefreshToken: false));
+  addTearDown(client.dispose);
+  return client;
+}
+
+http.Response _json(int status, Object body, http.Request request) =>
+    http.Response(jsonEncode(body), status, request: request, headers: {'content-type': 'application/json'});
 
 void main() {
   late FakeOutboxLocalDataSource outbox;
@@ -123,6 +141,9 @@ void main() {
     await engine.syncNow();
     expect(server.sent, ['new']);
     expect((await engine.givenUp()).single.commandId, 'old');
+
+    await outbox.enqueue(_command('left', owner: 'x', at: now.subtract(const Duration(days: 60))));
+    expect(await engine.unsentCount(everybody: true), 1);
   });
 
   test('a call that never ends does not hold up the work behind it', () async {
@@ -136,6 +157,17 @@ void main() {
     expect(outbox.getCommand('1')!.status, OutboxCommandStatus.pending);
   });
 
+  test('work waits while its person still has to choose a new password', () async {
+    final engine = make();
+    await outbox.enqueue(_command('1'));
+    server.answer = (_) async => throw const PostgrestException(message: 'PASSWORD_CHANGE_REQUIRED', code: '42501');
+    await tries(engine, 12);
+    expect(outbox.getCommand('1')!.status, OutboxCommandStatus.pending);
+    server.answer = (_) async => throw const PostgrestException(message: 'FORBIDDEN', code: '42501');
+    await engine.syncNow();
+    expect(outbox.getCommand('1')!.status, OutboxCommandStatus.failedRejected);
+  });
+
   test('changes are asked for in the time of the server', () {
     final phone = DateTime.now();
     ServerClock.heard(phone.subtract(const Duration(hours: 3)), now: phone);
@@ -146,6 +178,53 @@ void main() {
   test('a stopped account is told so in plain words', () {
     expect(loginErrorText('User is banned', true), contains('موقوف'));
     expect(loginErrorText('User is banned', false), 'This account is stopped. Contact the admin');
+  });
+
+  test('a comment sent twice is written once, and nobody is told it failed', () async {
+    final ids = <String>[];
+    final remote = SupabaseWorkOrderRemoteDataSource(client: _client((r) {
+      final id = '${(jsonDecode(r.body) as Map)['id']}';
+      if (ids.contains(id)) return _json(409, {'code': '23505', 'message': 'duplicate key'}, r);
+      ids.add(id);
+      return _json(201, {'id': id}, r);
+    }));
+    final comment = WorkOrderOutboxFactory.addComment('wo-1', body: 'done');
+    await remote.executeCommand(comment);
+    await remote.executeCommand(comment);
+    expect(ids, [comment.commandId]);
+  });
+
+  test('a stop closed the time before is closed, one that is not there is not', () async {
+    Object row = [
+      {'ended_at': '2027-01-02T10:00:00Z'}
+    ];
+    final remote = SupabaseDowntimeRemoteDataSource(client: _client((r) => r.method == 'GET'
+        ? _json(200, row, r)
+        : _json(404, {'code': 'P0002', 'message': 'NOT_FOUND'}, r)));
+    final close = OutboxCommand(
+      commandId: 'c',
+      commandType: 'close_downtime_log',
+      aggregateId: 'd-1',
+      payload: const {},
+      occurredAt: DateTime.now(),
+    );
+    expect(await remote.executeCommand(close), {'id': 'd-1'});
+    row = <Object>[];
+    await expectLater(remote.executeCommand(close), throwsA(isA<PostgrestException>()));
+  });
+
+  test('an acknowledgement waits for a server that is away', () async {
+    final remote = SupabaseWorkOrderRemoteDataSource(
+        client: _client((r) => _json(503, {'code': 'PGRST002', 'message': 'no schema'}, r)));
+    final seen = OutboxCommand(
+      commandId: 'c',
+      commandType: 'acknowledge_work_order',
+      aggregateId: 'wo-1',
+      payload: const {},
+      occurredAt: DateTime.now(),
+      attempts: 7,
+    );
+    await expectLater(remote.executeCommand(seen), throwsA(isA<PostgrestException>()));
   });
 
   testWidgets('the strip shows what was given up on and sends it again', (tester) async {

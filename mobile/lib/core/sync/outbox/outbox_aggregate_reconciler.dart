@@ -16,9 +16,10 @@ class OutboxAggregateReconciler {
     OutboxLocalDataSource? outboxLocal,
   }) async {
     try {
-      final authoritative = await workOrderRemote.fetchWorkOrderById(
-        aggregateId,
-      );
+      // The queue waits for this answer, so it may not take for ever.
+      final authoritative = await workOrderRemote
+          .fetchWorkOrderById(aggregateId)
+          .timeout(const Duration(seconds: 15));
       final box = _box;
       if (authoritative == null || box == null) return;
       if (await outboxLocal?.hasPendingForAggregate(aggregateId) ?? false) {

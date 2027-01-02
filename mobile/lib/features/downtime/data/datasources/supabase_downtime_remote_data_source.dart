@@ -87,11 +87,26 @@ class SupabaseDowntimeRemoteDataSource implements DowntimeRemoteDataSource {
     }
 
     debugPrint('📡 Supabase Downtime RPC: $rpcName [id: ${outboxCmd.aggregateId}]');
-    final response = await _client.rpc(rpcName, params: params);
+    final dynamic response;
+    try {
+      response = await _client.rpc(rpcName, params: params);
+    } on PostgrestException catch (e) {
+      // Done the time before and only the answer was lost: saying "not accepted" would be wrong.
+      if (isCreate && e.code == '23505') return {'id': outboxCmd.aggregateId};
+      if (!isCreate && e.code == 'P0002' && await _isClosed(outboxCmd.aggregateId)) {
+        return {'id': outboxCmd.aggregateId};
+      }
+      rethrow;
+    }
 
     if (response is Map) {
       return Map<String, dynamic>.from(response);
     }
     return {'result': response};
+  }
+
+  Future<bool> _isClosed(String id) async {
+    final row = await _client.from('downtime_logs').select('ended_at').eq('id', id).maybeSingle();
+    return row?['ended_at'] != null;
   }
 }

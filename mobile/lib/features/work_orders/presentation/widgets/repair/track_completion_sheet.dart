@@ -172,7 +172,9 @@ class _TrackCompletionSheetState extends State<TrackCompletionSheet> {
             bare: true,
             allowFile: true,
             pickFileOverride: widget.pickSoundOverride,
-            onBusyChanged: (busy) => setState(() => _recording = busy),
+            onBusyChanged: (busy) {
+              if (mounted) setState(() => _recording = busy);
+            },
             onAudioUrlChanged: (path) => setState(() => _voicePath = path),
           ),
           Theme(

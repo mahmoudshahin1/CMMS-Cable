@@ -37,7 +37,12 @@ extension OutboxOwnership on OutboxSyncEngine {
   Future<int> unsentCount({bool everybody = false}) async => [
         ...await _outboxLocal.getUnsentCommands(),
         ...await _outboxLocal.getDeadLetterCommands(),
-      ].where((c) => everybody || _maySend(c)).length;
+      ]
+          .where((c) => everybody
+              // Somebody who left does not keep the line on the login page for ever.
+              ? c.occurredAt.isAfter(DateTime.now().subtract(const Duration(days: 30)))
+              : _maySend(c))
+          .length;
 
   /// Resolves when the run that is going now has finished.
   Future<void> waitForRun() async {

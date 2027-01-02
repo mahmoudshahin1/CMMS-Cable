@@ -107,6 +107,7 @@ class CommandErrorClassifier {
       );
     }
 
+    if (_passwordFirst(error)) return _noAnswer;
     final code = extractErrorCode(error);
     if (error is PostgrestException && _passing.hasMatch(code ?? '')) {
       return _noAnswer;
@@ -239,8 +240,13 @@ class CommandErrorClassifier {
     return _noAnswer;
   }
 
+  /// A password reset by the admin: the work goes once the person has chosen the new one.
+  static bool _passwordFirst(Object error) =>
+      error.toString().toLowerCase().contains('password_change_required');
+
   /// Nobody answered, or only the machine in front of a stopped server: nothing is wrong with the command.
   static bool serverAway(Object error) {
+    if (_passwordFirst(error)) return true;
     if (error is PostgrestException) {
       return RegExp(r'^(PGRST00|08|57P0|50[234])').hasMatch(error.code ?? '');
     }

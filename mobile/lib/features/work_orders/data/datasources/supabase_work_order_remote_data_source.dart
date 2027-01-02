@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/storage/attachment_service.dart';
 import '../../domain/models/work_order_model.dart';
+import '../../../../core/sync/outbox/command_error_classifier.dart';
 import '../../../../core/sync/outbox/outbox_aggregate_reconciler.dart';
 import '../../../../core/sync/outbox/outbox_command.dart';
 import 'work_order_remote_data_source.dart';
@@ -238,9 +239,8 @@ class SupabaseWorkOrderRemoteDataSource
       }
       return {'storage_path': uploadedPath, 'result': response};
     } on PostgrestException catch (e) {
-      final code = e.code ?? '';
-      if (code.isNotEmpty && !code.startsWith('5') && !code.startsWith('08')) {
-        throw VoiceNoteSkipped('link rejected ($code): ${e.message}');
+      if (!CommandErrorClassifier.isRetryable(e)) {
+        throw VoiceNoteSkipped('link rejected (${e.code}): ${e.message}');
       }
       rethrow;
     }
@@ -257,12 +257,18 @@ class SupabaseWorkOrderRemoteDataSource
   Future<Map<String, dynamic>> _executeAddComment(OutboxCommand command) async {
     final body = (command.payload['body'] as String? ?? '').trim();
     if (body.isEmpty) return {'skipped': true, 'reason': 'empty_comment'};
-    final inserted = await _client
-        .from('work_order_comments')
-        .insert({'work_order_id': command.aggregateId, 'body': body})
-        .select()
-        .maybeSingle();
-    return inserted is Map<String, dynamic> ? inserted : {'ok': true};
+    try {
+      final inserted = await _client
+          .from('work_order_comments')
+          .insert({'id': command.commandId, 'work_order_id': command.aggregateId, 'body': body})
+          .select()
+          .maybeSingle();
+      return inserted ?? {'ok': true};
+    } on PostgrestException catch (e) {
+      // It was written the time before and only the answer was lost.
+      if (e.code == '23505') return {'ok': true};
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> _executeAcknowledge(
@@ -282,6 +288,7 @@ class SupabaseWorkOrderRemoteDataSource
       }
       return {'result': response};
     } on PostgrestException catch (e) {
+      if (CommandErrorClassifier.serverAway(e)) rethrow;
       final code = e.code ?? '';
       // If migration not yet applied on server (PGRST202 / 42883), caller lacks
       // maintenance lead role (42501), or any client-side 4xx/PGRST error,
@@ -298,6 +305,7 @@ class SupabaseWorkOrderRemoteDataSource
       }
       rethrow;
     } catch (e) {
+      if (CommandErrorClassifier.serverAway(e)) rethrow;
       if (command.attempts >= 3) {
         debugPrint(
           '⚠️ Acknowledge dropped after ${command.attempts} retries for WO ${command.aggregateId}: $e',
@@ -348,10 +356,9 @@ class SupabaseWorkOrderRemoteDataSource
         },
       );
     } on PostgrestException catch (e) {
-      final code = e.code ?? '';
-      // 5xx / unknown -> retry; any application rejection is permanent.
-      if (code.isNotEmpty && !code.startsWith('5') && !code.startsWith('08')) {
-        throw VoiceNoteSkipped('link rejected ($code): ${e.message}');
+      // Nobody answered -> retry; any application rejection is permanent.
+      if (!CommandErrorClassifier.isRetryable(e)) {
+        throw VoiceNoteSkipped('link rejected (${e.code}): ${e.message}');
       }
       rethrow;
     }
