@@ -28,7 +28,7 @@ dragging steps and joining them with arrows, tries the drawing on a trial machin
 - [x] C1 Web: answer (agree / refuse) on a report and a stop; "waiting for me"; the bell
 - [x] D1 Phone: answer on a report; "waiting for me"; notices
 - [x] E1 Requests (workshop, and later leave and overtime) on the same engine and builder
-- [ ] F1 Every block reviewed; web and mobile CI green
+- [x] F1 Every block reviewed; web and mobile CI green
 - [x] F2 Package for the server: built on it, tried before it goes in, flow check that leaves nothing
-- [ ] F3 The two other changes taken in (shift of an internal stop, divided report), everything checked again, the zip
+- [x] F3 The two other changes taken in (shift of an internal stop, divided report), everything checked again, the zip
 - [ ] F4 After the go-ahead: merge
