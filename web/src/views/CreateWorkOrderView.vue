@@ -28,6 +28,7 @@ import { useFactoryStore } from '../stores/factory'
 import { useConfigStore } from '../stores/config'
 import { useLocaleStore } from '../stores/locale'
 import { friendlyError } from '../lib/adminUi'
+import { noteSavedStop } from '../lib/savedStop'
 import { safeRandomUUID } from '../lib/uuid'
 import {
   type BreakdownType,
@@ -113,7 +114,10 @@ const reportKinds = [
 /** The steps after the machine, one further on when there is a choice to make first. */
 const step = (n: number) => (mayLogStop.value ? n + 1 : n)
 const stopBusy = ref(false)
-const stopSaved = (machineId: string) => void router.push({ path: `/machines/${encodeURIComponent(machineId)}`, query: { stops: 'internal', saved: '1' } })
+function stopSaved(machineId: string) {
+  noteSavedStop()
+  void router.push({ path: `/machines/${encodeURIComponent(machineId)}`, query: { stops: 'internal' } })
+}
 
 const creatableMachines = computed(() =>
   machines.value.filter((m) => deptScope.canActOnDept(m.department) && factory.matchesDept(m.department)),
@@ -253,6 +257,8 @@ async function startRecording() {
   try {
     discardVoiceNote()
     mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    // The choice may have changed while the browser was asking for the microphone.
+    if (reportKind.value !== 'fault') { stopRecordingCleanup(); return }
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
       ? 'audio/webm;codecs=opus'
       : MediaRecorder.isTypeSupported('audio/webm')

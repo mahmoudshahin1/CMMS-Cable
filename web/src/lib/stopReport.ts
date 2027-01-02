@@ -38,8 +38,10 @@ export const STOP_KINDS: readonly { key: StopKind; ar: string; en: string }[] = 
   { key: 'internal', ar: 'توقفات داخلية', en: 'Internal stops' },
   { key: 'unspecified', ar: 'النوع مش متحدد', en: 'Type not set' },
 ]
-/** Internal stops are production's: the database keeps them from the technicians, so a zero there would be untrue. */
-export const seesInternalStops = (role: string) => !['SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'TECHNICIAN', 'MAINTENANCE_TECH', 'STOREKEEPER'].includes(role.toUpperCase())
+/** Whom the database shows internal stops: engineers and managers all of them, production its own departments'.
+ *  For anybody else a zero would be untrue, so the pages leave them out. */
+export const seesInternalStops = (role: string, ownDepartment = true) => ['ADMIN', 'PLANT_MANAGER', 'MAINTENANCE_ENGINEER'].includes(role.toUpperCase())
+  || (ownDepartment && ['PRODUCTION_ENGINEER', 'PRODUCTION_SUPERVISOR', 'OPERATOR'].includes(role.toUpperCase()))
 export const kindLabel = (kind: StopKind, locale: 'ar' | 'en') => STOP_KINDS.find((k) => k.key === kind)![locale]
 
 /** The server stops at this many rows; the page says so instead of hiding it. */

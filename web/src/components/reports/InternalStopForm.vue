@@ -22,11 +22,13 @@ const QUICK = [15, 30, 60, 120]
 const ICONS = { shift1: Sun, shift2: SunMedium, shift3: Moon }
 const picked = ref('')
 const written = ref('')
-// The page stays open for hours: the shift and the day follow the clock until somebody chooses.
+// The page stays open for hours: the shift and the day follow the clock while nothing is filled in.
 const now = ref(new Date())
 const shift = ref<Shift>(shiftNow(config.shifts))
 const day = ref(lastDayOf(shift.value, config.shifts))
-const untouched = ref(true)
+const chosen = ref(false) // the shift or the day
+const dayPicked = ref(false)
+const tried = ref(false)
 const hours = ref<number | ''>('')
 const mins = ref<number | ''>('')
 const exact = ref(false)
@@ -43,7 +45,8 @@ const latestDay = computed(() => lastDayOf(shift.value, config.shifts, now.value
 
 function followClock() {
   now.value = new Date()
-  if (!untouched.value || saving.value) return
+  const filled = picked.value || written.value || hours.value !== '' || mins.value !== '' || from.value || to.value
+  if (chosen.value || filled || tried.value) return
   shift.value = shiftNow(config.shifts, now.value)
   day.value = latestDay.value
 }
@@ -53,7 +56,13 @@ onUnmounted(() => window.clearInterval(timer))
 watch(() => config.shifts, followClock)
 watch(saving, (value) => emit('busy', value))
 
-function chooseShift(s: Shift) { untouched.value = false; now.value = new Date(); shift.value = s; day.value = latestDay.value }
+function chooseShift(s: Shift) {
+  chosen.value = true
+  now.value = new Date()
+  shift.value = s
+  // A day somebody picked stays, unless this shift has not begun on it yet.
+  if (!dayPicked.value || !day.value || day.value > latestDay.value) { day.value = latestDay.value; dayPicked.value = false }
+}
 function setMinutes(m: number) { exact.value = false; hours.value = Math.floor(m / 60) || ''; mins.value = m % 60 || '' }
 // A changed form is another stop; only the same one sent again keeps its name.
 watch([() => props.machineId, reason, shift, day, minutes, from, exact], () => { command = safeRandomUUID(); error.value = '' })
@@ -66,7 +75,7 @@ async function save() {
   if (exact.value && from.value && to.value && !times.value) { error.value = tx(`الوقت لازم يكون جوه ${shiftName(shift.value, 'ar')}، والنهاية بعد البداية`, `The times must be inside the ${shiftName(shift.value, 'en').toLowerCase()}, the end after the start`); return }
   if (minutes.value <= 0) { error.value = exact.value ? tx('اكتب من الساعة كام لحد كام', 'Type from when to when') : tx('اكتب المدة', 'Type how long it took'); return }
   if (minutes.value > 1440) { error.value = tx('المدة أطول من الوردية', 'That is longer than a shift'); return }
-  saving.value = true
+  saving.value = tried.value = true
   const savedOn = props.machineId
   try {
     const stop = { command, machineId: props.machineId, reason: reason.value }
@@ -76,7 +85,7 @@ async function save() {
     hours.value = mins.value = ''
     exact.value = false
     command = safeRandomUUID()
-    untouched.value = true
+    tried.value = false // the shift and the day stay, for the next stop of the same shift
     emit('saved', savedOn)
   } catch (e) { error.value = friendlyError(e, lang.value === 'ar') } finally { saving.value = false }
 }
@@ -84,6 +93,7 @@ async function save() {
 
 <template>
   <form class="surface-card grid gap-5 p-4 sm:p-5" data-testid="internal-stop-form" @submit.prevent="save">
+    <fieldset class="contents" :disabled="saving">
     <div class="grid gap-3 sm:grid-cols-2">
       <label v-if="config.stopReasons.length" class="field">{{ tx('سبب التوقف', 'Why it stopped') }}
         <select v-model="picked" class="form-control" data-testid="internal-reason">
@@ -104,7 +114,7 @@ async function save() {
         </button>
       </div>
       <label class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('يوم', 'Of') }}
-        <input v-model="day" type="date" @input="untouched = false" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
+        <input v-model="day" type="date" @input="chosen = dayPicked = true" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
         <span v-if="day" class="text-xs text-slate-500">{{ shiftAndDay(shift, day, lang) }}</span>
       </label>
     </div>
@@ -116,7 +126,7 @@ async function save() {
         </div>
         <div class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('أو اكتب', 'Or type') }}
           <input v-model="hours" type="number" min="0" max="24" step="1" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('ساعات', 'Hours')" data-testid="internal-hours" />{{ tx('ساعة', 'h') }}
-          <input v-model="mins" type="number" min="0" max="59" step="1" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('دقايق', 'Minutes')" data-testid="internal-minutes" />{{ tx('دقيقة', 'min') }}
+          <input v-model="mins" type="number" min="0" max="1440" step="1" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('دقايق', 'Minutes')" data-testid="internal-minutes" />{{ tx('دقيقة', 'min') }}
         </div>
       </template>
       <div v-else class="grid grid-cols-2 gap-3">
@@ -126,6 +136,7 @@ async function save() {
       <button type="button" class="justify-self-start text-xs font-bold text-brand hover:underline" data-testid="internal-exact" @click="exact = !exact">{{ exact ? tx('مش فاكر الساعة، هكتب المدة بس', 'I only know how long') : tx('عارف الساعة بالظبط؟ (اختياري)', 'Know the exact time? (optional)') }}</button>
     </div>
 
+    </fieldset>
     <p v-if="error" class="rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700" role="alert">{{ error }}</p>
     <button class="btn-blue justify-center !py-3 !text-sm" :disabled="saving" data-testid="internal-save">{{ saving ? tx('جارٍ الحفظ…', 'Saving…') : tx('سجّل التوقف', 'Log the stop') }}</button>
   </form>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { Activity, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, CircleCheck, FileSpreadsheet, OctagonAlert, Plus, QrCode, Timer, TriangleAlert } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveChannel, supabase } from '../api/supabase'
@@ -14,6 +14,7 @@ import { createLiveRefresh } from '../lib/liveRefresh'
 import { dayKey, fmtDuration, summarize } from '../lib/machineReportStats'
 import { fetchMachineReport, type MachineReportRow } from '../lib/machineReports'
 import { EVENT_LIMIT, fetchStopEvents, hoursText, mergedHours, seesInternalStops, type StopEvent } from '../lib/stopReport'
+import { takeSavedStop } from '../lib/savedStop'
 import { departmentLabel, formatDateTime, relativeTime, statusClass, statusLabel } from '../lib/workOrders'
 import { useAuthStore } from '../stores/auth'
 import { useConfigStore } from '../stores/config'
@@ -27,11 +28,8 @@ type BomItem = { id: string; quantity_per_machine: number; part: { part_code: st
 type Reading = { speed_mpm: number; meter_count: number; recorded_at: string }
 const PERIODS = [7, 30, 90] as const
 const route = useRoute()
-const router = useRouter()
 const auth = useAuthStore()
-// Said once: not again after a reload or the back button.
-const justSaved = ref(Boolean(route.query.saved))
-if (justSaved.value) void router.replace({ query: { ...route.query, saved: undefined } })
+const justSaved = takeSavedStop()
 const locale = useLocaleStore()
 const config = useConfigStore()
 const deptScope = useDeptScopeStore()
@@ -51,7 +49,7 @@ const stopGroups = computed(() => ([
   { key: '', label: tx('الكل', 'All'), list: stops.value },
   { key: 'maintenance', label: tx('أعطال صيانة', 'Maintenance faults'), list: stops.value.filter((e) => e.kind !== 'internal') },
   { key: 'internal', label: tx('توقفات داخلية', 'Internal stops'), list: stops.value.filter((e) => e.kind === 'internal') },
-] as const).filter((g) => g.key !== 'internal' || g.list.length || seesInternalStops(auth.role)))
+] as const).filter((g) => g.key !== 'internal' || g.list.length || seesInternalStops(auth.role, auth.allDepartments.includes(machine.value?.department ?? ''))))
 const shownList = computed(() => stopGroups.value.find((g) => g.key === shownStops.value)?.list ?? stops.value)
 const mayReport = computed(() => Boolean(machine.value) && config.can('order_create') && deptScope.canActOnDept(machine.value!.department))
 const mayLogStop = computed(() => Boolean(machine.value) && config.internalStops !== 'off' && config.can('stop_log') && deptScope.canActOnDept(machine.value!.department))
