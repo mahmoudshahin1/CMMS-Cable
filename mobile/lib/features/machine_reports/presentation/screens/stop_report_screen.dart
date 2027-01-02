@@ -102,7 +102,9 @@ class _StopReportScreenState extends State<StopReportScreen> {
     ChoiceKey.kind: {?widget.initialKind?.code},
   });
   final _search = TextEditingController();
-  final _scroll = ScrollController();
+
+  /// Changes when another list is opened, so that it begins at its top, next to what was picked.
+  int _list = 0;
   Timer? _pause;
   _View _view = _View.types;
   ({MachineReport report, List<StopEvent> events, bool more, Map<String, String> names})? _data;
@@ -123,7 +125,6 @@ class _StopReportScreenState extends State<StopReportScreen> {
   void dispose() {
     _pause?.cancel();
     _search.dispose();
-    _scroll.dispose();
     super.dispose();
   }
 
@@ -192,20 +193,15 @@ class _StopReportScreenState extends State<StopReportScreen> {
         }
       });
 
-  /// Another list begins at its top, next to what was picked.
-  void _toTop() {
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-  }
-
   /// From a line of one of the totals: its stops alone.
   void _openOnly(ChoiceKey key, String value) {
     setState(() {
       if (key == ChoiceKey.fixed) _choices = _choices.pick(ChoiceKey.shift, const {});
       if (key == ChoiceKey.shift) _choices = _choices.pick(ChoiceKey.fixed, const {});
       _view = _View.types;
+      _list++;
     });
     _pick(key, {value});
-    _toTop();
   }
 
   void _clear() {
@@ -553,8 +549,8 @@ class _StopReportScreenState extends State<StopReportScreen> {
                   label: isAr ? 'اعرض الكل (${s.events.length})' : 'Show all ${s.events.length}',
                   variant: AppButtonVariant.text,
                   onPressed: () {
+                    _list++;
                     _pick(ChoiceKey.kind, {s.kind.code});
-                    _toTop();
                   },
                 ),
         ],
@@ -572,7 +568,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
     ];
 
     return ListView.builder(
-      controller: _scroll,
+      key: ValueKey(_list),
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.xxs, AppSpace.sm, AppSpace.lg),
       itemCount: head.length + rows.length + tail.length,
