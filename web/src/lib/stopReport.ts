@@ -43,15 +43,35 @@ export const seesInternalStops = (role: string, ownDepartment = true) => ['ADMIN
   || (ownDepartment && ['PRODUCTION_ENGINEER', 'PRODUCTION_SUPERVISOR', 'OPERATOR'].includes(role.toUpperCase()))
 export const kindLabel = (kind: StopKind, locale: 'ar' | 'en') => STOP_KINDS.find((k) => k.key === kind)![locale]
 
-/** The server stops at this many rows; the page says so instead of hiding it. */
-export const EVENT_LIMIT = 1000
+/** The server sends this many rows at a time. */
+const PAGE = 1000
+/** No more than this many are asked for; the page says so instead of hiding it. */
+export const EVENT_LIMIT = 5000
 
 /** Every stop of the period; of one machine when it is given. */
 export async function fetchStopEvents(from: Date, to: Date, machineId?: string): Promise<StopEvent[]> {
   if (!supabase) throw new Error('Supabase is not configured')
-  const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: to.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}) })
-  if (error) throw new Error(error.message)
-  return ((data ?? []) as StopEvent[]).map((row) => ({ ...row, hours: Math.max(0, Number(row.hours) || 0) }))
+  const found = new Map<string, StopEvent>()
+  // The newest come first, so what did not fit began no later than the last one that came.
+  for (let before = to; found.size < EVENT_LIMIT;) {
+    const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: before.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}) })
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as StopEvent[]
+    const known = found.size
+    for (const row of rows) {
+      // Further back the server counts up to `before` only, so the hours are counted here.
+      if (!found.has(row.event_id)) found.set(row.event_id, { ...row, hours: before === to ? Math.max(0, Number(row.hours) || 0) : hoursInside(row, from, to) })
+    }
+    if (rows.length < PAGE || found.size === known) break
+    before = new Date(Date.parse(rows.at(-1)!.started_at) + 1)
+  }
+  return [...found.values()]
+}
+
+/** Hours one stop took inside the period, as the server counts them. */
+function hoursInside(e: Pick<StopEvent, 'started_at' | 'ended_at'>, from: Date, to: Date): number {
+  const end = Math.min(e.ended_at ? Date.parse(e.ended_at) : Infinity, to.getTime(), Date.now())
+  return Math.max(0, Math.round((end - Math.max(Date.parse(e.started_at), from.getTime())) / 36_000) / 100)
 }
 
 /** Hours a set of stops took. Two stops of one machine at the same time count once. */

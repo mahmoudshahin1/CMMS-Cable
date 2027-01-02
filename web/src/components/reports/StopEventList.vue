@@ -9,12 +9,12 @@ import { KIND_STYLE } from './kindStyle'
 
 // Every stop given, one line each. A breakdown opens its report, an internal stop opens its machine.
 // With `kind` all of them are of that type: the type is not repeated, and internal stops have no work done.
-// With `preview` the screen shows only that many; paper shows them all.
-const props = defineProps<{ events: readonly StopEvent[]; kind?: StopKind; preview?: number }>()
+const props = defineProps<{ events: readonly StopEvent[]; kind?: StopKind }>()
 const internal = computed(() => props.kind === 'internal')
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
-const when = (iso: string) => new Intl.DateTimeFormat(locale.locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }).format(new Date(iso))
+const clock = computed(() => new Intl.DateTimeFormat(locale.locale === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' }))
+const when = (iso: string) => clock.value.format(new Date(iso))
 const link = (e: StopEvent) => (e.work_order_id ? `/work-orders/${e.work_order_id}` : `/machines/${encodeURIComponent(e.machine_id)}`)
 </script>
 
@@ -23,7 +23,7 @@ const link = (e: StopEvent) => (e.work_order_id ? `/work-orders/${e.work_order_i
     <div class="event head" aria-hidden="true">
       <span>{{ tx('الوقت', 'Time') }}</span><span>{{ internal ? tx('الماكينة', 'Machine') : tx('الأمر / الماكينة', 'Order / machine') }}</span><span v-if="!kind">{{ tx('النوع', 'Type') }}</span><span>{{ internal ? tx('السبب', 'Cause') : tx('العطل والسبب', 'Problem and cause') }}</span><span v-if="!internal">{{ tx('اللي اتعمل', 'Work done') }}</span><span>{{ tx('المدة', 'Duration') }}</span><span>{{ tx('الحالة', 'Status') }}</span>
     </div>
-    <RouterLink v-for="(e, i) in events" :key="e.event_id" :to="link(e)" class="event" :class="{ 'paper-only': preview && i >= preview }" :data-testid="`event-${e.event_id}`">
+    <RouterLink v-for="e in events" :key="e.event_id" :to="link(e)" class="event" :data-testid="`event-${e.event_id}`">
       <span class="when">{{ shiftText(e, locale.locale) ?? when(e.started_at) }}</span>
       <span class="machine"><b dir="ltr">{{ e.work_order_code ?? e.code }}</b><small>{{ departmentLabel(e.department, locale.locale) }}</small></span>
       <span v-if="!kind" class="kind"><i :style="{ background: KIND_STYLE[e.kind].color }" />{{ kindLabel(e.kind, locale.locale) }}</span>
@@ -61,6 +61,5 @@ small { display: block; font-size: .75rem; font-weight: 400; color: #64748b; }
   .when { font-size: .8rem; }
   .status { text-align: start; }
 }
-@media screen { .event.paper-only { display: none; } }
-@media print { .event { break-inside: avoid; padding: .35rem 0; font-size: .7rem; } }
+@media print { .event { break-inside: avoid; padding: .35rem 0; font-size: .7rem; } .event.head { break-after: avoid; } }
 </style>

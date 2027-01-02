@@ -100,5 +100,7 @@ describe('the Excel file', () => {
     const rows = named(file({ internal: 'none', limited: true, sections: stopSections([event({})], period, 'none') }), 'Summary')
     expect(rows.some((r) => r[0] === 'Internal stops' && String(r[1]).includes('not shown'))).toBe(true)
     expect(rows.some((r) => r[0] === 'Note')).toBe(true)
+    for (const s of file({ limited: true })) expect(s.rows.some((r) => r[0] === 'Note'), s.name).toBe(true)
+    expect(file().some((s) => s.rows.some((r) => r[0] === 'Note'))).toBe(false)
   })
 })

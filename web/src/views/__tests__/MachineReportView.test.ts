@@ -2,8 +2,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import type { StopEvent } from '../../lib/stopReport'
+import { EVENT_LIMIT, type StopEvent } from '../../lib/stopReport'
 import { useAuthStore } from '../../stores/auth'
+import { useDeptScopeStore } from '../../stores/deptScope'
 import { useLocaleStore } from '../../stores/locale'
 
 const stop = (id: string, kind: StopEvent['kind'], over: Partial<StopEvent> = {}): StopEvent => ({
@@ -11,13 +12,15 @@ const stop = (id: string, kind: StopEvent['kind'], over: Partial<StopEvent> = {}
   department: 'drawing', kind, title: kind === 'internal' ? 'Size change' : 'fault', cause: kind === 'internal' ? 'internal' : '', action_taken: '', technician: '', status: 'completed',
   started_at: '2027-01-01T08:00:00Z', ended_at: '2027-01-01T09:00:00Z', hours: 1, ...over,
 })
+const machines = vi.fn<() => object[]>()
+const row = (code: string, over: object = {}) => ({
+  machine_id: code, code, name: code, department: 'drawing', status: 'running', calendar_hours: 24, running_hours: 23, downtime_hours: 1, breakdown_count: 1,
+  mechanical_count: 1, electrical_count: 0, both_count: 0, internal_stop_hours: 0, internal_stop_count: 0, finished_count: 0, finished_hours: 0, ...over,
+})
 const events = vi.fn<() => Promise<StopEvent[]>>()
 vi.mock('../../lib/machineReports', () => ({
-  fetchStopDays: async () => [],
-  fetchMachineReport: async () => [{
-    machine_id: 'DR01', code: 'DR01', name: 'Drawing 1', department: 'drawing', status: 'running', calendar_hours: 24, running_hours: 22, downtime_hours: 1, breakdown_count: 1,
-    mechanical_count: 1, electrical_count: 0, both_count: 0, internal_stop_hours: 1, internal_stop_count: 1, finished_count: 0, finished_hours: 0,
-  }],
+  fetchStopDays: async () => [{ day: '2027-01-01', department: 'drawing', breakdown_hours: 1, other_hours: 0 }],
+  fetchMachineReport: async () => machines(),
 }))
 vi.mock('../../lib/stopReport', async (original) => ({ ...(await original<object>()), fetchStopEvents: () => events() }))
 import MachineReportView from '../MachineReportView.vue'
@@ -38,6 +41,7 @@ describe('the report page', () => {
     localStorage.clear()
     setActivePinia(createPinia())
     useLocaleStore().locale = 'en'
+    machines.mockReturnValue([row('DR01', { running_hours: 22, internal_stop_hours: 1, internal_stop_count: 1 })])
     events.mockResolvedValue([...Array.from({ length: 12 }, (_, i) => stop(`m${i}`, 'mechanical')), stop('i1', 'internal')])
   })
   afterEach(() => vi.useRealTimers())
@@ -54,25 +58,58 @@ describe('the report page', () => {
     expect(internal.text()).not.toContain('Work done')
   })
 
-  it('shows ten of a long part on the screen but keeps them all for paper, and opens the rest', async () => {
+  it('shows ten of a long part on the screen and all of it on paper, and opens the rest', async () => {
     const w = await page('MAINTENANCE_ENGINEER')
     const part = w.get(at('section-mechanical'))
+    expect(part.findAll('a.event')).toHaveLength(10)
+    window.dispatchEvent(new Event('beforeprint'))
+    await flushPromises()
     expect(part.findAll('a.event')).toHaveLength(12)
-    expect(part.findAll('a.paper-only')).toHaveLength(2)
+    window.dispatchEvent(new Event('afterprint'))
+    await flushPromises()
+    expect(part.findAll('a.event')).toHaveLength(10)
     await part.get(at('section-all-mechanical')).trigger('click')
     expect(w.findAll('section.type')).toHaveLength(1)
-    expect(w.findAll('a.paper-only')).toHaveLength(0)
+    expect(w.findAll('a.event')).toHaveLength(12)
     await w.get(at('kind-all')).trigger('click')
     expect(w.findAll('section.type')).toHaveLength(3)
   })
 
   it('shows no zero for internal stops to whoever is not shown them', async () => {
     events.mockResolvedValue([stop('m', 'mechanical')])
+    machines.mockReturnValue([row('DR01')])
     const w = await page('MAINTENANCE_SUPERVISOR', '/reports/machines?from=2027-01-01&to=2027-01-01&kind=internal')
     expect(w.find(at('section-internal')).exists()).toBe(false)
     expect(w.find(at('kind-internal')).exists()).toBe(false)
     expect(w.findAll('section.type')).toHaveLength(2)
     expect(w.get(at('run-summary')).text()).not.toContain('Internal stops')
     expect(w.text()).toContain('not shown to your account')
+  })
+
+  it('keeps the name of internal hours that are there, and says they are only some', async () => {
+    const w = await page('MAINTENANCE_SUPERVISOR')
+    expect(w.get(at('run-summary')).text()).toContain('Internal stops')
+    expect(w.get(at('section-internal')).text()).toContain('only some of the internal stops')
+  })
+
+  it('says on every tab that production is shown its own departments only', async () => {
+    useAuthStore().department = 'drawing'
+    useDeptScopeStore().setShowOther(true)
+    machines.mockReturnValue([row('DR01'), row('ST01', { department: 'stranding' })])
+    const w = await page('PRODUCTION_ENGINEER')
+    expect(w.get(at('section-internal')).text()).toContain('your departments only')
+    await w.get(at('kind-mechanical')).trigger('click')
+    expect(w.text()).toContain('your departments only')
+    await w.get(at('tab-machines')).trigger('click')
+    expect(w.text()).toContain('your departments only')
+  })
+
+  it('claims no zero when the period has more stops than it got', async () => {
+    events.mockResolvedValue(Array.from({ length: EVENT_LIMIT }, (_, i) => stop(`i${i}`, 'internal', { title: `cause ${i % 40}` })))
+    const w = await page('MAINTENANCE_ENGINEER')
+    expect(w.get(at('section-mechanical')).text()).toContain('None in the part shown')
+    expect(w.get(at('section-internal')).findAll('.groups li')).toHaveLength(8 + 1 + 1)
+    await w.get(at('tab-machines')).trigger('click')
+    expect(w.find(at('report-limited')).exists()).toBe(true)
   })
 })

@@ -22,12 +22,17 @@ export function stopSections(events: readonly StopEvent[], period: Pick<Period, 
 
 export type StopGroup = { label: string; count: number; hours: number }
 
+/** What an internal stop was for, in the words it was logged with. */
+export const causeOf = (event: StopEvent, locale: 'ar' | 'en') => event.title.trim() || (locale === 'ar' ? 'من غير سبب' : 'No cause given')
+
 /** What the internal stops were for, the one that took longest first. */
 export function internalCauses(events: readonly StopEvent[], period: Pick<Period, 'from' | 'to'>, locale: 'ar' | 'en'): StopGroup[] {
   const groups = new Map<string, StopEvent[]>()
   for (const e of events) {
-    const cause = e.title.trim() || (locale === 'ar' ? 'من غير سبب' : 'No cause given')
-    groups.set(cause, [...(groups.get(cause) ?? []), e])
+    const cause = causeOf(e, locale)
+    const own = groups.get(cause)
+    if (own) own.push(e)
+    else groups.set(cause, [e])
   }
   return [...groups].map(([label, own]) => ({ label, count: own.length, hours: mergedHours(own, period.from, period.to) }))
     .sort((a, b) => b.hours - a.hours || b.count - a.count)
@@ -38,8 +43,10 @@ export const shiftOf = (event: StopEvent, times: ShiftTimes): Shift => event.shi
 
 /** The internal stops of each shift, in the order of the day; shifts without any are left out. */
 export function internalShifts(events: readonly StopEvent[], period: Pick<Period, 'from' | 'to'>, times: ShiftTimes, locale: 'ar' | 'en'): StopGroup[] {
+  const byShift: Record<Shift, StopEvent[]> = { shift1: [], shift2: [], shift3: [] }
+  for (const e of events) byShift[shiftOf(e, times)].push(e)
   return SHIFTS.map((shift) => {
-    const own = events.filter((e) => shiftOf(e, times) === shift)
+    const own = byShift[shift]
     return { label: shiftName(shift, locale), count: own.length, hours: mergedHours(own, period.from, period.to) }
   }).filter((g) => g.count)
 }

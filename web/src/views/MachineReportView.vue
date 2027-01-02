@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { ChevronDown, CircleCheck, FileSpreadsheet, Layers, Printer, TriangleAlert } from 'lucide-vue-next'
 import { friendlyError } from '../lib/adminUi'
@@ -10,7 +10,7 @@ import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
 import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
 import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
-import { internalNote, overlapNote, reportSheets } from '../lib/stopReportFile'
+import { internalNote, limitNote, overlapNote, reportSheets } from '../lib/stopReportFile'
 import { internalView, stopSections } from '../lib/stopSections'
 import { departmentLabel } from '../lib/workOrders'
 import { KIND_STYLE } from '../components/reports/kindStyle'
@@ -72,7 +72,9 @@ const kind = computed(() => (allSections.value.some((s) => s.kind === chosenKind
 const sections = computed(() => allSections.value.filter((s) => !kind.value || s.kind === kind.value))
 const shownCount = computed(() => sections.value.reduce((n, s) => n + s.events.length, 0))
 const limited = computed(() => events.value.length >= EVENT_LIMIT)
-const internalText = computed(() => (internal.value === 'all' ? '' : internalNote(internal.value, locale.locale)))
+const internalText = computed(() => internalNote(internal.value, ofScope.value.some((e) => e.kind === 'internal') || summary.value.other >= 0.05, locale.locale))
+// A zero they are not shown is left out; hours that are there always keep their name.
+const noInternal = computed(() => internal.value === 'none' && summary.value.other < 0.05)
 const TILE_COLUMNS: Record<number, string> = { 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: 'md:grid-cols-3 xl:grid-cols-5', 6: 'md:grid-cols-3 xl:grid-cols-6' }
 const tiles = computed(() => [
   { key: '' as const, label: tx('كل التوقفات', 'All stops'), icon: Layers, tone: 'brand' as const, value: ofScope.value.length, hint: hoursOf(ofScope.value) },
@@ -147,9 +149,25 @@ async function exportExcel() {
     exporting.value = false
   }
 }
-const print = () => window.print()
+// The screen shows the first stops of each type; paper gets every one of them, also when printed from the browser's own menu.
+const printing = ref(false)
+const startPrint = () => { printing.value = true }
+const endPrint = () => { printing.value = false }
+async function print() {
+  startPrint()
+  await nextTick()
+  window.print()
+}
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  window.addEventListener('beforeprint', startPrint)
+  window.addEventListener('afterprint', endPrint)
+})
+onUnmounted(() => {
+  window.removeEventListener('beforeprint', startPrint)
+  window.removeEventListener('afterprint', endPrint)
+})
 watch(period, load)
 watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.machine_id === machine.value)) machine.value = '' })
 </script>
@@ -191,12 +209,13 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
     <p v-else-if="!visible.length" class="surface-card p-10 text-center text-sm text-slate-500">{{ tx('مفيش ماكينات للعرض.', 'No machines to show.') }}</p>
 
     <template v-else>
+      <p v-if="limited" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900" role="status" data-testid="report-limited">{{ limitNote(locale.locale) }}</p>
       <div class="grid grid-cols-2 gap-3" :class="TILE_COLUMNS[tiles.length]">
         <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="kind === tile.key" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" :data-testid="`kind-${tile.key || 'all'}`" @select="showKind(tile.key)" />
       </div>
 
-      <RunSummary :summary="summary" :title="scopeText" :hide-internal="internal === 'none'" />
-      <StopDaysChart v-if="perDay.length" :days="perDay" :hide-internal="internal === 'none'" />
+      <RunSummary :summary="summary" :title="scopeText" :hide-internal="noInternal" />
+      <StopDaysChart v-if="perDay.length" :days="perDay" :hide-internal="internal === 'none' && perDay.every((d) => !d.other)" />
 
       <article class="surface-card overflow-hidden">
         <div class="flex gap-1 border-b border-slate-200 px-3 pt-2 print:hidden" role="tablist">
@@ -205,8 +224,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
         </div>
 
         <template v-if="tab === 'events'">
-          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :full="Boolean(kind)" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
-          <p v-if="limited" class="border-t border-slate-100 px-5 py-3 text-xs text-amber-800">{{ tx(`ظاهر آخر ${EVENT_LIMIT} توقف بس. صغّر الفترة عشان تشوف الباقي.`, `Only the latest ${EVENT_LIMIT} stops are shown. Choose a shorter period to see the rest.`) }}</p>
+          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :full="Boolean(kind) || printing" :limited="limited" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
         </template>
         <template v-else>
           <MachineStopList v-if="stopped.length" :rows="stopped" :show-department="!dept && departments.length > 1" :show-status="stillRunning" />
@@ -225,7 +243,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
         </details>
       </template>
 
-      <p class="px-1 text-xs text-slate-500">{{ tx('المدة محسوبة جوه الفترة بس، على مدار 24 ساعة. العطل بيتحسب من وقت البلاغ لحد ما الإصلاح يخلص.', 'Durations cover only the chosen period, around the clock. A breakdown counts from its report until the repair ends.') }} {{ overlapNote(locale.locale) }}<template v-if="internal === 'none'"> {{ tx('التوقفات الداخلية', 'Internal stops') }}: {{ internalText }}</template><template v-if="config.internalStops === 'trial'"> {{ tx('التوقفات الداخلية لسه تجريبية.', 'Internal stops are still on trial.') }}</template></p>
+      <p class="px-1 text-xs text-slate-500">{{ tx('المدة محسوبة جوه الفترة بس، على مدار 24 ساعة. العطل بيتحسب من وقت البلاغ لحد ما الإصلاح يخلص.', 'Durations cover only the chosen period, around the clock. A breakdown counts from its report until the repair ends.') }} {{ overlapNote(locale.locale) }}<template v-if="internalText"> {{ internalText }}</template><template v-if="config.internalStops === 'trial'"> {{ tx('التوقفات الداخلية لسه تجريبية.', 'Internal stops are still on trial.') }}</template></p>
     </template>
   </section>
 </template>

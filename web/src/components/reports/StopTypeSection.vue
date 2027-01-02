@@ -2,20 +2,29 @@
 import { computed } from 'vue'
 import { useConfigStore } from '../../stores/config'
 import { useLocaleStore } from '../../stores/locale'
-import { hoursText, type Period } from '../../lib/stopReport'
-import { internalCauses, internalShifts, stopCount, type StopSection } from '../../lib/stopSections'
+import { hoursText, mergedHours, type Period } from '../../lib/stopReport'
+import { causeOf, internalCauses, internalShifts, stopCount, type StopSection } from '../../lib/stopSections'
 import { KIND_STYLE } from './kindStyle'
 import StopEventList from './StopEventList.vue'
 
 // One type of stop: how many, how long, and its own stops. Internal stops also say what they were for and on which shift.
 const PREVIEW = 10
-const props = defineProps<{ section: StopSection; period: Period; note?: string; /** Every stop on the screen; otherwise the first ten. Paper always gets all of them. */ full?: boolean }>()
+const CAUSES = 8
+const props = defineProps<{ section: StopSection; period: Period; note?: string; /** The period has more stops than the page got, so none here does not mean there were none. */ limited?: boolean; /** Every stop; otherwise the first ten. */ full?: boolean }>()
 defineEmits<{ all: [] }>()
 const config = useConfigStore()
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
+// Causes can be typed freely, so the rare ones share a line here; the Excel file names them all.
+const causes = computed(() => {
+  const all = internalCauses(props.section.events, props.period, locale.locale)
+  if (all.length <= CAUSES + 1) return all
+  const named = new Set(all.slice(0, CAUSES).map((c) => c.label))
+  const rest = props.section.events.filter((e) => !named.has(causeOf(e, locale.locale)))
+  return [...all.slice(0, CAUSES), { label: `${tx('أسباب تانية', 'Other causes')} (${all.length - CAUSES})`, count: rest.length, hours: mergedHours(rest, props.period.from, props.period.to) }]
+})
 const groups = computed(() => (props.section.kind !== 'internal' || !props.section.events.length ? [] : [
-  { title: tx('حسب السبب', 'By cause'), list: internalCauses(props.section.events, props.period, locale.locale) },
+  { title: tx('حسب السبب', 'By cause'), list: causes.value },
   { title: tx('حسب الوردية اللي بدأ فيها', 'By the shift it began on'), list: internalShifts(props.section.events, props.period, config.shifts, locale.locale) },
 ]))
 const folded = computed(() => !props.full && props.section.events.length > PREVIEW)
@@ -27,7 +36,7 @@ const folded = computed(() => !props.full && props.section.events.length > PREVI
       <component :is="KIND_STYLE[section.kind].icon" :size="20" class="shrink-0 text-[color:var(--kind)]" aria-hidden="true" />
       <h2 :id="`type-${section.kind}`">{{ section[locale.locale] }}</h2>
       <p v-if="section.events.length"><b>{{ stopCount(section.events.length, locale.locale) }}</b> · <b>{{ hoursText(section.hours, locale.locale) }}</b></p>
-      <p v-else>{{ tx('مفيش في الفترة دي', 'None in this period') }}</p>
+      <p v-else>{{ limited ? tx('مفيش في الجزء المعروض', 'None in the part shown') : tx('مفيش في الفترة دي', 'None in this period') }}</p>
     </header>
     <p v-if="note" class="px-4 pb-3 text-xs text-amber-800">{{ note }}</p>
     <div v-if="groups.length" class="groups">
@@ -36,8 +45,8 @@ const folded = computed(() => !props.full && props.section.events.length > PREVI
         <ul><li v-for="item in g.list" :key="item.label"><span dir="auto">{{ item.label }}</span><small>{{ stopCount(item.count, locale.locale) }}</small><b>{{ hoursText(item.hours, locale.locale) }}</b></li></ul>
       </div>
     </div>
-    <StopEventList v-if="section.events.length" :events="section.events" :kind="section.kind" :preview="folded ? PREVIEW : undefined" />
-    <button v-if="folded" type="button" class="more print:hidden" :data-testid="`section-all-${section.kind}`" @click="$emit('all')">{{ tx(`اعرض الكل (${section.events.length})`, `Show all ${section.events.length}`) }}</button>
+    <StopEventList v-if="section.events.length" :events="folded ? section.events.slice(0, PREVIEW) : section.events" :kind="section.kind" />
+    <button v-if="folded" type="button" class="more" :data-testid="`section-all-${section.kind}`" @click="$emit('all')">{{ tx(`اعرض الكل (${section.events.length})`, `Show all ${section.events.length}`) }}</button>
   </section>
 </template>
 
