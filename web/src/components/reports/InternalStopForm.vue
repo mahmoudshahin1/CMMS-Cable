@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Moon, Sun, SunMedium } from 'lucide-vue-next'
 import { friendlyError } from '../../lib/adminUi'
 import { logInternalStop, logShiftStop } from '../../lib/machineReports'
@@ -10,7 +10,8 @@ import { useLocaleStore } from '../../stores/locale'
 
 // A stop that stays on the machine: why, which shift, how long. The clock times only for whoever knows them.
 const props = defineProps<{ machineId: string }>()
-const emit = defineEmits<{ saved: [] }>()
+/** `saved` names the machine it was saved on; `busy` is for whoever offers another choice meanwhile. */
+const emit = defineEmits<{ saved: [machineId: string]; busy: [value: boolean] }>()
 const config = useConfigStore()
 const locale = useLocaleStore()
 const lang = computed(() => locale.locale)
@@ -21,8 +22,11 @@ const QUICK = [15, 30, 60, 120]
 const ICONS = { shift1: Sun, shift2: SunMedium, shift3: Moon }
 const picked = ref('')
 const written = ref('')
+// The page stays open for hours: the shift and the day follow the clock until somebody chooses.
+const now = ref(new Date())
 const shift = ref<Shift>(shiftNow(config.shifts))
 const day = ref(lastDayOf(shift.value, config.shifts))
+const untouched = ref(true)
 const hours = ref<number | ''>('')
 const mins = ref<number | ''>('')
 const exact = ref(false)
@@ -35,9 +39,21 @@ let command = safeRandomUUID()
 const reason = computed(() => (picked.value === OTHER || !config.stopReasons.length ? written.value : picked.value).trim())
 const times = computed(() => (exact.value && from.value && to.value ? timesInShift(day.value, shift.value, from.value, to.value, config.shifts) : null))
 const minutes = computed(() => (exact.value ? (times.value ? (times.value.to.getTime() - times.value.from.getTime()) / 60_000 : 0) : (Number(hours.value) || 0) * 60 + (Number(mins.value) || 0)))
-const latestDay = computed(() => lastDayOf(shift.value, config.shifts))
+const latestDay = computed(() => lastDayOf(shift.value, config.shifts, now.value))
 
-function chooseShift(s: Shift) { shift.value = s; day.value = lastDayOf(s, config.shifts) }
+function followClock() {
+  now.value = new Date()
+  if (!untouched.value || saving.value) return
+  shift.value = shiftNow(config.shifts, now.value)
+  day.value = latestDay.value
+}
+let timer: number | undefined
+onMounted(() => { timer = window.setInterval(followClock, 30_000) })
+onUnmounted(() => window.clearInterval(timer))
+watch(() => config.shifts, followClock)
+watch(saving, (value) => emit('busy', value))
+
+function chooseShift(s: Shift) { untouched.value = false; now.value = new Date(); shift.value = s; day.value = latestDay.value }
 function setMinutes(m: number) { exact.value = false; hours.value = Math.floor(m / 60) || ''; mins.value = m % 60 || '' }
 // A changed form is another stop; only the same one sent again keeps its name.
 watch([() => props.machineId, reason, shift, day, minutes, from, exact], () => { command = safeRandomUUID(); error.value = '' })
@@ -47,9 +63,11 @@ async function save() {
   if (!props.machineId) { error.value = tx('اختار الماكينة', 'Choose a machine'); return }
   if (!reason.value) { error.value = tx('اختار السبب أو اكتبه', 'Choose the cause or write it'); return }
   if (!day.value) { error.value = tx('اختار اليوم', 'Choose the day'); return }
-  if (exact.value && from.value && to.value && !times.value) { error.value = tx(`الساعة دي مش جوه ${shiftName(shift.value, 'ar')}`, `That time is not inside the ${shiftName(shift.value, 'en').toLowerCase()}`); return }
+  if (exact.value && from.value && to.value && !times.value) { error.value = tx(`الوقت لازم يكون جوه ${shiftName(shift.value, 'ar')}، والنهاية بعد البداية`, `The times must be inside the ${shiftName(shift.value, 'en').toLowerCase()}, the end after the start`); return }
   if (minutes.value <= 0) { error.value = exact.value ? tx('اكتب من الساعة كام لحد كام', 'Type from when to when') : tx('اكتب المدة', 'Type how long it took'); return }
+  if (minutes.value > 1440) { error.value = tx('المدة أطول من الوردية', 'That is longer than a shift'); return }
   saving.value = true
+  const savedOn = props.machineId
   try {
     const stop = { command, machineId: props.machineId, reason: reason.value }
     if (times.value) await logInternalStop({ ...stop, startedAt: times.value.from, endedAt: times.value.to })
@@ -58,7 +76,8 @@ async function save() {
     hours.value = mins.value = ''
     exact.value = false
     command = safeRandomUUID()
-    emit('saved')
+    untouched.value = true
+    emit('saved', savedOn)
   } catch (e) { error.value = friendlyError(e, lang.value === 'ar') } finally { saving.value = false }
 }
 </script>
@@ -85,7 +104,7 @@ async function save() {
         </button>
       </div>
       <label class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('يوم', 'Of') }}
-        <input v-model="day" type="date" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
+        <input v-model="day" type="date" @input="untouched = false" class="form-control !min-h-10 !w-auto !py-1.5" :max="latestDay" required data-testid="internal-day" />
         <span v-if="day" class="text-xs text-slate-500">{{ shiftAndDay(shift, day, lang) }}</span>
       </label>
     </div>
@@ -96,8 +115,8 @@ async function save() {
           <button v-for="m in QUICK" :key="m" type="button" class="chip" :class="{ 'is-on': minutes === m }" :aria-pressed="minutes === m" :data-testid="`internal-quick-${m}`" @click="setMinutes(m)">{{ minutesText(m, lang) }}</button>
         </div>
         <div class="flex flex-wrap items-center gap-2 font-semibold">{{ tx('أو اكتب', 'Or type') }}
-          <input v-model="hours" type="number" min="0" max="24" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('ساعات', 'Hours')" data-testid="internal-hours" />{{ tx('ساعة', 'h') }}
-          <input v-model="mins" type="number" min="0" max="59" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('دقايق', 'Minutes')" data-testid="internal-minutes" />{{ tx('دقيقة', 'min') }}
+          <input v-model="hours" type="number" min="0" max="24" step="1" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('ساعات', 'Hours')" data-testid="internal-hours" />{{ tx('ساعة', 'h') }}
+          <input v-model="mins" type="number" min="0" max="59" step="1" inputmode="numeric" class="form-control !w-20 text-center" :aria-label="tx('دقايق', 'Minutes')" data-testid="internal-minutes" />{{ tx('دقيقة', 'min') }}
         </div>
       </template>
       <div v-else class="grid grid-cols-2 gap-3">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { Activity, ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, CircleCheck, FileSpreadsheet, OctagonAlert, Plus, QrCode, Timer, TriangleAlert } from 'lucide-vue-next'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { liveChannel, supabase } from '../api/supabase'
@@ -13,8 +13,9 @@ import StatusBadge from '../components/StatusBadge.vue'
 import { createLiveRefresh } from '../lib/liveRefresh'
 import { dayKey, fmtDuration, summarize } from '../lib/machineReportStats'
 import { fetchMachineReport, type MachineReportRow } from '../lib/machineReports'
-import { EVENT_LIMIT, fetchStopEvents, hoursText, mergedHours, type StopEvent } from '../lib/stopReport'
+import { EVENT_LIMIT, fetchStopEvents, hoursText, mergedHours, seesInternalStops, type StopEvent } from '../lib/stopReport'
 import { departmentLabel, formatDateTime, relativeTime, statusClass, statusLabel } from '../lib/workOrders'
+import { useAuthStore } from '../stores/auth'
 import { useConfigStore } from '../stores/config'
 import { useDeptScopeStore } from '../stores/deptScope'
 import type { Machine } from '../stores/liveMonitoring'
@@ -26,6 +27,11 @@ type BomItem = { id: string; quantity_per_machine: number; part: { part_code: st
 type Reading = { speed_mpm: number; meter_count: number; recorded_at: string }
 const PERIODS = [7, 30, 90] as const
 const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+// Said once: not again after a reload or the back button.
+const justSaved = ref(Boolean(route.query.saved))
+if (justSaved.value) void router.replace({ query: { ...route.query, saved: undefined } })
 const locale = useLocaleStore()
 const config = useConfigStore()
 const deptScope = useDeptScopeStore()
@@ -45,7 +51,7 @@ const stopGroups = computed(() => ([
   { key: '', label: tx('الكل', 'All'), list: stops.value },
   { key: 'maintenance', label: tx('أعطال صيانة', 'Maintenance faults'), list: stops.value.filter((e) => e.kind !== 'internal') },
   { key: 'internal', label: tx('توقفات داخلية', 'Internal stops'), list: stops.value.filter((e) => e.kind === 'internal') },
-] as const).filter((g) => g.key !== 'internal' || g.list.length || config.can('stop_log')))
+] as const).filter((g) => g.key !== 'internal' || g.list.length || seesInternalStops(auth.role)))
 const shownList = computed(() => stopGroups.value.find((g) => g.key === shownStops.value)?.list ?? stops.value)
 const mayReport = computed(() => Boolean(machine.value) && config.can('order_create') && deptScope.canActOnDept(machine.value!.department))
 const mayLogStop = computed(() => Boolean(machine.value) && config.internalStops !== 'off' && config.can('stop_log') && deptScope.canActOnDept(machine.value!.department))
@@ -128,7 +134,7 @@ onUnmounted(() => { live.dispose(); if (supabase && channel) void supabase.remov
         </div>
       </header>
 
-      <p v-if="route.query.saved" class="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{{ tx('التوقف اتسجل على الماكينة.', 'The stop is saved on the machine.') }}</p>
+      <p v-if="justSaved" class="rounded-lg bg-emerald-50 p-3 text-sm font-semibold text-emerald-800" role="status">{{ tx('التوقف اتسجل على الماكينة.', 'The stop is saved on the machine.') }}</p>
       <RouterLink v-for="wo in orders" :key="wo.id" :to="`/work-orders/${wo.id}`" class="open-breakdown" data-testid="open-breakdown">
         <TriangleAlert :size="20" class="shrink-0 text-red-600" />
         <span class="min-w-0 flex-1"><b class="block truncate text-sm text-red-900"><bdi>{{ wo.title }}</bdi></b><span class="text-xs text-red-800"><b dir="ltr">{{ wo.code }}</b> · {{ relativeTime(wo.created_at, locale.locale) }}</span></span>

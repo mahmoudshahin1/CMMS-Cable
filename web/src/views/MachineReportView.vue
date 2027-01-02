@@ -9,7 +9,7 @@ import { useLocaleStore } from '../stores/locale'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
 import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
-import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, reportSheets, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
+import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, reportSheets, seesInternalStops, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
 import { departmentLabel } from '../lib/workOrders'
 import MachineStopList from '../components/reports/MachineStopList.vue'
 import RunSummary from '../components/reports/RunSummary.vue'
@@ -62,13 +62,12 @@ const ofScope = computed(() => {
 const shownEvents = computed(() => ofScope.value.filter((e) => !kind.value || e.kind === kind.value))
 const hoursOf = (list: StopEvent[]) => hoursText(mergedHours(list, period.value.from, period.value.to), locale.locale)
 
-const seesInternal = computed(() => !['SUPERVISOR', 'MAINTENANCE_SUPERVISOR', 'TECHNICIAN', 'MAINTENANCE_TECH', 'STOREKEEPER'].includes(useAuthStore().role.toUpperCase()))
+const seesInternal = computed(() => seesInternalStops(useAuthStore().role))
 const kindIcons = { mechanical: Settings2, electrical: Zap, mechanical_electrical: Bolt, internal: TimerReset, unspecified: HelpCircle }
 const kindTones = { mechanical: 'brand', electrical: 'amber', mechanical_electrical: 'violet', internal: 'emerald', unspecified: 'red' } as const
 const tiles = computed(() => [
   { key: '' as const, label: tx('كل التوقفات', 'All stops'), icon: Layers, tone: 'brand' as const, list: ofScope.value },
   ...STOP_KINDS.map((k) => ({ key: k.key, label: k[locale.locale], icon: kindIcons[k.key], tone: kindTones[k.key], list: ofScope.value.filter((e) => e.kind === k.key) })),
-  // Internal stops belong to production: for whoever may not see them a zero would be untrue.
 ].filter((tile) => tile.list.length > 0 || (tile.key !== 'unspecified' && (tile.key !== 'internal' || seesInternal.value)))
   .map((tile) => ({ ...tile, value: tile.list.length, hint: hoursOf(tile.list) })))
 

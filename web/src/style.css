@@ -133,7 +133,8 @@ button.stat-tile:focus-visible, a.stat-tile:focus-visible { outline: 3px solid r
 /* One of a few big choices side by side. */
 .pick-tile { display: grid; justify-items: center; align-content: start; gap: .35rem; border: 1.5px solid #cbd5e1; border-radius: .8rem; background: #fff; padding: .85rem .4rem; text-align: center; font-size: .82rem; font-weight: 800; color: #475569; transition: border-color .15s ease, background-color .15s ease, color .15s ease; }
 .pick-tile small { font-size: .72rem; font-weight: 600; line-height: 1.35; color: #64748b; }
-.pick-tile:hover { border-color: #0C4595; }
+.pick-tile:disabled { cursor: default; opacity: .6; }
+.pick-tile:not(:disabled):hover { border-color: #0C4595; }
 .pick-tile.on { border-color: #0C4595; background: #eef4fc; color: #0C4595; }
 
 

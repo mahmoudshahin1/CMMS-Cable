@@ -44,8 +44,8 @@ async function load() {
     await loadStops()
   } catch (e) { error.value = friendlyError(e, locale.locale === 'ar') }
 }
-async function saved() {
-  notice.value = tx('التوقف اتسجل على الماكينة.', 'The stop is saved on the machine.')
+async function saved(id: string) {
+  notice.value = `${machineName.value.get(id) ?? id}: ${tx('التوقف اتسجل على الماكينة.', 'the stop is saved on the machine.')}`
   await loadStops().catch(() => undefined)
 }
 onMounted(load)
@@ -64,7 +64,7 @@ onMounted(load)
     <label class="surface-card grid gap-2 p-4 text-xs font-bold text-slate-600 sm:p-5">{{ tx('الماكينة', 'Machine') }}
       <select v-model="machineId" class="form-control" data-testid="internal-machine" @change="notice = ''"><option value="" disabled>{{ tx('اختار الماكينة', 'Choose a machine') }}</option><option v-for="m in machines" :key="m.id" :value="m.id">{{ m.code }} — {{ m.name }}</option></select>
     </label>
-    <InternalStopForm :machine-id="machineId" @saved="saved" />
+    <InternalStopForm :machine-id="machineId" @saved="saved" @busy="$event && (notice = '')" />
     <p v-if="notice" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ notice }}</p>
 
     <article class="surface-card overflow-hidden">
