@@ -1,6 +1,5 @@
 import { supabase } from '../api/supabase'
-import { fmtDuration, fmtNumber, hadStop, runningPercent, splitOf, stoppedHours } from './machineReportStats'
-import type { MachineReportRow } from './machineReports'
+import { fmtDuration, fmtNumber } from './machineReportStats'
 import { cairoMidnightUtc, computePresetRange, dateInputsToRange } from './breakdownReport'
 import { shiftAndDay, type Shift } from './shifts'
 import { statusLabel } from './workOrders'
@@ -102,57 +101,8 @@ export const eventStatus = (event: StopEvent, locale: 'ar' | 'en') =>
 export const shiftText = (event: Pick<StopEvent, 'shift' | 'shift_day'>, locale: 'ar' | 'en') =>
   (event.shift && event.shift_day ? shiftAndDay(event.shift, event.shift_day, locale) : null)
 
-type Cell = string | number
+export type Cell = string | number
 export type ReportSheet = { name: string; rows: Cell[][] }
-
-/** The Excel file: a summary, every stop, and one line per machine. */
-export function reportSheets(input: {
-  events: readonly StopEvent[]
-  machines: readonly MachineReportRow[]
-  period: Period
-  scope: string
-  locale: 'ar' | 'en'
-  departmentName: (code: string) => string
-}): ReportSheet[] {
-  const { events, machines, period, locale } = input
-  const tx = (ar: string, en: string) => (locale === 'ar' ? ar : en)
-  const round = (hours: number) => Math.round(hours * 100) / 100
-  const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }) : '')
-  const total = machines.reduce((sum, m) => { const s = splitOf(m); return { running: sum.running + s.running, breakdown: sum.breakdown + s.breakdown, other: sum.other + s.other } }, { running: 0, breakdown: 0, other: 0 })
-  return [
-    {
-      name: tx('الملخص', 'Summary'),
-      rows: [
-        [tx('الفترة', 'Period'), `${period.fromDate} → ${period.toDate}`],
-        [tx('القسم / الماكينة', 'Department / machine'), input.scope],
-        [tx('عدد الماكينات', 'Machines'), machines.length],
-        [tx('نسبة التشغيل %', 'Running %'), runningPercent(total)],
-        [],
-        [tx('النوع', 'Type'), tx('العدد', 'Count'), tx('الساعات', 'Hours')],
-        ...STOP_KINDS.map((kind) => {
-          const own = events.filter((e) => e.kind === kind.key)
-          return [kind[locale], own.length, round(mergedHours(own, period.from, period.to))]
-        }),
-        [tx('الإجمالي', 'Total'), events.length, round(mergedHours(events, period.from, period.to))],
-      ],
-    },
-    {
-      name: tx('التفاصيل', 'Details'),
-      rows: [
-        [tx('كود الأمر', 'Order'), tx('البداية', 'Start'), tx('النهاية', 'End'), tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department'), tx('النوع', 'Type'), tx('العطل', 'Problem'), tx('السبب', 'Cause'), tx('اللي اتعمل', 'Work done'), tx('الفني', 'Technician'), tx('الساعات في الفترة', 'Hours in period'), tx('الحالة', 'Status')],
-        ...events.map((e) => [e.work_order_code ?? '', shiftText(e, locale) ?? when(e.started_at), shiftText(e, locale) ? '' : when(e.ended_at), e.code, e.name, input.departmentName(e.department), kindLabel(e.kind, locale), e.title, causeText(e, locale), e.action_taken, e.technician, e.hours, eventStatus(e, locale)]),
-      ],
-    },
-    {
-      name: tx('حسب الماكينة', 'By machine'),
-      rows: [
-        [tx('الماكينة', 'Machine'), tx('اسم الماكينة', 'Machine name'), tx('القسم', 'Department'), tx('تشغيل %', 'Running %'), tx('ساعات الأعطال', 'Breakdown hours'), tx('ساعات التوقف الداخلي', 'Internal stop hours'), tx('عدد البلاغات', 'Breakdowns'), tx('ميكانيكا', 'Mechanical'), tx('كهرباء', 'Electrical'), tx('الاتنين', 'Both')],
-        ...[...machines].filter((m) => hadStop(m) || m.breakdown_count > 0).sort((a, b) => stoppedHours(splitOf(b)) - stoppedHours(splitOf(a)))
-          .map((m) => { const s = splitOf(m); return [m.code, m.name, input.departmentName(m.department), runningPercent(s), round(s.breakdown), round(s.other), m.breakdown_count, m.mechanical_count, m.electrical_count, m.both_count] }),
-      ],
-    },
-  ]
-}
 
 /** An internal stop keeps its own category in `cause`; a breakdown keeps what maintenance wrote. */
 export function causeText(event: StopEvent, locale: 'ar' | 'en'): string {

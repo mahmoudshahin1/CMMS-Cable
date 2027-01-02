@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { Bolt, ChevronDown, CircleCheck, FileSpreadsheet, HelpCircle, Layers, Printer, Settings2, TimerReset, TriangleAlert, Zap } from 'lucide-vue-next'
+import { ChevronDown, CircleCheck, FileSpreadsheet, Layers, Printer, TriangleAlert } from 'lucide-vue-next'
 import { friendlyError } from '../lib/adminUi'
 import { useAuthStore } from '../stores/auth'
 import { useConfigStore } from '../stores/config'
@@ -9,14 +9,18 @@ import { useLocaleStore } from '../stores/locale'
 import { useDeptScopeStore } from '../stores/deptScope'
 import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay } from '../lib/machineReports'
 import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
-import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, reportSheets, seesInternalStops, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
+import { customRange, downloadExcel, EVENT_LIMIT, fetchStopEvents, hoursText, kindLabel, mergedHours, periodRange, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
+import { internalNote, overlapNote, reportSheets } from '../lib/stopReportFile'
+import { internalView, stopSections } from '../lib/stopSections'
 import { departmentLabel } from '../lib/workOrders'
+import { KIND_STYLE } from '../components/reports/kindStyle'
 import MachineStopList from '../components/reports/MachineStopList.vue'
 import RunSummary from '../components/reports/RunSummary.vue'
-import StopEventList from '../components/reports/StopEventList.vue'
+import StopTypeSection from '../components/reports/StopTypeSection.vue'
 import StopDaysChart from '../components/reports/StopDaysChart.vue'
 import StatTile from '../components/StatTile.vue'
 
+const auth = useAuthStore()
 const locale = useLocaleStore()
 const config = useConfigStore()
 const deptScope = useDeptScopeStore()
@@ -32,7 +36,7 @@ const fromDate = ref(period.value.fromDate)
 const toDate = ref(period.value.toDate)
 const dept = ref(linked('dept'))
 const machine = ref(linked('machine'))
-const kind = ref<StopKind | ''>(STOP_KINDS.find((k) => k.key === linked('kind'))?.key ?? '')
+const chosenKind = ref<StopKind | ''>(STOP_KINDS.find((k) => k.key === linked('kind'))?.key ?? '')
 const tab = ref<'events' | 'machines'>('events')
 const rows = ref<MachineReportRow[]>([])
 const events = ref<StopEvent[]>([])
@@ -59,17 +63,25 @@ const ofScope = computed(() => {
   const ids = new Set(visible.value.map((r) => r.machine_id))
   return events.value.filter((e) => ids.has(e.machine_id))
 })
-const shownEvents = computed(() => ofScope.value.filter((e) => !kind.value || e.kind === kind.value))
 const hoursOf = (list: StopEvent[]) => hoursText(mergedHours(list, period.value.from, period.value.to), locale.locale)
 
-const seesInternal = computed(() => seesInternalStops(useAuthStore().role))
-const kindIcons = { mechanical: Settings2, electrical: Zap, mechanical_electrical: Bolt, internal: TimerReset, unspecified: HelpCircle }
-const kindTones = { mechanical: 'brand', electrical: 'amber', mechanical_electrical: 'violet', internal: 'emerald', unspecified: 'red' } as const
+const internal = computed(() => internalView(auth.role, [...new Set(visible.value.map((r) => r.department))], auth.allDepartments))
+const allSections = computed(() => stopSections(ofScope.value, period.value, internal.value))
+// A type the report has nothing to show for cannot stay chosen.
+const kind = computed(() => (allSections.value.some((s) => s.kind === chosenKind.value) ? chosenKind.value : ''))
+const sections = computed(() => allSections.value.filter((s) => !kind.value || s.kind === kind.value))
+const shownCount = computed(() => sections.value.reduce((n, s) => n + s.events.length, 0))
+const limited = computed(() => events.value.length >= EVENT_LIMIT)
+const internalText = computed(() => (internal.value === 'all' ? '' : internalNote(internal.value, locale.locale)))
+const TILE_COLUMNS: Record<number, string> = { 3: 'md:grid-cols-3', 4: 'md:grid-cols-4', 5: 'md:grid-cols-3 xl:grid-cols-5', 6: 'md:grid-cols-3 xl:grid-cols-6' }
 const tiles = computed(() => [
-  { key: '' as const, label: tx('كل التوقفات', 'All stops'), icon: Layers, tone: 'brand' as const, list: ofScope.value },
-  ...STOP_KINDS.map((k) => ({ key: k.key, label: k[locale.locale], icon: kindIcons[k.key], tone: kindTones[k.key], list: ofScope.value.filter((e) => e.kind === k.key) })),
-].filter((tile) => tile.list.length > 0 || (tile.key !== 'unspecified' && (tile.key !== 'internal' || seesInternal.value)))
-  .map((tile) => ({ ...tile, value: tile.list.length, hint: hoursOf(tile.list) })))
+  { key: '' as const, label: tx('كل التوقفات', 'All stops'), icon: Layers, tone: 'brand' as const, value: ofScope.value.length, hint: hoursOf(ofScope.value) },
+  ...allSections.value.map((s) => ({ key: s.kind, label: s[locale.locale], icon: KIND_STYLE[s.kind].icon, tone: KIND_STYLE[s.kind].tone, value: s.events.length, hint: hoursText(s.hours, locale.locale) })),
+])
+function showKind(key: StopKind | '') {
+  chosenKind.value = key
+  tab.value = 'events'
+}
 
 const summary = computed(() => summarize(visible.value))
 const stopped = computed(() => stoppedMachines(visible.value))
@@ -124,7 +136,10 @@ function applyDates() {
 async function exportExcel() {
   exporting.value = true
   try {
-    const sheets = reportSheets({ events: shownEvents.value, machines: visible.value, period: period.value, scope: scopeText.value, locale: locale.locale, departmentName: label })
+    const sheets = reportSheets({
+      sections: sections.value, machines: visible.value, period: period.value, scope: kind.value ? `${scopeText.value} · ${kindLabel(kind.value, locale.locale)}` : scopeText.value,
+      locale: locale.locale, shifts: config.shifts, internal: internal.value, limited: limited.value, departmentName: label,
+    })
     await downloadExcel(sheets, `stops-${period.value.fromDate}_${period.value.toDate}.xlsx`, locale.locale === 'ar')
   } catch (e) {
     error.value = friendlyError(e, locale.locale === 'ar')
@@ -144,7 +159,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
     <header class="page-head !mb-0">
       <div>
         <h1>{{ tx('التقرير', 'Report') }}</h1>
-        <p class="sub print:hidden">{{ tx('اختار الفترة والقسم، وشوف كل الأعطال والتوقفات، ونزّلها Excel أو اطبعها.', 'Choose the period and department, see every stop, then export or print it.') }}</p>
+        <p class="sub print:hidden">{{ tx('اختار الفترة والقسم، وشوف كل نوع توقف لوحده بعدده وساعاته، ونزّله Excel أو اطبعه.', 'Choose the period and department, see each type of stop with its count and hours, then export or print it.') }}</p>
         <p class="sub hidden print:block">{{ scopeText }} · {{ period.fromDate }} → {{ period.toDate }}<template v-if="kind"> · {{ kindLabel(kind, locale.locale) }}</template></p>
       </div>
       <div class="flex gap-2 print:hidden">
@@ -176,23 +191,22 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
     <p v-else-if="!visible.length" class="surface-card p-10 text-center text-sm text-slate-500">{{ tx('مفيش ماكينات للعرض.', 'No machines to show.') }}</p>
 
     <template v-else>
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-3" :class="tiles.length > 5 ? 'xl:grid-cols-6' : 'xl:grid-cols-5'">
-        <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="kind === tile.key" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" :data-testid="`kind-${tile.key || 'all'}`" @select="kind = tile.key; tab = 'events'" />
+      <div class="grid grid-cols-2 gap-3" :class="TILE_COLUMNS[tiles.length]">
+        <StatTile v-for="tile in tiles" :key="tile.key" interactive :active="kind === tile.key" :icon="tile.icon" :tone="tile.tone" :value="tile.value" :label="tile.label" :hint="tile.hint" :data-testid="`kind-${tile.key || 'all'}`" @select="showKind(tile.key)" />
       </div>
 
-      <RunSummary :summary="summary" :title="scopeText" />
-      <StopDaysChart v-if="perDay.length" :days="perDay" />
+      <RunSummary :summary="summary" :title="scopeText" :hide-internal="internal === 'none'" />
+      <StopDaysChart v-if="perDay.length" :days="perDay" :hide-internal="internal === 'none'" />
 
       <article class="surface-card overflow-hidden">
         <div class="flex gap-1 border-b border-slate-200 px-3 pt-2 print:hidden" role="tablist">
-          <button type="button" role="tab" class="tab" :class="{ on: tab === 'events' }" :aria-selected="tab === 'events'" @click="tab = 'events'">{{ kind ? kindLabel(kind, locale.locale) : tx('كل التوقفات بالتفصيل', 'Every stop') }} ({{ shownEvents.length }})</button>
+          <button type="button" role="tab" class="tab" :class="{ on: tab === 'events' }" :aria-selected="tab === 'events'" @click="tab = 'events'">{{ kind ? kindLabel(kind, locale.locale) : tx('مقسّم حسب النوع', 'By type') }} ({{ shownCount }})</button>
           <button type="button" role="tab" class="tab" :class="{ on: tab === 'machines' }" :aria-selected="tab === 'machines'" data-testid="tab-machines" @click="tab = 'machines'">{{ tx('حسب الماكينة', 'By machine') }} ({{ stopped.length }})</button>
         </div>
 
         <template v-if="tab === 'events'">
-          <StopEventList v-if="shownEvents.length" :events="shownEvents" />
-          <p v-else class="flex items-center justify-center gap-2 px-5 py-12 text-sm text-slate-500"><CircleCheck :size="18" class="text-emerald-600" />{{ tx('مفيش توقفات متسجلة هنا.', 'No stops recorded here.') }}</p>
-          <p v-if="events.length >= EVENT_LIMIT" class="border-t border-slate-100 px-5 py-3 text-xs text-amber-800">{{ tx(`ظاهر آخر ${EVENT_LIMIT} توقف بس. صغّر الفترة عشان تشوف الباقي.`, `Only the latest ${EVENT_LIMIT} stops are shown. Choose a shorter period to see the rest.`) }}</p>
+          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :full="Boolean(kind)" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
+          <p v-if="limited" class="border-t border-slate-100 px-5 py-3 text-xs text-amber-800">{{ tx(`ظاهر آخر ${EVENT_LIMIT} توقف بس. صغّر الفترة عشان تشوف الباقي.`, `Only the latest ${EVENT_LIMIT} stops are shown. Choose a shorter period to see the rest.`) }}</p>
         </template>
         <template v-else>
           <MachineStopList v-if="stopped.length" :rows="stopped" :show-department="!dept && departments.length > 1" :show-status="stillRunning" />
@@ -211,7 +225,7 @@ watch(dept, () => { if (machine.value && !machineChoices.value.some((m) => m.mac
         </details>
       </template>
 
-      <p class="px-1 text-xs text-slate-500">{{ tx('المدة محسوبة جوه الفترة بس، على مدار 24 ساعة. العطل بيتحسب من وقت البلاغ لحد ما الإصلاح يخلص.', 'Durations cover only the chosen period, around the clock. A breakdown counts from its report until the repair ends.') }}<template v-if="config.internalStops === 'trial'"> {{ tx('التوقفات الداخلية لسه تجريبية.', 'Internal stops are still on trial.') }}</template></p>
+      <p class="px-1 text-xs text-slate-500">{{ tx('المدة محسوبة جوه الفترة بس، على مدار 24 ساعة. العطل بيتحسب من وقت البلاغ لحد ما الإصلاح يخلص.', 'Durations cover only the chosen period, around the clock. A breakdown counts from its report until the repair ends.') }} {{ overlapNote(locale.locale) }}<template v-if="internal === 'none'"> {{ tx('التوقفات الداخلية', 'Internal stops') }}: {{ internalText }}</template><template v-if="config.internalStops === 'trial'"> {{ tx('التوقفات الداخلية لسه تجريبية.', 'Internal stops are still on trial.') }}</template></p>
     </template>
   </section>
 </template>

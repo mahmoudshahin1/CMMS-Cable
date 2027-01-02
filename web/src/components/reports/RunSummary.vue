@@ -5,14 +5,14 @@ import { fmtNumber, runningPercent, type ReportSummary } from '../../lib/machine
 import HoursBar from './HoursBar.vue'
 
 // The headline of both report pages: how much of the time the machines ran, and what took the rest.
-const props = defineProps<{ summary: ReportSummary; title: string; single?: boolean }>()
+const props = defineProps<{ summary: ReportSummary; title: string; single?: boolean; /** Internal stops this person is not shown: a zero would be untrue. */ hideInternal?: boolean }>()
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
 const legend = computed(() => [
   { key: 'run', label: tx('تشغيل', 'Running'), hours: props.summary.running },
   { key: 'breakdown', label: tx('أعطال', 'Breakdowns'), hours: props.summary.breakdown },
   { key: 'other', label: tx('توقف داخلي', 'Internal stops'), hours: props.summary.other },
-])
+].filter((item) => item.key !== 'other' || !props.hideInternal))
 </script>
 
 <template>

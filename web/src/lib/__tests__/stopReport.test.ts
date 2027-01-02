@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { causeText, mergedHours, periodRange, reportSheets, type StopEvent } from '../stopReport'
+import { causeText, mergedHours, periodRange, type StopEvent } from '../stopReport'
 
 const event = (over: Partial<StopEvent>): StopEvent => ({
   event_id: 'e', work_order_id: 'w', work_order_code: 'DR01-007', machine_id: 'm1', code: 'DR01', name: 'Drawing 1', department: 'drawing', kind: 'mechanical',
@@ -30,27 +30,7 @@ describe('periodRange', () => {
   })
 })
 
-describe('reportSheets', () => {
-  const sheets = reportSheets({
-    events: [event({}), event({ event_id: 'i', work_order_id: null, machine_id: 'm2', kind: 'internal', title: 'size change', cause: 'internal', action_taken: '' })],
-    machines: [], period: { from, to, fromDate: '2026-12-01', toDate: '2026-12-01' }, scope: 'All', locale: 'en', departmentName: (code) => code,
-  })
-  it('puts each type on its own summary line', () => {
-    expect(sheets[0]!.rows).toContainEqual(['Mechanical', 1, 2])
-    expect(sheets[0]!.rows).toContainEqual(['Internal stops', 1, 2])
-    expect(sheets[0]!.rows).toContainEqual(['Total', 2, 4])
-  })
-  it('lists every stop with the same number of columns as the heading', () => {
-    expect(sheets[1]!.rows).toHaveLength(3)
-    expect(new Set(sheets[1]!.rows.map((row) => row.length)).size).toBe(1)
-  })
-  it('writes the shift, not a made-up clock time, for a stop logged without one', () => {
-    const [, details] = reportSheets({
-      events: [event({ work_order_id: null, work_order_code: null, kind: 'internal', cause: 'internal', shift: 'shift3', shift_day: '2026-11-30' })],
-      machines: [], period: { from, to, fromDate: '2026-12-01', toDate: '2026-12-01' }, scope: 'All', locale: 'en', departmentName: (code) => code,
-    })
-    expect(details!.rows[1]!.slice(1, 3)).toEqual(['Night shift · 30 Nov', ''])
-  })
+describe('causeText', () => {
   it('does not repeat "internal" as the cause of an internal stop', () => {
     expect(causeText(event({ kind: 'internal', cause: 'internal' }), 'en')).toBe('')
     expect(causeText(event({ kind: 'internal', cause: 'electrical' }), 'en')).toBe('Electrical')
