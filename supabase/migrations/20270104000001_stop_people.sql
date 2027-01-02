@@ -6,7 +6,7 @@ DROP FUNCTION IF EXISTS public.rpc_stop_events(timestamptz, timestamptz, text);
 CREATE FUNCTION public.rpc_stop_events(p_from timestamptz, p_to timestamptz, p_machine_id text DEFAULT NULL, p_before timestamptz DEFAULT NULL)
 RETURNS TABLE(event_id uuid, work_order_id uuid, work_order_code text, machine_id text, code text, name text, department text, kind text, title text,
               cause text, action_taken text, technician text, status text, started_at timestamptz, ended_at timestamptz, hours numeric, shift text, shift_day date,
-              reporter uuid, people uuid[], helpers uuid[], repair_started_at timestamptz, repair_hours numeric)
+              reporter uuid, people uuid[], people_hours numeric[], helpers uuid[], repair_started_at timestamptz, repair_hours numeric)
 LANGUAGE sql STABLE SET search_path TO '' AS $$
   WITH events AS (
     SELECT o.id AS event_id, o.id AS work_order_id, o.code AS work_order_code, o.machine_id,
@@ -41,7 +41,7 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
     WHERE l.work_order_id IS NULL
   ), page AS (
     SELECT e.*, m.code, m.name, m.department,
-           greatest(e.started_at, p_from) AS span_from, least(coalesce(e.ended_at, now()), p_to, now()) AS span_to
+           greatest(e.started_at, p_from) AS span_from, greatest(least(coalesce(e.ended_at, now()), p_to, now()), e.started_at, p_from) AS span_to
     FROM events e
     JOIN public.machines m ON m.id = e.machine_id AND (NOT m.is_trial OR m.id = p_machine_id)
     WHERE e.started_at < p_to AND e.started_at <= now() AND coalesce(e.ended_at, now()) >= p_from
@@ -55,41 +55,63 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
          e.kind, coalesce(e.title, ''), coalesce(e.cause, ''), coalesce(e.action_taken, ''), coalesce(p.full_name, ''), e.status,
          e.started_at, e.ended_at,
          round(extract(epoch FROM e.span_to - e.span_from)::numeric / 3600, 2), e.shift, e.shift_day,
-         e.reporter,
-         coalesce(w.people, '{}'::uuid[])
-           || CASE WHEN e.person IS NULL OR e.person = ANY (coalesce(w.people, '{}'::uuid[])) OR (e.past AND w.known) THEN '{}'::uuid[] ELSE ARRAY[e.person] END,
-         coalesce(h.helpers, '{}'::uuid[]),
-         r.started_at, r.hours
+         e.reporter, coalesce(r.people, '{}'::uuid[]), coalesce(r.people_hours, '{}'::numeric[]),
+         -- The helpers that are on the order now; one who came after the stop was over had no part in it.
+         ARRAY(SELECT x.user_id FROM public.work_order_helpers x
+               WHERE x.work_order_id = e.work_order_id AND x.added_at <= coalesce(e.ended_at, now()) AND x.user_id <> ALL (coalesce(r.people, '{}'::uuid[]))
+               ORDER BY x.added_at, x.user_id),
+         r.repair_started_at, r.repair_hours
   FROM page e
   LEFT JOIN public.user_profiles p ON p.id = e.person
-  -- Who started or finished a repair while the machine stood. `known`: the order says it, in this stop or another.
   LEFT JOIN LATERAL (
-    SELECT array_agg(a.actor_id ORDER BY a.first_at, a.actor_id) FILTER (WHERE a.inside) AS people, count(*) > 0 AS known
-    FROM (
-      SELECT v.actor_id, min(v.received_at) AS first_at, bool_or(v.received_at BETWEEN e.started_at AND coalesce(e.ended_at, now())) AS inside
-      FROM public.work_order_events v
-      WHERE v.work_order_id = e.work_order_id AND v.event_type IN ('REPAIR_STARTED', 'TRACK_STARTED', 'TRACK_COMPLETED', 'REPAIR_COMPLETED')
-      GROUP BY v.actor_id) a
-  ) w ON e.work_order_id IS NOT NULL
-  LEFT JOIN LATERAL (
-    SELECT array_agg(x.user_id ORDER BY x.added_at, x.user_id) AS helpers FROM public.work_order_helpers x WHERE x.work_order_id = e.work_order_id
-  ) h ON e.work_order_id IS NOT NULL
-  -- The repair: as long as the order was being worked on. Waiting for a part, or for somebody to take it, is not repair.
-  LEFT JOIN LATERAL (
-    SELECT min(greatest(t.began, e.started_at)) AS started_at,
-           round((sum(greatest(extract(epoch FROM least(t.ended, e.span_to) - greatest(t.began, e.span_from)), 0)) / 3600)::numeric, 2) AS hours
-    FROM (
-      SELECT v.received_at AS began, v.new_status,
-             coalesce(lead(v.received_at) OVER (ORDER BY v.received_at, v.new_status = 'inProgress' DESC), now()) AS ended
-      FROM public.work_order_events v
-      WHERE v.work_order_id = e.work_order_id AND v.new_status IS NOT NULL
+    WITH changes AS (
+      SELECT v.received_at AS at, v.old_status, v.new_status, v.event_type, v.actor_id, v.payload
+      FROM public.work_order_events v WHERE v.work_order_id = e.work_order_id AND v.new_status IS NOT NULL
+    ), legacy AS (
+      -- An order from before these events were kept has only the time it was started, and who has it.
+      SELECT e.order_started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM changes c WHERE c.new_status = 'inProgress') AS yes
+    ), work AS (
+      -- The repair: as long as the order was being worked on. Waiting for a part, or for somebody to take it, is not repair.
+      SELECT range_agg(tstzrange(t.began, t.ended)) * tstzmultirange(tstzrange(e.started_at, e.ended_at)) AS at
+      FROM (
+        SELECT c.at AS began, lead(c.at) OVER (ORDER BY c.at, c.new_status = 'inProgress') AS ended, c.new_status
+        FROM changes c WHERE c.new_status IS DISTINCT FROM c.old_status
+        UNION ALL
+        SELECT e.order_started_at, NULL, 'inProgress' FROM legacy WHERE yes
+      ) t WHERE t.new_status = 'inProgress'
+    ), taken AS (
+      -- Who had it from when: he who started it, or whom the admin gave it to, until it was given out again.
+      SELECT coalesce(k.assigned_to, c.actor_id) AS who, c.at FROM changes c
+      LEFT JOIN public.work_order_specialty_tracks k ON c.event_type = 'TRACK_STARTED' AND k.work_order_id = e.work_order_id AND k.specialty = c.payload ->> 'specialty'
+      WHERE c.event_type IN ('REPAIR_STARTED', 'TRACK_STARTED')
       UNION ALL
-      -- An order from before these events were kept has only the time it was started.
-      SELECT e.order_started_at, 'inProgress', coalesce(e.ended_at, now())
-      WHERE e.order_started_at < coalesce(e.ended_at, now())
-        AND NOT EXISTS (SELECT 1 FROM public.work_order_events v WHERE v.work_order_id = e.work_order_id AND v.new_status = 'inProgress')
-    ) t
-    WHERE t.new_status = 'inProgress' AND t.began < coalesce(e.ended_at, now()) AND t.ended > e.started_at
+      SELECT (c.payload -> 'changes' ->> 'assigned_to_technician_id')::uuid, c.at FROM changes c
+      WHERE c.event_type = 'ADMIN_EDITED' AND c.new_status IN ('inProgress', 'pendingParts') AND c.payload -> 'changes' ->> 'assigned_to_technician_id' IS NOT NULL
+    ), held AS (
+      SELECT t.who, min(t.at) AS first_at, range_agg(tstzrange(t.at, (
+          SELECT min(c.at) FROM changes c
+          WHERE c.at > t.at AND ((c.new_status IN ('open', 'assigned') AND c.new_status IS DISTINCT FROM c.old_status)
+                                 OR (c.event_type = 'ADMIN_EDITED' AND c.payload -> 'changes' ->> 'assigned_to_technician_id' IS NOT NULL))))) AS at
+      FROM taken t GROUP BY t.who
+    ), named AS (
+      SELECT h.who, h.first_at, w.at * h.at AS at FROM held h, work w WHERE h.at && tstzrange(e.started_at, e.ended_at, '[]')
+      UNION ALL
+      -- Whose it is now, started or not; and where the history does not say, whoever the order names.
+      SELECT e.person, 'infinity', CASE WHEN l.yes THEN w.at END FROM legacy l, work w
+      WHERE e.person IS NOT NULL
+        AND (l.yes OR (NOT e.past AND (e.ended_at IS NULL OR EXISTS (
+              SELECT 1 FROM changes c WHERE c.event_type = 'ADMIN_EDITED' AND c.payload -> 'changes' ->> 'assigned_to_technician_id' IS NOT NULL))))
+        AND NOT EXISTS (SELECT 1 FROM held h WHERE h.who = e.person AND h.at && tstzrange(e.started_at, e.ended_at, '[]'))
+    ), span AS (
+      SELECT tstzmultirange(tstzrange(e.span_from, e.span_to)) AS at
+    )
+    SELECT array_agg(n.who ORDER BY n.first_at, n.who) FILTER (WHERE n.who IS NOT NULL) AS people,
+           -- Each man's own hours on it; empty where nobody wrote when he worked.
+           array_agg(CASE WHEN n.at IS NOT NULL THEN (SELECT round(coalesce(sum(extract(epoch FROM upper(x) - lower(x))), 0) / 3600, 2) FROM unnest(n.at * s.at) x) END
+                     ORDER BY n.first_at, n.who) FILTER (WHERE n.who IS NOT NULL) AS people_hours,
+           max(lower(w.at)) AS repair_started_at,
+           max(CASE WHEN NOT isempty(w.at) THEN (SELECT round(coalesce(sum(extract(epoch FROM upper(x) - lower(x))), 0) / 3600, 2) FROM unnest(w.at * s.at) x) END) AS repair_hours
+    FROM work w CROSS JOIN span s LEFT JOIN named n ON true
   ) r ON e.work_order_id IS NOT NULL
   ORDER BY e.started_at DESC, e.event_id;
 $$;
