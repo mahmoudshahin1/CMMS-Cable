@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:excel/excel.dart' as xl;
@@ -152,7 +153,7 @@ void main() {
       await _cause(t, 'سبب تاني (اكتبه)');
       await t.enterText(_key('internal_stop_reason_text'), ' قطع سلك ');
       await t.enterText(_key('internal_stop_hours'), '1');
-      await t.enterText(_key('internal_stop_minutes'), '20');
+      await t.enterText(_key('internal_stop_minutes'), '٢٠');
       await _tap(t, _key('internal_stop_save'));
       expect(params(stops.sent.single), containsPair('p_reason', 'قطع سلك'));
       expect(params(stops.sent.single), containsPair('p_minutes', 80));
@@ -194,6 +195,42 @@ void main() {
     });
   });
 
+  testWidgets('a refusal is said even to whoever went back without waiting', (t) async {
+    useConfig(['stop_log']);
+    final answer = Completer<void>();
+    final stops = FakeStops(answer: answer.future);
+    await pumpFor(t, _operator, const Scaffold());
+    Navigator.of(t.element(find.byType(Scaffold))).push(MaterialPageRoute<bool>(
+      builder: (_) => InternalStopScreen(initialMachine: dr01, repository: stops, clock: _ten),
+    ));
+    await t.pumpAndSettle();
+    await _cause(t, 'راحة');
+    await _tap(t, _key('internal_quick_30'));
+    await t.tap(_key('internal_stop_save'));
+    await t.pump();
+    Navigator.of(t.element(find.byType(InternalStopScreen))).pop();
+    await t.pumpAndSettle();
+    answer.completeError(const PostgrestException(message: 'VALIDATION: shift_full 0', code: '22023'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('DR01 (راحة، 30 د) متسجلش'), findsOneWidget);
+  });
+
+  testWidgets('the stop page fits a narrow phone, and the error stays in sight', (t) async {
+    useConfig(['stop_log']);
+    await pumpFor(t, _operator, InternalStopScreen(initialMachine: dr01, repository: FakeStops(), clock: _ten),
+        size: const Size(320, 568));
+    await t.tap(_key('internal_stop_save'));
+    await t.pumpAndSettle();
+    expect(_key('internal_stop_error').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('production of another department is not offered it', (t) async {
+    useConfig(['order_create', 'stop_log']);
+    const other = UserModel(id: 'op-2', name: 'No department', email: 'x@test.local', role: UserRole.productionSupervisor);
+    await pumpFor(t, other, const CreateRepairRequestScreen(initialMachine: dr01));
+    expect(_key('report_kind_stop'), findsNothing);
+  });
+
   group('a stop that waited', () {
     test('goes through the queue, and a refusal says which stop and why', () async {
       final outbox = FakeOutboxLocalDataSource();
@@ -202,7 +239,7 @@ void main() {
         outboxLocal: outbox,
         workOrderRemote: RecordingWorkOrderRemoteDataSource(),
         downtimeRemote: FakeDowntimeRemoteDataSource(),
-        sendStop: (_) async => answer == null ? null : throw answer!,
+        sendStop: (_) async => answer == null ? null : throw answer,
         periodicInterval: Duration.zero,
         autoStartSync: false,
       );

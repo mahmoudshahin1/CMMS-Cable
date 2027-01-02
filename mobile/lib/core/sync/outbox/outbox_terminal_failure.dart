@@ -18,7 +18,7 @@ class OutboxTerminalFailure {
   bool get canRetry =>
       classification.type == CommandFailureType.retryableTransport;
 
-  String message(bool isArabic) => command.commandType == StopEntry.commandType && !canRetry
+  String message(bool isArabic) => command.commandType == StopEntry.commandType
       ? StopEntry.refusal(command, rawError, isArabic)
       : classification.message(isArabic);
 }

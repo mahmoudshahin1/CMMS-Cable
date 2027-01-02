@@ -61,11 +61,15 @@ class FakeStops extends MachineReportRepository {
   final List<StopEvent> events;
   final List<String?> asked = [];
   Object? error;
-  FakeStops({this.events = const [], this.error});
+
+  /// The server takes its time: this is its answer.
+  final Future<void>? answer;
+  FakeStops({this.events = const [], this.error, this.answer});
 
   @override
   Future<void> sendStop(OutboxCommand command) async {
     sent.add(command);
+    await answer;
     final e = error;
     if (e != null) throw e;
   }
@@ -101,8 +105,8 @@ void useConfig(List<String> permissions, {String internalStops = 'on'}) {
   addTearDown(() => AppConfig.instance.setForTest(null));
 }
 
-Future<void> pumpFor(WidgetTester t, UserModel user, Widget screen, {String language = 'ar'}) async {
-  t.view.physicalSize = const Size(390, 844) * 2;
+Future<void> pumpFor(WidgetTester t, UserModel user, Widget screen, {String language = 'ar', Size size = const Size(390, 844)}) async {
+  t.view.physicalSize = size * 2;
   t.view.devicePixelRatio = 2;
   addTearDown(t.view.reset);
   final locale = Locale(language);

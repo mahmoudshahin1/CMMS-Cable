@@ -14,10 +14,12 @@ import '../../../../core/design/components/components.dart';
 import '../../../../core/design/tokens.dart';
 import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/localization/app_strings.dart';
+import '../../../../core/utils/digits.dart';
 import '../../../assets/domain/models/machine_model.dart';
 import '../../../assets/presentation/cubit/machine_cubit.dart';
 import '../../../assets/presentation/cubit/machine_state.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../work_orders/domain/logic/order_rights.dart';
 import '../../../work_orders/presentation/widgets/create_request/create_request_machine_selector.dart';
 import '../../data/machine_report_repository.dart';
 import '../../domain/models/stop_entry.dart';
@@ -105,7 +107,8 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
   }
 
   int get _minutes {
-    if (!_exact) return (int.tryParse(_hours.text) ?? 0) * 60 + (int.tryParse(_mins.text) ?? 0);
+    int typed(TextEditingController c) => int.tryParse(normalizeDigits(c.text)) ?? 0;
+    if (!_exact) return typed(_hours) * 60 + typed(_mins);
     final times = _times;
     return times == null ? 0 : times.$2.difference(times.$1).inMinutes;
   }
@@ -196,8 +199,11 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
       _error = null;
     });
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    final entry = _entry(machineCode);
     try {
-      final sent = await widget.repository.logStop(_entry(machineCode));
+      final sent = await widget.repository.logStop(entry);
       messenger.showSnackBar(SnackBar(
         content: Text(sent
             ? (isAr ? 'التوقف اتسجل على الماكينة $machineCode' : 'The stop is saved on machine $machineCode')
@@ -205,9 +211,16 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                 ? 'مفيش اتصال بالسيرفر. التوقف محفوظ على الموبايل وهيتبعت لوحده لما الاتصال يرجع'
                 : 'No connection to the server. The stop is kept on the phone and goes by itself when it is back')),
       ));
-      if (mounted) Navigator.of(context).pop(true);
+      if (!mounted || route == null) return;
+      // A notice may have opened on top meanwhile: that one stays.
+      route.isCurrent ? navigator.pop(true) : navigator.removeRoute(route);
     } catch (e) {
-      if (mounted) setState(() => (_saving = false, _error = friendlyError(e, isAr)));
+      if (mounted) {
+        setState(() => (_saving = false, _error = friendlyError(e, isAr)));
+      } else {
+        // They went back without waiting: say which stop it was.
+        messenger.showSnackBar(SnackBar(content: Text(StopEntry.refusal(entry.toCommand(), e, isAr))));
+      }
     }
   }
 
@@ -218,7 +231,7 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
     final user = context.read<AuthCubit>().currentUser;
     final machineState = context.watch<MachineCubit>().state;
     final machines = machineState is MachineLoaded
-        ? (machineState.allMachines.where((m) => user?.canActOnMachine(m) ?? true).toList()
+        ? (machineState.allMachines.where((m) => user == null || canLogInternalStop(user, m)).toList()
           ..sort((a, b) => a.code.compareTo(b.code)))
         : [?widget.initialMachine];
     final code = machines.where((m) => m.id == _machineId).firstOrNull?.code ?? widget.initialMachine?.code ?? '';
@@ -228,6 +241,17 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
     return Scaffold(
       backgroundColor: colors.bg,
       bottomNavigationBar: StickyActionBar(
+        caption: _error == null
+            ? null
+            : Semantics(
+                liveRegion: true,
+                child: Text(
+                  _error!,
+                  key: const Key('internal_stop_error'),
+                  textAlign: TextAlign.center,
+                  style: AppText.label(context, color: colors.danger),
+                ),
+              ),
         primary: AppButton.primary(
           key: const Key('internal_stop_save'),
           label: isAr ? 'سجّل التوقف' : 'Log the stop',
@@ -374,7 +398,7 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                         key: Key(key),
                         controller: controller,
                         keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]')), LengthLimitingTextInputFormatter(4)],
                         decoration: InputDecoration(labelText: label),
                         onChanged: (_) => setState(() => _error = null),
                       ),
@@ -392,12 +416,6 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
                       : (isAr ? 'عارف الساعة بالظبط؟ (اختياري)' : 'Know the exact time? (optional)')),
                 ),
               ),
-              if (_error != null)
-                Text(
-                  _error!,
-                  key: const Key('internal_stop_error'),
-                  style: AppText.label(context, color: colors.danger),
-                ),
             ]),
           ),
         ),

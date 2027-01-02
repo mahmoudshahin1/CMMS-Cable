@@ -161,7 +161,8 @@ class StopEventRow extends StatelessWidget {
       code: event.workOrderCode ?? event.code,
       icon: isoForIcon(event.kind.icon) ?? IsoIcons.alarm,
       title: event.title.trim().isNotEmpty ? event.title : event.kind.label(isAr),
-      titleMaxLines: 1,
+      // With nothing further to open, the whole cause is read here.
+      titleMaxLines: opens ? 1 : 12,
       subtitle: [
         when,
         if (showDepartment) DepartmentCatalog.labelFor(event.department, isArabic: isAr),

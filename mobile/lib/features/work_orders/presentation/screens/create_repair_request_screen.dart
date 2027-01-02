@@ -117,7 +117,7 @@ class _CreateRepairRequestScreenState extends State<CreateRepairRequestScreen> {
     final machine = index < 0 ? null : machines[index];
     const gap = SizedBox(height: AppSpace.sm);
     // Whoever may log internal stops says first which of the two it is.
-    final asks = canLogInternalStop(context.read<AuthCubit>().currentUser);
+    final asks = canLogInternalStop(context.read<AuthCubit>().currentUser, machine);
     final isFault = _faultChosen || !asks;
 
     return Scaffold(

@@ -54,7 +54,10 @@ bool canLogInternalStop(UserModel? user, [MachineModel? machine]) =>
     user != null &&
     AppConfig.instance.internalStops != 'off' &&
     AppConfig.instance.can('stop_log', orElse: user.role.isProductionSide) &&
-    (machine == null || user.canActOnMachine(machine));
+    (machine == null ||
+        user.canActOnMachine(machine) &&
+            // The server takes production's stops for their own departments only.
+            (!user.role.isProductionSide || user.ownsDepartmentCode(machine.effectiveDepartmentCode)));
 
 /// Whom the server shows a machine's internal stops: engineers and managers all of them,
 /// production its own departments'. Anybody else would read an untrue zero.
