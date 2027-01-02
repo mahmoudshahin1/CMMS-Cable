@@ -224,6 +224,13 @@ void main() {
     expect(_key('internal_stop_error').hitTestable(), findsOneWidget);
   });
 
+  testWidgets('the two choices fit a narrow phone', (t) async {
+    useConfig(['order_create', 'stop_log']);
+    await pumpFor(t, _operator, const CreateRepairRequestScreen(initialMachine: dr01), size: const Size(320, 568));
+    expect(_key('report_kind_fault').hitTestable(), findsOneWidget);
+    expect(_key('report_kind_stop').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('production of another department is not offered it', (t) async {
     useConfig(['order_create', 'stop_log']);
     const other = UserModel(id: 'op-2', name: 'No department', email: 'x@test.local', role: UserRole.productionSupervisor);
@@ -273,7 +280,7 @@ void main() {
     testWidgets('the engineer pulls up its internal stops, by shift where only that is known', (t) async {
       useConfig([]);
       final stops = FakeStops(events: events);
-      await pumpFor(t, _engineer, MachineDetailScreen(machineCode: 'DR01', reports: stops));
+      await pumpFor(t, _engineer, MachineDetailScreen(machineCode: 'DR01', reports: stops), size: const Size(320, 1100));
       await _tap(t, _key('machine_detail_stops_tab'));
       expect(stops.asked, [dr01.id]);
       expect(_key('stop_event_s1'), findsOneWidget);

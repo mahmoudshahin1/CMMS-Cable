@@ -17,6 +17,7 @@ import 'outbox_aggregate_reconciler.dart';
 
 export 'outbox_terminal_failure.dart';
 
+part 'outbox_dispatch.dart';
 part 'outbox_ownership.dart';
 
 enum SyncEngineState { idle, syncing, offline, error }
@@ -197,21 +198,6 @@ class OutboxSyncEngine {
     if (failure != null && !_terminalFailureController.isClosed) {
       _terminalFailureController.add(failure);
     }
-  }
-
-  Future<Map<String, dynamic>> _dispatchCommand(OutboxCommand cmd) async {
-    if (WorkOrderOutboxFactory.commandTypes.contains(cmd.commandType)) {
-      return _workOrderRemote.executeCommand(cmd);
-    }
-    if (DowntimeOutboxFactory.commandTypes.contains(cmd.commandType)) {
-      return _downtimeRemote.executeCommand(cmd);
-    }
-    final sendStop = _sendStop;
-    if (cmd.commandType == StopEntry.commandType && sendStop != null) {
-      await sendStop(cmd);
-      return const {};
-    }
-    throw ArgumentError('Unknown commandType: ${cmd.commandType}');
   }
 
   bool isPermanentRejection(Object error) =>

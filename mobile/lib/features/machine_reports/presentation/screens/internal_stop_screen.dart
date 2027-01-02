@@ -215,7 +215,7 @@ class _InternalStopScreenState extends State<InternalStopScreen> {
       // A notice may have opened on top meanwhile: that one stays.
       route.isCurrent ? navigator.pop(true) : navigator.removeRoute(route);
     } catch (e) {
-      if (mounted) {
+      if (mounted && (route?.isActive ?? false)) {
         setState(() => (_saving = false, _error = friendlyError(e, isAr)));
       } else {
         // They went back without waiting: say which stop it was.
