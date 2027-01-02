@@ -48,9 +48,9 @@ BEGIN
 END $$;
 -- The stops of one order as an engineer's report gets them, the oldest first.
 CREATE FUNCTION pg_temp.stop(p_wo uuid, p_nth int DEFAULT 1, p_from timestamptz DEFAULT now() - interval '9 days')
-RETURNS TABLE(reporter uuid, people uuid[], people_hours numeric[], helpers uuid[], hours numeric, repair_hours numeric, repair_started_at timestamptz, started_at timestamptz, ended_at timestamptz)
+RETURNS TABLE(reporter uuid, people uuid[], people_hours numeric[], helpers uuid[], hours numeric, repair_hours numeric, repair_started_at timestamptz, started_at timestamptz, ended_at timestamptz, repaired_at timestamptz)
 LANGUAGE sql AS $$
-  SELECT reporter, people, people_hours, helpers, hours, repair_hours, repair_started_at, started_at, ended_at
+  SELECT reporter, people, people_hours, helpers, hours, repair_hours, repair_started_at, started_at, ended_at, repaired_at
   FROM public.rpc_stop_events(p_from, now(), (SELECT machine_id FROM public.work_orders WHERE id = p_wo)) WHERE work_order_id = p_wo ORDER BY started_at OFFSET p_nth - 1 LIMIT 1
 $$;
 
@@ -91,7 +91,7 @@ BEGIN
   PERFORM pg_temp.then(1, 'reject', w, 1);
   PERFORM pg_temp.then(2, 'helper7', w, 1);
   SELECT * INTO e FROM pg_temp.stop(w, 1);
-  PERFORM pg_temp.ok('the first stop of an order that came back', e.people = ARRAY[mech] AND e.people_hours = ARRAY[1.0]::numeric[] AND e.repair_hours = 1);
+  PERFORM pg_temp.ok('the first stop of an order that came back', e.people = ARRAY[mech] AND e.people_hours = ARRAY[1.0]::numeric[] AND e.repair_hours = 1 AND e.repaired_at IS NULL);
   PERFORM pg_temp.ok('a helper who came after it was over is not on it', e.helpers = '{}');
   SELECT * INTO e FROM pg_temp.stop(w, 2);
   PERFORM pg_temp.ok('the second is his too, from the moment it was sent back, with the helper', e.people = ARRAY[mech] AND e.repair_hours = 2 AND e.repair_started_at = e.started_at AND e.helpers = ARRAY[mech2]);
@@ -99,7 +99,7 @@ BEGIN
   PERFORM pg_temp.then(3, 'start', w, 2);
   PERFORM pg_temp.then(3, 'complete', w, 0);
   SELECT * INTO e FROM pg_temp.stop(w, 2);
-  PERFORM pg_temp.ok('handed over after that: two hours each', e.people = ARRAY[mech, elec] AND e.people_hours = ARRAY[2, 2]::numeric[] AND e.repair_hours = 4);
+  PERFORM pg_temp.ok('handed over after that: two hours each', e.people = ARRAY[mech, elec] AND e.people_hours = ARRAY[2, 2]::numeric[] AND e.repair_hours = 4 AND e.repaired_at = e.ended_at);
 
   -- The machine ran in part, stopped again, ran in part again: one man all along.
   w := pg_temp.report(1, m);
@@ -110,6 +110,8 @@ BEGIN
   PERFORM pg_temp.then(2, 'complete', w, 0);
   SELECT * INTO e FROM pg_temp.stop(w, 2);
   PERFORM pg_temp.ok('a stop that he worked through from before it began is his', e.people = ARRAY[mech] AND e.people_hours = ARRAY[2.0]::numeric[] AND e.repair_hours = 2);
+  PERFORM pg_temp.ok('finished while it ran in part: the repair is counted once, on its last stop, when it was finished',
+    e.repaired_at = e.ended_at + interval '1 hour' AND (SELECT s.repaired_at IS NULL FROM pg_temp.stop(w, 1) s));
   PERFORM pg_temp.ok('and there are two of them, not the time it ran', pg_temp.refusal(format('SELECT 1/(CASE WHEN (SELECT count(*) FROM public.rpc_stop_events(%L, now()) WHERE work_order_id = %L) = 2 THEN 1 ELSE 0 END)', v_from, w)) = 'accepted');
 
   -- It ran in part before anybody came, and was given out later.
@@ -121,7 +123,7 @@ BEGIN
   PERFORM pg_temp.ok('nobody is named for a stop that was over before it was given out', e.people = '{}' AND e.repair_hours IS NULL AND e.hours = 1);
   PERFORM pg_temp.then(2, 'start', w, 1);
   SELECT * INTO e FROM pg_temp.stop(w);
-  PERFORM pg_temp.ok('nor once somebody has started', e.people = '{}' AND e.repair_hours IS NULL);
+  PERFORM pg_temp.ok('nor once somebody has started', e.people = '{}' AND e.repair_hours IS NULL AND e.repaired_at IS NULL);
 
   -- Given out and not started.
   w := pg_temp.report(1, m);

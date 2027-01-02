@@ -11,6 +11,7 @@ const stop = (id: string, kind: StopEvent['kind'], over: Partial<StopEvent> = {}
   event_id: id, work_order_id: kind === 'internal' ? null : `w-${id}`, work_order_code: kind === 'internal' ? null : `DR01-${id}`, machine_id: 'DR01', code: 'DR01', name: 'Drawing 1',
   department: 'drawing', kind, title: kind === 'internal' ? 'Size change' : 'fault', cause: kind === 'internal' ? 'internal' : '', action_taken: '', technician: '', status: 'completed',
   started_at: '2027-01-01T08:00:00Z', ended_at: '2027-01-01T09:00:00Z', hours: 1, ...over,
+  repaired_at: kind === 'internal' ? null : over.ended_at ?? '2027-01-01T09:00:00Z',
 })
 const machines = vi.fn<() => object[]>()
 const row = (code: string, over: object = {}) => ({
@@ -175,6 +176,7 @@ describe('the report page', () => {
     const w = await page('MAINTENANCE_ENGINEER')
     await pick(w, 'reporter', 'op2')
     await w.get(at('report-search')).setValue('fault')
+    await w.get(at('report-search')).trigger('change')
     w.unmount()
     const again = await page('MAINTENANCE_ENGINEER')
     expect(again.findAll('a.event')).toHaveLength(1)
@@ -193,5 +195,7 @@ describe('the report page', () => {
     await flushPromises()
     expect(w.get(at('picked')).text()).toContain('Name ahmed')
     expect(w.get(at('section-internal')).text()).toContain('None with these choices')
+    await w.get(at('tab-person')).trigger('click')
+    expect(w.text()).toContain('Nobody from maintenance')
   })
 })

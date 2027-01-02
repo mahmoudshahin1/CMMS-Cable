@@ -7,6 +7,7 @@ const machines = { DR01: 'DR01 · السحب 1', DR02: 'DR02', ST10: 'ST10', ST9
 const stop = (id: string, over: Partial<StopEvent> = {}): StopEvent => ({
   event_id: id, work_order_id: `w${id}`, work_order_code: `DR01-${id}`, machine_id: 'DR01', code: 'DR01', name: 'السحب 1', department: 'drawing', kind: 'mechanical', title: 'كسر في السِّير', cause: '', action_taken: '',
   technician: '', status: 'completed', started_at: '2027-01-01T08:00:00+02:00', ended_at: '2027-01-01T10:00:00+02:00', hours: 2, reporter: 'op1', people: ['ahmed'], people_hours: [1.5], helpers: [], repair_hours: 1.5, ...over,
+  repaired_at: 'repaired_at' in over ? over.repaired_at : over.kind === 'internal' ? null : 'ended_at' in over ? over.ended_at : '2027-01-01T10:00:00+02:00',
 })
 const events = [
   stop('1'),
@@ -93,6 +94,16 @@ describe('how much each of them did', () => {
     expect(rows('person', { person: ['ahmed'] }).map((r) => r.value)).toEqual(['ahmed'])
     expect(rows('shift', { shift: ['shift1'], person: ['sayed'] })).toMatchObject([{ value: 'shift1', count: 1, finished: 0 }])
   })
+  it('gives a shift only the hours of the person that was picked', () => {
+    expect(rows('shift', { person: ['sayed'] }).find((r) => r.value === 'shift2')).toMatchObject({ finished: 1, repair: 2.5 })
+    expect(rows('shift', { person: ['ali'] }).find((r) => r.value === 'shift2')).toMatchObject({ finished: 1, repair: 0, unknown: 0 })
+  })
+  it('counts a fault once, when it was repaired for good', () => {
+    // It ran in part at ten in the morning; the afternoon finished it.
+    const part = [stop('p', { ended_at: '2027-01-01T10:00:00+02:00', repaired_at: '2027-01-01T18:00:00+02:00' }), stop('q', { repaired_at: null })]
+    const t = stopTotals(part, noChoices(), 'shift', period, ctx, machines)
+    expect(t).toMatchObject([{ value: 'shift1', count: 2, finished: 0 }, { value: 'shift2', count: 0, finished: 1 }])
+  })
   it('counts a repair that ended after the period as not finished in it', () => {
     const until = new Date('2027-01-01T12:00:00+02:00')
     expect(rows('shift', {}, { ...ctx, until }).find((r) => r.value === 'shift2')).toBeUndefined()
@@ -115,6 +126,6 @@ describe('how much each of them did', () => {
   })
   it('has a column for each type only when there is more than one', () => {
     expect(totalsColumns('machine', ['mechanical'], 'en').map((c) => c.title)).toEqual(['Stops', 'Stopped hours'])
-    expect(totalsColumns('person', ['mechanical', 'electrical', 'internal'], 'en').map((c) => c.title)).toEqual(['Faults they were on', 'Of them finished', 'Their hours of repair', 'Mechanical', 'Electrical', 'Helper on'])
+    expect(totalsColumns('person', ['mechanical', 'electrical', 'internal'], 'en').map((c) => c.title)).toEqual(['Faults they were on', 'Of them finished in the period', 'Their hours of repair', 'Mechanical', 'Electrical', 'Helper on'])
   })
 })

@@ -33,10 +33,10 @@ const TITLES: Record<ChoiceKey, [string, string]> = {
 }
 export const choiceTitle = (key: ChoiceKey, locale: 'ar' | 'en') => TITLES[key][locale === 'ar' ? 0 : 1]
 
-/** A stop that maintenance ended inside the period. One that is still on, was refused, or has nobody's name on it is not. */
-export const wasRepaired = (e: StopEvent, ctx: Pick<ChoiceContext, 'until'>) => Boolean(e.work_order_id && e.ended_at && e.people?.length && (!ctx.until || Date.parse(e.ended_at) < ctx.until.getTime()))
+/** A fault that was repaired for good inside the period. One that is still on, was refused, or has nobody's name on it is not. */
+export const wasRepaired = (e: StopEvent, ctx: Pick<ChoiceContext, 'until'>) => Boolean(e.repaired_at && e.people?.length && (!ctx.until || Date.parse(e.repaired_at) < ctx.until.getTime()))
 /** The shift in which maintenance finished. */
-export const fixedOn = (e: StopEvent, ctx: Pick<ChoiceContext, 'shifts' | 'until'>): Shift | null => (wasRepaired(e, ctx) ? shiftNow(ctx.shifts, new Date(e.ended_at!)) : null)
+export const fixedOn = (e: StopEvent, ctx: Pick<ChoiceContext, 'shifts' | 'until'>): Shift | null => (wasRepaired(e, ctx) ? shiftNow(ctx.shifts, new Date(e.repaired_at!)) : null)
 
 /** Everyone from maintenance who was on a stop: who repaired it, then who helped. */
 export const crewOf = (e: StopEvent): string[] => [...(e.people ?? []), ...(e.helpers ?? [])]
@@ -63,7 +63,7 @@ function readValues(e: StopEvent, key: ChoiceKey, ctx: ChoiceContext): string[] 
     case 'reporter': return [e.reporter ?? NOBODY]
     case 'person': { const crew = crewOf(e); return crew.length ? crew : e.work_order_id ? [NOBODY] : [] }
     case 'fixed': { const shift = fixedOn(e, ctx); return shift ? [shift] : [] }
-    case 'cause': return e.kind === 'internal' ? [causeOf(e, ctx.locale)] : []
+    case 'cause': return e.kind === 'internal' ? [e.title.trim() || NOBODY] : []
     case 'state': return [e.ended_at ? 'over' : 'on']
   }
 }
@@ -81,7 +81,7 @@ export function valueLabel(key: ChoiceKey, value: string, ctx: ChoiceContext, ma
     case 'shift': case 'fixed': return shiftName(value as Shift, locale)
     case 'reporter': return personName(value, ctx, tx(locale, 'مش متسجّل', 'Not recorded'))
     case 'person': return personName(value, ctx, tx(locale, 'من غير اسم من الصيانة', 'No maintenance name on it'))
-    case 'cause': return value
+    case 'cause': return value === NOBODY ? causeOf({ title: '' }, locale) : value
     case 'state': return value === 'on' ? tx(locale, 'لسه واقفة', 'Still stopped') : tx(locale, 'انتهى', 'Over')
   }
 }
@@ -168,7 +168,13 @@ export function stopTotals(all: readonly StopEvent[], choices: Choices, by: Grou
     for (const e of own) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1
     // A helper's hours are not written anywhere, so only the repairer's count.
     const repairs = ended ? ended.get(value) ?? [] : own.filter((e) => e.people?.length && (by !== 'person' || e.people.includes(value)))
-    const hours = repairs.map((e) => (by === 'person' ? e.people_hours?.[e.people!.indexOf(value)] ?? null : e.repair_hours ?? null))
+    // With people picked the hours are theirs, not those of everyone who was on the fault with them.
+    const whose = by === 'person' ? [value] : choices.person
+    const hours = repairs.map((e) => {
+      if (!whose.length) return e.repair_hours ?? null
+      const own = whose.filter((id) => e.people!.includes(id)).map((id) => e.people_hours?.[e.people!.indexOf(id)] ?? null)
+      return own.length && own.every((h) => h === null) ? null : own.reduce<number>((sum, h) => sum + (h ?? 0), 0)
+    })
     const known = hours.filter((h) => h !== null)
     return {
       value, label: valueLabel(by, value, ctx, machines), count: own.length, hours: mergedHours(own, period.from, period.to), kinds,
@@ -209,7 +215,7 @@ export function totalsColumns(by: GroupKey, kinds: readonly StopKind[], locale: 
   if (by === 'person') {
     return [
       { title: t('أعطال كان عليها', 'Faults they were on'), value: (row) => row.count },
-      { title: t('منها خلصت', 'Of them finished'), value: (row) => row.finished },
+      { title: t('منها خلصت في الفترة', 'Of them finished in the period'), value: (row) => row.finished },
       { title: t('ساعات شغله في الإصلاح', 'Their hours of repair'), hours: true, main: true, value: (row) => row.repair },
       ...noHours,
       ...perKind(kinds.filter((k) => k !== 'internal')),
@@ -236,9 +242,9 @@ export function totalsColumns(by: GroupKey, kinds: readonly StopKind[], locale: 
 /** What the numbers of a table mean, where they can be read in two ways. */
 export function totalsNote(by: GroupKey, locale: 'ar' | 'en'): string {
   const t = (ar: string, en: string) => tx(locale, ar, en)
-  if (by === 'person') return t('ساعات الشغل هي الوقت اللي العطل كان معاه وتحت الإصلاح، من غير انتظار قطع الغيار، ولو كان على عطلين في نفس الوقت بيتجمعوا. المساعد بيتعدّ في العطل من غير ساعات، لأن وقته مش بيتسجّل. علامة «—» يعني محدش سجّل وقته.',
-    'Hours are the time the fault was theirs and being repaired, without the wait for parts; two faults at the same time are added up. A helper is counted on the fault without hours, as theirs are not recorded. "—" means nobody recorded the time.')
-  if (by === 'shift') return t('العطل بيتعدّ على الوردية اللي بدأ فيها، وإصلاحه على الوردية اللي خلّصته حتى لو بدأ قبلها. الأعطال محسوبة بمواعيد الورديات الحالية.', 'A stop is counted on the shift it began on, its repair on the shift that finished it, even one that began before. Faults go by today\'s shift times.')
+  if (by === 'person') return t('ساعات الشغل هي الوقت اللي العطل كان معاه وتحت الإصلاح، من غير انتظار قطع الغيار، ولو كان على عطلين في نفس الوقت بيتجمعوا. المساعد بيتعدّ في العطل من غير ساعات، لأن وقته مش بيتسجّل. الشغل والماكينة شغالة جزئي مش محسوب. علامة «—» يعني محدش سجّل وقته.',
+    'Hours are the time the fault was theirs and being repaired, without the wait for parts; two faults at the same time are added up. A helper is counted on the fault without hours, as theirs are not recorded. Work while the machine ran in part is not in it. "—" means nobody recorded the time.')
+  if (by === 'shift') return t('العطل بيتعدّ على الوردية اللي بدأ فيها، وإصلاحه على الوردية اللي خلّصته حتى لو بدأ قبلها، فكل وردية هنا بكل اللي بدأ فيها وكل اللي خلّصته. اللي رجع يشتغل جزئي بيتعدّ لما إصلاحه يخلص. الأعطال محسوبة بمواعيد الورديات الحالية.', 'A stop is counted on the shift it began on, its repair on the shift that finished it, even one that began before: each shift with all that began on it and all it finished. A machine that ran in part is counted once its repair is finished. Faults go by today\'s shift times.')
   if (by === 'reporter') return t('المشغّل هنا هو اللي سجّل البلاغ أو التوقف بحسابه.', 'The operator here is whoever reported or logged the stop with their account.')
   return ''
 }

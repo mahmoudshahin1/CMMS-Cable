@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { hoursText, type StopKind } from '../../lib/stopReport'
+import { hoursText, STOP_KINDS, type StopKind } from '../../lib/stopReport'
 import { choiceTitle, NOBODY, totalsColumns, totalsNote, type ChoiceKey, type GroupKey, type StopGroupRow } from '../../lib/stopChoices'
 import { useLocaleStore } from '../../stores/locale'
 
@@ -9,7 +9,7 @@ const props = defineProps<{ by: GroupKey; rows: readonly StopGroupRow[]; kinds: 
 defineEmits<{ pick: [key: ChoiceKey, value: string] }>()
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
-const columns = computed(() => totalsColumns(props.by, props.kinds, locale.locale, props.rows.some((r) => r.unknown)))
+const columns = computed(() => totalsColumns(props.by, STOP_KINDS.map((k) => k.key).filter((k) => props.kinds.includes(k) || props.rows.some((r) => r.kinds[k])), locale.locale, props.rows.some((r) => r.unknown)))
 const note = computed(() => [props.narrowed ? tx('الأرقام دي للي اخترته فوق بس.', 'These numbers cover only what you picked above.') : '', totalsNote(props.by, locale.locale)].filter(Boolean).join(' '))
 function text(row: StopGroupRow, c: (typeof columns.value)[number]): string {
   const value = c.value(row)
@@ -22,7 +22,7 @@ const inWords = (row: StopGroupRow) => columns.value.filter((c) => !c.main && c.
 <template>
   <div>
     <p v-if="note" class="px-4 pt-3 text-xs text-slate-500">{{ note }}</p>
-    <p v-if="!rows.length" class="px-5 py-12 text-center text-sm text-slate-500">{{ limited ? tx('مفيش في الجزء المعروض من التوقفات.', 'None in the part of the stops shown.') : tx('مفيش توقفات بالاختيارات دي.', 'No stops with these choices.') }}</p>
+    <p v-if="!rows.length" class="px-5 py-12 text-center text-sm text-slate-500">{{ limited ? tx('مفيش في الجزء المعروض من التوقفات.', 'None in the part of the stops shown.') : by === 'person' ? tx('مفيش حد من الصيانة على التوقفات دي.', 'Nobody from maintenance was on these stops.') : tx('مفيش توقفات بالاختيارات دي.', 'No stops with these choices.') }}</p>
     <table v-else class="totals" :data-testid="`totals-${by}`">
       <thead><tr><th scope="col">{{ choiceTitle(by, locale.locale) }}</th><th v-for="c in columns" :key="c.title" scope="col" :class="{ main: c.main }">{{ c.title }}</th></tr></thead>
       <tbody>

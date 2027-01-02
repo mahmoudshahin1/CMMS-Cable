@@ -113,7 +113,21 @@ const pickers = computed(() => CHOICE_KEYS.filter((key) => (key === 'dept' ? dep
     options: optionsOf(inScope.value, key, used.value, context.value, machineNames.value, key === 'dept' ? departments.value : key === 'machine' ? machineChoices.value.map((r) => r.machine_id) : []),
   })))
 const chips = computed(() => CHOICE_KEYS.flatMap((key) => used.value[key].map((value) => ({ key, value, title: choiceTitle(key, locale.locale), label: valueLabel(key, value, context.value, machineNames.value) }))))
+const anyChoice = computed(() => chips.value.length > 0 || Boolean(choices.search.trim()))
 const inWords = computed(() => choicesInWords(used.value, context.value, machineNames.value))
+// A long list takes a moment to draw again, so it waits for a pause in the typing.
+const typed = ref(choices.search)
+let pause = 0
+function search() {
+  window.clearTimeout(pause)
+  choices.search = typed.value
+}
+function type(e: Event) {
+  typed.value = (e.target as HTMLInputElement).value
+  window.clearTimeout(pause)
+  pause = window.setTimeout(search, 250)
+}
+watch(() => choices.search, (s) => { typed.value = s })
 const drop = (key: ChoiceKey, value: string) => { choices[key] = choices[key].filter((v) => v !== value) }
 const clear = () => { Object.assign(choices, noChoices()) }
 /** From a line of one of the tables: its stops alone. */
@@ -257,7 +271,7 @@ watch([choices, period, tab], () => {
           <label class="field">{{ tx('لحد يوم', 'To') }}<input v-model="toDate" type="date" class="form-control" @change="applyDates" /></label>
         </template>
         <label class="field search">{{ tx('ابحث في التقرير', 'Search the report') }}
-          <span class="relative block"><Search :size="16" class="find-icon" aria-hidden="true" /><input v-model="choices.search" type="search" class="form-control" autocomplete="off" data-testid="report-search" :placeholder="tx('ماكينة، كود أمر، عطل، سبب، أو اسم شخص', 'Machine, order, fault, cause or a name')" /></span>
+          <span class="relative block"><Search :size="16" class="find-icon" aria-hidden="true" /><input :value="typed" type="search" class="form-control" autocomplete="off" data-testid="report-search" @input="type" @change="search" :placeholder="tx('ماكينة، كود أمر، عطل، سبب، أو اسم شخص', 'Machine, order, fault, cause or a name')" /></span>
         </label>
       </div>
       <div class="pickers" role="group" :aria-label="tx('اختيارات التقرير', 'Report choices')">
@@ -289,9 +303,9 @@ watch([choices, period, tab], () => {
         </div>
 
         <template v-if="tab === 'events'">
-          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :context="context" :narrowed="narrowed" :full="kinds.length === 1 || printing" :limited="more" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
+          <StopTypeSection v-for="s in sections" :key="s.kind" :section="s" :period="period" :context="context" :narrowed="anyChoice" :full="kinds.length === 1 || printing" :limited="more" :note="s.kind === 'internal' ? internalText : ''" @all="showKind(s.kind)" />
         </template>
-        <StopTotals v-else-if="ownTable" :by="tab" :rows="totals" :kinds="sections.map((s) => s.kind)" :narrowed="chips.length > 0 || Boolean(choices.search.trim())" :limited="more" @pick="open" />
+        <StopTotals v-else-if="ownTable" :by="tab" :rows="totals" :kinds="sections.map((s) => s.kind)" :narrowed="anyChoice" :limited="more" @pick="open" />
         <template v-else>
           <MachineStopList v-if="stopped.length" :rows="stopped" :show-department="choices.dept.length !== 1 && departments.length > 1" :show-status="stillRunning" />
           <p v-else class="px-5 py-12 text-center text-sm text-slate-500">{{ tx('مفيش ماكينة وقفت في الفترة دي.', 'No machine stopped in this period.') }}</p>

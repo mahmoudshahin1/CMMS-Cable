@@ -6,7 +6,7 @@ DROP FUNCTION IF EXISTS public.rpc_stop_events(timestamptz, timestamptz, text);
 CREATE FUNCTION public.rpc_stop_events(p_from timestamptz, p_to timestamptz, p_machine_id text DEFAULT NULL, p_before timestamptz DEFAULT NULL)
 RETURNS TABLE(event_id uuid, work_order_id uuid, work_order_code text, machine_id text, code text, name text, department text, kind text, title text,
               cause text, action_taken text, technician text, status text, started_at timestamptz, ended_at timestamptz, hours numeric, shift text, shift_day date,
-              reporter uuid, people uuid[], people_hours numeric[], helpers uuid[], repair_started_at timestamptz, repair_hours numeric)
+              reporter uuid, people uuid[], people_hours numeric[], helpers uuid[], repair_started_at timestamptz, repair_hours numeric, repaired_at timestamptz)
 LANGUAGE sql STABLE SET search_path TO '' AS $$
   WITH events AS (
     SELECT o.id AS event_id, o.id AS work_order_id, o.code AS work_order_code, o.machine_id,
@@ -16,7 +16,9 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
            coalesce(o.down_since, o.created_at) AS started_at,
            CASE WHEN o.status IN ('completed', 'verified', 'verifiedClosed')
                 THEN greatest(coalesce(o.down_since, o.created_at), coalesce(o.completed_at, o.closed_at, o.updated_at)) END AS ended_at, NULL::text AS shift, NULL::date AS shift_day,
-           o.reported_by AS reporter, CASE WHEN o.status NOT IN ('open', 'assigned') THEN o.started_at END AS order_started_at, false AS past
+           o.reported_by AS reporter, CASE WHEN o.status NOT IN ('open', 'assigned') THEN o.started_at END AS order_started_at, false AS past,
+           -- When the repair of the fault was finished for good: on its last stop only, so that it is counted once.
+           CASE WHEN o.status IN ('completed', 'verified', 'verifiedClosed') THEN coalesce(o.completed_at, o.closed_at, o.updated_at) END AS repaired_at
     FROM public.work_orders o
     WHERE o.type = 'breakdown' AND o.partial_since IS NULL
     UNION ALL
@@ -24,11 +26,15 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
     SELECT s.id, o.id, o.code, s.machine_id,
            CASE WHEN o.breakdown_type IN ('mechanical', 'electrical', 'mechanical_electrical') THEN o.breakdown_type ELSE 'unspecified' END,
            o.title, o.root_cause, o.actions_taken, o.assigned_to_technician_id, 'completed', s.started_at, s.ended_at, NULL, NULL,
-           o.reported_by, o.started_at, true
+           o.reported_by, o.started_at, true,
+           -- The machine ran in part until it was repaired, so this was the last time it stood.
+           CASE WHEN o.partial_since IS NOT NULL AND o.status IN ('completed', 'verified', 'verifiedClosed')
+                  AND NOT EXISTS (SELECT 1 FROM public.work_order_past_stops n WHERE n.work_order_id = o.id AND n.started_at > s.started_at)
+                THEN coalesce(o.completed_at, o.closed_at, o.updated_at) END
     FROM public.work_order_past_stops s JOIN public.work_orders o ON o.id = s.work_order_id
     UNION ALL
     SELECT s.id, NULL, NULL, s.machine_id, 'internal', s.reason, s.category, NULL, NULL, 'closed', s.started_at, s.ended_at, s.shift, s.shift_day,
-           s.created_by, NULL, false
+           s.created_by, NULL, false, NULL
     FROM public.machine_internal_stops s
     UNION ALL
     -- Old downtime log entries that never became a work order.
@@ -36,7 +42,7 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
            CASE l.category WHEN 'mechanicalBreakdown' THEN 'mechanical' WHEN 'electricalBreakdown' THEN 'electrical'
                 ELSE CASE WHEN l.is_maintenance_requested OR l.category = 'utilityFailure' THEN 'unspecified' ELSE 'internal' END END,
            l.reason, NULL, NULL, NULL, CASE WHEN l.ended_at IS NULL THEN 'open' ELSE 'closed' END, l.started_at, l.ended_at, NULL, NULL,
-           l.created_by, NULL, false
+           l.created_by, NULL, false, NULL
     FROM public.downtime_logs l
     WHERE l.work_order_id IS NULL
   ), page AS (
@@ -60,7 +66,7 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
          ARRAY(SELECT x.user_id FROM public.work_order_helpers x
                WHERE r.people IS NOT NULL AND x.work_order_id = e.work_order_id AND x.added_at <= coalesce(e.ended_at, now()) AND x.user_id <> ALL (coalesce(r.people, '{}'::uuid[]))
                ORDER BY x.added_at, x.user_id),
-         r.repair_started_at, r.repair_hours
+         r.repair_started_at, r.repair_hours, e.repaired_at
   FROM page e
   LEFT JOIN public.user_profiles p ON p.id = e.person
   LEFT JOIN LATERAL (

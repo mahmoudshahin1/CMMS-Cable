@@ -37,6 +37,8 @@ export type StopEvent = {
   repair_started_at?: string | null
   /** Hours of work on it inside the period: without the wait for a part or for somebody to take it. */
   repair_hours?: number | null
+  /** When the fault was repaired for good; only on its last stop. Empty on one after which the machine ran in part, or the work came back. */
+  repaired_at?: string | null
 }
 
 export const STOP_KINDS: readonly { key: StopKind; ar: string; en: string }[] = [
@@ -91,7 +93,10 @@ export function mergedHours(events: readonly StopEvent[], from: Date, to: Date):
   const end = Math.min(to.getTime(), Date.now())
   for (const e of events) {
     const span: [number, number] = [Math.max(Date.parse(e.started_at), from.getTime()), Math.min(e.ended_at ? Date.parse(e.ended_at) : end, end)]
-    if (span[1] > span[0]) byMachine.set(e.machine_id, [...(byMachine.get(e.machine_id) ?? []), span])
+    if (span[1] <= span[0]) continue
+    const own = byMachine.get(e.machine_id)
+    if (own) own.push(span)
+    else byMachine.set(e.machine_id, [span])
   }
   let total = 0
   for (const spans of byMachine.values()) {

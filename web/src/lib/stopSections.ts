@@ -23,7 +23,7 @@ export function stopSections(events: readonly StopEvent[], period: Pick<Period, 
 export type StopGroup = { label: string; count: number; hours: number }
 
 /** What an internal stop was for, in the words it was logged with. */
-export const causeOf = (event: StopEvent, locale: 'ar' | 'en') => event.title.trim() || (locale === 'ar' ? 'من غير سبب' : 'No cause given')
+export const causeOf = (event: Pick<StopEvent, 'title'>, locale: 'ar' | 'en') => event.title.trim() || (locale === 'ar' ? 'من غير سبب' : 'No cause given')
 
 /** What the internal stops were for, the one that took longest first. */
 export function internalCauses(events: readonly StopEvent[], period: Pick<Period, 'from' | 'to'>, locale: 'ar' | 'en'): StopGroup[] {
