@@ -11,7 +11,7 @@ the helpers of a fault from before it was handed to the other trade (the hand-ov
 
 - [x] A. Database: `rpc_stop_events` also says who reported, who repaired, each with his own hours, who helped, when the repair began and how long it took; pages by `p_before`. Down file, SQL tests.
 - [x] B. Web: the choices (department, machine, type, shift it began in, shift that finished it, who reported, who repaired, cause of an internal stop, open or finished, free search), each searchable with counts, combined, shown as chips that can be taken off; results by type, machine, shift, reporter and maintenance person.
-- [ ] C. Web: Excel and PDF of exactly what was picked, the choices written at the top. Arabic reads right in the PDF.
+- [x] C. Web: Excel and PDF of exactly what was picked, the choices written at the top. Arabic reads right in the PDF.
 - [ ] D. Mobile: the same choices, results, Excel and PDF.
 - [ ] Each block reviewed on its own by a separate reviewer until it approves.
 - [ ] Samples with made-up data; CI green.

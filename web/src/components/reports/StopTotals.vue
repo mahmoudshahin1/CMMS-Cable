@@ -24,7 +24,7 @@ const inWords = (row: StopGroupRow) => columns.value.filter((c) => !c.main && c.
     <p v-if="note" class="px-4 pt-3 text-xs text-slate-500">{{ note }}</p>
     <p v-if="!rows.length" class="px-5 py-12 text-center text-sm text-slate-500">{{ limited ? tx('مفيش في الجزء المعروض من التوقفات.', 'None in the part of the stops shown.') : by === 'person' ? tx('مفيش حد من الصيانة على التوقفات دي.', 'Nobody from maintenance was on these stops.') : tx('مفيش توقفات بالاختيارات دي.', 'No stops with these choices.') }}</p>
     <table v-else class="totals" :data-testid="`totals-${by}`">
-      <thead><tr><th scope="col">{{ choiceTitle(by, locale.locale) }}</th><th v-for="c in columns" :key="c.title" scope="col" :class="{ main: c.main }">{{ c.title }}</th></tr></thead>
+      <thead><tr><th scope="col">{{ by === 'shift' ? tx('الوردية', 'Shift') : choiceTitle(by, locale.locale) }}</th><th v-for="c in columns" :key="c.title" scope="col" :class="{ main: c.main }">{{ c.title }}</th></tr></thead>
       <tbody>
         <tr v-for="row in rows" :key="row.value" :data-testid="`total-${row.value}`">
           <th scope="row"><button v-if="by !== 'shift'" type="button" :title="tx('وريني توقفاته', 'Show the stops')" @click="$emit('pick', by, row.value)"><span dir="auto" :class="{ 'font-normal text-slate-500': row.value === NOBODY }">{{ row.label }}</span></button><template v-else>{{ row.label }}</template><small>{{ inWords(row) }}</small></th>

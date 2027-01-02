@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { MachineReportRow } from '../machineReports'
 import type { StopEvent } from '../stopReport'
-import { internalNote, limitNote, reportSheets } from '../stopReportFile'
+import { internalNote, limitNote } from '../reportNotes'
+import { noChoices } from '../stopChoices'
+import { excelSheets, reportFile, type ReportInput } from '../stopReportFile'
 import { internalCauses, internalShifts, internalView, stopCount, stopSections } from '../stopSections'
 
 const event = (over: Partial<StopEvent>): StopEvent => ({
@@ -61,14 +63,15 @@ describe('the Excel file', () => {
     event({}), event({ event_id: 'x', kind: 'electrical', machine_id: 'm2', code: 'DR02' }),
     stop({ shift: 'shift3', shift_day: '2026-11-30' }), stop({ event_id: 'c', title: 'Break', started_at: '2026-12-01T00:00:00Z', ended_at: '2026-12-01T01:00:00Z', hours: 1 }),
   ]
-  const file = (over: Partial<Parameters<typeof reportSheets>[0]> = {}) => reportSheets({
+  const file = (over: Partial<ReportInput> = {}) => excelSheets(reportFile({
+    all: list, choices: noChoices(), context: { locale: 'en', shifts, names: {} }, machineNames: {}, narrowed: false,
     sections: stopSections(list, period, 'all'), machines: [machine({}), machine({ machine_id: 'm2', code: 'DR02' }), machine({ machine_id: 'm9', code: 'DR09', running_hours: 24, downtime_hours: 0 })],
-    period, scope: 'All', locale: 'en', shifts, note: '', limit: '', seesInternal: () => true, departmentName: (code) => code, ...over,
-  })
+    period, scope: 'All', note: '', limit: '', seesInternal: () => true, departmentName: (code) => code, ...over,
+  }))
   const named = (sheets: ReturnType<typeof file>, name: string) => sheets.find((s) => s.name === name)!.rows
 
   it('has a sheet for each type between the summary and the machines', () => {
-    expect(file().map((s) => s.name)).toEqual(['Summary', 'Mechanical', 'Electrical', 'Internal stops', 'By machine'])
+    expect(file().map((s) => s.name)).toEqual(['Summary', 'Mechanical', 'Electrical', 'Internal stops', 'By machine', 'By shift', 'By operator', 'By maintenance person'])
     expect(named(file(), 'Electrical').slice(0, 3)).toEqual([['Electrical'], ['Count', 1], ['Hours', 2]])
     for (const name of ['Mechanical', 'Internal stops']) expect(new Set(named(file(), name).slice(4).map((r) => r.length)).size).toBe(1)
   })
@@ -98,7 +101,7 @@ describe('the Excel file', () => {
   })
   it('of one type holds that type only, without a total', () => {
     const sheets = file({ sections: stopSections(list, period, 'all').filter((s) => s.kind === 'electrical') })
-    expect(sheets.map((s) => s.name)).toEqual(['Summary', 'Electrical', 'By machine'])
+    expect(sheets.map((s) => s.name)).toEqual(['Summary', 'Electrical', 'By machine', 'By shift', 'By operator', 'By maintenance person'])
     expect(sheets[2]!.rows.map((r) => r[0])).toEqual(['Machine', 'DR02'])
     expect(sheets[0]!.rows.some((r) => r[0] === 'Total')).toBe(false)
   })

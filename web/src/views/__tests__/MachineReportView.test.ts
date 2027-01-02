@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -20,11 +21,14 @@ const row = (code: string, over: object = {}) => ({
 })
 const events = vi.fn<() => Promise<StopEvent[]>>()
 let more = false
+const excel = vi.fn()
+const pdf = vi.fn()
 vi.mock('../../lib/machineReports', () => ({
   fetchStopDays: async () => [{ day: '2027-01-01', department: 'drawing', breakdown_hours: 1, other_hours: 0 }],
   fetchMachineReport: async () => machines(),
 }))
-vi.mock('../../lib/stopReport', async (original) => ({ ...(await original<object>()), fetchReportStops: async () => ({ events: await events(), more }) }))
+vi.mock('../../lib/stopReport', async (original) => ({ ...(await original<object>()), fetchReportStops: async () => ({ events: await events(), more }), downloadExcel: (...args: unknown[]) => excel(...args), saveFile: (...args: unknown[]) => pdf(...args) }))
+vi.mock('../../lib/reportFonts', () => ({ reportFonts: async () => ({ regular: readFileSync('src/assets/fonts/Cairo-Regular.ttf'), bold: readFileSync('src/assets/fonts/Cairo-Bold.ttf') }) }))
 vi.mock('../../lib/people', () => ({ fetchNames: async (ids: string[]) => Object.fromEntries(ids.filter(Boolean).map((id) => [id, `Name ${id}`])) }))
 import MachineReportView from '../MachineReportView.vue'
 
@@ -169,6 +173,29 @@ describe('the report page', () => {
     await w.get(at('tab-reporter')).trigger('click')
     await w.get(at('total-op2')).get('button').trigger('click')
     expect(w.findAll('a.event').map((e) => e.attributes('data-testid'))).toEqual(['event-b'])
+  })
+
+  it('exports exactly what was picked, as Excel and as PDF', async () => {
+    events.mockResolvedValue(mixed())
+    const w = await page('MAINTENANCE_ENGINEER')
+    await pick(w, 'person', 'ahmed')
+    await pick(w, 'kind', 'electrical')
+    await w.get(at('export-excel')).trigger('click')
+    await vi.waitFor(() => expect(excel).toHaveBeenCalledOnce())
+    const sheets = excel.mock.calls[0]![0] as { name: string; rows: unknown[][] }[]
+    expect(sheets.map((s) => s.name)).toEqual(['Summary', 'Electrical', 'By machine', 'By shift', 'By operator', 'By maintenance person'])
+    expect(sheets[0]!.rows).toContainEqual(['Maintenance person', 'Name ahmed'])
+    expect(sheets[0]!.rows.some((r) => r[0] === 'Running %')).toBe(false)
+    const [head, row, ...rest] = sheets[1]!.rows.slice(4) as string[][]
+    expect(rest).toEqual([])
+    const cell = (title: string) => row![head!.indexOf(title)]
+    expect([cell('Order'), cell('Operator (reported by)'), cell('Maintenance'), cell('Helpers'), cell('Shift it began on'), cell('Shift that finished it'), cell('Repair hours')]).toEqual(['DR01-b', 'Name op2', 'Name sayed', 'Name ahmed', 'Morning shift', 'Afternoon shift', 1])
+    expect(sheets[5]!.rows.map((r) => r[0]).slice(0, 2)).toEqual(['Maintenance person', 'Name ahmed'])
+    await vi.waitFor(() => expect(w.get(at('export-pdf')).attributes('disabled')).toBeUndefined())
+    await w.get(at('export-pdf')).trigger('click')
+    await vi.waitFor(() => expect(pdf).toHaveBeenCalledOnce())
+    expect(pdf.mock.calls[0]!.slice(1)).toEqual(['application/pdf', 'stops-2027-01-01_2027-01-01.pdf'])
+    expect(Buffer.from(pdf.mock.calls[0]![0] as Uint8Array).toString('latin1', 0, 8)).toBe('%PDF-1.7')
   })
 
   it('is as it was left when the reader comes back from a stop', async () => {

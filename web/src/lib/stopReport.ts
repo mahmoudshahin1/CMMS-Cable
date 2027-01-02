@@ -159,4 +159,14 @@ export async function downloadExcel(sheets: readonly ReportSheet[], fileName: st
   XLSX.writeFile(book, fileName)
 }
 
+/** Hands the browser a file to save. */
+export function saveFile(data: Uint8Array, type: string, fileName: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }))
+  const link = Object.assign(document.createElement('a'), { href: url, download: fileName })
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
 export const hoursText = (hours: number, locale: 'ar' | 'en') => (hours > 0 ? fmtDuration(hours, locale) : `${fmtNumber(0)} ${locale === 'ar' ? 'ساعة' : 'h'}`)

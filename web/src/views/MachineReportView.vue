@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
-import { ChevronDown, CircleCheck, FileSpreadsheet, Layers, Printer, Search, TriangleAlert, X } from 'lucide-vue-next'
+import { ChevronDown, CircleCheck, FileSpreadsheet, FileText, Layers, Printer, Search, TriangleAlert, X } from 'lucide-vue-next'
 import { friendlyError } from '../lib/adminUi'
 import { useAuthStore } from '../stores/auth'
 import { useConfigStore } from '../stores/config'
@@ -11,8 +11,9 @@ import { fetchMachineReport, fetchStopDays, type MachineReportRow, type StopDay 
 import { fillDays, hadStop, stoppedMachines, summarize, unexplainedStops } from '../lib/machineReportStats'
 import { fetchNames } from '../lib/people'
 import { CHOICE_KEYS, choicesInWords, choiceTitle, crewOf, noChoices, NOBODY, optionsOf, pickStops, splitsTime, stopTotals, valueLabel, valuesOf, type ChoiceContext, type ChoiceKey, type Choices, type GroupKey } from '../lib/stopChoices'
-import { customRange, downloadExcel, fetchReportStops, hoursText, kindLabel, mergedHours, periodRange, seesInternalStops, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
-import { internalNote, limitNote, overlapNote, reportSheets } from '../lib/stopReportFile'
+import { customRange, downloadExcel, fetchReportStops, hoursText, kindLabel, mergedHours, periodRange, saveFile, seesInternalStops, STOP_KINDS, type Period, type PeriodKey, type StopEvent, type StopKind } from '../lib/stopReport'
+import { internalNote, limitNote, overlapNote } from '../lib/reportNotes'
+import { reportFonts } from '../lib/reportFonts'
 import { internalView, stopSections } from '../lib/stopSections'
 import { departmentLabel } from '../lib/workOrders'
 import { KIND_STYLE } from '../components/reports/kindStyle'
@@ -57,7 +58,7 @@ const more = ref(false)
 const stopDays = ref<StopDay[]>([])
 const names = ref<Record<string, string>>({})
 const loading = ref(true)
-const exporting = ref(false)
+const exporting = ref<'' | 'excel' | 'pdf'>('')
 const error = ref('')
 let request = 0
 const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })
@@ -202,19 +203,24 @@ function applyDates() {
   if (range) period.value = range
   else error.value = tx('تاريخ البداية لازم يكون قبل النهاية.', 'The start date must be before the end date.')
 }
-async function exportExcel() {
-  exporting.value = true
+/** Exactly what is on the page, with everything that was picked written at the top. */
+async function save(as: 'excel' | 'pdf') {
+  exporting.value = as
+  error.value = ''
   try {
-    const sheets = reportSheets({
-      sections: sections.value, machines: visible.value, period: period.value, scope: scopeText.value,
-      locale: locale.locale, shifts: config.shifts, note: internalText.value, limit: limitText.value, departmentName: label,
-      seesInternal: (d) => seesInternalStops(auth.role, auth.allDepartments.includes(d)),
+    // The font and the writer are fetched when they are first needed, not with the page.
+    const { excelSheets, pdfReport, reportFile } = await import('../lib/stopReportFile')
+    const file = reportFile({
+      sections: sections.value, all: inScope.value, choices: used.value, context: context.value, machineNames: machineNames.value, machines: visible.value, period: period.value, scope: scopeText.value,
+      narrowed: narrowed.value, note: internalText.value, limit: limitText.value, departmentName: label, seesInternal: (d) => seesInternalStops(auth.role, auth.allDepartments.includes(d)),
     })
-    await downloadExcel(sheets, `stops-${period.value.fromDate}_${period.value.toDate}.xlsx`, locale.locale === 'ar')
+    const name = `stops-${period.value.fromDate}_${period.value.toDate}`
+    if (as === 'excel') await downloadExcel(excelSheets(file), `${name}.xlsx`, locale.locale === 'ar')
+    else saveFile(await pdfReport(file, await reportFonts(), new Date()), 'application/pdf', `${name}.pdf`)
   } catch (e) {
     error.value = friendlyError(e, locale.locale === 'ar')
   } finally {
-    exporting.value = false
+    exporting.value = ''
   }
 }
 // The screen shows the first stops of each type; paper gets every one of them, also when printed from the browser's own menu.
@@ -255,9 +261,10 @@ watch([choices, period, tab], () => {
         <p class="sub hidden print:block">{{ scopeText }} · {{ period.fromDate }} → {{ period.toDate }}</p>
         <ul class="mt-1 hidden text-xs text-slate-600 print:block"><li v-for="c in inWords" :key="c.key"><b>{{ c.title }}:</b> {{ c.values.join(tx('، ', ', ')) }}</li></ul>
       </div>
-      <div class="flex gap-2 print:hidden">
-        <button type="button" class="btn-outline" :disabled="loading" @click="print"><Printer :size="15" />{{ tx('طباعة / PDF', 'Print / PDF') }}</button>
-        <button type="button" class="btn-blue" :disabled="loading || exporting || !visible.length" data-testid="export-excel" @click="exportExcel"><FileSpreadsheet :size="15" />{{ tx('تنزيل Excel', 'Export Excel') }}</button>
+      <div class="flex flex-wrap gap-2 print:hidden">
+        <button type="button" class="btn-outline" :disabled="loading" @click="print"><Printer :size="15" />{{ tx('طباعة', 'Print') }}</button>
+        <button type="button" class="btn-blue" :disabled="loading || Boolean(exporting) || !visible.length" data-testid="export-pdf" @click="save('pdf')"><FileText :size="15" />{{ exporting === 'pdf' ? tx('بيتجهّز…', 'Preparing…') : tx('تنزيل PDF', 'Export PDF') }}</button>
+        <button type="button" class="btn-blue" :disabled="loading || Boolean(exporting) || !visible.length" data-testid="export-excel" @click="save('excel')"><FileSpreadsheet :size="15" />{{ exporting === 'excel' ? tx('بيتجهّز…', 'Preparing…') : tx('تنزيل Excel', 'Export Excel') }}</button>
       </div>
     </header>
 
