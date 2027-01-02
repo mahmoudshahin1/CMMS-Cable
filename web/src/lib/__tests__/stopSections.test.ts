@@ -105,6 +105,12 @@ describe('the Excel file', () => {
     expect(sheets[2]!.rows.map((r) => r[0])).toEqual(['Machine', 'DR02'])
     expect(sheets[0]!.rows.some((r) => r[0] === 'Total')).toBe(false)
   })
+  it('with types picked lists only the machines and hours of those types', () => {
+    const sheets = file({ choices: { ...noChoices(), kind: ['mechanical', 'electrical'] }, sections: stopSections(list, period, 'all').filter((s) => s.kind !== 'internal'), machines: [machine({}), machine({ machine_id: 'm2', code: 'DR02' }), machine({ machine_id: 'm9', code: 'DR09' })] })
+    const rows = named(sheets, 'By machine')
+    expect(rows[0]).not.toContain('Running %')
+    expect(rows.slice(1).map((r) => [r[0], r.at(-1)])).toEqual([['DR01', 2], ['DR02', 2]])
+  })
   it('says what is missing from it', () => {
     const rows = named(file({ note: internalNote('none', false, 'en'), limit: limitNote(5000, 'en'), sections: stopSections([event({})], period, 'none') }), 'Summary')
     expect(rows.some((r) => r[0] === 'Internal stops' && String(r[1]).includes('not shown'))).toBe(true)

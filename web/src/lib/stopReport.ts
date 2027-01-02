@@ -59,10 +59,11 @@ export const EVENT_LIMIT = 1000
 
 const hoursOrNull = (hours: unknown) => (hours === null || hours === undefined ? null : Math.max(0, Number(hours) || 0))
 
-/** Every stop of the period; of one machine when it is given. `before`: only those that began by then, in the server's own words. */
-export async function fetchStopEvents(from: Date, to: Date, machineId?: string, before?: string): Promise<StopEvent[]> {
+/** Every stop of the period; of one machine when it is given. `before`: only those that began by then, in the server's own words.
+ *  `repairs`: also the faults whose repair was finished in the period while the machine had been running in part since before it. */
+export async function fetchStopEvents(from: Date, to: Date, machineId?: string, before?: string, repairs = false): Promise<StopEvent[]> {
   if (!supabase) throw new Error('Supabase is not configured')
-  const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: to.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}), ...(before ? { p_before: before } : {}) })
+  const { data, error } = await supabase.rpc('rpc_stop_events', { p_from: from.toISOString(), p_to: to.toISOString(), ...(machineId ? { p_machine_id: machineId } : {}), ...(before ? { p_before: before } : {}), ...(repairs ? { p_repairs: true } : {}) })
   if (error) throw new Error(error.message)
   return ((data ?? []) as StopEvent[]).map((row) => ({ ...row, hours: Math.max(0, Number(row.hours) || 0), repair_hours: hoursOrNull(row.repair_hours), people_hours: (row.people_hours ?? []).map(hoursOrNull) }))
 }
@@ -76,7 +77,7 @@ export async function fetchReportStops(from: Date, to: Date): Promise<{ events: 
   let more = false
   // The newest come first, so what did not fit began no later than the last one that came.
   for (let before: string | undefined; ;) {
-    const rows = await fetchStopEvents(from, to, undefined, before)
+    const rows = await fetchStopEvents(from, to, undefined, before, true)
     const known = found.size
     for (const row of rows) found.set(row.event_id, found.get(row.event_id) ?? row)
     if (rows.length < EVENT_LIMIT) break

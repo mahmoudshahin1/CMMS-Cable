@@ -1,5 +1,5 @@
 -- The report's stops as 20270103000001 left them: without who reported, who repaired and the repair's own hours.
-DROP FUNCTION IF EXISTS public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz);
+DROP FUNCTION IF EXISTS public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz, boolean);
 CREATE OR REPLACE FUNCTION public.rpc_stop_events(p_from timestamp with time zone, p_to timestamp with time zone, p_machine_id text DEFAULT NULL::text)
  RETURNS TABLE(event_id uuid, work_order_id uuid, work_order_code text, machine_id text, code text, name text, department text, kind text, title text, cause text, action_taken text, technician text, status text, started_at timestamp with time zone, ended_at timestamp with time zone, hours numeric, shift text, shift_day date)
  LANGUAGE sql

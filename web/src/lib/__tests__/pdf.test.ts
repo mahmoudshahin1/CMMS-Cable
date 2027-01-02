@@ -14,6 +14,7 @@ describe('Arabic drawn letter by letter', () => {
     expect(codes(joinLetters('دار'))).toEqual(['fea9', 'fe8d', 'fead']) // None of them joins what follows.
     expect(codes(joinLetters('لا بلاغ'))).toEqual(['fefb', '20', 'fe91', 'fefc', 'fecd'])
     expect(codes(joinLetters('شيء'))).toEqual(['feb7', 'fef2', 'fe80'])
+    expect(codes(joinLetters('ڤولت گير'))).toEqual(['fb6c', 'feee', 'fedf', 'fe96', '20', 'fb94', 'fef4', 'feae'])
     expect(joinLetters('خَلَّصها')).toBe(joinLetters('خلصها')) // Without the vowel marks.
     expect([...joinLetters('الإصلاح لأنه')].map(writtenAs).join('')).toBe('الإصلاح لأنه')
   })
@@ -23,6 +24,12 @@ describe('Arabic drawn letter by letter', () => {
     expect(seenOrder('من 2026-12-01 لحد 2026-12-31', true)).toBe('2026-12-31 دحل 2026-12-01 نم')
     expect(seenOrder('10:30، 96%', true)).toBe('96% ،10:30')
     expect(seenOrder('Cause: سبب 3 (old)', false)).toBe('Cause: 3 ببس (old)')
+    // Numbers typed with Arabic digits, and a pair of brackets around a word of the other language.
+    expect(seenOrder('ضغط ٦.٥ بار', true)).toBe('راب ٦.٥ طغض')
+    expect(seenOrder('١٥/١٢ الساعة ٣:٣٠', true)).toBe('٣:٣٠ ةعاسلا ١٥/١٢')
+    expect(seenOrder('Motor (محرك) 5.5 kW', false)).toBe('Motor (كرحم) 5.5 kW')
+    expect(seenOrder('Bearing (رولمان) 6205', false)).toBe('Bearing (ناملور) 6205')
+    expect(seenOrder('رولمان (SKF) جديد', true)).toBe('ديدج (SKF) ناملور')
     expect([runsRtl('12 سير', false), runsRtl('DR01 سير', true), runsRtl('12-5', true)]).toEqual([true, false, true])
   })
   it('breaks a line between words, and a word only when it has no line of its own', () => {
@@ -39,7 +46,7 @@ describe('Arabic drawn letter by letter', () => {
 
 const blocks: PdfBlock[] = [
   { type: 'title', text: 'تقرير التوقفات', sub: 'من 2026-12-01 لحد 2026-12-31' },
-  { type: 'facts', rows: [['التقرير عن', 'DR01 · السحب 1'], ['شخص الصيانة', 'أحمد سمير، سيد (مساعد: علي)'], ['ملحوظة', 'كلام طويل '.repeat(40).trim()]] },
+  { type: 'facts', rows: [['التقرير عن', 'DR01 · السحب 1'], ['شخص الصيانة', 'أحمد سمير، سيد (مساعد: علي)'], ['الضغط', '٦.٥ بار · 5 kΩ → 12 μm (Motor (محرك) 5.5 kW) ڤولت 😀'], ['ملحوظة', 'كلام طويل '.repeat(40).trim()]] },
   { type: 'heading', text: 'نوع التوقف' },
   { type: 'table', share: 0.6, total: true, columns: [{ title: 'النوع', width: 5 }, { title: 'العدد', width: 1, figure: true }], rows: [['ميكانيكا', '14'], ['الإجمالي', '23']] },
   { type: 'note', text: 'لو الماكينة عليها توقفين في نفس الوقت، الإجمالي بيحسب الساعة مرة واحدة.' },

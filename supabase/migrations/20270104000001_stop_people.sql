@@ -3,7 +3,8 @@
 -- The columns that were there stay as they were and come first, so an installed phone reads on.
 DROP FUNCTION IF EXISTS public.rpc_stop_events(timestamptz, timestamptz, text);
 
-CREATE FUNCTION public.rpc_stop_events(p_from timestamptz, p_to timestamptz, p_machine_id text DEFAULT NULL, p_before timestamptz DEFAULT NULL)
+CREATE FUNCTION public.rpc_stop_events(p_from timestamptz, p_to timestamptz, p_machine_id text DEFAULT NULL, p_before timestamptz DEFAULT NULL,
+                                       p_repairs boolean DEFAULT false)
 RETURNS TABLE(event_id uuid, work_order_id uuid, work_order_code text, machine_id text, code text, name text, department text, kind text, title text,
               cause text, action_taken text, technician text, status text, started_at timestamptz, ended_at timestamptz, hours numeric, shift text, shift_day date,
               reporter uuid, people uuid[], people_hours numeric[], helpers uuid[], repair_started_at timestamptz, repair_hours numeric, repaired_at timestamptz)
@@ -50,7 +51,9 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
            greatest(e.started_at, p_from) AS span_from, greatest(least(coalesce(e.ended_at, now()), p_to, now()), e.started_at, p_from) AS span_to
     FROM events e
     JOIN public.machines m ON m.id = e.machine_id AND (NOT m.is_trial OR m.id = p_machine_id)
-    WHERE e.started_at < p_to AND e.started_at <= now() AND coalesce(e.ended_at, now()) >= p_from
+    WHERE e.started_at < p_to AND e.started_at <= now() AND (coalesce(e.ended_at, now()) >= p_from
+           -- Asked for the repairs too: the machine ran in part before the period and its repair was finished inside it.
+           OR (p_repairs AND e.repaired_at >= p_from AND e.repaired_at < p_to))
       AND (p_machine_id IS NULL OR e.machine_id = p_machine_id)
       -- A long period comes in pages, each from where the one before it ended.
       AND (p_before IS NULL OR e.started_at <= p_before)
@@ -149,6 +152,6 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
   ) r ON e.work_order_id IS NOT NULL
   ORDER BY e.started_at DESC, e.event_id;
 $$;
-REVOKE ALL ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz) TO authenticated;
+REVOKE ALL ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz, boolean) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz, boolean) TO authenticated;
 NOTIFY pgrst, 'reload schema';

@@ -46,7 +46,7 @@ const folded = computed(() => !props.full && props.section.events.length > PREVI
         <ul><li v-for="item in g.list" :key="item.label"><span dir="auto">{{ item.label }}</span><small>{{ stopCount(item.count, locale.locale) }}</small><b>{{ hoursText(item.hours, locale.locale) }}</b></li></ul>
       </div>
     </div>
-    <StopEventList v-if="section.events.length" :events="folded ? section.events.slice(0, PREVIEW) : section.events" :kind="section.kind" :context="context" />
+    <StopEventList v-if="section.events.length" :events="folded ? section.events.slice(0, PREVIEW) : section.events" :kind="section.kind" :context="context" :before="period.from" />
     <button v-if="folded" type="button" class="more" :data-testid="`section-all-${section.kind}`" @click="$emit('all')">{{ tx(`اعرض الكل (${section.events.length})`, `Show all ${section.events.length}`) }}</button>
   </section>
 </template>

@@ -208,6 +208,8 @@ async function save(as: 'excel' | 'pdf') {
   exporting.value = as
   error.value = ''
   try {
+    // A long report takes a few seconds of work: first let the button say so.
+    await new Promise((done) => setTimeout(done, 50))
     // The font and the writer are fetched when they are first needed, not with the page.
     const { excelSheets, pdfReport, reportFile } = await import('../lib/stopReportFile')
     const file = reportFile({

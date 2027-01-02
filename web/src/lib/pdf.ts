@@ -53,10 +53,8 @@ export class PdfFont {
     }
   }
   /** The glyph of a letter. A form the font does not have is drawn as the letter it was made from, and a sign it does not know as a question mark. */
-  glyph(c: string): number {
-    const id = this.glyphs.get(c.codePointAt(0)!) ?? this.glyphs.get(writtenAs(c).codePointAt(0)!) ?? this.glyphs.get(0x3f) ?? 0
-    return id
-  }
+  glyph(c: string): number { return this.own(c) ?? this.glyphs.get(0x3f) ?? 0 }
+  private own(c: string): number | undefined { return this.glyphs.get(c.codePointAt(0)!) ?? this.glyphs.get(writtenAs(c).codePointAt(0)!) }
   widthOf(glyph: number): number { return this.scale(this.view.getUint16(this.tables.get('hmtx')! + Math.min(glyph, this.metrics - 1) * 4)) }
   /** Width of joined text, in thousandths of its size. */
   measure(joined: string): number {
@@ -69,12 +67,16 @@ export class PdfFont {
     let hex = ''
     for (const c of seen) {
       const glyph = this.glyph(c)
-      if (!this.used.has(glyph)) this.used.set(glyph, writtenAs(c))
+      if (!this.used.has(glyph)) this.used.set(glyph, this.own(c) === undefined ? '?' : writtenAs(c))
       hex += glyph.toString(16).padStart(4, '0')
     }
     return hex
   }
 }
+
+// Signs the font does not have, in letters that say the same.
+const SIGNS: Readonly<Record<string, string>> = { 'Ω': 'ohm', '\u2126': 'ohm', 'μ': 'µ', '→': '-', '←': '-', '↔': '-', '⇒': '-', '≈': '~', '≤': '<=', '≥': '>=', '≠': '<>', '√': '', '✓': '+', '✔': '+', '\u00a0': ' ', '\t': ' ' }
+const drawable = (text: string) => text.replace(/[Ω\u2126μ→←↔⇒≈≤≥≠√✓✔\u00a0\t]/g, (c) => SIGNS[c] ?? c)
 
 /** The words of a text on lines no wider than `width`; a word that is too long by itself is cut. */
 export function wrapText(text: string, font: PdfFont, size: number, width: number): string[] {
@@ -131,14 +133,15 @@ export function drawPages(input: PdfInput, fonts: Fonts): string[] {
   const turn = () => { pages.push([]); y = HEIGHT - MARGIN }
   const rect = (x: number, top: number, w: number, h: number, color: string) => out().push(`${paint(color)} rg ${num(rtl ? WIDTH - x - w : x)} ${num(top - h)} ${num(w)} ${num(h)} re f`)
   /** One line of text; `x` is measured from the side where the page begins to be read. */
-  const write = (text: string, x: number, baseline: number, width: number, font: 'regular' | 'bold', size: number, color: string, align: 'start' | 'middle' | 'end' = 'start', runs = runsRtl(text, rtl)) => {
-    if (!text) return
+  const write = (raw: string, x: number, baseline: number, width: number, font: 'regular' | 'bold', size: number, color: string, align: 'start' | 'middle' | 'end' = 'start', runs = runsRtl(raw, rtl)) => {
+    if (!raw) return
+    const text = drawable(raw)
     const joined = joinLetters(text)
     const wide = (fonts[font].measure(joined) * size) / 1000
     const at = align === 'start' ? x : align === 'end' ? x + width - wide : x + (width - wide) / 2
     out().push(`BT /${font === 'bold' ? 'B' : 'R'} ${num(size)} Tf ${paint(color)} rg ${num(rtl ? WIDTH - at - wide : at)} ${num(baseline)} Td <${fonts[font].encode(seenOrder(joined, runs))}> Tj ET`)
   }
-  const lines = (text: string, width: number, font: 'regular' | 'bold', size: number) => wrapText(text, fonts[font], size, width)
+  const lines = (text: string, width: number, font: 'regular' | 'bold', size: number) => wrapText(drawable(text), fonts[font], size, width)
   const full = WIDTH - 2 * MARGIN
 
   const table = (b: Extract<PdfBlock, { type: 'table' }>) => {

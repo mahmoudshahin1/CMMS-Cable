@@ -48,13 +48,14 @@ export type ReportInput = {
   departmentName: (code: string) => string
 }
 
+/** For Excel; on paper the hours are put in words from the whole number, as on the page. */
 const round = (hours: number) => Math.round(hours * 100) / 100
 
 export function reportFile(input: ReportInput): ReportFile {
   const { sections, period, context, choices, machineNames, departmentName, narrowed } = input
   const { locale, shifts } = context
   const tx = (ar: string, en: string) => (locale === 'ar' ? ar : en)
-  const hoursOf = (events: readonly StopEvent[]) => round(mergedHours(events, period.from, period.to))
+  const hoursOf = (events: readonly StopEvent[]) => mergedHours(events, period.from, period.to)
   const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('sv-SE', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' }) : '')
   const events = sections.flatMap((s) => s.events)
   const internalEvents = events.filter((e) => e.kind === 'internal')
@@ -63,12 +64,12 @@ export function reportFile(input: ReportInput): ReportFile {
   const hours: Column = { title: tx('الساعات', 'Hours'), paper: 1.4, hours: true, figure: true }
 
   const block = (name: string, first: string, groups: readonly { label: string; count: number; hours: number }[]): Table[] => (groups.length
-    ? [{ name, columns: [{ title: first, paper: 5 }, count, hours], rows: groups.map((g) => [g.label, g.count, round(g.hours)]) }] : [])
+    ? [{ name, columns: [{ title: first, paper: 5 }, count, hours], rows: groups.map((g) => [g.label, g.count, g.hours]) }] : [])
   const many = sections.length > 1
   const summary: Table[] = [
     {
       name: tx('نوع التوقف', 'Type of stop'), columns: [{ title: tx('النوع', 'Type'), paper: 5 }, count, hours], total: many, note: many ? overlapNote(locale) : undefined,
-      rows: [...sections.map((s): Cell[] => [s[locale], s.events.length, round(s.hours)]), ...(many ? [[tx('الإجمالي', 'Total'), events.length, hoursOf(events)]] : [])],
+      rows: [...sections.map((s): Cell[] => [s[locale], s.events.length, s.hours]), ...(many ? [[tx('الإجمالي', 'Total'), events.length, hoursOf(events)]] : [])],
     },
     ...block(tx('التوقفات الداخلية حسب السبب', 'Internal stops by cause'), tx('السبب', 'Cause'), internalCauses(internalEvents, period, locale)),
     ...block(tx('التوقفات الداخلية حسب الوردية', 'Internal stops by shift'), tx('الوردية', 'Shift'), internalShifts(internalEvents, period, shifts, locale)),
@@ -83,7 +84,7 @@ export function reportFile(input: ReportInput): ReportFile {
   const status: Column = { title: tx('الحالة', 'Status'), paper: 6.5 }
   const [start, end]: Column[] = [{ title: tx('البداية', 'Start'), paper: 7.6 }, { title: tx('النهاية', 'End'), paper: 7.6 }]
   const kinds = sections.map((s) => {
-    const shared = { name: s[locale], kind: s.kind, count: s.events.length, hours: round(s.hours) }
+    const shared = { name: s[locale], kind: s.kind, count: s.events.length, hours: s.hours }
     if (s.kind === 'internal') {
       return {
         ...shared, note: input.note, about: hidden,
@@ -108,23 +109,26 @@ export function reportFile(input: ReportInput): ReportFile {
       rows: s.events.map((e): (Cell | null)[] => {
         const fixed = fixedOn(e, context)
         return [e.work_order_code ?? '', when(e.started_at), when(e.ended_at), ...place(e), e.title, e.cause, e.action_taken, name(e.reporter), named(e.people) || e.technician, named(e.helpers), crewText(e, context) || e.technician,
-          when(e.repair_started_at), when(e.repaired_at), e.repair_hours ?? null, shiftName(shiftOf(e, shifts), locale), fixed ? shiftName(fixed, locale) : '', e.hours, eventStatus(e, locale)]
+          when(e.repair_started_at), e.people?.length ? when(e.repaired_at) : '', e.repair_hours ?? null, shiftName(shiftOf(e, shifts), locale), fixed ? shiftName(fixed, locale) : '', e.hours, eventStatus(e, locale)]
       }),
     }
   })
 
   const one = sections.length === 1
-  const machines = input.machines.filter((m) => events.some((e) => e.machine_id === m.machine_id) || (!one && !narrowed && hadStop(m)))
-    .sort((a, b) => (narrowed ? 0 : stoppedHours(splitOf(b)) - stoppedHours(splitOf(a))))
+  // With types picked, only their stops; without, every machine that lost time and its running share.
+  const whole = !narrowed && !choices.kind.length
+  const ofMachine = new Map(input.machines.map((m) => [m.machine_id, events.filter((e) => e.machine_id === m.machine_id)]))
+  const lost = (m: MachineReportRow) => (whole && !one ? stoppedHours(splitOf(m)) : hoursOf(ofMachine.get(m.machine_id)!))
+  const machines = input.machines.filter((m) => ofMachine.get(m.machine_id)!.length || (whole && !one && hadStop(m))).sort((a, b) => lost(b) - lost(a))
   const byMachine: Table = {
     name: tx('حسب الماكينة', 'By machine'), note: input.note, about: hidden,
-    columns: [...placeHead.map((c) => ({ ...c, paper: c.paper ?? 12 })), ...(narrowed ? [] : [{ title: tx('تشغيل %', 'Running %'), paper: 5, figure: true }]),
+    columns: [...placeHead.map((c) => ({ ...c, paper: c.paper ?? 12 })), ...(!whole ? [] : [{ title: tx('تشغيل %', 'Running %'), paper: 5, figure: true }]),
       ...sections.flatMap((s): Column[] => [{ title: `${s[locale]}: ${tx('العدد', 'count')}`, paper: 5, figure: true }, { title: `${s[locale]}: ${tx('الساعات', 'hours')}`, paper: 6, hours: true, figure: true }]),
-      ...(one || narrowed ? [] : [{ title: tx('ساعات الوقوف كلها', 'All stopped hours'), paper: 6, hours: true, figure: true }])],
-    rows: machines.map((m) => [m.code, m.name, departmentName(m.department), ...(narrowed ? [] : [runningPercent(splitOf(m))]),
+      ...(one ? [] : [{ title: whole ? tx('ساعات الوقوف كلها', 'All stopped hours') : tx('ساعات اللي في التقرير', 'Hours of those in the report'), paper: 6, hours: true, figure: true }])],
+    rows: machines.map((m) => [m.code, m.name, departmentName(m.department), ...(!whole ? [] : [runningPercent(splitOf(m))]),
       // Stops that are there but not shown to this person are left empty, not written as zero.
-      ...sections.flatMap((s): (Cell | null)[] => { const own = s.events.filter((e) => e.machine_id === m.machine_id); return own.length || s.kind !== 'internal' || input.seesInternal(m.department) ? [own.length, hoursOf(own)] : [null, null] }),
-      ...(one || narrowed ? [] : [round(stoppedHours(splitOf(m)))])]),
+      ...sections.flatMap((s): (Cell | null)[] => { const own = ofMachine.get(m.machine_id)!.filter((e) => e.kind === s.kind); return own.length || s.kind !== 'internal' || input.seesInternal(m.department) ? [own.length, hoursOf(own)] : [null, null] }),
+      ...(one ? [] : [lost(m)])]),
   }
   const byOthers = (['shift', 'reporter', 'person'] as const).map((by: GroupKey): Table => {
     const rows = stopTotals(input.all, choices, by, period, context, machineNames)
@@ -132,7 +136,7 @@ export function reportFile(input: ReportInput): ReportFile {
     return {
       name: { shift: tx('حسب الوردية', 'By shift'), reporter: tx('حسب المشغّل', 'By operator'), person: tx('حسب شخص الصيانة', 'By maintenance person'), machine: '' }[by],
       columns: [{ title: by === 'shift' ? tx('الوردية', 'Shift') : choiceTitle(by, locale), paper: 14 }, ...columns.map((c) => ({ title: c.title, paper: 6, hours: c.hours, figure: true }))],
-      rows: rows.map((r) => [r.label, ...columns.map((c) => { const v = c.value(r); return v === null ? '—' : c.hours ? round(v) : v })]),
+      rows: rows.map((r) => [r.label, ...columns.map((c) => { const v = c.value(r); return v === null ? '—' : v })]),
       note: totalsNote(by, locale),
     }
   }).filter((t) => t.rows.length)
@@ -153,14 +157,14 @@ export function reportFile(input: ReportInput): ReportFile {
 export function excelSheets(file: ReportFile): ReportSheet[] {
   const tx = (ar: string, en: string) => (file.locale === 'ar' ? ar : en)
   const heads = (t: Table) => t.columns.filter((c) => !c.paperOnly).map((c) => c.title)
-  const cells = (t: Table) => t.rows.map((row) => row.filter((_, i) => !t.columns[i]!.paperOnly).map((c) => c ?? ''))
+  const cells = (t: Table) => t.rows.map((row) => row.filter((_, i) => !t.columns[i]!.paperOnly).map((c) => (typeof c === 'number' ? round(c) : c ?? '')))
   const noteRow = (t: Table): Cell[][] => (!t.note ? [] : t.about ? [[t.about, t.note]] : [[t.note]])
   const limit = file.notes.filter(([title]) => title === tx('تنبيه', 'Note'))
   return [
     { name: tx('الملخص', 'Summary'), rows: [...file.facts, ...file.notes, ...file.summary.flatMap((t) => [[], heads(t), ...cells(t), ...noteRow(t)])] },
     ...file.kinds.map((t) => ({
       name: t.name,
-      rows: [[t.name], [tx('العدد', 'Count'), t.count], [tx('الساعات', 'Hours'), t.hours], ...limit, ...noteRow(t), [], heads(t), ...cells(t)],
+      rows: [[t.name], [tx('العدد', 'Count'), t.count], [tx('الساعات', 'Hours'), round(t.hours)], ...limit, ...noteRow(t), [], heads(t), ...cells(t)],
     })),
     ...file.groups.map((t) => ({
       name: t.name,

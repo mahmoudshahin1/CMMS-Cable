@@ -96,7 +96,7 @@ describe('how much each of them did', () => {
   })
   it('gives a shift only the hours of the person that was picked', () => {
     expect(rows('shift', { person: ['sayed'] }).find((r) => r.value === 'shift2')).toMatchObject({ finished: 1, repair: 2.5 })
-    expect(rows('shift', { person: ['ali'] }).find((r) => r.value === 'shift2')).toMatchObject({ finished: 1, repair: 0, unknown: 0 })
+    expect(rows('shift', { person: ['ali'] }).find((r) => r.value === 'shift2')).toMatchObject({ finished: 1, repair: null, unknown: 1 })
   })
   it('counts a fault once, when it was repaired for good', () => {
     // It ran in part at ten in the morning; the afternoon finished it.

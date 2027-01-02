@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
-import { causeText, eventStatus, kindLabel, shiftText, type StopEvent, type StopKind } from '../../lib/stopReport'
-import { fmtDuration } from '../../lib/machineReportStats'
+import { causeText, eventStatus, hoursText, kindLabel, shiftText, type StopEvent, type StopKind } from '../../lib/stopReport'
 import { departmentLabel, statusClass } from '../../lib/workOrders'
 import { useLocaleStore } from '../../stores/locale'
 import { crewText, personName, type ChoiceContext } from '../../lib/stopChoices'
@@ -10,7 +9,7 @@ import { KIND_STYLE } from './kindStyle'
 
 // Every stop given, one line each. A breakdown opens its report, an internal stop opens its machine.
 // With `kind` all of them are of that type: the type is not repeated, and internal stops have no work done.
-const props = defineProps<{ events: readonly StopEvent[]; kind?: StopKind; context?: ChoiceContext }>()
+const props = defineProps<{ events: readonly StopEvent[]; kind?: StopKind; context?: ChoiceContext; /** Where the period begins. */ before?: Date }>()
 const reporter = (e: StopEvent) => (props.context && e.reporter ? personName(e.reporter, props.context, '') : '')
 const crew = (e: StopEvent) => (props.context ? crewText(e, props.context) : '')
 const internal = computed(() => props.kind === 'internal')
@@ -27,12 +26,12 @@ const link = (e: StopEvent) => (e.work_order_id ? `/work-orders/${e.work_order_i
       <span>{{ tx('الوقت', 'Time') }}</span><span>{{ internal ? tx('الماكينة', 'Machine') : tx('الأمر / الماكينة', 'Order / machine') }}</span><span v-if="!kind">{{ tx('النوع', 'Type') }}</span><span>{{ internal ? tx('السبب', 'Cause') : tx('العطل والسبب', 'Problem and cause') }}</span><span v-if="!internal">{{ tx('اللي اتعمل', 'Work done') }}</span><span>{{ tx('المدة', 'Duration') }}</span><span>{{ tx('الحالة', 'Status') }}</span>
     </div>
     <RouterLink v-for="e in events" :key="e.event_id" :to="link(e)" class="event" :data-testid="`event-${e.event_id}`">
-      <span class="when">{{ shiftText(e, locale.locale) ?? when(e.started_at) }}</span>
+      <span class="when">{{ shiftText(e, locale.locale) ?? when(e.started_at) }}<small v-if="before && e.ended_at && Date.parse(e.ended_at) < before.getTime()">{{ tx('وقفت قبل الفترة، وإصلاحها خلص فيها', 'Stood before the period, repaired in it') }}</small></span>
       <span class="machine"><b dir="ltr">{{ e.work_order_code ?? e.code }}</b><small>{{ departmentLabel(e.department, locale.locale) }}</small></span>
       <span v-if="!kind" class="kind"><i :style="{ background: KIND_STYLE[e.kind].color }" />{{ kindLabel(e.kind, locale.locale) }}</span>
       <span class="problem" dir="auto">{{ e.title || '—' }}<small v-if="causeText(e, locale.locale)">{{ internal ? tx('النوع', 'Type') : tx('السبب', 'Cause') }}: {{ causeText(e, locale.locale) }}</small><small v-if="reporter(e)">{{ internal ? tx('سجّله', 'Logged by') : tx('بلّغ', 'Reported by') }}: {{ reporter(e) }}</small><small v-if="crew(e)" class="crew">{{ tx('الصيانة', 'Maintenance') }}: {{ crew(e) }}</small></span>
       <span v-if="!internal" class="done" dir="auto">{{ e.action_taken || '—' }}<small v-if="crew(e)">{{ tx('الصيانة', 'Maintenance') }}: {{ crew(e) }}</small></span>
-      <b class="time">{{ fmtDuration(e.hours, locale.locale) }}</b>
+      <b class="time">{{ hoursText(e.hours, locale.locale) }}</b>
       <span class="status"><em :class="e.work_order_id ? statusClass(e.status) : 'bg-slate-100 text-slate-600'">{{ eventStatus(e, locale.locale) }}</em></span>
     </RouterLink>
   </div>

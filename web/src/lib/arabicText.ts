@@ -18,6 +18,11 @@ for (const [letter, count] of BLOCKS) {
 /** Lam and the alef after it are one letter; isolated, then final. */
 const LAM_ALEF: Readonly<Record<string, number>> = { 'آ': 0xfef5, 'أ': 0xfef7, 'إ': 0xfef9, 'ا': 0xfefb }
 for (const [alef, at] of Object.entries(LAM_ALEF)) for (const i of [0, 1]) WRITTEN.set(String.fromCharCode(at + i), `ل${alef}`)
+// Letters of names and loan words (ڤولت، پاور، گيربوكس), which stand elsewhere.
+for (const [letter, at, count] of [['پ', 0xfb56, 4], ['ڤ', 0xfb6a, 4], ['چ', 0xfb7a, 4], ['ژ', 0xfb8a, 2], ['ک', 0xfb8e, 4], ['گ', 0xfb92, 4], ['ی', 0xfbfc, 4]] as const) {
+  FORMS.set(letter, [at, count])
+  for (let i = 0; i < count; i++) WRITTEN.set(String.fromCharCode(at + i), letter)
+}
 export const writtenAs = (drawn: string) => WRITTEN.get(drawn) ?? drawn
 
 const MARKS = /[\u064b-\u065f\u0670\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g
@@ -75,7 +80,10 @@ export function seenOrder(line: string, rtl: boolean): string {
   const n = chars.length
   const own: Kind = rtl ? 'R' : 'L'
   // A sign between two digits belongs to the number; one beside a number belongs to it too.
-  for (let i = 1; i < n - 1; i++) if ((kinds[i] === 'ES' || kinds[i] === 'CS') && kinds[i - 1] === 'EN' && kinds[i + 1] === 'EN') kinds[i] = 'EN'
+  for (let i = 1; i < n - 1; i++) {
+    if ((kinds[i] === 'ES' || kinds[i] === 'CS') && kinds[i - 1] === 'EN' && kinds[i + 1] === 'EN') kinds[i] = 'EN'
+    if (kinds[i] === 'CS' && kinds[i - 1] === 'AN' && kinds[i + 1] === 'AN') kinds[i] = 'AN'
+  }
   for (let i = 0; i < n; i++) if (kinds[i] === 'ET' && (kinds[i - 1] === 'EN' || kinds[i + 1] === 'EN')) kinds[i] = 'EN'
   // A number after Latin letters is part of them: DR01-012.
   let strong: Kind = own
@@ -85,8 +93,28 @@ export function seenOrder(line: string, rtl: boolean): string {
     if (k === 'L' || k === 'R') strong = k
     else if (k === 'EN' && strong === 'L') kinds[i] = 'L'
   }
-  // Signs and spaces go with what is on both sides of them, otherwise with the line. Numbers count as Arabic here.
+  // Numbers count as Arabic from here on.
   const side = (k: Kind | undefined): Kind => (k === undefined ? own : k === 'L' ? 'L' : 'R')
+  // The two brackets of a pair go together: with the line when something inside runs its way, otherwise with what stands before them.
+  const waiting: [string, number][] = []
+  const pairs: [number, number][] = []
+  chars.forEach((c, i) => {
+    if (kinds[i] !== 'N') return
+    if ('([{'.includes(c)) waiting.push([MIRROR[c]!, i])
+    else if (')]}'.includes(c)) {
+      const at = waiting.map(([close]) => close).lastIndexOf(c)
+      if (at < 0) return
+      pairs.push([waiting[at]![1], i])
+      waiting.length = at
+    }
+  })
+  for (const [from, to] of pairs.sort((a, b) => a[0] - b[0])) {
+    const inside = kinds.slice(from + 1, to).filter((k) => k !== 'N').map(side)
+    if (!inside.length) continue
+    const before = side(kinds.slice(0, from).filter((k) => k !== 'N').at(-1))
+    kinds[from] = kinds[to] = inside.includes(own) ? own : before
+  }
+  // Signs and spaces go with what is on both sides of them, otherwise with the line.
   for (let i = 0; i < n; i++) {
     if (kinds[i] !== 'N') continue
     let end = i

@@ -112,6 +112,10 @@ BEGIN
   PERFORM pg_temp.ok('a stop that he worked through from before it began is his', e.people = ARRAY[mech] AND e.people_hours = ARRAY[2.0]::numeric[] AND e.repair_hours = 2);
   PERFORM pg_temp.ok('finished while it ran in part: the repair is counted once, on its last stop, when it was finished',
     e.repaired_at = e.ended_at + interval '1 hour' AND (SELECT s.repaired_at IS NULL FROM pg_temp.stop(w, 1) s));
+  PERFORM pg_temp.ok('a period that began after the machine stood last, and in which its repair was finished, has the repair when asked for it, with no stopped hours',
+    (SELECT count(*) = 1 AND bool_and(s.hours = 0 AND s.repaired_at = e.repaired_at AND s.people = ARRAY[mech]) FROM public.rpc_stop_events(e.ended_at + interval '30 minutes', now() + interval '1 second', m, NULL, true) s WHERE s.work_order_id = w)
+    AND NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(e.ended_at + interval '30 minutes', now(), m) s WHERE s.work_order_id = w)
+    AND NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(e.repaired_at + interval '1 minute', now() + interval '1 minute', m, NULL, true) s WHERE s.work_order_id = w));
   PERFORM pg_temp.ok('and there are two of them, not the time it ran', pg_temp.refusal(format('SELECT 1/(CASE WHEN (SELECT count(*) FROM public.rpc_stop_events(%L, now()) WHERE work_order_id = %L) = 2 THEN 1 ELSE 0 END)', v_from, w)) = 'accepted');
 
   -- It ran in part before anybody came, and was given out later.
@@ -181,7 +185,7 @@ BEGIN
   PERFORM pg_temp.ok('an upside-down period is empty, not an error', NOT EXISTS (SELECT 1 FROM public.rpc_stop_events(now(), v_from) WHERE hours > 0));
   PERFORM pg_temp.ok('the nine o''clock report still reads the stops',
     (SELECT sum(jsonb_array_length(private.report_data(pg_temp.u(4), ((now() AT TIME ZONE 'Africa/Cairo')::date - n)) -> 'stops')) FROM generate_series(0, 2) n) >= 12);
-  PERFORM pg_temp.ok('nobody who is not signed in may ask', NOT has_function_privilege('anon', 'public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz)', 'EXECUTE'));
+  PERFORM pg_temp.ok('nobody who is not signed in may ask', NOT has_function_privilege('anon', 'public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz, boolean)', 'EXECUTE'));
 END $$;
 
 -- The roads that go past the start button: the admin's corrections, and the two halves of an old two-trade order.

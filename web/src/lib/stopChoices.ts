@@ -168,12 +168,12 @@ export function stopTotals(all: readonly StopEvent[], choices: Choices, by: Grou
     for (const e of own) kinds[e.kind] = (kinds[e.kind] ?? 0) + 1
     // A helper's hours are not written anywhere, so only the repairer's count.
     const repairs = ended ? ended.get(value) ?? [] : own.filter((e) => e.people?.length && (by !== 'person' || e.people.includes(value)))
-    // With people picked the hours are theirs, not those of everyone who was on the fault with them.
+    // With people picked the hours are theirs, not those of everyone who was on the fault with them; a helper's are not recorded.
     const whose = by === 'person' ? [value] : choices.person
     const hours = repairs.map((e) => {
       if (!whose.length) return e.repair_hours ?? null
       const own = whose.filter((id) => e.people!.includes(id)).map((id) => e.people_hours?.[e.people!.indexOf(id)] ?? null)
-      return own.length && own.every((h) => h === null) ? null : own.reduce<number>((sum, h) => sum + (h ?? 0), 0)
+      return own.every((h) => h === null) ? null : own.reduce<number>((sum, h) => sum + (h ?? 0), 0)
     })
     const known = hours.filter((h) => h !== null)
     return {
