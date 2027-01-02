@@ -50,6 +50,8 @@ class AppRelease {
     final answer = await http
         .get(Uri.parse('$_base/downloads/app-version.json'))
         .timeout(const Duration(seconds: 5));
+    // A server in trouble is not "nothing newer".
+    if (answer.statusCode >= 500) throw http.ClientException('status ${answer.statusCode}');
     return answer.statusCode == 200 ? newer(answer.body) : null;
   }
 }

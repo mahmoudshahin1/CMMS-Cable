@@ -50,7 +50,8 @@ Future<File> downloadApp(
   try {
     await folder.create(recursive: true);
     await for (final old in folder.list()) {
-      if (old.path != done.path && old.path != part.path) await old.delete(recursive: true);
+      final name = old.path.split(RegExp(r'[/\\]')).last;
+      if (name != '${_name(release)}.apk' && name != '${_name(release)}.part') await old.delete(recursive: true);
     }
     final whole = arrivedApp(release, folder);
     if (whole != null) return whole;
@@ -85,6 +86,11 @@ Future<File> downloadApp(
     if (!goesOn) have = 0;
     final length = answer.contentLength;
     final total = release.size ?? (length == null ? null : have + length);
+    if (length != null && have + length != total) {
+      // Another file than the one spoken of: the server was updated since. Asked again with the next press.
+      if (await part.exists()) await part.delete();
+      throw const UpdateFailure(UpdateProblem.notThere);
+    }
 
     if (total != null && room != null) {
       // The rest of the file, and Android's own copy while it installs.

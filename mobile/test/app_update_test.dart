@@ -156,6 +156,8 @@ void main() {
       await expectLater(from(page()), fails(UpdateProblem.notThere));
       await expectLater(from(down()), fails(UpdateProblem.dropped));
       await expectLater(bring(_Server(), free: 1000), fails(UpdateProblem.noRoom));
+      // The server was updated meanwhile: seen before the file is fetched, not after.
+      await expectLater(bring(_Server(), release: const AppRelease(99, '9.9.0', size: 200000, sha256: _print)), fails(UpdateProblem.notThere));
     });
   });
 
@@ -231,6 +233,32 @@ void main() {
       expect(phone.did, isEmpty);
       await update.start();
       expect(server.asked.last, startsWith('bytes='));
+      expect(update.step, UpdateStep.ready);
+    });
+
+    test('a file that is here already only has to be put in, and is fetched again when it is gone', () async {
+      // Every answer of the server is a new object, as in the app.
+      AppUpdate fresh(_Phone phone, _Server server) => AppUpdate(
+            check: () async => AppRelease(99, '9.9.0', size: _apk.length, sha256: _print),
+            phone: phone,
+            client: server.client,
+            pause: Duration.zero,
+          );
+      final phone = _Phone(folder()), server = _Server();
+      final before = fresh(phone, server);
+      await before.look();
+      await before.start();
+      // The phone closed the app; it is opened again.
+      final update = fresh(phone, server);
+      await update.look();
+      expect(update.downloaded, isTrue);
+      await update.start();
+      expect(server.asked, hasLength(1));
+      folder().deleteSync(recursive: true);
+      await update.install();
+      expect((update.step, update.downloaded), (UpdateStep.offered, false));
+      await update.start();
+      expect(server.asked, hasLength(2));
       expect(update.step, UpdateStep.ready);
     });
 

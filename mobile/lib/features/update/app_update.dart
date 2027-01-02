@@ -116,7 +116,7 @@ class AppUpdate extends ChangeNotifier {
     if (step == UpdateStep.offered && phone.installs) {
       final folder = await phone.folder();
       final there = arrivedApp(found, folder) != null;
-      if (there != downloaded && release == found && !busy) {
+      if (there != downloaded && release?.build == found.build && release?.sha256 == found.sha256 && !busy) {
         downloaded = there;
         notifyListeners();
       }
@@ -152,6 +152,7 @@ class AppUpdate extends ChangeNotifier {
       _to(UpdateStep.checking);
       final verdict = await phone.check(file.path, wanted.sha256);
       if (verdict != 'ok') {
+        downloaded = false;
         try {
           await file.delete();
         } catch (_) {}
@@ -226,6 +227,7 @@ class AppUpdate extends ChangeNotifier {
       // The phone may have cleared it meanwhile.
       if (file == null || !await file.exists()) {
         _file = null;
+        downloaded = false;
         _to(UpdateStep.offered);
         return;
       }
