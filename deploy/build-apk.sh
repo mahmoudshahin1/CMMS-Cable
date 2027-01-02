@@ -13,6 +13,8 @@ export ANDROID_KEYSTORE_FILE="${ANDROID_KEYSTORE_FILE:-/key}"
 [ -f "$ANDROID_KEYSTORE_FILE" ] || { echo "Android keystore not found: $ANDROID_KEYSTORE_FILE" >&2; exit 1; }
 : "${ANDROID_KEYSTORE_PASSWORD:?missing ANDROID_KEYSTORE_PASSWORD}"
 export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+# The key the app of 30 December 2026 was signed with (its public fingerprint, the same as in that app).
+company=abc5fd3e3d2bbe95b335aa7c4559bd07b50120e2be9696a2f6cdd498a489d8b5
 
 # ---- the key
 listing="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_FILE" -storepass:env ANDROID_KEYSTORE_PASSWORD ${ANDROID_KEY_ALIAS:+-alias "$ANDROID_KEY_ALIAS"} 2>&1)" \
@@ -28,15 +30,19 @@ mine="$(sed -n 's/^.*SHA256: *//p' <<<"$listing" | head -n1 | tr -d ': ' | tr 'A
 apksigner="$(command -v apksigner || ls -d "${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk-linux}}"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n1 || true)"
 signers() { { "$apksigner" verify --print-certs "$1" 2>/dev/null || true; } | sed -n 's/^.*certificate SHA-256 digest: *//p'; }
 echo "KEY: this key belongs to: $(sed -n 's/^Owner: //p' <<<"$listing" | head -n1), made $(sed -n 's/^Valid from: \(.*\) until.*/\1/p' <<<"$listing" | head -n1)"
+[ "$mine" != "$company" ] || echo "KEY: this is the company key of 30 December 2026."
+# In this kind of file the key has the file's own password, whatever else was written down.
+if grep -qi '^Keystore type: *PKCS12' <<<"$listing"; then export ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"; fi
 # The key's own password may be another one than the file's: found out now, not after the long build.
 keytool -certreq -keystore "$ANDROID_KEYSTORE_FILE" -storepass:env ANDROID_KEYSTORE_PASSWORD -keypass:env ANDROID_KEY_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1 \
   || { echo "KEY: the file opens, but the key in it has another password." >&2; exit 2; }
 if [ "${KEY_ACCEPTED:-}" = 1 ]; then echo "KEY: accepted without comparing, as asked."
-elif [ ! -f /served.apk ]; then echo "KEY: there is no present app to compare it with." >&2; exit 4
+elif [ ! -f /served.apk ]; then
+  [ "$mine" = "$company" ] || { echo "KEY: there is no present app to compare it with." >&2; exit 4; }
 else
   [ -n "$apksigner" ] || { echo "KEY: apksigner is not in this image, so the signature of the present app cannot be compared." >&2; exit 2; }
   now="$(signers /served.apk)"
-  [ -n "$now" ] || { echo "KEY: the signature of the app the phones have now could not be read." >&2; exit 2; }
+  [ -n "$now" ] || { echo "KEY: the signature of the app the phones have now could not be read, so the key cannot be compared." >&2; exit 4; }
   echo "KEY: the app the phones have now belongs to: $({ "$apksigner" verify --print-certs /served.apk 2>/dev/null || true; } | sed -n 's/^.*certificate DN: *//p' | head -n1)"
   grep -qx "$mine" <<<"$now" || { echo "KEY: this is not the key of the app the phones have now. They would refuse the new one." >&2; exit 3; }
   echo "KEY: the same key as the app the phones have now."
@@ -61,6 +67,14 @@ if [ -d /src ]; then
   mkdir -p /app; cp -r /src/. /app/; rm -rf /app/build /app/.dart_tool /app/android/.gradle /app/android/local.properties
 fi
 cd /app
+# Android lets the alerts and the voice notes use plain http only with the hosts named in this file.
+host="$(sed -n 's#^http://\([^/:]*\).*#\1#p' <<<"$SUPABASE_URL")"
+allowed=android/app/src/main/res/xml/network_security_config.xml
+if [ -n "$host" ] && ! grep -qiF ">$host<" "$allowed"; then
+  sed -i "s#\(<domain-config cleartextTrafficPermitted=\"true\">\)#\1<domain includeSubdomains=\"false\">$host</domain>#" "$allowed"
+  grep -qF ">$host<" "$allowed" || { echo "ADDRESS: $host could not be written into $allowed, so the phones would get no alerts." >&2; exit 5; }
+  echo "ADDRESS: $host is allowed for the alerts and the voice notes."
+fi
 flutter --version
 flutter pub get
 flutter build apk --release --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"

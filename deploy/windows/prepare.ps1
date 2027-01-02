@@ -29,6 +29,8 @@ $ErrorActionPreference = 'Continue'
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script:step = 0
+# The only address asked is this computer's own: never through a proxy.
+[Net.WebRequest]::DefaultWebProxy = New-Object Net.WebProxy
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }
 function Good([string]$text) { Write-Host "    OK  $text" -ForegroundColor Green }
 function Note([string]$text) { Write-Host "    --  $text" -ForegroundColor Yellow }
@@ -73,6 +75,7 @@ if (-not $Anon) { Stop-Here 'ANON_KEY is missing in .env.' }
 $mine = @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { "$_" })
 $env:PGPASSWORD = EnvGet 'POSTGRES_PASSWORD'; $pgDb = EnvGet 'POSTGRES_DB'; if (-not $pgDb) { $pgDb = 'postgres' }
 $counts = docker exec -e PGPASSWORD $Db psql -U postgres -d $pgDb -X -t -A -c "SELECT (SELECT count(*) FROM auth.users) || ' accounts, ' || (SELECT count(*) FROM public.work_orders) || ' reports, the last one ' || coalesce((SELECT to_char(max(created_at), 'YYYY-MM-DD') FROM public.work_orders), 'never')"
+if (-not $counts) { $counts = 'NO NUMBERS: the accounts and reports could not be counted' }
 Note "ASK THE OWNER if this is the real server: computer $([Net.Dns]::GetHostName()), address $($mine -join ', '), with $counts"
 foreach ($need in 'project\web\package-lock.json', 'project\mobile\pubspec.yaml', 'project\supabase\migrations', 'project\deploy\factory\flow-check.sql', 'project\deploy\build-apk.sh', 'project\deploy\windows\build-site.sh', 'update.ps1') {
   if (-not (Test-Path (Join-Path $Pkg $need))) { Stop-Here "The package is not complete: $need is missing. Unpack the whole zip again." }
@@ -104,13 +107,16 @@ if (-not $AppUrl) {
   }
 }
 $given = $PSBoundParameters.ContainsKey('AppUrl')
+$AppUrl = $AppUrl.Trim().TrimEnd('/')
+if ($AppUrl -and $AppUrl -notmatch '^https?://[^/\s]+$') { Stop-Here "The address must look like http://192.168.1.10:3400 and not like $AppUrl" }
 if ($AppUrl) {
   # The phones must find this computer at that address.
   $at = @(); try { $at = @([Net.Dns]::GetHostAddresses(([Uri]$AppUrl).Host) | ForEach-Object { "$_" }) } catch { }
-  $here = [bool]($at | Where-Object { $mine -contains $_ -or $_ -eq '127.0.0.1' -or $_ -eq '::1' })
+  $here = [bool]($at | Where-Object { $mine -contains $_ })
   $answer = 0; if ($here -or $given) { try { $answer = [int](Invoke-WebRequest "$AppUrl/auth/v1/health" -Headers @{ apikey = $Anon } -UseBasicParsing -TimeoutSec 15).StatusCode } catch { } }
   $wrong = ''
-  if (-not $here -and -not $given) { $wrong = "The phones use $AppUrl, and that is not this computer. Either this is not the real server, or its address changed: then give the new one with -AppUrl." }
+  if (([Uri]$AppUrl).IsLoopback) { $wrong = "$AppUrl means the phone itself. Give the address the phones use for this computer with -AppUrl." }
+  elseif (-not $here -and -not $given) { $wrong = "The phones use $AppUrl, and that is not this computer. Either this is not the real server, or its address changed: then give the new one with -AppUrl." }
   elseif ($answer -ne 200) { $wrong = "The system does not answer at $AppUrl, where the phones would look for it." }
   if ($wrong) { if ($CheckOnly -or $NoApp) { Note $wrong } else { Stop-Here $wrong } }
 }
@@ -165,7 +171,7 @@ if (-not $NoApp) {
   docker @run $FlutterImage bash /build-apk.sh check-key
   $code = $LASTEXITCODE
   if ($code -eq 3) { Stop-Here 'This is not the key of the app the phones have now. Look for the right one, or use -NoApp. -AcceptKey goes on with it, and then every phone must remove its app first.' }
-  if ($code -eq 4) { Stop-Here 'There is no present app to compare the key with. If the owner says it is the right key, add -AcceptKey.' }
+  if ($code -eq 4) { Stop-Here 'The key could not be compared with the present app, and it is not the company key of 30 December 2026. If the owner says it is the right key, add -AcceptKey.' }
   if ($code -ne 0) { Stop-Here "The key could not be checked (code $code); the reason is above." }
   Good 'the key opens'
 }

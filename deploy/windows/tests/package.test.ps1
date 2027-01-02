@@ -4,7 +4,8 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
 $root = Join-Path $env:TEMP ('cmms-package-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
 $server = Join-Path $root 'server\cmms'; $deploy = Join-Path $server 'deploy'; $pkg = Join-Path $root 'package'; $keys = Join-Path $root 'keys'
-$port = 3499; $url = "http://localhost:$port"
+$port = 3499
+$ip = @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq 'InterNetwork' })[0]; $url = "http://${ip}:$port"
 $failed = 0
 function Ok([string]$what, [bool]$pass) { if ($pass) { Write-Host "ok   $what" } else { $script:failed++; Write-Host "FAIL $what" -ForegroundColor Red; Write-Host ($script:said | Out-String) } }
 function Put([string]$path, [string]$text) { New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null; [IO.File]::WriteAllText($path, $text) }
@@ -68,7 +69,7 @@ function global:docker {
 }
 $web = Start-Job -ArgumentList $port {
   param($port)
-  $l = New-Object Net.HttpListener; $l.Prefixes.Add("http://localhost:$port/"); $l.Start()
+  $l = New-Object Net.HttpListener; $l.Prefixes.Add("http://+:$port/"); $l.Start()
   while ($true) {
     $c = $l.GetContext(); $p = $c.Request.Url.AbsolutePath; $body = '[]'
     if ($p -eq '/stop') { $c.Response.Close(); break }
@@ -101,6 +102,9 @@ try {
   $envFile = Join-Path $deploy '.env'; $was = [IO.File]::ReadAllText($envFile); $apk = Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk'
   [IO.File]::WriteAllText($envFile, $was.Replace($url, 'http://192.0.2.1:3400')); New-App $apk 'old app http://192.0.2.1:3400'; $global:fake.keyCode = 0
   Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks') }; Ok 'an address that is another computer''s stops it' ($code -eq 1 -and (Said 'not this computer') -and -not (Called 'build-site.sh'))
+  Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks'); AppUrl = "http://localhost:$port" }; Ok 'an address that means the phone itself stops it' ($code -eq 1 -and (Said 'the phone itself'))
+  Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks'); AppUrl = "${ip}:$port" }; Ok 'an address without http stops it' ($code -eq 1 -and (Said 'must look like'))
+  Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks'); AppUrl = "$url/" }; Ok 'a new address that answers is taken' ($code -eq 0 -and (Said "address in the new app: $url"))
   [IO.File]::WriteAllText($envFile, $was); New-App $apk "old app $url"
   Run 'prepare.ps1' @{ NoApp = $true; CaFile = (Join-Path $keys 'nothing.pem') }; Ok 'a certificate that is not there is said' ($code -eq 1 -and (Said 'nothing.pem'))
   $global:fake.keyCode = 0; Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks') }

@@ -186,7 +186,8 @@ Step "Database updates ($($todo.Count))"
 foreach ($f in $todo) {
   $version = $f.Name.Split('_')[0]
   # One transaction for each file: it goes in whole or not at all.
-  $text = [IO.File]::ReadAllText($f.FullName).Replace("`r", '') + "`nINSERT INTO factory_meta.schema_migrations(version,name) VALUES ('$version','$($f.Name)');`n"
+  # It waits for a busy table for a while only: the people behind it would wait too.
+  $text = "SET LOCAL lock_timeout = '20s';`n" + [IO.File]::ReadAllText($f.FullName).Replace("`r", '') + "`nINSERT INTO factory_meta.schema_migrations(version,name) VALUES ('$version','$($f.Name)');`n"
   Sql $text -OneTransaction | Out-Null
   if (-not $script:sqlOk) { Stop-Here "This database update did not go in: $($f.Name). The ones before it are in, and the old site and app keep working." }
   Good $f.Name
