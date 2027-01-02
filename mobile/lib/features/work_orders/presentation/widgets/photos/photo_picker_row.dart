@@ -562,7 +562,10 @@ class _WoPhotosSectionState extends State<WoPhotosSection> {
         if (mounted) setState(() {});
       }
       // Another person signed in meanwhile: it waits for its own one.
-      if (queueAuthorId() != author) return _markFailedAndQueue(itemId, author);
+      if (queueAuthorId() != author) {
+        await _markFailedAndQueue(itemId, author);
+        return;
+      }
       await client.rpc(
         'rpc_add_work_order_attachment',
         params: {
