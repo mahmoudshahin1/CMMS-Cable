@@ -11,8 +11,8 @@ let all: Row[] = []
 vi.mock('../../api/supabase', () => ({
   supabase: {
     // As rpc_stop_events answers: the newest first, a thousand at most, hours cut to what was asked for.
-    rpc: async (_: string, p: { p_from: string; p_to: string }) => {
-      const rows = all.filter((e) => e.started_at < p.p_to && (e.ended_at ?? '9') >= p.p_from).slice(0, 1000)
+    rpc: async (_: string, p: { p_from: string; p_to: string; p_before?: string }) => {
+      const rows = all.filter((e) => e.started_at < p.p_to && e.started_at <= (p.p_before ?? '9') && (e.ended_at ?? '9') >= p.p_from).slice(0, 1000)
       const end = (e: Row) => Math.min(e.ended_at ? Date.parse(e.ended_at) : Infinity, Date.parse(p.p_to), Date.now())
       return { data: rows.map((e) => ({ ...e, hours: Math.round((end(e) - Math.max(Date.parse(e.started_at), Date.parse(p.p_from))) / 36_000) / 100 })), error: null }
     },

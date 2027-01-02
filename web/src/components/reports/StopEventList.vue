@@ -5,11 +5,14 @@ import { causeText, eventStatus, kindLabel, shiftText, type StopEvent, type Stop
 import { fmtDuration } from '../../lib/machineReportStats'
 import { departmentLabel, statusClass } from '../../lib/workOrders'
 import { useLocaleStore } from '../../stores/locale'
+import { crewText, personName, type ChoiceContext } from '../../lib/stopChoices'
 import { KIND_STYLE } from './kindStyle'
 
 // Every stop given, one line each. A breakdown opens its report, an internal stop opens its machine.
 // With `kind` all of them are of that type: the type is not repeated, and internal stops have no work done.
-const props = defineProps<{ events: readonly StopEvent[]; kind?: StopKind }>()
+const props = defineProps<{ events: readonly StopEvent[]; kind?: StopKind; context?: ChoiceContext }>()
+const reporter = (e: StopEvent) => (props.context && e.reporter ? personName(e.reporter, props.context, '') : '')
+const crew = (e: StopEvent) => (props.context ? crewText(e, props.context) : '')
 const internal = computed(() => props.kind === 'internal')
 const locale = useLocaleStore()
 const tx = (ar: string, en: string) => (locale.locale === 'ar' ? ar : en)
@@ -27,8 +30,8 @@ const link = (e: StopEvent) => (e.work_order_id ? `/work-orders/${e.work_order_i
       <span class="when">{{ shiftText(e, locale.locale) ?? when(e.started_at) }}</span>
       <span class="machine"><b dir="ltr">{{ e.work_order_code ?? e.code }}</b><small>{{ departmentLabel(e.department, locale.locale) }}</small></span>
       <span v-if="!kind" class="kind"><i :style="{ background: KIND_STYLE[e.kind].color }" />{{ kindLabel(e.kind, locale.locale) }}</span>
-      <span class="problem" dir="auto">{{ e.title || '—' }}<small v-if="causeText(e, locale.locale)">{{ internal ? tx('النوع', 'Type') : tx('السبب', 'Cause') }}: {{ causeText(e, locale.locale) }}</small></span>
-      <span v-if="!internal" class="done" dir="auto">{{ e.action_taken || '—' }}</span>
+      <span class="problem" dir="auto">{{ e.title || '—' }}<small v-if="causeText(e, locale.locale)">{{ internal ? tx('النوع', 'Type') : tx('السبب', 'Cause') }}: {{ causeText(e, locale.locale) }}</small><small v-if="reporter(e)">{{ internal ? tx('سجّله', 'Logged by') : tx('بلّغ', 'Reported by') }}: {{ reporter(e) }}</small><small v-if="crew(e)" class="crew">{{ tx('الصيانة', 'Maintenance') }}: {{ crew(e) }}</small></span>
+      <span v-if="!internal" class="done" dir="auto">{{ e.action_taken || '—' }}<small v-if="crew(e)">{{ tx('الصيانة', 'Maintenance') }}: {{ crew(e) }}</small></span>
       <b class="time">{{ fmtDuration(e.hours, locale.locale) }}</b>
       <span class="status"><em :class="e.work_order_id ? statusClass(e.status) : 'bg-slate-100 text-slate-600'">{{ eventStatus(e, locale.locale) }}</em></span>
     </RouterLink>
@@ -57,6 +60,7 @@ small { display: block; font-size: .75rem; font-weight: 400; color: #64748b; }
   .event > * { grid-area: auto; }
   .event.head { padding-block: .55rem; background: #f8fafc; font-size: .75rem; font-weight: 700; color: #475569; }
   .done { display: block; }
+  .crew { display: none; }
   .machine { display: block; }
   .when { font-size: .8rem; }
   .status { text-align: start; }

@@ -4,13 +4,14 @@ import { useConfigStore } from '../../stores/config'
 import { useLocaleStore } from '../../stores/locale'
 import { hoursText, mergedHours, type Period } from '../../lib/stopReport'
 import { causeOf, internalCauses, internalShifts, stopCount, type StopSection } from '../../lib/stopSections'
+import type { ChoiceContext } from '../../lib/stopChoices'
 import { KIND_STYLE } from './kindStyle'
 import StopEventList from './StopEventList.vue'
 
 // One type of stop: how many, how long, and its own stops. Internal stops also say what they were for and on which shift.
 const PREVIEW = 10
 const CAUSES = 8
-const props = defineProps<{ section: StopSection; period: Period; note?: string; /** The period has more stops than the page got, so none here does not mean there were none. */ limited?: boolean; /** Every stop; otherwise the first ten. */ full?: boolean }>()
+const props = defineProps<{ section: StopSection; period: Period; note?: string; /** The period has more stops than the page got, so none here does not mean there were none. */ limited?: boolean; /** Every stop; otherwise the first ten. */ full?: boolean; /** With the names, each stop says who reported it and who was on it. */ context?: ChoiceContext }>()
 defineEmits<{ all: [] }>()
 const config = useConfigStore()
 const locale = useLocaleStore()
@@ -45,7 +46,7 @@ const folded = computed(() => !props.full && props.section.events.length > PREVI
         <ul><li v-for="item in g.list" :key="item.label"><span dir="auto">{{ item.label }}</span><small>{{ stopCount(item.count, locale.locale) }}</small><b>{{ hoursText(item.hours, locale.locale) }}</b></li></ul>
       </div>
     </div>
-    <StopEventList v-if="section.events.length" :events="folded ? section.events.slice(0, PREVIEW) : section.events" :kind="section.kind" />
+    <StopEventList v-if="section.events.length" :events="folded ? section.events.slice(0, PREVIEW) : section.events" :kind="section.kind" :context="context" />
     <button v-if="folded" type="button" class="more" :data-testid="`section-all-${section.kind}`" @click="$emit('all')">{{ tx(`اعرض الكل (${section.events.length})`, `Show all ${section.events.length}`) }}</button>
   </section>
 </template>

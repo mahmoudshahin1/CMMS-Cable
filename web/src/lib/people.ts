@@ -8,8 +8,9 @@ const known = new Map<string, Person>()
 export async function fetchPeople(ids: (string | null | undefined)[]): Promise<Record<string, Person>> {
   const wanted = [...new Set(ids.filter((x): x is string => Boolean(x)))]
   const missing = wanted.filter((id) => !known.has(id))
-  if (missing.length && supabase) {
-    const { data } = await supabase.rpc('rpc_people_names', { p_ids: missing })
+  // The call answers for five hundred at a time.
+  for (let i = 0; supabase && i < missing.length; i += 500) {
+    const { data } = await supabase.rpc('rpc_people_names', { p_ids: missing.slice(i, i + 500) })
     for (const p of (data ?? []) as Person[]) known.set(p.id, p)
   }
   return Object.fromEntries(wanted.filter((id) => known.has(id)).map((id) => [id, known.get(id)!]))

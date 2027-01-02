@@ -24,6 +24,7 @@ vi.mock('../../lib/machineReports', () => ({
   fetchMachineReport: async () => machines(),
 }))
 vi.mock('../../lib/stopReport', async (original) => ({ ...(await original<object>()), fetchReportStops: async () => ({ events: await events(), more }) }))
+vi.mock('../../lib/people', () => ({ fetchNames: async (ids: string[]) => Object.fromEntries(ids.filter(Boolean).map((id) => [id, `Name ${id}`])) }))
 import MachineReportView from '../MachineReportView.vue'
 
 const at = (id: string) => `[data-testid="${id}"]`
@@ -40,6 +41,7 @@ describe('the report page', () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date('2027-01-02T10:00:00+02:00'), toFake: ['Date'] })
     localStorage.clear()
+    window.history.replaceState(null, '')
     more = false
     setActivePinia(createPinia())
     useLocaleStore().locale = 'en'
@@ -102,7 +104,7 @@ describe('the report page', () => {
     expect(w.get(at('section-internal')).text()).toContain('your departments only')
     await w.get(at('kind-mechanical')).trigger('click')
     expect(w.text()).toContain('your departments only')
-    await w.get(at('tab-machines')).trigger('click')
+    await w.get(at('tab-machine')).trigger('click')
     expect(w.text()).toContain('your departments only')
   })
 
@@ -112,7 +114,67 @@ describe('the report page', () => {
     const w = await page('MAINTENANCE_ENGINEER')
     expect(w.get(at('section-mechanical')).text()).toContain('None in the part shown')
     expect(w.get(at('section-internal')).findAll('.groups li')).toHaveLength(8 + 1 + 1)
-    await w.get(at('tab-machines')).trigger('click')
+    await w.get(at('tab-machine')).trigger('click')
     expect(w.get(at('report-limited')).text()).toContain('latest 50 stops')
+  })
+
+  const pick = async (w: Awaited<ReturnType<typeof page>>, key: string, value: string) => {
+    if (!w.find(at(`pick-${key}-${value}`)).exists()) await w.get(at(`choice-${key}`)).trigger('click')
+    await w.get(at(`pick-${key}-${value}`)).setValue(true)
+  }
+  const crew = { reporter: 'op1', people: ['ahmed'], people_hours: [1], helpers: [], repair_hours: 1 }
+  const mixed = () => [
+    stop('a', 'mechanical', crew), stop('b', 'electrical', { ...crew, people: ['sayed'], helpers: ['ahmed'], reporter: 'op2', ended_at: '2027-01-01T14:30:00Z' }),
+    stop('c', 'mechanical', { ...crew, people: ['sayed'], started_at: '2027-01-01T15:00:00Z', ended_at: '2027-01-01T16:00:00Z' }), stop('i', 'internal', { reporter: 'op1' }),
+  ]
+
+  it('narrows by everything that is picked together, and takes each off again', async () => {
+    events.mockResolvedValue(mixed())
+    const w = await page('MAINTENANCE_ENGINEER')
+    await pick(w, 'person', 'ahmed')
+    expect(w.findAll('a.event')).toHaveLength(2)
+    expect(w.text()).toContain('Maintenance: Name sayed (helper: Name ahmed)')
+    await pick(w, 'kind', 'electrical')
+    expect(w.findAll('a.event').map((e) => e.attributes('data-testid'))).toEqual(['event-b'])
+    expect(w.get(at('picked')).text()).toContain('Maintenance person: Name ahmed')
+    await w.get('[aria-label="Remove Electrical"]').trigger('click')
+    expect(w.findAll('a.event')).toHaveLength(2)
+    await w.get(at('clear-choices')).trigger('click')
+    expect(w.findAll('a.event')).toHaveLength(4)
+    expect(w.find(at('picked')).exists()).toBe(false)
+  })
+
+  it('leaves out the running share once the choice is a person or a shift, as it cannot be divided by them', async () => {
+    events.mockResolvedValue(mixed())
+    const w = await page('MAINTENANCE_ENGINEER')
+    expect(w.find(at('run-summary')).exists()).toBe(true)
+    await pick(w, 'shift', 'shift2')
+    expect(w.find(at('run-summary')).exists()).toBe(false)
+    await w.get(at('tab-machine')).trigger('click')
+    expect(w.get(at('totals-machine')).text()).toContain('1 h')
+    expect(w.text()).not.toContain('Running 9')
+  })
+
+  it('adds up by person, shift and operator, and a line opens its stops', async () => {
+    events.mockResolvedValue(mixed())
+    const w = await page('MAINTENANCE_ENGINEER')
+    await w.get(at('tab-person')).trigger('click')
+    expect(w.get(at('total-ahmed')).findAll('td').map((c) => c.text())).toEqual(['2', '1', '1 h', '1', '1', '1'])
+    await w.get(at('tab-shift')).trigger('click')
+    expect(w.get(at('total-shift2')).findAll('td').slice(0, 4).map((c) => c.text())).toEqual(['1', '1 h', '2', '2 h'])
+    await w.get(at('tab-reporter')).trigger('click')
+    await w.get(at('total-op2')).get('button').trigger('click')
+    expect(w.findAll('a.event').map((e) => e.attributes('data-testid'))).toEqual(['event-b'])
+  })
+
+  it('is as it was left when the reader comes back from a stop', async () => {
+    events.mockResolvedValue(mixed())
+    const w = await page('MAINTENANCE_ENGINEER')
+    await pick(w, 'reporter', 'op2')
+    await w.get(at('report-search')).setValue('fault')
+    w.unmount()
+    const again = await page('MAINTENANCE_ENGINEER')
+    expect(again.findAll('a.event')).toHaveLength(1)
+    expect((again.get(at('report-search')).element as HTMLInputElement).value).toBe('fault')
   })
 })

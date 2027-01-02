@@ -12,12 +12,12 @@ export function internalView(role: string, shownDepartments: readonly string[], 
 
 export type StopSection = { kind: StopKind; ar: string; en: string; events: StopEvent[]; hours: number }
 
-/** Mechanical and electrical always, internal stops for whoever is shown them; the other types only when there are some. */
-export function stopSections(events: readonly StopEvent[], period: Pick<Period, 'from' | 'to'>, internal: InternalView): StopSection[] {
+/** Mechanical and electrical always, internal stops for whoever is shown them; the other types only when there are some or they were picked. */
+export function stopSections(events: readonly StopEvent[], period: Pick<Period, 'from' | 'to'>, internal: InternalView, picked: readonly StopKind[] = []): StopSection[] {
   return STOP_KINDS.map(({ key, ar, en }) => {
     const own = events.filter((e) => e.kind === key)
     return { kind: key, ar, en, events: own, hours: mergedHours(own, period.from, period.to) }
-  }).filter((s) => s.events.length || s.kind === 'mechanical' || s.kind === 'electrical' || (s.kind === 'internal' && internal !== 'none'))
+  }).filter((s) => s.events.length || picked.includes(s.kind) || s.kind === 'mechanical' || s.kind === 'electrical' || (s.kind === 'internal' && internal !== 'none'))
 }
 
 export type StopGroup = { label: string; count: number; hours: number }
