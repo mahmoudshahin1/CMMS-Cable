@@ -102,6 +102,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
     ChoiceKey.kind: {?widget.initialKind?.code},
   });
   final _search = TextEditingController();
+  final _scroll = ScrollController();
   Timer? _pause;
   _View _view = _View.types;
   ({MachineReport report, List<StopEvent> events, bool more, Map<String, String> names})? _data;
@@ -122,6 +123,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
   void dispose() {
     _pause?.cancel();
     _search.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -190,6 +192,11 @@ class _StopReportScreenState extends State<StopReportScreen> {
         }
       });
 
+  /// Another list begins at its top, next to what was picked.
+  void _toTop() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
   /// From a line of one of the totals: its stops alone.
   void _openOnly(ChoiceKey key, String value) {
     setState(() {
@@ -198,6 +205,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
       _view = _View.types;
     });
     _pick(key, {value});
+    _toTop();
   }
 
   void _clear() {
@@ -544,7 +552,10 @@ class _StopReportScreenState extends State<StopReportScreen> {
                   key: Key('section_all_${s.kind.name}'),
                   label: isAr ? 'اعرض الكل (${s.events.length})' : 'Show all ${s.events.length}',
                   variant: AppButtonVariant.text,
-                  onPressed: () => _pick(ChoiceKey.kind, {s.kind.code}),
+                  onPressed: () {
+                    _pick(ChoiceKey.kind, {s.kind.code});
+                    _toTop();
+                  },
                 ),
         ],
     ];
@@ -561,6 +572,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
     ];
 
     return ListView.builder(
+      controller: _scroll,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(AppSpace.sm, AppSpace.xxs, AppSpace.sm, AppSpace.lg),
       itemCount: head.length + rows.length + tail.length,

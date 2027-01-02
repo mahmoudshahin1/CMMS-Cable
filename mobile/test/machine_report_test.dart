@@ -318,6 +318,18 @@ void main() {
     expect(find.byKey(const Key('section_electrical')), findsNothing);
   });
 
+  testWidgets('a long type opens at the top of its own list', (t) async {
+    await _pump(t, StopReportScreen(repository: const _LongReport(), initialPeriod: ReportPeriod.of(PeriodKind.lastMonth)));
+    final all = find.byKey(const Key('section_all_mechanical'));
+    await t.scrollUntilVisible(all, 300,
+        scrollable: find.descendant(of: find.byType(ListView), matching: find.byType(Scrollable)).first);
+    await t.ensureVisible(all);
+    await t.pumpAndSettle();
+    await t.tap(all);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('report_search')).hitTestable(), findsOneWidget);
+  });
+
   testWidgets('all five types with big counts fit a narrow phone', (t) async {
     await _pump(t, StopReportScreen(
       repository: const _EveryType(),

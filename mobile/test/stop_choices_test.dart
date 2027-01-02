@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:excel/excel.dart' as xl;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -324,6 +324,30 @@ void main() {
       expect(latin1.decode(bytes.take(5).toList()), '%PDF-');
       expect(latin1.decode(bytes.skip(bytes.length - 6).toList()), '%%EOF\n');
     });
+  });
+
+  test('both files are written aside and handed to the phone', () async {
+    final folder = Directory.systemTemp.createTempSync();
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final messenger = TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    final shared = <(String, String, int)>[];
+    const paths = MethodChannel('plugins.flutter.io/path_provider'), share = MethodChannel('cmms/share');
+    messenger
+      ..setMockMethodCallHandler(paths, (_) async => folder.path)
+      ..setMockMethodCallHandler(share, (call) async {
+        final file = File('${(call.arguments as Map)['path']}');
+        shared.add((file.uri.pathSegments.last, '${(call.arguments as Map)['type']}', file.lengthSync()));
+        return null;
+      });
+    addTearDown(() => messenger
+      ..setMockMethodCallHandler(paths, null)
+      ..setMockMethodCallHandler(share, null));
+    await shareStopReport(_data({}), ReportFormatKind.pdf);
+    await shareStopReport(_data({}), ReportFormatKind.excel);
+    expect([for (final (name, _, _) in shared) name],
+        ['cmms-report-2027-01-01_2027-01-02.pdf', 'cmms-report-2027-01-01_2027-01-02.xlsx']);
+    expect(shared.first.$2, 'application/pdf');
+    expect([for (final (_, _, size) in shared) size > 5000], [true, true]);
   });
 
   group('the page', () {
