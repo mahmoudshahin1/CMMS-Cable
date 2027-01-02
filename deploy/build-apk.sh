@@ -7,6 +7,7 @@
 #   /etc/cmms-ca.pem  the firewall's own certificate (optional)
 #   SUPABASE_URL SUPABASE_ANON_KEY ANDROID_KEYSTORE_PASSWORD [ANDROID_KEY_ALIAS] [ANDROID_KEY_PASSWORD]
 #   KEY_ACCEPTED=1  go on with a key that is not that of the app the phones have now, or cannot be compared
+#   TRY_APP=1       also make cmms-try-update.apk: the same app, one build older, to try the update button with on one phone
 # "check-key" as the only argument looks at the key and stops before the long build.
 set -euo pipefail
 export ANDROID_KEYSTORE_FILE="${ANDROID_KEYSTORE_FILE:-/key}"
@@ -85,3 +86,14 @@ if [ -n "$apksigner" ]; then
 fi
 if [ -d /out ]; then cp "$apk" /out/cmms-mobile.apk; fi
 ls -lh "$apk"
+
+# ---- to try the update button: an app that finds the one above newer than itself
+if [ "${TRY_APP:-}" = 1 ]; then
+  rm -f /out/cmms-try-update.apk
+  build="$(sed -n 's/^version:.*+\([0-9]*\).*/\1/p' pubspec.yaml)"; older=$((build - 1)); release=lib/features/update/app_release.dart
+  sed -i "s/^const int kAppBuild = .*/const int kAppBuild = $older;/; s/^const String kAppVersion = .*/const String kAppVersion = '0.0.$older';/" "$release"
+  if grep -q "kAppBuild = $older;" "$release" && grep -q "'0.0.$older'" "$release" \
+    && flutter build apk --release --build-number="$older" --build-name="0.0.$older" --dart-define=SUPABASE_URL="$SUPABASE_URL" --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"; then
+    cp "$apk" /out/cmms-try-update.apk; echo "TRY: cmms-try-update.apk is build $older"
+  else echo "TRY: the app for trying the update button could not be made. The real app is not touched by this." >&2; fi
+fi

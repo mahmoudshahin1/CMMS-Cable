@@ -16,6 +16,27 @@ OutboxCommand _command(String id, {String? owner, DateTime? nextRetryAt}) => Out
       nextRetryAt: nextRetryAt,
     );
 
+/// What app 1.4.2 to 1.5.2 wrote: the same without the last field, whose work it is.
+class _OldAdapter extends TypeAdapter<OutboxCommand> {
+  @override
+  final int typeId = 16;
+  @override
+  OutboxCommand read(BinaryReader reader) => throw UnimplementedError();
+  @override
+  void write(BinaryWriter writer, OutboxCommand obj) {
+    final fields = [
+      obj.commandId, obj.commandType, obj.aggregateId, '{"p_title":"noise"}', obj.occurredAt, obj.status,
+      obj.attempts, obj.lastError, obj.expectedVersion, obj.processedAt, obj.nextRetryAt,
+    ];
+    writer.writeByte(fields.length);
+    for (final (i, field) in fields.indexed) {
+      writer
+        ..writeByte(i)
+        ..write(field);
+    }
+  }
+}
+
 void main() {
   late Directory dir;
   late Box<OutboxCommand> box;
@@ -46,6 +67,18 @@ void main() {
 
     expect(box.get('1')!.ownerId, 'user-a');
     expect(OutboxCommand.fromJson(box.get('1')!.toJson()).ownerId, 'user-a');
+  });
+
+  test('work that waits on the phone is still there after the app is updated', () async {
+    Hive.registerAdapter(_OldAdapter(), override: true);
+    var old = await Hive.openBox<OutboxCommand>('before_update');
+    await old.put('w', _command('w'));
+    await old.close();
+    Hive.registerAdapter(OutboxCommandAdapter(), override: true);
+    old = await Hive.openBox<OutboxCommand>('before_update');
+    final kept = old.get('w')!;
+    expect((kept.commandId, kept.commandType, kept.payload['p_title'], kept.ownerId), ('w', 'start_work_order', 'noise', null));
+    expect(kept.status, _command('w').status);
   });
 
   test('work queued by an older version goes to whoever it is adopted by', () async {

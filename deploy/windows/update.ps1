@@ -22,7 +22,7 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Release = '1.7.0'
+$Release = '1.8.0'
 $script:step = 0
 
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }
@@ -322,13 +322,19 @@ if ($NoApp) { Note 'the phone app was left as it is (-NoApp), and the phones are
     $build = Get-ApkBuild $served
     # 1000 and up is a per-processor build; phones would refuse the next normal one.
     if ($build -gt 0 -and $build -lt 1000) {
-      [IO.File]::WriteAllText($told, ('{"version":"' + $Release + '","build":' + $build + '}'), $Utf8)
+      # With its size and fingerprint, so that a phone knows when it has all of it.
+      $print = (Get-FileHash $served -Algorithm SHA256).Hash.ToLower()
+      [IO.File]::WriteAllText($told, ('{"version":"' + $Release + '","build":' + $build + ',"size":' + (Get-Item $served).Length + ',"sha256":"' + $print + '"}'), $Utf8)
       Good "phones are told about version $Release (build $build)"
     } else {
       Remove-Item $told -ErrorAction SilentlyContinue
       Note "the app file has build number '$build', so phones will not be told about this update"
     }
   }
+  # One build older, to try the update button with on one phone (prepare.ps1 -TryApp). Gone with the next update.
+  $try = Join-Path $dist 'downloads\cmms-try-update.apk'
+  Remove-Item $try -ErrorAction SilentlyContinue
+  if (Test-Path (Join-Path $Pkg 'cmms-try-update.apk')) { Copy-Item (Join-Path $Pkg 'cmms-try-update.apk') $try; Good "to try the update button on one phone: $Site/downloads/cmms-try-update.apk" }
 }
 Good 'in place'
 

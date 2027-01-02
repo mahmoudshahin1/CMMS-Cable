@@ -6,6 +6,7 @@
 #   prepare.ps1 -KeyFile <..>  the site and the phone app, signed with the company key
 #     -AcceptKey   with it: go on although the key is not that of the app the phones have now, or cannot be
 #                  compared. Every phone with another signature has to remove its app first. Only on the owner's word.
+#     -TryApp      with it: also an app one build older, to try the update button with on one phone
 #     -CaFile <..> the certificate of a firewall that opens https, when downloads fail on certificates
 #
 # The password of the key is read from a key.properties beside it, or asked for here. It is never shown or saved.
@@ -13,6 +14,7 @@ param(
   [switch]$CheckOnly,
   [switch]$NoApp,
   [switch]$AcceptKey,
+  [switch]$TryApp,
   [string]$CaFile = '',
   [string]$KeyFile = '',
   [string]$KeyAlias = '',
@@ -34,7 +36,7 @@ $script:step = 0
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }
 function Good([string]$text) { Write-Host "    OK  $text" -ForegroundColor Green }
 function Note([string]$text) { Write-Host "    --  $text" -ForegroundColor Yellow }
-function Forget-Secrets { foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'KEY_ACCEPTED', 'PGPASSWORD') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } }
+function Forget-Secrets { foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'KEY_ACCEPTED', 'TRY_APP', 'PGPASSWORD') { Remove-Item "Env:$name" -ErrorAction SilentlyContinue } }
 function Stop-Here([string]$text) { Forget-Secrets; Write-Host ''; Write-Host "STOPPED: $text" -ForegroundColor Red; Write-Host 'Nothing of the running system was changed.'; exit 1 }
 
 # Is this text inside the app's own code?
@@ -166,10 +168,11 @@ if (-not $NoApp) {
   }
   if (-not $env:ANDROID_KEY_PASSWORD) { $env:ANDROID_KEY_PASSWORD = $env:ANDROID_KEYSTORE_PASSWORD }
   if ($AcceptKey) { $env:KEY_ACCEPTED = '1' }
+  if ($TryApp) { $env:TRY_APP = '1' }
   $env:ANDROID_KEY_ALIAS = $KeyAlias; $env:SUPABASE_URL = $AppUrl; $env:SUPABASE_ANON_KEY = $Anon
   # Names only: docker takes the values from here, so no password stands in a command line.
   $run = @('run', '--rm', '-v', "${KeyFile}:/key:ro", '-v', "$(Join-Path $Pkg 'project\deploy\build-apk.sh'):/build-apk.sh:ro") + $caArgs
-  foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'ANDROID_KEY_ALIAS', 'KEY_ACCEPTED', 'SUPABASE_URL', 'SUPABASE_ANON_KEY') { $run += @('-e', $name) }
+  foreach ($name in 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_PASSWORD', 'ANDROID_KEY_ALIAS', 'KEY_ACCEPTED', 'TRY_APP', 'SUPABASE_URL', 'SUPABASE_ANON_KEY') { $run += @('-e', $name) }
   if ($served) { $run += @('-v', "${served}:/served.apk:ro") }
   docker @run $FlutterImage bash /build-apk.sh check-key
   $code = $LASTEXITCODE
@@ -198,6 +201,11 @@ if (-not $NoApp) {
   if (-not (Get-AppText (Join-Path $out 'cmms-mobile.apk')).Contains($AppUrl)) { Stop-Here "The new app does not carry the address $AppUrl." }
   Move-Item (Join-Path $out 'cmms-mobile.apk') (Join-Path $Pkg 'cmms-mobile.apk') -Force
   Good 'built and signed: cmms-mobile.apk'
+  $try = Join-Path $Pkg 'cmms-try-update.apk'; Remove-Item $try -ErrorAction SilentlyContinue
+  if ($TryApp) {
+    if (Test-Path (Join-Path $out 'cmms-try-update.apk')) { Move-Item (Join-Path $out 'cmms-try-update.apk') $try -Force; Good 'for trying the update button on one phone: cmms-try-update.apk' }
+    else { Note 'the app for trying the update button was not made; the real one is fine' }
+  }
 }
 Forget-Secrets
 # update.ps1 compares this with the server's key, so a package made for another server is refused.

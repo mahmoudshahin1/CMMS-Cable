@@ -51,6 +51,7 @@ class MainActivity : FlutterActivity() {
                 result.error("watch_failed", e.message, null)
             }
         }
+        AppInstaller(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cmms/share").setMethodCallHandler { call, result ->
             if (call.method != "shareFile") {
                 result.notImplemented()

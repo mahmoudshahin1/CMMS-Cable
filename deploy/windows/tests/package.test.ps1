@@ -13,7 +13,10 @@ function global:New-App([string]$path, [string]$text) {
   Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
   Remove-Item $path -ErrorAction SilentlyContinue
   $zip = [IO.Compression.ZipFile]::Open($path, 'Create')
-  $s = $zip.CreateEntry('lib/arm64-v8a/libapp.so').Open(); $b = [Text.Encoding]::ASCII.GetBytes("xx $text yy"); $s.Write($b, 0, $b.Length); $s.Dispose(); $zip.Dispose()
+  $s = $zip.CreateEntry('lib/arm64-v8a/libapp.so').Open(); $b = [Text.Encoding]::ASCII.GetBytes("xx $text yy"); $s.Write($b, 0, $b.Length); $s.Dispose()
+  # The smallest manifest in Android's own form that holds a build number: 15.
+  $number = @(0, 0, 8, 0, 76, 0, 0, 0) + @(128, 1, 8, 0, 12, 0, 0, 0, 27, 2, 1, 1) + @(2, 1, 16, 0, 56, 0, 0, 0) + @(0) * 16 + @(20, 0, 20, 0, 1, 0, 0, 0, 0, 0, 0, 0) + @(0) * 12 + @(8, 0, 0, 16, 15, 0, 0, 0)
+  $s = $zip.CreateEntry('AndroidManifest.xml').Open(); $s.Write([byte[]]$number, 0, $number.Count); $s.Dispose(); $zip.Dispose()
 }
 
 # ---- every script must at least be readable by this PowerShell
@@ -49,7 +52,7 @@ function global:docker {
     'run' {
       if ($a -contains 'check-key') { if ($env:KEY_ACCEPTED -ne '1') { $global:LASTEXITCODE = $global:fake.keyCode } }
       elseif ($a -contains '/build-site.sh') { $o = & $mount ':/out'; New-Item -ItemType Directory -Force (Join-Path $o 'assets') | Out-Null; [IO.File]::WriteAllText((Join-Path $o 'index.html'), '<script src="/assets/index-abc.js">') }
-      elseif ($a -contains '/build-apk.sh') { New-App (Join-Path (& $mount ':/out') 'cmms-mobile.apk') "new app $($env:SUPABASE_URL)" }
+      elseif ($a -contains '/build-apk.sh') { New-App (Join-Path (& $mount ':/out') 'cmms-mobile.apk') "new app $($env:SUPABASE_URL)"; if ($env:TRY_APP -eq '1') { New-App (Join-Path (& $mount ':/out') 'cmms-try-update.apk') 'one build older' } }
     }
     'cp' {
       if ("$($a[2])" -like '*:/tmp/cmms-update.sql') { $global:fake.sql = [IO.File]::ReadAllText($a[1]) }
@@ -107,8 +110,9 @@ try {
   Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks'); AppUrl = "$url/" }; Ok 'a new address that answers is taken' ($code -eq 0 -and (Said "address in the new app: $url"))
   [IO.File]::WriteAllText($envFile, $was); New-App $apk "old app $url"
   Run 'prepare.ps1' @{ NoApp = $true; CaFile = (Join-Path $keys 'nothing.pem') }; Ok 'a certificate that is not there is said' ($code -eq 1 -and (Said 'nothing.pem'))
-  $global:fake.keyCode = 0; Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks') }
+  $global:fake.keyCode = 0; Run 'prepare.ps1' @{ KeyFile = (Join-Path $keys 'company.jks'); TryApp = $true }
   Ok 'with the key: the app is built' ($code -eq 0 -and (Test-Path (Join-Path $pkg 'cmms-mobile.apk')))
+  Ok 'and the one to try the update button with' ((Test-Path (Join-Path $pkg 'cmms-try-update.apk')) -and -not $env:TRY_APP)
   Ok 'the password is never shown nor in a command' (-not (Called 'hidden-word') -and -not (Said 'hidden-word') -and -not $env:ANDROID_KEYSTORE_PASSWORD)
 
   # ---- update.ps1
@@ -122,6 +126,9 @@ try {
   Ok 'the flow check is run on the finished system' (Said 'follow the flow that is confirmed')
   Run 'update.ps1' $site
   Ok 'with the app: the new one is on the site' ((Get-FileHash (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')).Hash -eq (Get-FileHash (Join-Path $pkg 'cmms-mobile.apk')).Hash)
+  $told = [IO.File]::ReadAllText((Join-Path $deploy 'web-dist\downloads\app-version.json')) | ConvertFrom-Json; $there = Get-Item (Join-Path $deploy 'web-dist\downloads\cmms-mobile.apk')
+  Ok 'the phones are told its version, build, size and fingerprint' ($told.version -match '^\d+\.\d+\.\d+$' -and $told.build -eq 15 -and $told.size -eq $there.Length -and $told.sha256 -ceq (Get-FileHash $there.FullName).Hash.ToLower())
+  Ok 'the one to try the update button with can be fetched' (Test-Path (Join-Path $deploy 'web-dist\downloads\cmms-try-update.apk'))
   Ok 'it ends with everything in order but the size of the made-up app' ((Said 'the new site opens') -and (Said 'the database is up to date') -and -not (Said 'NOT OK: the new site') -and -not (Said 'Cannot process'))
   Ok '.env stays as it is' ([IO.File]::ReadAllText((Join-Path $deploy '.env')) -like '*anon.key.here*')
 } finally {

@@ -31,4 +31,17 @@ dragging steps and joining them with arrows, tries the drawing on a trial machin
 - [x] F1 Every block reviewed; web and mobile CI green
 - [x] F2 Package for the server: built on it, tried before it goes in, flow check that leaves nothing
 - [x] F3 The two other changes taken in (shift of an internal stop, divided report), everything checked again, the zip
-- [ ] F4 After the go-ahead: merge
+- [ ] F4 After the go-ahead: merge, and the package again from what was merged
+
+## Final version 1.8.0 (build 15): the phone's update button
+
+What was there: a card over the app that only opened the phone's browser on the file (`features/update/`),
+a made-up version number in the settings. Both are changed, nothing is added beside them.
+
+- [x] G1 `app-version.json` also tells size and fingerprint; older apps leave them out of account
+- [x] G2 Phone: download inside the app, goes on after a break, checks the file, says it when there is no room
+- [x] G3 Phone: permission to install the first time, Android's install screen, signed-with-another-key said before it
+- [x] G4 Settings show the real version and look for an update; one card for every step, browser as the way out
+- [x] G5 What waits on the phone is read by the new version (test with what the old one wrote)
+- [x] G6 An app one build older, to try the button with on one phone; steps in the package's CLAUDE.md
+- [ ] G7 Reviewed; everything together checked again; CI green on main
