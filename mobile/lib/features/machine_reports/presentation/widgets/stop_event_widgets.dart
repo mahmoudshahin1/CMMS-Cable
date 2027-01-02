@@ -14,6 +14,7 @@ import '../../../work_orders/domain/models/work_order_model.dart';
 import '../../../work_orders/presentation/cubit/work_order_cubit.dart';
 import '../../../work_orders/presentation/cubit/work_order_state.dart';
 import '../../../work_orders/presentation/screens/work_order_detail_screen.dart';
+import '../../domain/duration_text.dart';
 import '../../domain/models/stop_event.dart';
 import '../../domain/models/stop_sections.dart';
 import '../report_format.dart';
@@ -113,7 +114,7 @@ class StopKindTile extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    count == 0 ? '—' : context.duration(hours),
+                    count == 0 ? '—' : hoursText(hours, isAr),
                     style: AppText.caption(context, color: muted),
                   ),
                 ),
@@ -173,6 +174,12 @@ class StopEventRow extends StatelessWidget {
       (final shift, final day) => '${shift.plainName(isAr)} · ${context.dayName(day)}',
       null => '${context.dayName(event.startedAt)} ${TimeOfDay.fromDateTime(event.startedAt).format(context)}',
     };
+    final begin = from;
+    final below = [
+      if (begin != null && (event.endedAt?.isBefore(begin) ?? false))
+        isAr ? 'وقفت قبل الفترة، وإصلاحها خلص فيها' : 'Stood before the period, repaired in it',
+      if (people.isNotEmpty) people,
+    ].join(' · ');
     return RecordRow(
       key: Key('stop_event_${event.id}'),
       code: event.workOrderCode ?? event.code,
@@ -184,17 +191,8 @@ class StopEventRow extends StatelessWidget {
         when,
         if (showDepartment) DepartmentCatalog.labelFor(event.department, isArabic: isAr),
         stopStatusLabel(event, isAr),
-        if (from case final begin? when event.endedAt?.isBefore(begin) ?? false)
-          isAr ? 'وقفت قبل الفترة' : 'stood before the period',
       ].join(' · '),
-      footer: people.isEmpty
-          ? null
-          : Text(
-              people,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: AppText.caption(context, color: colors.inkMuted),
-            ),
+      footer: below.isEmpty ? null : Text(below, style: AppText.caption(context, color: colors.inkMuted)),
       accentColor: tone,
       badges: [
         StatusChip(
@@ -206,7 +204,7 @@ class StopEventRow extends StatelessWidget {
         ),
       ],
       trailing: Text(
-        context.duration(event.hours),
+        hoursText(event.hours, isAr),
         style: AppText.label(context, color: colors.ink).copyWith(fontWeight: FontWeight.w800),
       ),
       onTap: opens ? () => _open(context) : null,
@@ -269,7 +267,7 @@ class StopSectionHead extends StatelessWidget {
             Flexible(
               child: Text(
                 events.isNotEmpty
-                    ? '${stopCount(events.length, isAr)} · ${context.duration(hours)}'
+                    ? '${stopCount(events.length, isAr)} · ${hoursText(hours, isAr)}'
                     : limited
                         ? (isAr ? 'مفيش في الجزء المعروض' : 'None in the part shown')
                         : narrowed
@@ -297,7 +295,7 @@ class StopSectionHead extends StatelessWidget {
                         child: Text(g.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppText.label(context)),
                       ),
                       const SizedBox(width: AppSpace.xs),
-                      Text('${stopCount(g.count, isAr)} · ${context.duration(g.hours)}', style: muted),
+                      Text('${stopCount(g.count, isAr)} · ${hoursText(g.hours, isAr)}', style: muted),
                     ]),
                   ),
               ],
@@ -335,7 +333,7 @@ class MachineStopsRow extends StatelessWidget {
           if (n > 0) '${kind.shortLabel(isAr)} $n',
       ].join(' · '),
       trailing: Text(
-        context.duration(hours),
+        hoursText(hours, isAr),
         style: AppText.label(context).copyWith(fontWeight: FontWeight.w800),
       ),
       onTap: onTap ??

@@ -2,8 +2,10 @@ import 'dart:math' as math;
 
 import 'package:intl/intl.dart';
 
-/// 12.4 / 338 / 1,204 — one decimal only while it matters.
-String reportNumberText(double value) => NumberFormat(value < 100 ? '#,##0.#' : '#,##0', 'en').format(value);
+final _small = NumberFormat('#,##0.#', 'en'), _large = NumberFormat('#,##0', 'en');
+
+/// 12.4 / 338 / 1,204 — one decimal only while it matters. Rounded here, as the formatter alone makes 2 of 2.05.
+String reportNumberText(double value) => value < 100 ? _small.format((value * 10).round() / 10) : _large.format(value);
 
 /// A length of time in the unit a person would use: minutes, hours or days.
 String durationText(double hours, bool isArabic) {

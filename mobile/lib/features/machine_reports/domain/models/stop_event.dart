@@ -173,5 +173,5 @@ double mergedStopHours(Iterable<StopEvent> events, DateTime from, DateTime to, {
       reached = later(reached, stop);
     }
   }
-  return total.inSeconds / 3600;
+  return total.inMicroseconds / Duration.microsecondsPerHour;
 }

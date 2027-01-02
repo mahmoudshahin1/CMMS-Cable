@@ -281,6 +281,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
         for (final r in data.report.rows) r.machineId: r.name.isEmpty || r.name == r.code ? r.code : '${r.code} · ${r.name}',
       },
       departmentName: (code) => names[code] ?? DepartmentCatalog.labelFor(code, isArabic: isAr),
+      departmentWords: (code) => [for (final ar in [true, false]) DepartmentCatalog.labelFor(code, isArabic: ar)].join(' '),
       until: _period.to,
     );
 
@@ -355,6 +356,7 @@ class _StopReportScreenState extends State<StopReportScreen> {
         icon: excel ? Icons.table_chart_outlined : Icons.picture_as_pdf_outlined,
         large: true,
         expanded: true,
+        fitLabel: true,
         loading: _sharing == format,
         onPressed: ready ? () => _share(format) : null,
       );
@@ -588,9 +590,9 @@ class _StopReportScreenState extends State<StopReportScreen> {
       for (final e in page.shown) {
         byMachine.putIfAbsent(e.machineId, () => []).add(e);
       }
-      final machines = [
+      final machines = ranked([
         for (final list in byMachine.values) (stops: list, hours: mergedStopHours(list, _period.from, _period.to)),
-      ]..sort((a, b) => b.hours.compareTo(a.hours));
+      ], (a, b) => b.hours.compareTo(a.hours));
       rows = [
         for (final m in machines)
           () => MachineStopsRow(

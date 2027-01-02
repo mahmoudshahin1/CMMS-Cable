@@ -60,6 +60,9 @@ class ChoiceContext {
   final Map<String, String> machineNames;
   final String Function(String code) departmentName;
 
+  /// A department as it can be searched for: in both languages.
+  final String Function(String code)? departmentWords;
+
   /// The end of the period: a repair that ended after it is not yet one of its finished repairs.
   final DateTime? until;
 
@@ -69,6 +72,7 @@ class ChoiceContext {
   ChoiceContext({
     required this.isArabic,
     required this.departmentName,
+    this.departmentWords,
     this.names = const {},
     this.machineNames = const {},
     this.until,
@@ -122,7 +126,7 @@ class ChoiceContext {
   bool _found(StopEvent e, List<String> words) {
     if (words.isEmpty) return true;
     final text = (_worked[e] ??= _Facts()).text ??= searchable([
-      e.workOrderCode ?? '', e.code, e.name, departmentName(e.department), e.department, e.title, e.cause, e.actionTaken,
+      e.workOrderCode ?? '', e.code, e.name, (departmentWords ?? departmentName)(e.department), e.department, e.title, e.cause, e.actionTaken,
       e.technician, for (final id in [?e.reporter, ...e.crew]) names[id] ?? '',
     ].join('\n'));
     return words.every(text.contains);
@@ -290,14 +294,13 @@ List<StopTotals> stopTotals(
       if (only.isEmpty || only.contains(value)) row(value),
   ];
   int last(StopTotals r) => r.value == nobody ? 1 : 0;
-  return rows
-    ..sort((a, b) {
-      if (byShift) return a.value.compareTo(b.value);
-      if (last(a) != last(b)) return last(a) - last(b);
-      final repair = byPerson ? (b.repair ?? 0).compareTo(a.repair ?? 0) : 0;
-      if (repair != 0) return repair;
-      return b.hours != a.hours ? b.hours.compareTo(a.hours) : b.count - a.count;
-    });
+  return ranked(rows, (a, b) {
+    if (byShift) return a.value.compareTo(b.value);
+    if (last(a) != last(b)) return last(a) - last(b);
+    final repair = byPerson ? (b.repair ?? 0).compareTo(a.repair ?? 0) : 0;
+    if (repair != 0) return repair;
+    return b.hours != a.hours ? b.hours.compareTo(a.hours) : b.count - a.count;
+  });
 }
 
 /// One column of such a table. Null from [value]: nobody recorded it, which is not the same as none.

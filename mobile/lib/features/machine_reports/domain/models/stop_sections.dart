@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../../core/chronology/plant_shift.dart';
 import '../../../../core/chronology/shift_clock.dart';
 import 'stop_event.dart';
@@ -53,6 +55,12 @@ List<StopSection> stopSections(Iterable<StopEvent> events, DateTime from, DateTi
   ];
 }
 
+/// Sorted; what is equal stays in the order it came, as on the web.
+List<T> ranked<T>(List<T> list, int Function(T a, T b) compare) {
+  mergeSort(list, compare: compare);
+  return list;
+}
+
 typedef StopGroup = ({String label, int count, double hours});
 
 /// What the internal stops were for, the one that took longest first.
@@ -64,10 +72,10 @@ List<StopGroup> internalCauses(List<StopEvent> events, DateTime from, DateTime t
     final cause = e.title.trim();
     byCause.putIfAbsent(cause.isEmpty ? (isArabic ? 'من غير سبب' : 'No cause given') : cause, () => []).add(e);
   }
-  final groups = [
+  final groups = ranked([
     for (final MapEntry(key: label, value: own) in byCause.entries)
       (label: label, count: own.length, hours: mergedStopHours(own, from, to)),
-  ]..sort((a, b) => b.hours != a.hours ? b.hours.compareTo(a.hours) : b.count.compareTo(a.count));
+  ], (a, b) => b.hours != a.hours ? b.hours.compareTo(a.hours) : b.count.compareTo(a.count));
   if (most == null || groups.length <= most + 1) return groups;
   final rest = [for (final g in groups.skip(most)) ...byCause[g.label]!];
   return [

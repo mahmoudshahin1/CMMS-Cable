@@ -213,7 +213,7 @@ _Content _content(StopReportData d) {
     ofMachine.putIfAbsent(e.machineId, () => []).add(e);
   }
   List<StopEvent> own(MachineReportRow r) => ofMachine[r.machineId] ?? const [];
-  double lost(MachineReportRow r) => whole && many ? r.split.stopped : hoursOf(own(r));
+  final lost = {for (final r in d.machines.rows) r.machineId: whole && many ? r.split.stopped : hoursOf(own(r))};
   List<Object?> countAndHours(MachineReportRow r, StopKind kind) {
     final some = [for (final e in own(r)) if (e.kind == kind) e];
     // Stops that are there but not shown to this person are left empty, not written as zero.
@@ -221,8 +221,10 @@ _Content _content(StopReportData d) {
     return [some.length, hoursOf(some)];
   }
 
-  final machines = d.machines.rows.where((r) => own(r).isNotEmpty || (whole && many && r.split.hasStop)).toList()
-    ..sort((a, b) => lost(b).compareTo(lost(a)));
+  final machines = ranked(
+    d.machines.rows.where((r) => own(r).isNotEmpty || (whole && many && r.split.hasStop)).toList(),
+    (a, b) => lost[b.machineId]!.compareTo(lost[a.machineId]!),
+  );
   final _Table byMachine = (
     name: tx('حسب الماكينة', 'By machine'), total: false, note: d.note, about: hidden,
     columns: [
@@ -240,7 +242,7 @@ _Content _content(StopReportData d) {
         [
           r.code, r.name, ctx.departmentName(r.department), if (whole) r.split.runningPercent,
           for (final s in sections) ...countAndHours(r, s.kind),
-          if (many) lost(r),
+          if (many) lost[r.machineId],
         ],
     ],
   );
@@ -293,7 +295,9 @@ _Content _content(StopReportData d) {
 }
 
 /// The same sheets as the web: a summary, one for each type of stop, one for each way of adding up.
-Uint8List buildStopReportFile(StopReportData d) {
+Uint8List buildStopReportFile(StopReportData d) => buildExcel(_sheets(d), isArabic: d.isArabic);
+
+List<ExcelSheet> _sheets(StopReportData d) {
   final c = _content(d);
   final tx = d.context.tx;
   // A row without any cell is dropped by the package, so an empty line holds an empty text.
@@ -314,7 +318,7 @@ Uint8List buildStopReportFile(StopReportData d) {
       ];
 
   final about = [for (final (title, value) in c.facts) [title, value], for (final (title, text) in c.notes) [title, text]];
-  return buildExcel([
+  return [
     (
       name: tx('الملخص', 'Summary'),
       widths: const [34, 30, 12],
@@ -344,7 +348,7 @@ Uint8List buildStopReportFile(StopReportData d) {
         headerRow: 0,
         rows: [heads(t), ...cells(t), if (limit.isNotEmpty || t.note.isNotEmpty) ...[blank, ...limit, ...noteRow(t)]],
       ),
-  ], isArabic: d.isArabic);
+  ];
 }
 
 const _kindColor = {
@@ -391,16 +395,20 @@ PdfInput stopReportPdf(StopReportData d, DateTime made) {
   );
 }
 
-/// A long report takes seconds to lay out, so the page is left free meanwhile.
-Future<Uint8List> _write(PdfInput input, Uint8List regular, Uint8List bold) =>
+/// A long report takes seconds to write, so the page is left free meanwhile.
+Future<Uint8List> _writeExcel(List<ExcelSheet> sheets, bool isArabic) =>
+    Isolate.run(() => buildExcel(sheets, isArabic: isArabic));
+Future<Uint8List> _writePdf(PdfInput input, Uint8List regular, Uint8List bold) =>
     Isolate.run(() => makePdf(input, (regular: PdfFont(regular), bold: PdfFont(bold))));
 
 Future<void> shareStopReport(StopReportData data, ReportFormatKind kind) async {
-  if (kind == ReportFormatKind.excel) return shareExcel(buildStopReportFile(data), data.fileName(kind));
+  if (kind == ReportFormatKind.excel) {
+    return shareExcel(await _writeExcel(_sheets(data), data.isArabic), data.fileName(kind));
+  }
   Future<Uint8List> font(String name) async => Uint8List.sublistView(await rootBundle.load('assets/fonts/Cairo-$name.ttf'));
   final regular = await font('Regular'), bold = await font('Bold');
   final input = stopReportPdf(data, DateTime.now());
-  final bytes = await _write(input, regular, bold);
+  final bytes = await _writePdf(input, regular, bold);
   await FileShare.share(bytes, name: data.fileName(kind), type: 'application/pdf');
 }
 

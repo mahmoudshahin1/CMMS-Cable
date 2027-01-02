@@ -15,6 +15,7 @@ import 'package:orning_and_evening_remembrances/features/auth/data/mock_users.da
 import 'package:orning_and_evening_remembrances/features/auth/presentation/cubit/auth_cubit.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/machine_report_repository.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/data/stop_report_file.dart';
+import 'package:orning_and_evening_remembrances/features/machine_reports/domain/duration_text.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/machine_report.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/report_period.dart';
 import 'package:orning_and_evening_remembrances/features/machine_reports/domain/models/stop_choices.dart';
@@ -265,6 +266,17 @@ void main() {
     });
   });
 
+  test('a length of time is rounded as on the web, also none at all', () {
+    expect([for (final h in [0.0, 0.5, 1.15, 2.05, 2.55, 71.95, 100.0]) hoursText(h, true)],
+        ['0 ساعة', '30 دقيقة', '1.2 ساعة', '2.1 ساعة', '2.6 ساعة', '72 ساعة', '4.2 يوم']);
+  });
+
+  testWidgets('a fault that is here for its repair only says so, and stood no time', (t) async {
+    await _pump(t, Scaffold(body: StopEventRow(event: _stop('9', hours: 0), from: _at(2, 0), people: 'الصيانة: سيد')), size: const Size(320, 640));
+    expect(find.text('0 ساعة'), findsOneWidget);
+    expect(find.text('وقفت قبل الفترة، وإصلاحها خلص فيها · الصيانة: سيد'), findsOneWidget);
+  });
+
   test('reads who was on a stop as the server sends it', () {
     final e = StopEvent.fromJson(const {
       'event_id': 'x', 'kind': 'mechanical', 'started_at': '2027-01-02T08:00:00Z', 'ended_at': null, 'hours': 1, 'reporter': 'a',
@@ -273,9 +285,10 @@ void main() {
     expect((e.reporter, e.hoursOf('b'), e.hoursOf('c'), e.hoursOf('d')), ('a', 1.5, null, null));
     expect(e.crew, ['b', 'c', 'd']);
     expect(e.repairedAt!.toUtc(), DateTime.utc(2027, 1, 2, 10));
-    // A server that was not updated yet sends none of it.
+    // None of it has to be there.
     final old = StopEvent.fromJson(const {'event_id': 'x', 'kind': 'internal', 'started_at': '2027-01-02T08:00:00Z', 'hours': 1});
-    expect((old.reporter, old.people, old.repairHours), (null, const <String>[], null));
+    expect((old.reporter, old.repairHours), (null, null));
+    expect(old.crew, isEmpty);
   });
 
   group('the files', () {
