@@ -49,7 +49,7 @@ class NotificationPopups {
         onOpen: (item, start) {
           NotificationCenter.instance.markRead([item.id]);
           final at = navigator.currentContext;
-          if (at != null) openNotifiedOrder(at, item.workOrderId, start: start);
+          if (at != null) openNotification(at, item, start: start);
         },
       ),
     ).whenComplete(() {

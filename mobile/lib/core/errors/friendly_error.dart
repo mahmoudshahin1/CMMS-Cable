@@ -30,6 +30,8 @@ String friendlyError(Object error, bool isArabic) {
     ('contact_name', 'اكتب اسمك', 'Type your name'),
     ('contact_message', 'اكتب طلبك', 'Type your request'),
     ('pm_date', 'اختار يوم من النهارده وطالع', 'Choose today or later'),
+    ('already_answered', 'حد رد قبلك على دي', 'Somebody has answered this already'),
+    ('this step is not yours', 'الخطوة دي مش عليك', 'This step is not yours'),
     ('reason_required', 'اكتب السبب', 'Write a reason'),
     ('VALIDATION: reason', 'اختار السبب أو اكتبه', 'Choose the cause or write it'),
     ('note_required', 'اكتب ملاحظة الأول', 'Write a note first'),

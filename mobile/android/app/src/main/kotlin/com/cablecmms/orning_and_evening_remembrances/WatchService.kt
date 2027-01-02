@@ -205,10 +205,12 @@ class WatchService : Service() {
             "transferred" -> if (arabic) "بلاغ اتحوّل ليكم" else "Handed over to you"
             "done" -> if (arabic) "العطل خلص" else "Repair finished"
             "came_back" -> if (arabic) "العطل رجع" else "The fault is back"
+            "flow_task" -> if (arabic) "مطلوب ردك" else "Your answer is needed"
             else -> if (arabic) "إشعار" else "Notification"
         }
         val open = Intent(this, MainActivity::class.java)
-            .putExtra(EXTRA_ORDER, item.optString("work_order_id"))
+            // A flow's notice may be about something that is no order.
+            .putExtra(EXTRA_ORDER, if (item.isNull("work_order_id")) "" else item.getString("work_order_id"))
             .putExtra(EXTRA_NOTIFICATION, id)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val tap = PendingIntent.getActivity(this, id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

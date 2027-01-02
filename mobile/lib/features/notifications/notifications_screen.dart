@@ -50,7 +50,7 @@ class NotificationsScreen extends StatelessWidget {
                             item: n,
                             onTap: () {
                               if (n.readAt == null) source.markRead([n.id]);
-                              openNotifiedOrder(context, n.workOrderId);
+                              openNotification(context, n);
                             },
                           );
                         },

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../flows/flow_trail_card.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/errors/friendly_error.dart';
@@ -49,7 +50,6 @@ import '../widgets/wo_visuals.dart';
 import '../widgets/work_order_activity_timeline_widget.dart';
 import '../widgets/work_order_priority_header_card.dart';
 import '../widgets/work_order_repair_form_section.dart';
-import '../widgets/order_approvals_card.dart';
 import '../widgets/work_order_tracker.dart';
 
 /// Work Order detail screen:
@@ -891,10 +891,11 @@ class _WorkOrderDetailScreenState extends State<WorkOrderDetailScreen> {
           handOverTo: handOverTarget(wo, context.read<AuthCubit>().currentUser),
           onChanged: () => context.read<WorkOrderCubit>().refreshOrder(wo.id),
         ),
-        OrderApprovalsCard(
-          workOrderId: wo.id,
+        FlowTrailCard(
+          subject: 'order',
+          subjectId: wo.id,
           revision: (wo.status, wo.version),
-          onApproved: () => context.read<WorkOrderCubit>().refreshOrder(wo.id),
+          onAnswered: () => context.read<WorkOrderCubit>().refreshOrder(wo.id),
         ),
         if (wo.type == WorkOrderType.breakdown)
           SpecialtyTracksCard(

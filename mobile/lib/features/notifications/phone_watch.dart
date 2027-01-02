@@ -21,7 +21,7 @@ class PhoneWatch {
   static const String _secretKey = 'phone_watch_secret';
   static const Duration _retryEvery = Duration(seconds: 60);
 
-  /// Called when a notification shown by the service is tapped.
+  /// Called when a notification shown by the service is tapped. The order is empty for a notice about something else.
   void Function(String workOrderId, String? notificationId)? onOpen;
 
   /// A tap that arrived before the person was signed in.
@@ -70,7 +70,8 @@ class PhoneWatch {
   void _open(Object? arguments) {
     if (arguments is! Map) return;
     final order = arguments['order'];
-    if (order is String && order.isNotEmpty) onOpen?.call(order, arguments['id'] as String?);
+    final id = arguments['id'] as String?;
+    if (order is String && (order.isNotEmpty || id != null)) onOpen?.call(order, id);
   }
 
   Future<void> start({required bool isArabic}) async {

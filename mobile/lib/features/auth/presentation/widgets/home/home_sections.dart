@@ -12,6 +12,8 @@ import '../../../../assets/domain/models/machine_model.dart';
 import '../../../../assets/presentation/screens/machine_list_screen.dart';
 import '../../../../assets/presentation/widgets/plant_map.dart';
 import '../../../../attendance/presentation/screens/attendance_screen.dart';
+import '../../../../flows/flow_repository.dart';
+import '../../../../flows/my_answers_screen.dart';
 import '../../../../machine_reports/presentation/screens/internal_stop_screen.dart';
 import '../../../../machine_reports/presentation/screens/stop_report_screen.dart';
 import '../../../../preventive/presentation/screens/preventive_screen.dart';
@@ -311,10 +313,20 @@ class HomeUpcomingRow extends StatelessWidget {
     final isAr = context.isArabic;
     final config = AppConfig.instance;
     return ListenableBuilder(
-      listenable: config,
+      listenable: Listenable.merge([config, MyAnswers.instance]),
       builder: (context, _) {
         final stops = config.internalStops;
+        final answers = MyAnswers.instance.items.length;
         final items = [
+          if (answers > 0)
+            HomeShortcut(
+              key: const Key('home_my_answers_btn'),
+              icon: Icons.verified_rounded,
+              label: isAr ? 'مستني ردي' : 'Waiting for me',
+              badge: answers,
+              tone: colors.accent,
+              onTap: () => homeOpen(context, const MyAnswersScreen()),
+            ),
           if (stops != 'off' && config.can('stop_log', orElse: internalStops))
             HomeShortcut(
               key: const Key('home_internal_stop_btn'),

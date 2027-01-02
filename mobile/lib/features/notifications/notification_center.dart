@@ -7,7 +7,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class AppNotification {
   final String id;
   final String kind;
+  /// Empty when it is about something else: see [subject].
   final String workOrderId;
+
+  /// "internal_stop" or "request", for the notice of a flow that is about no order.
+  final String subject;
+  final String subjectId;
   final String title;
   final String body;
   final DateTime createdAt;
@@ -17,6 +22,8 @@ class AppNotification {
     required this.id,
     required this.kind,
     required this.workOrderId,
+    this.subject = '',
+    this.subjectId = '',
     required this.title,
     required this.body,
     required this.createdAt,
@@ -27,6 +34,8 @@ class AppNotification {
         id: json['id'] as String,
         kind: json['kind'] as String? ?? '',
         workOrderId: json['work_order_id'] as String? ?? '',
+        subject: json['subject'] as String? ?? '',
+        subjectId: json['subject_id'] as String? ?? '',
         title: json['title'] as String? ?? '',
         body: json['body'] as String? ?? '',
         createdAt: DateTime.tryParse(json['created_at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
@@ -34,17 +43,21 @@ class AppNotification {
       );
 
   AppNotification read(DateTime at) => AppNotification(
-        id: id, kind: kind, workOrderId: workOrderId, title: title, body: body, createdAt: createdAt, readAt: readAt ?? at,
+        id: id, kind: kind, workOrderId: workOrderId, subject: subject, subjectId: subjectId, title: title, body: body, createdAt: createdAt, readAt: readAt ?? at,
       );
 
   /// A repair that somebody now has to start.
   bool get asksToStart => kind == 'new_order' || kind == 'transferred';
+
+  /// A flow asks for this person's answer.
+  bool get asksForAnswer => kind == 'flow_task';
 
   String label(bool isArabic) => switch (kind) {
         'new_order' => isArabic ? 'بلاغ جديد' : 'New fault',
         'transferred' => isArabic ? 'بلاغ اتحوّل ليكم' : 'Handed over to you',
         'done' => isArabic ? 'العطل خلص' : 'Repair finished',
         'came_back' => isArabic ? 'العطل رجع' : 'The fault is back',
+        'flow_task' => isArabic ? 'مطلوب ردك' : 'Your answer is needed',
         _ => isArabic ? 'إشعار' : 'Notification',
       };
 }

@@ -20,6 +20,8 @@ import 'core/sync/manager/sync_manager.dart';
 import 'core/sync/presentation/refusal_listener.dart';
 
 import 'features/assets/presentation/cubit/machine_cubit.dart';
+import 'features/flows/flow_repository.dart';
+import 'features/flows/my_answers_screen.dart';
 import 'features/notifications/notification_center.dart';
 import 'features/notifications/notification_popups.dart';
 import 'features/notifications/open_order.dart';
@@ -131,7 +133,10 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    NotificationCenter.instance.onFresh = (fresh) => NotificationPopups.show(appNavigatorKey, fresh);
+    NotificationCenter.instance.onFresh = (fresh) {
+      if (fresh.any((n) => n.asksForAnswer)) MyAnswers.instance.tryRefresh();
+      NotificationPopups.show(appNavigatorKey, fresh);
+    };
     PhoneWatch.instance.onOpen = (workOrderId, notificationId) {
       final at = appNavigatorKey.currentContext;
       if (at == null || at.read<AuthCubit>().state is! Authenticated) {
@@ -141,7 +146,15 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       }
       NotificationPopups.drop(notificationId);
       if (notificationId != null) NotificationCenter.instance.markRead([notificationId]);
-      openNotifiedOrder(at, workOrderId);
+      final item = NotificationCenter.instance.items.where((n) => n.id == notificationId).firstOrNull;
+      if (item != null) {
+        openNotification(at, item);
+      } else if (workOrderId.isNotEmpty) {
+        openNotifiedOrder(at, workOrderId);
+      } else {
+        // Not loaded yet, and about no order: most likely a question.
+        Navigator.of(at).push(MaterialPageRoute<void>(builder: (_) => const MyAnswersScreen()));
+      }
     };
     PhoneWatch.instance.listen();
     _shiftTimer = Timer.periodic(const Duration(seconds: 15), (_) => _checkShift());
@@ -227,6 +240,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       _checkShift();
       context.read<AuthCubit>().validateSession();
       NotificationCenter.instance.refresh();
+      MyAnswers.instance.tryRefresh();
       NotificationPopups.flush(appNavigatorKey);
       PhoneWatch.instance.retry();
     }
@@ -241,6 +255,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
       listener: (context, state) {
         if (state is Authenticated) {
           NotificationCenter.instance.start(state.user.id);
+          MyAnswers.instance.tryRefresh();
           PhoneWatch.instance.start(isArabic: context.isArabic);
           WidgetsBinding.instance.addPostFrameCallback((_) => PhoneWatch.instance.takeInitialOrder());
           final factoryScope =
@@ -253,6 +268,7 @@ class _AuthGateState extends State<_AuthGate> with WidgetsBindingObserver {
           return;
         }
         NotificationCenter.instance.stop();
+        MyAnswers.instance.clear();
         NotificationPopups.clear();
         PhoneWatch.instance.stop();
         // Pop all pushed routes (SettingsScreen, dialogs, etc.) so user

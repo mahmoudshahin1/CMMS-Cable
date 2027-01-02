@@ -6,7 +6,7 @@ import '../../core/config/supabase_config.dart';
 
 /// The build number of this app. A test keeps it equal to the one in
 /// pubspec.yaml, which also has to go up for every new release.
-const int kAppBuild = 13;
+const int kAppBuild = 14;
 
 /// A newer app that the factory server offers for download.
 class AppRelease {

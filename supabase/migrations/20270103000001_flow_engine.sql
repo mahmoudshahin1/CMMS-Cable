@@ -1050,7 +1050,7 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO '' AS $$
   SELECT NOT private.must_change_password() AND (CASE p_subject
     WHEN 'order' THEN private.can_view_work_order(p_id)
     WHEN 'internal_stop' THEN private.is_admin() OR EXISTS (SELECT 1 FROM public.machine_internal_stops s WHERE s.id = p_id AND private.can_access_machine(s.machine_id)
-           AND (s.created_by = auth.uid() OR upper(coalesce(private.current_app_role(), '')) = 'PLANT_MANAGER' OR private.user_owns_department(auth.uid(), private.machine_department(s.machine_id))))
+           AND (s.created_by = auth.uid() OR upper(coalesce(private.current_app_role(), '')) IN ('PLANT_MANAGER', 'MAINTENANCE_ENGINEER') OR private.user_owns_department(auth.uid(), private.machine_department(s.machine_id))))
     WHEN 'request' THEN EXISTS (SELECT 1 FROM public.requests q WHERE q.id = p_id AND private.can_see_request(q))
     ELSE false END
     -- Somebody who is asked sees what they are asked about.

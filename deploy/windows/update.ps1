@@ -19,7 +19,7 @@ $ErrorActionPreference = 'Continue'
 [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
 $Utf8 = New-Object System.Text.UTF8Encoding $false
 $Pkg = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Release = '1.6.0'
+$Release = '1.7.0'
 $script:step = 0
 
 function Step([string]$text) { $script:step++; Write-Host ''; Write-Host ("[{0}] {1}" -f $script:step, $text) -ForegroundColor Cyan }

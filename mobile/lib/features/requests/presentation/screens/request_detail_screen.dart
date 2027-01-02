@@ -14,6 +14,7 @@ import '../../../../core/design/tokens.dart';
 import '../../../../core/errors/friendly_error.dart';
 import '../../../../core/localization/app_strings.dart';
 import '../../../auth/presentation/cubit/auth_cubit.dart';
+import '../../../flows/flow_trail_card.dart';
 import '../../data/request_repository.dart';
 import '../../domain/models/request_models.dart';
 import '../widgets/request_fields.dart';
@@ -226,6 +227,8 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                     ),
                 ]),
               ),
+              const SizedBox(height: AppSpace.sm),
+              FlowTrailCard(subject: 'request', subjectId: item.id, revision: (item.status, item.stepId), onAnswered: _load),
               if (_mine && step != null) ...[
                 const SizedBox(height: AppSpace.sm),
                 SectionHeader(title: isAr ? 'الخطوة دي عليك' : 'Your turn'),

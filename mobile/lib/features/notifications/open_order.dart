@@ -4,11 +4,26 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/di/service_locator.dart';
 import '../../core/localization/app_strings.dart';
 import '../auth/presentation/cubit/auth_cubit.dart';
+import '../flows/my_answers_screen.dart';
+import '../requests/presentation/screens/request_detail_screen.dart';
 import '../work_orders/domain/enums/work_order_status.dart';
 import '../work_orders/domain/logic/repair_rights.dart';
 import '../work_orders/domain/repositories/work_order_repository.dart';
 import '../work_orders/presentation/screens/work_order_detail_screen.dart';
 import '../work_orders/presentation/start_repair.dart';
+import 'notification_center.dart';
+
+/// Opens what a notification is about.
+Future<void> openNotification(BuildContext context, AppNotification item, {bool start = false}) async {
+  if (!item.asksForAnswer && item.workOrderId.isNotEmpty) return openNotifiedOrder(context, item.workOrderId, start: start);
+  final navigator = Navigator.of(context);
+  if (item.asksForAnswer) {
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => const MyAnswersScreen()));
+  } else if (item.subject == 'request') {
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => RequestDetailScreen(requestId: item.subjectId)));
+  }
+  // A notice about an internal stop says all there is to say.
+}
 
 /// Opens the report a notification is about, starting the repair first when asked.
 Future<void> openNotifiedOrder(BuildContext context, String workOrderId, {bool start = false}) async {
