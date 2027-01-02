@@ -58,7 +58,8 @@ BEGIN
     FOR t IN SELECT k.refobjid, x.relname, string_agg('a.' || quote_ident(a.attname), ', ' ORDER BY a.attnum) AS cols   -- only the columns the view reads
              FROM pg_rewrite w JOIN pg_depend k ON k.objid = w.oid AND k.classid = 'pg_rewrite'::regclass AND k.refobjsubid > 0 JOIN pg_class x ON x.oid = k.refobjid
              JOIN pg_attribute a ON a.attrelid = k.refobjid AND a.attnum = k.refobjsubid
-             WHERE w.ev_class = v.oid AND x.relname IN ('machines', 'work_orders', 'machine_internal_stops', 'work_order_past_stops', 'downtime_logs') GROUP BY 1, 2 LOOP
+             WHERE w.ev_class = v.oid AND x.relname IN ('machines', 'work_orders', 'machine_internal_stops', 'work_order_past_stops', 'downtime_logs') GROUP BY 1, 2
+             ORDER BY x.relname = 'machines' DESC LOOP   -- first, since what stands in for the others reads machines too
       -- A table keeps its alias, or gets its own name as one.
       d := regexp_replace(d, 'public\.' || t.relname || ' (m|w|wo|o|s|p|l|d|dl)\M', '<<here>> \1', 'g');
       d := regexp_replace(d, 'public\.' || t.relname || '\M', '<<here>> ' || t.relname, 'g');
