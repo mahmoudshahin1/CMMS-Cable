@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { flowApi, type FlowVersion } from '../../lib/flow/api'
 import type { FlowEditor } from '../../lib/flow/editor'
+import { placed } from '../../lib/flow/layout'
 import { compare, type Words } from '../../lib/flow/words'
 import { useSave } from '../../lib/adminUi'
 import { formatDateTime } from '../../lib/workOrders'
@@ -27,7 +28,7 @@ async function restore(v: FlowVersion) {
 <template>
   <FlowDialog :title="open ? `${tx('النسخة', 'Version')} ${open.number}` : tx('النسخ', 'Versions')" :wide="Boolean(open)" @close="open ? (open = null) : emit('close')">
     <template v-if="open">
-      <div class="h-[46vh]"><FlowCanvas :graph="open.graph" :subject="editor.subject" :main="Boolean(flow.key)" :words="words" :rtl="locale.locale === 'ar'" :label="tx('رسمة النسخة', 'Drawing of the version')" /></div>
+      <div class="h-[46vh]"><FlowCanvas :graph="placed(open.graph)" :subject="editor.subject" :main="Boolean(flow.key)" :words="words" :rtl="locale.locale === 'ar'" :label="tx('رسمة النسخة', 'Drawing of the version')" /></div>
       <div v-if="changes.length"><h3 class="mb-1 font-extrabold text-brand-navy">{{ tx('الفرق عن الشغالة دلوقتي', 'Compared with the running one') }}</h3><ul class="list-disc space-y-1 ps-5"><li v-for="(c, i) in changes" :key="i">{{ c }}</li></ul></div>
       <p v-if="open.confirmed_at && open.number !== flow.live_version" class="rounded-xl bg-slate-50 p-3 leading-6">{{ tx('لو رجعت ليها، كل بلاغ جديد يمشي عليها من دلوقتي، والماشيين يكمّلوا على نسختهم. والرسمة اللي قدامك تبقى هي دي.', 'Going back makes every new report follow it from now on; those on the way finish on theirs. The drawing becomes this one.') }}</p>
     </template>

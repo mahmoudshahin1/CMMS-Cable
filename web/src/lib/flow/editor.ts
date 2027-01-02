@@ -4,12 +4,12 @@ import { friendlyError } from '../adminUi'
 import { flowApi, type FlowDetail } from './api'
 import { change, closeOpen, insert, link, place, remove } from './edit'
 import { begin, commit, redo, undo } from './history'
-import { isTidy, needsTidy, tidy } from './layout'
+import { isTidy, placed, tidy } from './layout'
 import { isMandatory, nodeOf, START, type Choice, type FlowGraph, type FlowNode, type L, type Port, type Problem } from './model'
 import { renamed, wordsFor, type Choices } from './words'
 
 type Doc = { name: L; graph: FlowGraph }
-const docOf = (f: FlowDetail): Doc => ({ name: { ar: f.name_ar, en: f.name_en }, graph: needsTidy(f.draft) ? tidy(f.draft) : f.draft })
+const docOf = (f: FlowDetail): Doc => ({ name: { ar: f.name_ar, en: f.name_en }, graph: placed(f.draft) })
 const SAVE_AFTER = 900
 
 export function useFlowEditor(initial: FlowDetail, choices: Ref<{ ar: Choices; en: Choices }>, arabic: Ref<boolean>) {

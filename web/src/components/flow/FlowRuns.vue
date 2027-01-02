@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ArrowRight, RefreshCw, Trash2 } from 'lucide-vue-next'
 import { flowApi, type FlowRow, type FlowRun, type RunDetail, type RunLog } from '../../lib/flow/api'
 import { nodeOf, outcomeName, PRIORITIES, RESULTS, type NodeOf, type Outcome, type Priority } from '../../lib/flow/model'
+import { placed } from '../../lib/flow/layout'
 import type { Words } from '../../lib/flow/words'
 import { useSave } from '../../lib/adminUi'
 import { formatDateTime } from '../../lib/workOrders'
@@ -70,7 +71,7 @@ const link = (r: FlowRun) => (r.subject === 'order' ? `/work-orders/${r.subject_
     <template v-if="open">
       <div class="flex flex-wrap items-center justify-between gap-3"><button type="button" class="btn-outline" @click="open = null"><ArrowRight :size="16" class="ltr:rotate-180" />{{ tx('كل البلاغات', 'All reports') }}</button><RouterLink :to="link(open.row)" class="text-sm font-bold text-brand underline">{{ about(open.row) }}</RouterLink></div>
       <div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_21rem]">
-        <div class="h-[62vh]"><FlowCanvas :key="open.row.id" :graph="open.detail.graph" :subject="flow.subject" :main="Boolean(flow.key)" :words="words" :rtl="locale.locale === 'ar'" :marks="marks" :label="tx('طريق البلاغ', 'The way of the report')" /></div>
+        <div class="h-[62vh]"><FlowCanvas :key="open.row.id" :graph="placed(open.detail.graph)" :subject="flow.subject" :main="Boolean(flow.key)" :words="words" :rtl="locale.locale === 'ar'" :marks="marks" :label="tx('طريق البلاغ', 'The way of the report')" /></div>
         <ol class="surface-card max-h-[62vh] space-y-3 overflow-y-auto p-4 text-sm"><li v-for="(g, i) in open.detail.log" :key="i" class="border-s-2 border-slate-200 ps-3"><b class="text-slate-800">{{ say(g) }}</b><small class="block text-xs text-slate-500">{{ when(g.at) }}<template v-if="g.by"> · {{ g.by }}</template></small></li></ol>
       </div>
     </template>

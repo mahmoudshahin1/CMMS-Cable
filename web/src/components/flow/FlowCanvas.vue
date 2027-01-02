@@ -59,7 +59,7 @@ function measure() {
   const el = root.value
   if (!el || (room.value.w === el.clientWidth && room.value.h === el.clientHeight)) return
   room.value = { w: el.clientWidth, h: el.clientHeight }
-  if (room.value.w && !looked) { looked = true; look(0.75) }
+  if (room.value.w && !looked) { looked = true; look(props.editable ? 0.75 : 0.5) }
 }
 let watcher: ResizeObserver | undefined
 function wheel(e: WheelEvent) {
@@ -74,7 +74,7 @@ onMounted(() => {
   root.value!.addEventListener('wheel', wheel, { passive: false })
 })
 onUnmounted(() => watcher?.disconnect())
-watch(() => props.rtl, () => look(0.75))
+watch(() => props.rtl, () => look(props.editable ? 0.75 : 0.5))
 const zoom = (by: number) => { view.value = zoomAt(view.value, view.value.k * by, { x: room.value.w / 2, y: room.value.h / 2 }) }
 
 // ---- bringing a step into sight

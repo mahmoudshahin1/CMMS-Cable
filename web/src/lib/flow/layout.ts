@@ -102,3 +102,5 @@ export function needsTidy(graph: FlowGraph) {
   const upward = links.filter(link => !back.has(portKey(link)) && all.get(link.to)!.y < all.get(link.from)!.y + all.get(link.from)!.h + 40).length;
   return upward > links.length / 3 || bounds(boxes).w > 12_000;
 }
+/** The drawing as it can be looked at: the built-in first versions were kept with no places. */
+export const placed = (graph: FlowGraph) => (needsTidy(graph) ? tidy(graph) : graph);
