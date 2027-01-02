@@ -32,6 +32,14 @@ BEGIN
     WHEN 'stopped' THEN format('SELECT public.rpc_set_running(gen_random_uuid(), %L, NULL)', p_wo)
     WHEN 'take' THEN format('SELECT public.rpc_assign_work_order(gen_random_uuid(), %L, %s, auth.uid())', p_wo, v)
     WHEN 'helper7' THEN format('SELECT public.rpc_set_order_helpers(%L, ARRAY[pg_temp.u(7)])', p_wo)
+    WHEN 'track' THEN format('SELECT public.rpc_start_specialty_track(gen_random_uuid(), %L, (SELECT specialty FROM public.user_profiles WHERE id = auth.uid()))', p_wo)
+    WHEN 'half' THEN format('SELECT public.rpc_complete_specialty_track(gen_random_uuid(), %L, (SELECT specialty FROM public.user_profiles WHERE id = auth.uid()), ''fuse'', ''changed it'')', p_wo)
+    WHEN 'admin inProgress' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"inProgress"}'', ''x'')', p_wo)
+    WHEN 'admin pendingParts' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"pendingParts"}'', ''x'')', p_wo)
+    WHEN 'admin completed' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"completed"}'', ''x'')', p_wo)
+    WHEN 'admin closed' THEN format('SELECT public.rpc_admin_update_order(%L, ''{"status":"verifiedClosed"}'', ''x'')', p_wo)
+    WHEN 'admin times' THEN format('SELECT public.rpc_admin_update_order(%L, jsonb_build_object(''created_at'', now() - interval ''9 hours'', ''completed_at'', now() - interval ''6 hours''), ''x'')', p_wo)
+    WHEN 'admin give2' THEN format('SELECT public.rpc_admin_update_order(%L, jsonb_build_object(''status'', ''assigned'', ''assigned_to_technician_id'', pg_temp.u(2)), ''x'')', p_wo)
     WHEN 'give7' THEN format('SELECT public.rpc_admin_update_order(%L, jsonb_build_object(''assigned_to_technician_id'', pg_temp.u(7)), ''shift change'')', p_wo) END) END;
   IF said <> 'accepted' THEN RAISE EXCEPTION 'FAIL: % by % was refused: %', p_call, p_user, said; END IF;
   PERFORM pg_temp.passed(p_wo, p_hours);
@@ -172,6 +180,88 @@ BEGIN
   PERFORM pg_temp.ok('nobody who is not signed in may ask', NOT has_function_privilege('anon', 'public.rpc_stop_events(timestamptz, timestamptz, text, timestamptz)', 'EXECUTE'));
 END $$;
 
+-- The roads that go past the start button: the admin's corrections, and the two halves of an old two-trade order.
+DO $$
+DECLARE
+  m text := (SELECT max(id) FROM public.machines WHERE department = 'drawing');
+  mech uuid := pg_temp.u(2);
+  elec uuid := pg_temp.u(3);
+  mech2 uuid := pg_temp.u(7);
+  w uuid;
+  e record;
+BEGIN
+  w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'take', w, 1);
+  PERFORM pg_temp.then(5, 'admin inProgress', w, 2);
+  PERFORM pg_temp.then(2, 'complete', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('the admin set it in work: still the work of the man who had it', e.people = ARRAY[mech] AND e.people_hours = ARRAY[2]::numeric[] AND e.repair_hours = 2);
+
+  w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'take', w, 1);
+  PERFORM pg_temp.then(5, 'admin pendingParts', w, 2);
+  PERFORM pg_temp.then(2, 'resume', w, 1);
+  PERFORM pg_temp.then(2, 'partial', w, 1);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('or waiting, and the machine then ran in part', e.people = ARRAY[mech] AND e.people_hours = ARRAY[1]::numeric[] AND e.repair_hours = 1);
+
+  w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'take', w, 1);
+  PERFORM pg_temp.then(5, 'admin completed', w, 1);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('the admin marked it finished: his, with no hours, as nobody wrote when he worked', e.people = ARRAY[mech] AND e.people_hours = ARRAY[NULL]::numeric[] AND e.repair_hours IS NULL);
+  PERFORM pg_temp.then(1, 'reject', w, 2);
+  PERFORM pg_temp.then(2, 'complete', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w, 1);
+  PERFORM pg_temp.ok('and stays his when it is sent back', e.people = ARRAY[mech] AND e.people_hours = ARRAY[NULL]::numeric[]);
+  SELECT * INTO e FROM pg_temp.stop(w, 2);
+  PERFORM pg_temp.ok('with the second stop''s hours his too', e.people = ARRAY[mech] AND e.people_hours = ARRAY[2]::numeric[] AND e.repair_hours = 2);
+
+  w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'take', w, 1);
+  PERFORM pg_temp.then(5, 'admin closed', w, 1);
+  PERFORM pg_temp.then(1, 'reopen', w, 1);
+  PERFORM pg_temp.then(7, 'take', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w, 1);
+  PERFORM pg_temp.ok('a stop that was over is not given to the next man', e.people = ARRAY[mech]);
+
+  w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'start', w, 1);
+  PERFORM pg_temp.then(2, 'complete', w, 0);
+  PERFORM pg_temp.then(5, 'admin times', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('the admin corrected the times: he is still named, with no hours that could not be', e.hours = 3 AND e.people = ARRAY[mech] AND e.people_hours = ARRAY[NULL]::numeric[] AND e.repair_hours IS NULL);
+
+  w := pg_temp.report(1, m);
+  PERFORM pg_temp.then(2, 'start', w, 1);
+  PERFORM pg_temp.then(2, 'complete', w, 0);
+  PERFORM pg_temp.then(5, 'give7', w, 1);
+  PERFORM pg_temp.then(1, 'reject', w, 2);
+  PERFORM pg_temp.then(7, 'complete', w, 0);
+  SELECT * INTO e FROM pg_temp.stop(w, 2);
+  PERFORM pg_temp.ok('given to another after it was finished, then sent back: that one''s hours', e.people = ARRAY[mech2] AND e.people_hours = ARRAY[2]::numeric[]);
+
+  -- Two trades on one order, as the older phones wrote them. New reports have one, so it is made two by hand.
+  w := pg_temp.report(1, m);
+  PERFORM set_config('session_replication_role', 'replica', true);
+  UPDATE public.work_orders SET breakdown_type = 'mechanical_electrical', failure_categories = '{mechanical,electrical}' WHERE id = w;
+  INSERT INTO public.work_order_specialty_tracks (work_order_id, specialty) VALUES (w, 'electrical');
+  PERFORM set_config('session_replication_role', 'origin', true);
+  PERFORM pg_temp.then(2, 'start', w, 1);
+  PERFORM pg_temp.then(3, 'track', w, 1);
+  PERFORM pg_temp.then(3, 'half', w, 3);
+  PERFORM pg_temp.then(2, 'complete', w, 1);
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('two trades: the electrician''s hours end with his half', e.people = ARRAY[mech, elec] AND e.people_hours = ARRAY[5, 1]::numeric[] AND e.repair_hours = 5);
+  PERFORM pg_temp.then(1, 'close', w, 1);
+  PERFORM pg_temp.then(1, 'reopen', w, 1);
+  PERFORM pg_temp.then(7, 'start', w, 1);
+  SELECT * INTO e FROM pg_temp.stop(w, 1);
+  PERFORM pg_temp.ok('and opening it again changes nothing in what was', e.people = ARRAY[mech, elec] AND e.people_hours = ARRAY[5, 1]::numeric[]);
+  SELECT * INTO e FROM pg_temp.stop(w, 2);
+  PERFORM pg_temp.ok('the new stop is the new man''s', e.people = ARRAY[mech2] AND e.people_hours = ARRAY[1]::numeric[]);
+END $$;
+
 -- Who is shown what stays as it was.
 UPDATE public.user_profiles SET department = 'stranding' WHERE id = pg_temp.u(1);
 SELECT pg_temp.act_as(1);
@@ -191,7 +281,7 @@ BEGIN
 END $$;
 RESET ROLE;
 
--- A flow whose approval after the repair sends it back: two lines of history at one moment.
+-- A flow that asks the manager before the repair, and production after it: a no sends it back, two lines of history at one moment.
 DO $$
 DECLARE
   f uuid := (SELECT id FROM public.flows WHERE key = 'maintenance');
@@ -200,6 +290,9 @@ DECLARE
   e record;
 BEGIN
   g := pg_temp.plus(g, '{"id":"accept","kind":"approval","who":[{"who":"department_supervisors"}],"need":"any","text":{"ar":"","en":""},"note_required":false,"hours":null,"late":"remind","late_to":[],"next":{"yes":"verifiedClosed","no":"inProgress"}}');
+  g := pg_temp.plus(pg_temp.plus(g, '{"id":"ask","kind":"approval","who":[{"who":"roles","roles":["PLANT_MANAGER"]}],"need":"any","text":{"ar":"","en":""},"note_required":false,"hours":null,"late":"remind","late_to":[],"next":{"yes":"inProgress","no":"bad"}}'),
+    '{"id":"bad","kind":"end","result":"refused","next":{}}');
+  g := pg_temp.patch(g, 'tell', '{"next":{"done":"ask"}}');
   g := jsonb_set(g, '{nodes}', (SELECT jsonb_agg(CASE WHEN n ->> 'id' NOT IN ('inProgress') AND n -> 'next' ->> 'done' = 'verifiedClosed' THEN jsonb_set(n, '{next,done}', '"accept"') ELSE n END) FROM jsonb_array_elements(g -> 'nodes') n));
   UPDATE public.user_profiles SET department = 'drawing' WHERE id = pg_temp.u(1);
   PERFORM pg_temp.act_as(5);
@@ -207,6 +300,8 @@ BEGIN
   PERFORM public.rpc_flow_trial_setup('drawing', ARRAY[pg_temp.u(1), pg_temp.u(2), pg_temp.u(6)]);
   PERFORM public.rpc_flow_trial(f, (SELECT draft_at FROM public.flows WHERE id = f));
   w := pg_temp.report(1, 'TRIAL-01');
+  PERFORM pg_temp.act_as(6);
+  PERFORM public.rpc_flow_answer(pg_temp.task(w), 'yes');
   PERFORM pg_temp.then(2, 'start', w, 1);
   PERFORM pg_temp.then(2, 'complete', w, 1);
   PERFORM pg_temp.act_as(1);
@@ -216,5 +311,13 @@ BEGIN
   PERFORM pg_temp.ok('sent back by a flow: the repair goes on from that moment, and it is his', e.repair_hours = 3 AND e.repair_started_at = e.started_at AND e.people = ARRAY[pg_temp.u(2)] AND e.people_hours = ARRAY[3.0]::numeric[]);
   SELECT count(*) AS n INTO e FROM public.rpc_stop_events(now() - interval '9 days', now()) WHERE work_order_id = w;
   PERFORM pg_temp.ok('and a trial machine is in no report but its own', e.n = 0);
+
+  -- Refused before anybody worked on it.
+  w := pg_temp.report(1, 'TRIAL-01');
+  PERFORM pg_temp.then(5, 'admin give2', w, 1);
+  PERFORM pg_temp.act_as(6);
+  PERFORM public.rpc_flow_answer(pg_temp.task(w), 'no', 'not a fault');
+  SELECT * INTO e FROM pg_temp.stop(w);
+  PERFORM pg_temp.ok('a refused report is nobody''s repair', e.ended_at IS NOT NULL AND e.people = '{}' AND e.repair_hours IS NULL);
 END $$;
 ROLLBACK;

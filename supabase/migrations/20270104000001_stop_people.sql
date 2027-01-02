@@ -65,11 +65,14 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
   LEFT JOIN public.user_profiles p ON p.id = e.person
   LEFT JOIN LATERAL (
     WITH changes AS (
-      SELECT v.received_at AS at, v.old_status, v.new_status, v.event_type, v.actor_id, v.payload
+      SELECT v.received_at AS at, v.old_status, v.new_status, v.event_type, v.actor_id, v.payload,
+             v.event_type = 'ADMIN_EDITED' AND (v.payload -> 'changes') ? 'assigned_to_technician_id' AS given,
+             v.new_status = 'open' AND v.old_status IS DISTINCT FROM 'open' AS freed,
+             v.new_status IN ('completed', 'verified', 'verifiedClosed') AND v.event_type IN ('REPAIR_COMPLETED', 'TRACK_COMPLETED', 'ADMIN_EDITED') AS repaired
       FROM public.work_order_events v WHERE v.work_order_id = e.work_order_id AND v.new_status IS NOT NULL
     ), legacy AS (
       -- An order from before these events were kept has only the time it was started, and who has it.
-      SELECT e.order_started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM changes c WHERE c.new_status = 'inProgress') AS yes
+      SELECT NOT EXISTS (SELECT 1 FROM changes) AS yes
     ), work AS (
       -- The repair: as long as the order was being worked on. Waiting for a part, or for somebody to take it, is not repair.
       SELECT range_agg(tstzrange(t.began, t.ended)) * tstzmultirange(tstzrange(e.started_at, e.ended_at)) AS at
@@ -77,38 +80,55 @@ LANGUAGE sql STABLE SET search_path TO '' AS $$
         SELECT c.at AS began, lead(c.at) OVER (ORDER BY c.at, c.new_status = 'inProgress') AS ended, c.new_status
         FROM changes c WHERE c.new_status IS DISTINCT FROM c.old_status
         UNION ALL
-        SELECT e.order_started_at, NULL, 'inProgress' FROM legacy WHERE yes
+        SELECT e.order_started_at, NULL, 'inProgress' FROM legacy l WHERE l.yes AND e.order_started_at IS NOT NULL
       ) t WHERE t.new_status = 'inProgress'
-    ), taken AS (
-      -- Who had it from when: he who started it, or whom the admin gave it to, until it was given out again.
-      SELECT coalesce(k.assigned_to, c.actor_id) AS who, c.at FROM changes c
-      LEFT JOIN public.work_order_specialty_tracks k ON c.event_type = 'TRACK_STARTED' AND k.work_order_id = e.work_order_id AND k.specialty = c.payload ->> 'specialty'
-      WHERE c.event_type IN ('REPAIR_STARTED', 'TRACK_STARTED')
+    ), marks AS (
+      -- Who had the order, and on an old two-trade order each half of it, from when. Nobody: an all-zero id.
+      SELECT '' AS lane, c.at, true AS running, NULL::uuid AS starter,
+             CASE WHEN c.freed OR (c.given AND c.new_status = 'open') THEN '00000000-0000-0000-0000-000000000000'
+                  WHEN c.given THEN coalesce(c.payload -> 'changes' ->> 'assigned_to_technician_id', '00000000-0000-0000-0000-000000000000')::uuid
+                  WHEN c.event_type = 'ASSIGNED' THEN (c.payload ->> 'technician_id')::uuid
+                  ELSE c.actor_id END AS who
+      FROM changes c
+      WHERE c.freed OR c.given OR c.event_type IN ('ASSIGNED', 'REPAIR_STARTED', 'REPAIR_COMPLETED') OR (c.event_type = 'TRACK_STARTED' AND c.old_status = 'open')
       UNION ALL
-      SELECT (c.payload -> 'changes' ->> 'assigned_to_technician_id')::uuid, c.at FROM changes c
-      WHERE c.event_type = 'ADMIN_EDITED' AND c.new_status IN ('inProgress', 'pendingParts') AND c.payload -> 'changes' ->> 'assigned_to_technician_id' IS NOT NULL
-    ), held AS (
-      SELECT t.who, min(t.at) AS first_at, range_agg(tstzrange(t.at, (
-          SELECT min(c.at) FROM changes c
-          WHERE c.at > t.at AND ((c.new_status IN ('open', 'assigned') AND c.new_status IS DISTINCT FROM c.old_status)
-                                 OR (c.event_type = 'ADMIN_EDITED' AND c.payload -> 'changes' ->> 'assigned_to_technician_id' IS NOT NULL))))) AS at
-      FROM taken t GROUP BY t.who
+      SELECT c.payload ->> 'specialty', c.at, CASE c.event_type WHEN 'TRACK_STARTED' THEN true WHEN 'TRACK_COMPLETED' THEN false END,
+             CASE WHEN c.event_type = 'TRACK_STARTED' THEN c.actor_id END, (c.payload ->> 'assignee_id')::uuid
+      FROM changes c WHERE c.event_type IN ('TRACK_ASSIGNED', 'TRACK_REASSIGNED', 'TRACK_STARTED', 'TRACK_COMPLETED')
+      UNION ALL
+      SELECT k.lane, c.at, false, NULL, '00000000-0000-0000-0000-000000000000'
+      FROM changes c, (SELECT DISTINCT payload ->> 'specialty' AS lane FROM changes WHERE event_type LIKE 'TRACK\_%') k WHERE c.freed
+    ), carried AS (
+      SELECT m.lane, tstzrange(m.at, lead(m.at) OVER w) AS at,
+             (array_agg(m.running) FILTER (WHERE m.running IS NOT NULL) OVER w)[count(m.running) OVER w] AS running,
+             coalesce(nullif((array_agg(m.who) FILTER (WHERE m.who IS NOT NULL) OVER w)[count(m.who) OVER w], '00000000-0000-0000-0000-000000000000'),
+                      (array_agg(m.starter) FILTER (WHERE m.starter IS NOT NULL) OVER w)[count(m.starter) OVER w]) AS who
+      FROM marks m WHERE m.lane IS NOT NULL
+      WINDOW w AS (PARTITION BY m.lane ORDER BY m.at, coalesce(m.who = '00000000-0000-0000-0000-000000000000', false) DESC ROWS UNBOUNDED PRECEDING)
+    ), worked AS (
+      SELECT c.who, range_agg(c.at) * w.at AS at FROM carried c, work w WHERE c.running AND c.who IS NOT NULL GROUP BY c.who, w.at
     ), named AS (
-      SELECT h.who, h.first_at, w.at * h.at AS at FROM held h, work w WHERE h.at && tstzrange(e.started_at, e.ended_at, '[]')
+      SELECT w.who, w.at FROM worked w WHERE NOT isempty(w.at)
       UNION ALL
-      -- Whose it is now, started or not; and where the history does not say, whoever the order names.
-      SELECT e.person, 'infinity', CASE WHEN l.yes THEN w.at END FROM legacy l, work w
-      WHERE e.person IS NOT NULL
-        AND (l.yes OR (NOT e.past AND (e.ended_at IS NULL OR EXISTS (
-              SELECT 1 FROM changes c WHERE c.event_type = 'ADMIN_EDITED' AND c.payload -> 'changes' ->> 'assigned_to_technician_id' IS NOT NULL))))
-        AND NOT EXISTS (SELECT 1 FROM held h WHERE h.who = e.person AND h.at && tstzrange(e.started_at, e.ended_at, '[]'))
+      -- Those whose hours nobody wrote: whose it is now, started or not; whoever the finished order names;
+      -- who had it when it was marked finished; who finished his half without having started it.
+      SELECT x.who, CASE WHEN l.yes THEN w.at END
+      FROM legacy l, work w, LATERAL (
+        SELECT e.person AS who WHERE NOT e.past AND (e.ended_at IS NULL OR l.yes OR EXISTS (SELECT 1 FROM changes c WHERE c.repaired))
+        UNION
+        SELECT c.who FROM carried c WHERE e.past AND c.lane = '' AND c.at @> e.ended_at AND EXISTS (SELECT 1 FROM changes f WHERE f.repaired AND f.at = e.ended_at)
+        UNION
+        SELECT c.actor_id FROM changes c WHERE c.event_type = 'TRACK_COMPLETED' AND c.at BETWEEN e.started_at AND coalesce(e.ended_at, now())
+          AND NOT EXISTS (SELECT 1 FROM changes b WHERE b.event_type = 'TRACK_STARTED' AND b.at <= c.at AND b.payload ->> 'specialty' = c.payload ->> 'specialty')
+      ) x
+      WHERE x.who IS NOT NULL AND NOT EXISTS (SELECT 1 FROM worked k WHERE k.who = x.who AND NOT isempty(k.at))
     ), span AS (
       SELECT tstzmultirange(tstzrange(e.span_from, e.span_to)) AS at
     )
-    SELECT array_agg(n.who ORDER BY n.first_at, n.who) FILTER (WHERE n.who IS NOT NULL) AS people,
+    SELECT array_agg(n.who ORDER BY lower(n.at), n.who) FILTER (WHERE n.who IS NOT NULL) AS people,
            -- Each man's own hours on it; empty where nobody wrote when he worked.
-           array_agg(CASE WHEN n.at IS NOT NULL THEN (SELECT round(coalesce(sum(extract(epoch FROM upper(x) - lower(x))), 0) / 3600, 2) FROM unnest(n.at * s.at) x) END
-                     ORDER BY n.first_at, n.who) FILTER (WHERE n.who IS NOT NULL) AS people_hours,
+           array_agg(CASE WHEN NOT isempty(n.at) THEN (SELECT round(coalesce(sum(extract(epoch FROM upper(x) - lower(x))), 0) / 3600, 2) FROM unnest(n.at * s.at) x) END
+                     ORDER BY lower(n.at), n.who) FILTER (WHERE n.who IS NOT NULL) AS people_hours,
            max(lower(w.at)) AS repair_started_at,
            max(CASE WHEN NOT isempty(w.at) THEN (SELECT round(coalesce(sum(extract(epoch FROM upper(x) - lower(x))), 0) / 3600, 2) FROM unnest(w.at * s.at) x) END) AS repair_hours
     FROM work w CROSS JOIN span s LEFT JOIN named n ON true
